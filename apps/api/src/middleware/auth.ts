@@ -1,0 +1,155 @@
+import type { NextFunction, Request, Response } from "express";
+import { verifyAuthToken } from "../lib/jwt.js";
+import type { Permission } from "../lib/permissions.js";
+import { prisma } from "../lib/prisma.js";
+import { permissionsForRole } from "../modules/employees/provision.js";
+
+export type AuthedRequest = Request & {
+  user?: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    isPlatformSuperadmin: boolean;
+    colorScheme: unknown;
+  };
+  organizationId?: string;
+  membershipId?: string;
+  membershipRole?: string;
+  permissions?: Permission[];
+};
+
+export const requireAuth = async (req: AuthedRequest, res: Response, next: NextFunction) => {
+  try {
+    const header = req.headers.authorization;
+    const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+    if (!token) {
+      res.status(401).json({ success: false, message: "Sign in required." });
+      return;
+    }
+
+    const payload = verifyAuthToken(token);
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user) {
+      res.status(401).json({ success: false, message: "Account not found." });
+      return;
+    }
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      isPlatformSuperadmin: user.isPlatformSuperadmin,
+      colorScheme: user.colorScheme,
+    };
+    next();
+  } catch {
+    res.status(401).json({ success: false, message: "Session expired. Sign in again." });
+  }
+};
+
+export const requireSuperadmin = (req: AuthedRequest, res: Response, next: NextFunction) => {
+  if (!req.user?.isPlatformSuperadmin) {
+    res.status(403).json({ success: false, message: "Superadmin access required." });
+    return;
+  }
+  next();
+};
+
+const isOnboardingRoute = (req: Request) => {
+  const path = req.originalUrl.split("?")[0] || "";
+  const key = `${req.method.toUpperCase()} ${path}`;
+  return (
+    key === "GET /api/org/workspace" ||
+    key === "PATCH /api/org/profile" ||
+    key === "POST /api/org/profile/logo"
+  );
+};
+
+const attachMembership = async (req: AuthedRequest, res: Response) => {
+  const organizationId = [req.header("x-organization-id"), req.params.organizationId]
+    .flat()
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+    ?.trim() ?? "";
+  if (!organizationId) {
+    res.status(400).json({ success: false, message: "Organization is required." });
+    return null;
+  }
+  if (!req.user) {
+    res.status(401).json({ success: false, message: "Sign in required." });
+    return null;
+  }
+
+  const membership = await prisma.membership.findUnique({
+    where: {
+      userId_organizationId: {
+        userId: req.user.id,
+        organizationId,
+      },
+    },
+    include: { organization: true },
+  });
+
+  if (!membership) {
+    res.status(403).json({ success: false, message: "You do not have access to this organization." });
+    return null;
+  }
+
+  req.organizationId = organizationId;
+  req.membershipId = membership.id;
+  req.membershipRole = membership.roleSlug;
+  req.permissions = await permissionsForRole(organizationId, membership.roleSlug);
+
+  if (membership.roleSlug === "org_admin" && !membership.organization.onboardingComplete && !isOnboardingRoute(req)) {
+    res.status(403).json({
+      success: false,
+      code: "onboarding_required",
+      message: "Complete company details before using the dashboard.",
+    });
+    return null;
+  }
+
+  return membership;
+};
+
+export const requireOrgMember = async (req: AuthedRequest, res: Response, next: NextFunction) => {
+  const membership = await attachMembership(req, res);
+  if (!membership) return;
+  next();
+};
+
+export const requireOrgRole = (...roles: string[]) =>
+  async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    const membership = await attachMembership(req, res);
+    if (!membership) return;
+    if (!roles.includes(membership.roleSlug)) {
+      res.status(403).json({ success: false, message: "You do not have access to this organization." });
+      return;
+    }
+    next();
+  };
+
+export const requirePermission = (...needed: Permission[]) =>
+  async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    const membership = await attachMembership(req, res);
+    if (!membership) return;
+    const granted = new Set(req.permissions);
+    if (needed.every((permission) => granted.has(permission))) {
+      next();
+      return;
+    }
+    res.status(403).json({ success: false, message: "You do not have permission for this." });
+  };
+
+export const requireAnyPermission = (...needed: Permission[]) =>
+  async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    const membership = await attachMembership(req, res);
+    if (!membership) return;
+    const granted = new Set(req.permissions);
+    if (needed.some((permission) => granted.has(permission))) {
+      next();
+      return;
+    }
+    res.status(403).json({ success: false, message: "You do not have permission for this." });
+  };

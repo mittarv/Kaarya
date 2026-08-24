@@ -34,6 +34,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Anything unrecognised is a bug: log it in full, but never leak internals.
   logger.error({ err }, "Unhandled error");
   res.status(500).json({
-    error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred" },
+    error: { code: "INTERNAL_ERROR", message: "Something went wrong. Please try again." },
   });
 };

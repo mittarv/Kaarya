@@ -22,6 +22,11 @@ below, and most of them exist because of a specific failure mode.
   (`typescript-eslint`, webpack loaders, ts-morph). There is no stable
   programmatic API until 7.1.
 
+> Product tables currently live as `hrms_ce_*` (setup, orgs, people, invites).
+> Instance superadmin UI is `apps/superadmin`. Organization admin/HR/employee UI
+> is `apps/web`. Do not name the instance app "admin" — that word already means
+> the organization owner.
+
 ## Hard rules
 
 1. Guard routes with `requirePermission("resource:action")`. Never branch on a
@@ -33,9 +38,8 @@ below, and most of them exist because of a specific failure mode.
 4. New permissions go in `apps/api/src/lib/permissions.ts`.
 5. Never log or return a secret. Check `logger.ts` redaction when adding a field
    that holds one.
-6. Instance SMTP/OAuth resolution goes through `instance-settings.ts`. Environment
-   wins over the database and is never written into it. Do not invent a
-   "seed once if missing" path.
+6. SMTP can be set in the superadmin UI or via environment. Environment values
+   are never written into the database.
 
 ## Verifying a change
 

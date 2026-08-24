@@ -1,0 +1,68 @@
+const TOKEN_KEY = "hrms_token";
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+
+export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
+
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+type ApiErrorBody = {
+  success?: false;
+  message?: string;
+  code?: string;
+  field?: string;
+};
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  field?: string;
+
+  constructor(message: string, status: number, code?: string, field?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.field = field;
+  }
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  const token = getToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const organizationId = localStorage.getItem("hrms_org");
+  if (organizationId) {
+    headers.set("x-organization-id", organizationId);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers });
+  } catch {
+    throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
+  }
+
+  let body: T | ApiErrorBody = {};
+  try {
+    body = (await response.json()) as T | ApiErrorBody;
+  } catch {
+    body = {};
+  }
+
+  if (!response.ok) {
+    const errorBody = body as ApiErrorBody;
+    const message =
+      response.status === 429
+        ? errorBody.message || "Too many attempts. Please try again in a few minutes."
+        : response.status >= 500
+          ? "Something went wrong. Please try again."
+          : errorBody.message || "Request failed.";
+    throw new ApiError(message, response.status, errorBody.code, errorBody.field);
+  }
+
+  return body as T;
+}
