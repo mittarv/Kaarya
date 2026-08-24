@@ -53,21 +53,25 @@ export function createApp(): Express {
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);
-  app.use((error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    if (res.headersSent) {
-      next(error);
-      return;
-    }
-    if (error && typeof error === "object" && "status" in error && "message" in error) {
-      const status = Number((error as { status: number }).status) || 500;
-      const message =
-        status >= 500 ? "Something went wrong. Please try again." : String((error as { message: string }).message);
-      const code = "code" in error ? String((error as { code: string }).code) : undefined;
-      res.status(status).json({ success: false, code, message });
-      return;
-    }
-    errorHandler(error, req, res, next);
-  });
+  app.use(
+    (error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (res.headersSent) {
+        next(error);
+        return;
+      }
+      if (error && typeof error === "object" && "status" in error && "message" in error) {
+        const status = Number((error as { status: number }).status) || 500;
+        const message =
+          status >= 500
+            ? "Something went wrong. Please try again."
+            : String((error as { message: string }).message);
+        const code = "code" in error ? String((error as { code: string }).code) : undefined;
+        res.status(status).json({ success: false, code, message });
+        return;
+      }
+      errorHandler(error, req, res, next);
+    },
+  );
 
   return app;
 }

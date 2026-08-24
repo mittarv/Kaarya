@@ -3,7 +3,12 @@ import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
 import { verifyPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
-import { googleRedirectUri, hashInviteToken, readGoogleState, signGoogleState } from "../../lib/crypto.js";
+import {
+  googleRedirectUri,
+  hashInviteToken,
+  readGoogleState,
+  signGoogleState,
+} from "../../lib/crypto.js";
 import { SIGNUP_MESSAGES } from "./register.validation.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
@@ -82,13 +87,18 @@ identityRouter.post("/methods", async (req, res) => {
         organizationName: membership.organization.name,
         password: membership.organization.passwordLoginEnabled,
         google: membership.organization.googleLoginEnabled,
-        googleClientId: membership.organization.googleLoginEnabled ? membership.organization.googleClientId : null,
+        googleClientId: membership.organization.googleLoginEnabled
+          ? membership.organization.googleClientId
+          : null,
       },
     });
     return;
   }
 
-  res.status(404).json({ success: false, message: "No account for that email. Use an invite link if you were invited." });
+  res.status(404).json({
+    success: false,
+    message: "No account for that email. Use an invite link if you were invited.",
+  });
 });
 
 identityRouter.post("/login", async (req, res) => {
@@ -154,11 +164,14 @@ identityRouter.post("/login", async (req, res) => {
 });
 
 identityRouter.get("/google/start", async (req, res) => {
-  const organizationId = typeof req.query.organizationId === "string" ? req.query.organizationId : "";
+  const organizationId =
+    typeof req.query.organizationId === "string" ? req.query.organizationId : "";
   const inviteToken = typeof req.query.inviteToken === "string" ? req.query.inviteToken : undefined;
   const org = await prisma.organization.findUnique({ where: { id: organizationId } });
   if (!org?.googleLoginEnabled || !org.googleClientId) {
-    res.status(400).json({ success: false, message: "Google sign-in is not enabled for this organization." });
+    res
+      .status(400)
+      .json({ success: false, message: "Google sign-in is not enabled for this organization." });
     return;
   }
 
@@ -189,13 +202,19 @@ identityRouter.post("/google", async (req, res) => {
 
   const org = await prisma.organization.findUnique({ where: { id: state.orgId } });
   if (!org?.googleLoginEnabled || !org.googleClientId || !org.googleClientSecret) {
-    res.status(400).json({ success: false, message: "Google sign-in is not enabled for this organization." });
+    res
+      .status(400)
+      .json({ success: false, message: "Google sign-in is not enabled for this organization." });
     return;
   }
 
   let profile;
   try {
-    profile = await exchangeGoogleCode(parsed.data.code, org.googleClientId, org.googleClientSecret);
+    profile = await exchangeGoogleCode(
+      parsed.data.code,
+      org.googleClientId,
+      org.googleClientSecret,
+    );
   } catch (error) {
     res.status(401).json({
       success: false,
@@ -211,7 +230,11 @@ identityRouter.post("/google", async (req, res) => {
     : null;
 
   if (invite) {
-    if (invite.organizationId !== org.id || invite.acceptedAt || invite.expiresAt.getTime() < Date.now()) {
+    if (
+      invite.organizationId !== org.id ||
+      invite.acceptedAt ||
+      invite.expiresAt.getTime() < Date.now()
+    ) {
       res.status(400).json({ success: false, message: "Invite is invalid or expired." });
       return;
     }
@@ -230,12 +253,17 @@ identityRouter.post("/google", async (req, res) => {
   });
 
   if (existing?.isPlatformSuperadmin) {
-    res.status(403).json({ success: false, message: "Instance admin signs in with email and password only." });
+    res
+      .status(403)
+      .json({ success: false, message: "Instance admin signs in with email and password only." });
     return;
   }
 
   if (!existing && !invite) {
-    res.status(404).json({ success: false, message: "No account for that Google email. Ask your admin for an invite." });
+    res.status(404).json({
+      success: false,
+      message: "No account for that Google email. Ask your admin for an invite.",
+    });
     return;
   }
 
@@ -272,7 +300,9 @@ identityRouter.post("/google", async (req, res) => {
 
   const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
   if (!inOrg) {
-    res.status(403).json({ success: false, message: "That Google account is not in this organization." });
+    res
+      .status(403)
+      .json({ success: false, message: "That Google account is not in this organization." });
     return;
   }
 

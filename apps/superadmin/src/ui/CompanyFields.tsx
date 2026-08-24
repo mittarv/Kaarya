@@ -29,33 +29,57 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
     <div className="company-fields">
       <label className="logo-picker">
         {preview ? <img src={preview} alt="Organization logo preview" /> : <span>Add logo</span>}
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => void onLogo(event)} />
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          onChange={(event) => void onLogo(event)}
+        />
       </label>
       <p className="hint">PNG, JPEG, WebP, or SVG. Optional, under 1.5 MB.</p>
       <div className="grid-2">
         <label>
           Legal name
-          <input value={value.legalName} onChange={(e) => set({ legalName: e.target.value })} placeholder="Registered company name" />
+          <input
+            value={value.legalName}
+            onChange={(e) => set({ legalName: e.target.value })}
+            placeholder="Registered company name"
+          />
         </label>
         <label>
           Industry
-          <input value={value.industry} onChange={(e) => set({ industry: e.target.value })} placeholder="Software, healthcare…" />
+          <input
+            value={value.industry}
+            onChange={(e) => set({ industry: e.target.value })}
+            placeholder="Software, healthcare…"
+          />
         </label>
       </div>
       <div className="grid-2">
         <label>
           Website
-          <input value={value.website} onChange={(e) => set({ website: e.target.value })} placeholder="https://" />
+          <input
+            value={value.website}
+            onChange={(e) => set({ website: e.target.value })}
+            placeholder="https://"
+          />
         </label>
         <label>
           Phone
-          <input value={value.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+91" />
+          <input
+            value={value.phone}
+            onChange={(e) => set({ phone: e.target.value })}
+            placeholder="+91"
+          />
         </label>
       </div>
       <div className="grid-2">
         <label>
           Country
-          <input value={value.country} onChange={(e) => set({ country: e.target.value })} placeholder="India" />
+          <input
+            value={value.country}
+            onChange={(e) => set({ country: e.target.value })}
+            placeholder="India"
+          />
         </label>
         <label>
           City
@@ -64,11 +88,19 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       </div>
       <label>
         Address
-        <input value={value.addressLine1} onChange={(e) => set({ addressLine1: e.target.value })} placeholder="Line 1" />
+        <input
+          value={value.addressLine1}
+          onChange={(e) => set({ addressLine1: e.target.value })}
+          placeholder="Line 1"
+        />
       </label>
       <label>
         Address line 2
-        <input value={value.addressLine2} onChange={(e) => set({ addressLine2: e.target.value })} placeholder="Optional" />
+        <input
+          value={value.addressLine2}
+          onChange={(e) => set({ addressLine2: e.target.value })}
+          placeholder="Optional"
+        />
       </label>
       <div className="grid-2">
         <label>
@@ -99,7 +131,10 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Fiscal year starts
-          <select value={value.fiscalYearStartMonth} onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}>
+          <select
+            value={value.fiscalYearStartMonth}
+            onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
+          >
             <option value="">Not set</option>
             {MONTHS.map((month, index) => (
               <option key={month} value={String(index + 1)}>
@@ -116,7 +151,10 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Registration number
-          <input value={value.registrationNumber} onChange={(e) => set({ registrationNumber: e.target.value })} />
+          <input
+            value={value.registrationNumber}
+            onChange={(e) => set({ registrationNumber: e.target.value })}
+          />
         </label>
       </div>
     </div>

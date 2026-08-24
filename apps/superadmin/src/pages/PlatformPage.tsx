@@ -70,7 +70,10 @@ export default function PlatformPage() {
     name: "",
     adminEmail: "",
     moduleIds: [] as string[],
-    colors: { primary: "#033348", secondary: "#0c8b94", accent: "#12b9b4" } as Record<string, string>,
+    colors: { primary: "#033348", secondary: "#0c8b94", accent: "#12b9b4" } as Record<
+      string,
+      string
+    >,
     auth: emptyAuth(),
   });
 
@@ -92,19 +95,19 @@ export default function PlatformPage() {
         moduleIds: body.data.filter((module) => module.defaultEnabled).map((module) => module.id),
       }));
     });
-    void api<{ success: true; data: Omit<SmtpForm, "password"> & { port: number } }>("/api/platform/smtp").then(
-      (body) => {
-        setSmtp({
-          host: body.data.host,
-          port: String(body.data.port),
-          username: body.data.username,
-          password: "",
-          fromEmail: body.data.fromEmail,
-          fromName: body.data.fromName,
-          passwordSet: body.data.passwordSet,
-        });
-      },
-    );
+    void api<{ success: true; data: Omit<SmtpForm, "password"> & { port: number } }>(
+      "/api/platform/smtp",
+    ).then((body) => {
+      setSmtp({
+        host: body.data.host,
+        port: String(body.data.port),
+        username: body.data.username,
+        password: "",
+        fromEmail: body.data.fromEmail,
+        fromName: body.data.fromName,
+        passwordSet: body.data.passwordSet,
+      });
+    });
   }, []);
 
   const pendingInvites = useMemo(
@@ -151,10 +154,13 @@ export default function PlatformPage() {
 
   const onSaveAuth = submitHandler(async () => {
     if (!editing) return;
-    const body = await api<{ success: true; message: string }>(`/api/platform/organizations/${editing.id}/auth`, {
-      method: "PATCH",
-      body: JSON.stringify(editAuth),
-    });
+    const body = await api<{ success: true; message: string }>(
+      `/api/platform/organizations/${editing.id}/auth`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(editAuth),
+      },
+    );
     setNotice(body.message);
     setEditing(null);
     await loadOrgs();
@@ -211,17 +217,29 @@ export default function PlatformPage() {
         <div className="grid-2">
           <label>
             Host
-            <input value={smtp.host} onChange={(e) => setSmtp({ ...smtp, host: e.target.value })} required />
+            <input
+              value={smtp.host}
+              onChange={(e) => setSmtp({ ...smtp, host: e.target.value })}
+              required
+            />
           </label>
           <label>
             Port
-            <input value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: e.target.value })} required />
+            <input
+              value={smtp.port}
+              onChange={(e) => setSmtp({ ...smtp, port: e.target.value })}
+              required
+            />
           </label>
         </div>
         <div className="grid-2">
           <label>
             Username
-            <input value={smtp.username} onChange={(e) => setSmtp({ ...smtp, username: e.target.value })} required />
+            <input
+              value={smtp.username}
+              onChange={(e) => setSmtp({ ...smtp, username: e.target.value })}
+              required
+            />
           </label>
           <label>
             Password {smtp.passwordSet ? <em>(leave blank to keep)</em> : null}
@@ -237,11 +255,20 @@ export default function PlatformPage() {
         <div className="grid-2">
           <label>
             From email
-            <input type="email" value={smtp.fromEmail} onChange={(e) => setSmtp({ ...smtp, fromEmail: e.target.value })} required />
+            <input
+              type="email"
+              value={smtp.fromEmail}
+              onChange={(e) => setSmtp({ ...smtp, fromEmail: e.target.value })}
+              required
+            />
           </label>
           <label>
             From name
-            <input value={smtp.fromName} onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })} required />
+            <input
+              value={smtp.fromName}
+              onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })}
+              required
+            />
           </label>
         </div>
         <Button type="submit">Save mail settings</Button>
@@ -251,29 +278,41 @@ export default function PlatformPage() {
         <section className="god-tenants" aria-labelledby="tenant-heading">
           <div className="god-section-head">
             <h2 id="tenant-heading">All organizations</h2>
-            <p className="hint">Each org is a tenant. Sign-in methods are per organization and editable.</p>
+            <p className="hint">
+              Each org is a tenant. Sign-in methods are per organization and editable.
+            </p>
           </div>
           {orgs.length === 0 ? (
             <div className="god-empty">
               <img src="/brand/hero-illustration.svg" alt="" />
               <h3>No organizations yet</h3>
-              <p>Onboard the first company. Choose password, Google, or both before you send the invite.</p>
+              <p>
+                Onboard the first company. Choose password, Google, or both before you send the
+                invite.
+              </p>
             </div>
           ) : (
             <ul className="tenant-list">
               {orgs.map((org) => {
                 const admin = org.memberships?.[0]?.user;
                 const pending = org.invites?.[0]?.email;
-                const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
+                const enabled = new Set(
+                  org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
+                );
                 return (
                   <li key={org.id} className="tenant-card">
-                    <div className="tenant-mark" style={{ background: schemeColor(org, "primary", "#033348") }}>
+                    <div
+                      className="tenant-mark"
+                      style={{ background: schemeColor(org, "primary", "#033348") }}
+                    >
                       {initials(org.name)}
                     </div>
                     <div className="tenant-copy">
                       <div className="tenant-title">
                         <h3>{org.name}</h3>
-                        <span className={`status-pill is-${org.status.toLowerCase()}`}>{org.status.toLowerCase()}</span>
+                        <span className={`status-pill is-${org.status.toLowerCase()}`}>
+                          {org.status.toLowerCase()}
+                        </span>
                         <span className="status-pill">{authLabel(org)}</span>
                       </div>
                       <p className="tenant-meta">
@@ -371,7 +410,12 @@ export default function PlatformPage() {
             <summary>Brand colors</summary>
             <p className="hint">Pick three. Surface updates automatically.</p>
             {catalog.length ? (
-              <ColorPalette catalog={catalog} presets={presets} value={form.colors} onChange={(colors) => setForm({ ...form, colors })} />
+              <ColorPalette
+                catalog={catalog}
+                presets={presets}
+                value={form.colors}
+                onChange={(colors) => setForm({ ...form, colors })}
+              />
             ) : null}
           </details>
           {error ? <p className="error">{error}</p> : null}
@@ -383,7 +427,11 @@ export default function PlatformPage() {
       </div>
 
       {editing ? (
-        <GuideModal title={`Sign-in for ${editing.name}`} onClose={() => setEditing(null)} confirmLabel={null}>
+        <GuideModal
+          title={`Sign-in for ${editing.name}`}
+          onClose={() => setEditing(null)}
+          confirmLabel={null}
+        >
           <form onSubmit={onSaveAuth}>
             <AuthMethodFields
               value={editAuth}

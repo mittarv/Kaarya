@@ -1,5 +1,10 @@
 import type { Prisma } from "../../lib/prisma.js";
-import { ALL_PERMISSIONS, ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
+import {
+  ALL_PERMISSIONS,
+  ROLE_TEMPLATES,
+  seedOrgRoles,
+  type Permission,
+} from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 
@@ -40,7 +45,8 @@ export type InviteDraft = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-const text = (value: unknown) => (typeof value === "string" ? value : value == null ? null : String(value));
+const text = (value: unknown) =>
+  typeof value === "string" ? value : value === null || value === undefined ? null : String(value);
 
 export const parseDraft = (raw: unknown): InviteDraft => {
   if (!isRecord(raw)) return {};
@@ -81,7 +87,8 @@ export const parseDraft = (raw: unknown): InviteDraft => {
   };
 };
 
-const toDate = (value: string | null | undefined) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+const toDate = (value: string | null | undefined) =>
+  value ? new Date(`${value}T00:00:00.000Z`) : null;
 
 export const nextEmployeeNumber = async (db: Db, organizationId: string) => {
   const rows = await db.membership.findMany({
@@ -181,10 +188,14 @@ export const provisionMembership = async (
       maritalStatus: profile.maritalStatus === undefined ? undefined : profile.maritalStatus,
       personalEmail: profile.personalEmail === undefined ? undefined : profile.personalEmail,
       bloodGroup: profile.bloodGroup === undefined ? undefined : profile.bloodGroup,
-      emergencyContactName: profile.emergencyContactName === undefined ? undefined : profile.emergencyContactName,
-      emergencyContactPhone: profile.emergencyContactPhone === undefined ? undefined : profile.emergencyContactPhone,
+      emergencyContactName:
+        profile.emergencyContactName === undefined ? undefined : profile.emergencyContactName,
+      emergencyContactPhone:
+        profile.emergencyContactPhone === undefined ? undefined : profile.emergencyContactPhone,
       emergencyContactRelation:
-        profile.emergencyContactRelation === undefined ? undefined : profile.emergencyContactRelation,
+        profile.emergencyContactRelation === undefined
+          ? undefined
+          : profile.emergencyContactRelation,
       addressLine1: profile.addressLine1 === undefined ? undefined : profile.addressLine1,
       addressLine2: profile.addressLine2 === undefined ? undefined : profile.addressLine2,
       city: profile.city === undefined ? undefined : profile.city,
@@ -211,7 +222,10 @@ export const provisionMembership = async (
   return membership;
 };
 
-export const permissionsForRole = async (organizationId: string, roleSlug: string): Promise<Permission[]> => {
+export const permissionsForRole = async (
+  organizationId: string,
+  roleSlug: string,
+): Promise<Permission[]> => {
   if (roleSlug === "org_admin") {
     return ALL_PERMISSIONS;
   }
@@ -223,4 +237,5 @@ export const permissionsForRole = async (organizationId: string, roleSlug: strin
   return (role?.permissions.map((row) => row.permission).filter(Boolean) ?? []) as Permission[];
 };
 
-export const roleLabel = (slug: string) => ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
+export const roleLabel = (slug: string) =>
+  ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;

@@ -30,7 +30,11 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
     <div className="company-fields">
       <label className="logo-picker">
         {preview ? <img src={preview} alt="Organization logo preview" /> : <span>Add logo</span>}
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => void onLogo(event)} />
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          onChange={(event) => void onLogo(event)}
+        />
       </label>
       <p className="hint">PNG, JPEG, WebP, or SVG. Optional, under 1.5 MB.</p>
       <div className="grid-2">
@@ -58,21 +62,37 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
       <div className="grid-2">
         <label>
           Industry
-          <input value={value.industry} onChange={(e) => set({ industry: e.target.value })} placeholder="Software, healthcare…" />
+          <input
+            value={value.industry}
+            onChange={(e) => set({ industry: e.target.value })}
+            placeholder="Software, healthcare…"
+          />
         </label>
         <label>
           Website
-          <input value={value.website} onChange={(e) => set({ website: e.target.value })} placeholder="https://" />
+          <input
+            value={value.website}
+            onChange={(e) => set({ website: e.target.value })}
+            placeholder="https://"
+          />
         </label>
       </div>
       <div className="grid-2">
         <label>
           Phone
-          <input value={value.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="+91" />
+          <input
+            value={value.phone}
+            onChange={(e) => set({ phone: e.target.value })}
+            placeholder="+91"
+          />
         </label>
         <label>
           Country
-          <input value={value.country} onChange={(e) => set({ country: e.target.value })} placeholder="India" />
+          <input
+            value={value.country}
+            onChange={(e) => set({ country: e.target.value })}
+            placeholder="India"
+          />
         </label>
       </div>
       <div className="grid-2">
@@ -87,11 +107,19 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
       </div>
       <label>
         Address
-        <input value={value.addressLine1} onChange={(e) => set({ addressLine1: e.target.value })} placeholder="Line 1" />
+        <input
+          value={value.addressLine1}
+          onChange={(e) => set({ addressLine1: e.target.value })}
+          placeholder="Line 1"
+        />
       </label>
       <label>
         Address line 2
-        <input value={value.addressLine2} onChange={(e) => set({ addressLine2: e.target.value })} placeholder="Optional" />
+        <input
+          value={value.addressLine2}
+          onChange={(e) => set({ addressLine2: e.target.value })}
+          placeholder="Optional"
+        />
       </label>
       <div className="grid-2">
         <label>
@@ -118,7 +146,10 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
       <div className="grid-2">
         <label>
           Fiscal year starts
-          <select value={value.fiscalYearStartMonth} onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}>
+          <select
+            value={value.fiscalYearStartMonth}
+            onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
+          >
             <option value="">Not set</option>
             {MONTHS.map((month, index) => (
               <option key={month} value={String(index + 1)}>

@@ -51,7 +51,9 @@ inviteRouter.get("/:token", async (req, res) => {
 inviteRouter.post("/:token/accept", async (req, res) => {
   const parsed = acceptSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid signup data." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid signup data." });
     return;
   }
 
@@ -62,7 +64,10 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   }
 
   if (!invite.organization.passwordLoginEnabled) {
-    res.status(400).json({ success: false, message: "This organization signs in with Google. Use Continue with Google." });
+    res.status(400).json({
+      success: false,
+      message: "This organization signs in with Google. Use Continue with Google.",
+    });
     return;
   }
   if (!parsed.data.password) {

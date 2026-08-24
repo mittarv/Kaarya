@@ -68,10 +68,11 @@ const isOnboardingRoute = (req: Request) => {
 };
 
 const attachMembership = async (req: AuthedRequest, res: Response) => {
-  const organizationId = [req.header("x-organization-id"), req.params.organizationId]
-    .flat()
-    .find((value): value is string => typeof value === "string" && value.trim().length > 0)
-    ?.trim() ?? "";
+  const organizationId =
+    [req.header("x-organization-id"), req.params.organizationId]
+      .flat()
+      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+      ?.trim() ?? "";
   if (!organizationId) {
     res.status(400).json({ success: false, message: "Organization is required." });
     return null;
@@ -92,7 +93,9 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   });
 
   if (!membership) {
-    res.status(403).json({ success: false, message: "You do not have access to this organization." });
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
     return null;
   }
 
@@ -101,7 +104,11 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   req.membershipRole = membership.roleSlug;
   req.permissions = await permissionsForRole(organizationId, membership.roleSlug);
 
-  if (membership.roleSlug === "org_admin" && !membership.organization.onboardingComplete && !isOnboardingRoute(req)) {
+  if (
+    membership.roleSlug === "org_admin" &&
+    !membership.organization.onboardingComplete &&
+    !isOnboardingRoute(req)
+  ) {
     res.status(403).json({
       success: false,
       code: "onboarding_required",
@@ -119,18 +126,22 @@ export const requireOrgMember = async (req: AuthedRequest, res: Response, next: 
   next();
 };
 
-export const requireOrgRole = (...roles: string[]) =>
+export const requireOrgRole =
+  (...roles: string[]) =>
   async (req: AuthedRequest, res: Response, next: NextFunction) => {
     const membership = await attachMembership(req, res);
     if (!membership) return;
     if (!roles.includes(membership.roleSlug)) {
-      res.status(403).json({ success: false, message: "You do not have access to this organization." });
+      res
+        .status(403)
+        .json({ success: false, message: "You do not have access to this organization." });
       return;
     }
     next();
   };
 
-export const requirePermission = (...needed: Permission[]) =>
+export const requirePermission =
+  (...needed: Permission[]) =>
   async (req: AuthedRequest, res: Response, next: NextFunction) => {
     const membership = await attachMembership(req, res);
     if (!membership) return;
@@ -142,7 +153,8 @@ export const requirePermission = (...needed: Permission[]) =>
     res.status(403).json({ success: false, message: "You do not have permission for this." });
   };
 
-export const requireAnyPermission = (...needed: Permission[]) =>
+export const requireAnyPermission =
+  (...needed: Permission[]) =>
   async (req: AuthedRequest, res: Response, next: NextFunction) => {
     const membership = await attachMembership(req, res);
     if (!membership) return;

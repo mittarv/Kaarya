@@ -7,7 +7,12 @@ type RateLimitOptions = {
   code?: string;
 };
 
-export const createRateLimiter = ({ windowMs, max, message, code = "rate_limited" }: RateLimitOptions) => {
+export const createRateLimiter = ({
+  windowMs,
+  max,
+  message,
+  code = "rate_limited",
+}: RateLimitOptions) => {
   const hits = new Map<string, number[]>();
 
   return (req: Request, res: Response, next: NextFunction) => {

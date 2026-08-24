@@ -33,7 +33,10 @@ export default function InvitePage() {
     lastName: "",
     phone: "",
     password: "",
-    colors: { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" } as Record<string, string>,
+    colors: { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" } as Record<
+      string,
+      string
+    >,
   });
 
   useEffect(() => {
@@ -64,10 +67,13 @@ export default function InvitePage() {
   }, [token]);
 
   const onSubmit = submitHandler(async () => {
-    const body = await api<{ success: true; data: { token: string; user: User } }>(`/api/invites/${token}/accept`, {
-      method: "POST",
-      body: JSON.stringify(form),
-    });
+    const body = await api<{ success: true; data: { token: string; user: User } }>(
+      `/api/invites/${token}/accept`,
+      {
+        method: "POST",
+        body: JSON.stringify(form),
+      },
+    );
     navigate(acceptSession(body.data.token, body.data.user));
   }, setError);
 
@@ -103,7 +109,9 @@ export default function InvitePage() {
           <BrandMark />
           <span className="brand-product">HRMS</span>
         </div>
-        <p className="eyebrow">{invite?.kind === "ORG_ADMIN" ? "Admin invite" : "Employee invite"}</p>
+        <p className="eyebrow">
+          {invite?.kind === "ORG_ADMIN" ? "Admin invite" : "Employee invite"}
+        </p>
         <h1>Join {invite?.organization.name}</h1>
         <p className="lede">
           Signed in as <strong>{invite?.email}</strong>.
@@ -116,11 +124,19 @@ export default function InvitePage() {
             <div className="grid-2">
               <label>
                 First name
-                <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+                <input
+                  value={form.firstName}
+                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                  required
+                />
               </label>
               <label>
                 Last name
-                <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+                <input
+                  value={form.lastName}
+                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                  required
+                />
               </label>
             </div>
             <label>
@@ -135,10 +151,18 @@ export default function InvitePage() {
             </label>
             <label>
               Phone
-              <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
             </label>
             {catalog.length ? (
-              <ColorPalette catalog={catalog} presets={presets} value={form.colors} onChange={(colors) => setForm({ ...form, colors })} />
+              <ColorPalette
+                catalog={catalog}
+                presets={presets}
+                value={form.colors}
+                onChange={(colors) => setForm({ ...form, colors })}
+              />
             ) : null}
           </>
         ) : null}

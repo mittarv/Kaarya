@@ -33,7 +33,9 @@ setupRouter.get("/status", async (_req, res) => {
     success: true,
     data: {
       completed: Boolean(state?.completed),
-      smtpConfigured: Boolean(env.smtp.user && env.smtp.pass) || Boolean(await prisma.smtpSettings.findUnique({ where: { id: 1 } })),
+      smtpConfigured:
+        Boolean(env.smtp.user && env.smtp.pass) ||
+        Boolean(await prisma.smtpSettings.findUnique({ where: { id: 1 } })),
     },
   });
 });
@@ -47,7 +49,9 @@ setupRouter.post("/complete", async (req, res) => {
 
   const parsed = setupSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid setup data." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid setup data." });
     return;
   }
 

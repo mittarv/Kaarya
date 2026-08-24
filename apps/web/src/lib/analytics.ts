@@ -19,7 +19,9 @@ const deviceType = () => {
 };
 
 export const track = (event: SignupEvent, properties: Record<string, unknown> = {}) => {
-  const safe = Object.fromEntries(Object.entries(properties).filter(([key]) => !SENSITIVE.test(key)));
+  const safe = Object.fromEntries(
+    Object.entries(properties).filter(([key]) => !SENSITIVE.test(key)),
+  );
   const payload = {
     event,
     properties: {

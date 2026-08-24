@@ -22,10 +22,12 @@ export const validateAuthMode = (input: AuthModeInput, existingSecret = false) =
   return null;
 };
 
-export const publicOrgAuth = (org: Pick<
-  Organization,
-  "passwordLoginEnabled" | "googleLoginEnabled" | "googleClientId" | "googleClientSecret"
->) => ({
+export const publicOrgAuth = (
+  org: Pick<
+    Organization,
+    "passwordLoginEnabled" | "googleLoginEnabled" | "googleClientId" | "googleClientSecret"
+  >,
+) => ({
   passwordLoginEnabled: org.passwordLoginEnabled,
   googleLoginEnabled: org.googleLoginEnabled,
   googleClientId: org.googleLoginEnabled ? org.googleClientId : null,

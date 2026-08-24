@@ -47,9 +47,13 @@ const mix = (hex: string, other: string, amount: number) => {
 export const deriveSurface = (primary: string) =>
   luminance(primary) > 0.55 ? mix(primary, "#0f172a", 0.14) : mix(primary, "#ffffff", 0.9);
 
-export const inkFor = (background: string) => (luminance(background) > 0.55 ? "#0f172a" : "#f8fafc");
+export const inkFor = (background: string) =>
+  luminance(background) > 0.55 ? "#0f172a" : "#f8fafc";
 
-export const liveScheme = (picked: Record<string, string>, catalog: ColorTokenDef[]): ColorScheme => {
+export const liveScheme = (
+  picked: Record<string, string>,
+  catalog: ColorTokenDef[],
+): ColorScheme => {
   const tokens: ColorToken[] = catalog.map((def) => {
     const value = picked[def.key];
     if (value) {
@@ -94,7 +98,8 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
     root.style.setProperty(`--color-${token.key}`, token.value);
   }
   const primary = scheme.tokens.find((token) => token.key === "primary")?.value || "#0f766e";
-  const surface = scheme.tokens.find((token) => token.key === "surface")?.value || deriveSurface(primary);
+  const surface =
+    scheme.tokens.find((token) => token.key === "surface")?.value || deriveSurface(primary);
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
   root.style.setProperty("--bg", mix(surface, "#0f172a", 0.35));
   root.style.setProperty("--surface", surface);

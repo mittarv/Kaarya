@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { COLOR_CATALOG, COLOR_PRESETS, MAX_PICKED_COLORS, MIN_PICKED_COLORS } from "../../lib/colors.js";
+import {
+  COLOR_CATALOG,
+  COLOR_PRESETS,
+  MAX_PICKED_COLORS,
+  MIN_PICKED_COLORS,
+} from "../../lib/colors.js";
 import { getModuleCatalog } from "../registry.js";
 
 const publicRouter = Router();

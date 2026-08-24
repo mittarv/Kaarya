@@ -5,7 +5,15 @@ import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
-import type { Department, Designation, HrmsModule, PeopleDirectory, PeopleOptions, SalaryGrade, Workspace } from "../lib/types";
+import type {
+  Department,
+  Designation,
+  HrmsModule,
+  PeopleDirectory,
+  PeopleOptions,
+  SalaryGrade,
+  Workspace,
+} from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
@@ -18,7 +26,8 @@ const SECTION_PERMISSION: Record<string, string> = {
   people: "people.read",
 };
 
-const can = (permissions: string[] | undefined, permission: string) => Boolean(permissions?.includes(permission));
+const can = (permissions: string[] | undefined, permission: string) =>
+  Boolean(permissions?.includes(permission));
 
 export default function OrgHomePage() {
   const location = useLocation();
@@ -45,7 +54,9 @@ export default function OrgHomePage() {
     if (org?.id) {
       localStorage.setItem("hrms_org", org.id);
     }
-    void loadWorkspace().catch((err) => setError(err instanceof Error ? err.message : "Could not load workspace."));
+    void loadWorkspace().catch((err) =>
+      setError(err instanceof Error ? err.message : "Could not load workspace."),
+    );
   }, [user?.colorScheme, user?.memberships?.[0]?.organization.id]);
 
   const permissions = workspace?.permissions || [];
@@ -80,7 +91,11 @@ export default function OrgHomePage() {
         <CompanyTab workspace={workspace} onSaved={setWorkspace} onError={setError} />
       ) : null}
       {workspace && section === "tools" ? (
-        <ToolsTab modules={workspace.catalog || workspace.modules} onSaved={setWorkspace} onError={setError} />
+        <ToolsTab
+          modules={workspace.catalog || workspace.modules}
+          onSaved={setWorkspace}
+          onError={setError}
+        />
       ) : null}
       {workspace && section === "structure" ? (
         <StructureTab currency={org?.currency || "INR"} onError={setError} />
@@ -106,7 +121,9 @@ function Overview({ workspace }: { workspace: Workspace }) {
   return (
     <>
       <header className="app-hero">
-        <p className="eyebrow">{role === "org_admin" ? "Admin workspace" : staff ? "HR workspace" : "Employee workspace"}</p>
+        <p className="eyebrow">
+          {role === "org_admin" ? "Admin workspace" : staff ? "HR workspace" : "Employee workspace"}
+        </p>
         <h1>{organization.name}</h1>
         <p className="lede">
           {role === "org_admin"
@@ -147,7 +164,9 @@ function Overview({ workspace }: { workspace: Workspace }) {
               <h3>{module.name}</h3>
               <p>{module.description}</p>
               {role === "org_admin" ? (
-                <span className="status-pill">{module.employeeAccess ? "Employees can open" : "Admin only"}</span>
+                <span className="status-pill">
+                  {module.employeeAccess ? "Employees can open" : "Admin only"}
+                </span>
               ) : (
                 <span className="status-pill">Coming soon</span>
               )}
@@ -176,10 +195,13 @@ function CompanyTab({
     setSaving(true);
     try {
       if (form.logoDataUrl) {
-        const logo = await api<{ success: true; data: { logoUrl: string } }>("/api/org/profile/logo", {
-          method: "POST",
-          body: JSON.stringify({ dataUrl: form.logoDataUrl }),
-        });
+        const logo = await api<{ success: true; data: { logoUrl: string } }>(
+          "/api/org/profile/logo",
+          {
+            method: "POST",
+            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
+          },
+        );
         setForm((current) => ({ ...current, logoUrl: logo.data.logoUrl, logoDataUrl: null }));
         patchStoredOrg({ logoUrl: logo.data.logoUrl });
       }
@@ -202,7 +224,9 @@ function CompanyTab({
     <form className="card" onSubmit={onSubmit}>
       <div className="god-section-head">
         <h2>Company details</h2>
-        <p className="hint">All fields are optional. Logo, address, and tax IDs can be added whenever you are ready.</p>
+        <p className="hint">
+          All fields are optional. Logo, address, and tax IDs can be added whenever you are ready.
+        </p>
       </div>
       <CompanyFields
         value={form}
@@ -230,7 +254,13 @@ function ToolsTab({
   onError: (value: string) => void;
 }) {
   const initial = useMemo(
-    () => Object.fromEntries(modules.map((module) => [module.id, Boolean(module.employeeAccess && !module.employeeLocked)])),
+    () =>
+      Object.fromEntries(
+        modules.map((module) => [
+          module.id,
+          Boolean(module.employeeAccess && !module.employeeLocked),
+        ]),
+      ),
     [modules],
   );
   const [access, setAccess] = useState<Record<string, boolean>>(initial);
@@ -261,7 +291,8 @@ function ToolsTab({
       <div className="god-section-head">
         <h2>Employee tools</h2>
         <p className="hint">
-          Defaults match employee-safe tools. Identity, company, and access stay admin-only. Check extra tools if people should open them.
+          Defaults match employee-safe tools. Identity, company, and access stay admin-only. Check
+          extra tools if people should open them.
         </p>
       </div>
       <div className="tool-list">
@@ -273,11 +304,19 @@ function ToolsTab({
                 type="checkbox"
                 checked={locked ? false : Boolean(access[module.id])}
                 disabled={locked}
-                onChange={(event) => setAccess((current) => ({ ...current, [module.id]: event.target.checked }))}
+                onChange={(event) =>
+                  setAccess((current) => ({ ...current, [module.id]: event.target.checked }))
+                }
               />
               <span>
                 <strong>{module.name}</strong>
-                <small>{locked ? "Admin only" : module.employeeDefault ? "Usually for employees" : "Off for employees unless you check it"}</small>
+                <small>
+                  {locked
+                    ? "Admin only"
+                    : module.employeeDefault
+                      ? "Usually for employees"
+                      : "Off for employees unless you check it"}
+                </small>
                 <em>{module.description}</em>
               </span>
             </label>
@@ -292,15 +331,32 @@ function ToolsTab({
   );
 }
 
-function StructureTab({ currency, onError }: { currency: string; onError: (value: string) => void }) {
+function StructureTab({
+  currency,
+  onError,
+}: {
+  currency: string;
+  onError: (value: string) => void;
+}) {
   const [pane, setPane] = useState<"departments" | "grades" | "titles">("departments");
   const [departments, setDepartments] = useState<Department[]>([]);
   const [grades, setGrades] = useState<SalaryGrade[]>([]);
   const [titles, setTitles] = useState<Designation[]>([]);
   const [notice, setNotice] = useState("");
   const [dept, setDept] = useState({ name: "", code: "", description: "" });
-  const [grade, setGrade] = useState({ name: "", code: "", minAmount: "", maxAmount: "", description: "" });
-  const [title, setTitle] = useState({ name: "", departmentId: "", salaryGradeId: "", description: "" });
+  const [grade, setGrade] = useState({
+    name: "",
+    code: "",
+    minAmount: "",
+    maxAmount: "",
+    description: "",
+  });
+  const [title, setTitle] = useState({
+    name: "",
+    departmentId: "",
+    salaryGradeId: "",
+    description: "",
+  });
 
   const load = async () => {
     const [deptBody, gradeBody, titleBody] = await Promise.all([
@@ -314,7 +370,9 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
   };
 
   useEffect(() => {
-    void load().catch((err) => onError(err instanceof Error ? err.message : "Could not load structure."));
+    void load().catch((err) =>
+      onError(err instanceof Error ? err.message : "Could not load structure."),
+    );
   }, [onError]);
 
   const after = async (message: string) => {
@@ -365,16 +423,31 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
     <section className="card">
       <div className="god-section-head">
         <h2>Organization structure</h2>
-        <p className="hint">Departments, salary levels, and job titles stay separate so payroll and people can plug in later.</p>
+        <p className="hint">
+          Departments, salary levels, and job titles stay separate so payroll and people can plug in
+          later.
+        </p>
       </div>
       <div className="struct-tabs" role="tablist">
-        <button type="button" className={pane === "departments" ? "is-on" : ""} onClick={() => setPane("departments")}>
+        <button
+          type="button"
+          className={pane === "departments" ? "is-on" : ""}
+          onClick={() => setPane("departments")}
+        >
           Departments
         </button>
-        <button type="button" className={pane === "grades" ? "is-on" : ""} onClick={() => setPane("grades")}>
+        <button
+          type="button"
+          className={pane === "grades" ? "is-on" : ""}
+          onClick={() => setPane("grades")}
+        >
           Salary levels
         </button>
-        <button type="button" className={pane === "titles" ? "is-on" : ""} onClick={() => setPane("titles")}>
+        <button
+          type="button"
+          className={pane === "titles" ? "is-on" : ""}
+          onClick={() => setPane("titles")}
+        >
           Job titles
         </button>
       </div>
@@ -386,16 +459,27 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
             <div className="grid-2">
               <label>
                 Name
-                <input value={dept.name} onChange={(e) => setDept({ ...dept, name: e.target.value })} required />
+                <input
+                  value={dept.name}
+                  onChange={(e) => setDept({ ...dept, name: e.target.value })}
+                  required
+                />
               </label>
               <label>
                 Code
-                <input value={dept.code} onChange={(e) => setDept({ ...dept, code: e.target.value })} placeholder="ENG" />
+                <input
+                  value={dept.code}
+                  onChange={(e) => setDept({ ...dept, code: e.target.value })}
+                  placeholder="ENG"
+                />
               </label>
             </div>
             <label>
               Description
-              <input value={dept.description} onChange={(e) => setDept({ ...dept, description: e.target.value })} />
+              <input
+                value={dept.description}
+                onChange={(e) => setDept({ ...dept, description: e.target.value })}
+              />
             </label>
             <Button type="submit">Add department</Button>
           </form>
@@ -411,7 +495,9 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
                   onClick={() =>
                     void api(`/api/org/departments/${row.id}`, { method: "DELETE" })
                       .then(() => after("Department removed."))
-                      .catch((err) => onError(err instanceof Error ? err.message : "Could not remove."))
+                      .catch((err) =>
+                        onError(err instanceof Error ? err.message : "Could not remove."),
+                      )
                   }
                 >
                   Remove
@@ -428,26 +514,45 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
             <div className="grid-2">
               <label>
                 Level name
-                <input value={grade.name} onChange={(e) => setGrade({ ...grade, name: e.target.value })} placeholder="L3" required />
+                <input
+                  value={grade.name}
+                  onChange={(e) => setGrade({ ...grade, name: e.target.value })}
+                  placeholder="L3"
+                  required
+                />
               </label>
               <label>
                 Code
-                <input value={grade.code} onChange={(e) => setGrade({ ...grade, code: e.target.value })} />
+                <input
+                  value={grade.code}
+                  onChange={(e) => setGrade({ ...grade, code: e.target.value })}
+                />
               </label>
             </div>
             <div className="grid-2">
               <label>
                 Min ({currency})
-                <input inputMode="numeric" value={grade.minAmount} onChange={(e) => setGrade({ ...grade, minAmount: e.target.value })} />
+                <input
+                  inputMode="numeric"
+                  value={grade.minAmount}
+                  onChange={(e) => setGrade({ ...grade, minAmount: e.target.value })}
+                />
               </label>
               <label>
                 Max ({currency})
-                <input inputMode="numeric" value={grade.maxAmount} onChange={(e) => setGrade({ ...grade, maxAmount: e.target.value })} />
+                <input
+                  inputMode="numeric"
+                  value={grade.maxAmount}
+                  onChange={(e) => setGrade({ ...grade, maxAmount: e.target.value })}
+                />
               </label>
             </div>
             <label>
               Description
-              <input value={grade.description} onChange={(e) => setGrade({ ...grade, description: e.target.value })} />
+              <input
+                value={grade.description}
+                onChange={(e) => setGrade({ ...grade, description: e.target.value })}
+              />
             </label>
             <Button type="submit">Add salary level</Button>
           </form>
@@ -457,7 +562,7 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
               <li key={row.id}>
                 <strong>{row.name}</strong>
                 <span>
-                  {row.minAmount != null || row.maxAmount != null
+                  {typeof row.minAmount === "number" || typeof row.maxAmount === "number"
                     ? `${row.currency || currency} ${row.minAmount ?? "—"} – ${row.maxAmount ?? "—"}`
                     : "Range not set"}
                 </span>
@@ -467,7 +572,9 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
                   onClick={() =>
                     void api(`/api/org/salary-grades/${row.id}`, { method: "DELETE" })
                       .then(() => after("Salary level removed."))
-                      .catch((err) => onError(err instanceof Error ? err.message : "Could not remove."))
+                      .catch((err) =>
+                        onError(err instanceof Error ? err.message : "Could not remove."),
+                      )
                   }
                 >
                   Remove
@@ -483,12 +590,19 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
           <form className="inline-add" onSubmit={addTitle}>
             <label>
               Job title
-              <input value={title.name} onChange={(e) => setTitle({ ...title, name: e.target.value })} required />
+              <input
+                value={title.name}
+                onChange={(e) => setTitle({ ...title, name: e.target.value })}
+                required
+              />
             </label>
             <div className="grid-2">
               <label>
                 Department
-                <select value={title.departmentId} onChange={(e) => setTitle({ ...title, departmentId: e.target.value })}>
+                <select
+                  value={title.departmentId}
+                  onChange={(e) => setTitle({ ...title, departmentId: e.target.value })}
+                >
                   <option value="">None</option>
                   {departments.map((row) => (
                     <option key={row.id} value={row.id}>
@@ -499,7 +613,10 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
               </label>
               <label>
                 Salary level
-                <select value={title.salaryGradeId} onChange={(e) => setTitle({ ...title, salaryGradeId: e.target.value })}>
+                <select
+                  value={title.salaryGradeId}
+                  onChange={(e) => setTitle({ ...title, salaryGradeId: e.target.value })}
+                >
                   <option value="">None</option>
                   {grades.map((row) => (
                     <option key={row.id} value={row.id}>
@@ -511,7 +628,10 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
             </div>
             <label>
               Description
-              <input value={title.description} onChange={(e) => setTitle({ ...title, description: e.target.value })} />
+              <input
+                value={title.description}
+                onChange={(e) => setTitle({ ...title, description: e.target.value })}
+              />
             </label>
             <Button type="submit">Add job title</Button>
           </form>
@@ -521,7 +641,8 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
               <li key={row.id}>
                 <strong>{row.name}</strong>
                 <span>
-                  {[row.department?.name, row.salaryGrade?.name].filter(Boolean).join(" · ") || "Unlinked"}
+                  {[row.department?.name, row.salaryGrade?.name].filter(Boolean).join(" · ") ||
+                    "Unlinked"}
                 </span>
                 <button
                   type="button"
@@ -529,7 +650,9 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
                   onClick={() =>
                     void api(`/api/org/designations/${row.id}`, { method: "DELETE" })
                       .then(() => after("Job title removed."))
-                      .catch((err) => onError(err instanceof Error ? err.message : "Could not remove."))
+                      .catch((err) =>
+                        onError(err instanceof Error ? err.message : "Could not remove."),
+                      )
                   }
                 >
                   Remove
@@ -543,7 +666,13 @@ function StructureTab({ currency, onError }: { currency: string; onError: (value
   );
 }
 
-function PeopleTab({ permissions, onError }: { permissions: string[]; onError: (value: string) => void }) {
+function PeopleTab({
+  permissions,
+  onError,
+}: {
+  permissions: string[];
+  onError: (value: string) => void;
+}) {
   const navigate = useNavigate();
   const canInvite = permissions.includes("people.invite");
   const [email, setEmail] = useState("");
@@ -559,20 +688,28 @@ function PeopleTab({ permissions, onError }: { permissions: string[]; onError: (
     ]);
     setPeople(peopleBody.data);
     setOptions(optionsBody.data);
-    if (optionsBody.data.roles[0] && !optionsBody.data.roles.some((role) => role.slug === roleSlug)) {
+    if (
+      optionsBody.data.roles[0] &&
+      !optionsBody.data.roles.some((role) => role.slug === roleSlug)
+    ) {
       setRoleSlug(optionsBody.data.roles[0].slug);
     }
   };
 
   useEffect(() => {
-    void load().catch((err) => onError(err instanceof Error ? err.message : "Could not load people."));
+    void load().catch((err) =>
+      onError(err instanceof Error ? err.message : "Could not load people."),
+    );
   }, [onError]);
 
   const onSubmit = submitHandler(async () => {
-    const body = await api<{ success: true; message: string; data: { id: string } }>("/api/org/employees/invite", {
-      method: "POST",
-      body: JSON.stringify({ email, roleSlug }),
-    });
+    const body = await api<{ success: true; message: string; data: { id: string } }>(
+      "/api/org/employees/invite",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, roleSlug }),
+      },
+    );
     setNotice(body.message);
     setEmail("");
     if (body.data?.id) {
@@ -588,7 +725,10 @@ function PeopleTab({ permissions, onError }: { permissions: string[]; onError: (
         <form className="card" onSubmit={onSubmit}>
           <div className="god-section-head">
             <h2>Onboard someone</h2>
-            <p className="hint">Admin can invite HR or employees. HR can invite employees. They get an email to join, then you can fill their profile.</p>
+            <p className="hint">
+              Admin can invite HR or employees. HR can invite employees. They get an email to join,
+              then you can fill their profile.
+            </p>
           </div>
           <label>
             Email
@@ -597,7 +737,10 @@ function PeopleTab({ permissions, onError }: { permissions: string[]; onError: (
           <label>
             Role
             <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)}>
-              {(options?.roles.length ? options.roles : [{ slug: "employee", name: "Employee", description: "" }]).map((role) => (
+              {(options?.roles.length
+                ? options.roles
+                : [{ slug: "employee", name: "Employee", description: "" }]
+              ).map((role) => (
                 <option key={role.slug} value={role.slug}>
                   {role.name}
                 </option>
@@ -610,7 +753,10 @@ function PeopleTab({ permissions, onError }: { permissions: string[]; onError: (
       ) : null}
       <section className="card">
         <h2>People</h2>
-        <p className="hint">Open a person or a pending invite to edit employee ID, personal details, department, and tools.</p>
+        <p className="hint">
+          Open a person or a pending invite to edit employee ID, personal details, department, and
+          tools.
+        </p>
         <ul className="org-list">
           {people.members.map((member) => (
             <li key={member.id}>

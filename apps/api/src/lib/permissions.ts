@@ -36,7 +36,13 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     name: "HR",
     description: "Onboard people, edit profiles, assign departments, and grant employee tools.",
     isSystem: true,
-    permissions: ["people.read", "people.invite", "people.edit", "people.tools", "structure.manage"],
+    permissions: [
+      "people.read",
+      "people.invite",
+      "people.edit",
+      "people.tools",
+      "structure.manage",
+    ],
   },
   {
     slug: "employee",
@@ -47,7 +53,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   },
 ];
 
-export const roleName = (slug: string) => ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
+export const roleName = (slug: string) =>
+  ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
 
 export const hasPermission = (granted: string[] | undefined, permission: Permission) =>
   Boolean(granted?.includes(permission));

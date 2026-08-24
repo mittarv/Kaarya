@@ -36,7 +36,9 @@ export default function OrgOnboardPage() {
           navigate("/app", { replace: true });
         }
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load organization."));
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Could not load organization."),
+      );
   }, [navigate, user?.colorScheme, user?.memberships?.[0]?.organization.id]);
 
   const onContinue = submitHandler(async () => {
@@ -51,17 +53,24 @@ export default function OrgOnboardPage() {
     setSaving(true);
     try {
       if (form.logoDataUrl) {
-        const logo = await api<{ success: true; data: { logoUrl: string } }>("/api/org/profile/logo", {
-          method: "POST",
-          body: JSON.stringify({ dataUrl: form.logoDataUrl }),
-        });
+        const logo = await api<{ success: true; data: { logoUrl: string } }>(
+          "/api/org/profile/logo",
+          {
+            method: "POST",
+            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
+          },
+        );
         patchStoredOrg({ logoUrl: logo.data.logoUrl });
       }
       await api("/api/org/profile", {
         method: "PATCH",
         body: JSON.stringify({ ...companyPayload(form), onboardingComplete: true }),
       });
-      patchStoredOrg({ onboardingComplete: true, cin: form.cin.trim(), legalName: form.legalName.trim() });
+      patchStoredOrg({
+        onboardingComplete: true,
+        cin: form.cin.trim(),
+        legalName: form.legalName.trim(),
+      });
       await refreshSession();
       navigate("/app");
     } finally {
@@ -72,7 +81,11 @@ export default function OrgOnboardPage() {
   return (
     <div className="app-shell org-workspace">
       <SiteHeader
-        badge={workspace?.organization.name || user?.memberships?.[0]?.organization.name || "Organization"}
+        badge={
+          workspace?.organization.name ||
+          user?.memberships?.[0]?.organization.name ||
+          "Organization"
+        }
         cta={
           <Button
             variant="ghost"
@@ -90,7 +103,8 @@ export default function OrgOnboardPage() {
           <p className="eyebrow">Company details + CIN</p>
           <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
           <p className="lede">
-            Legal name and CIN are required before you can open the dashboard. Other details are saved and restored if you leave and come back.
+            Legal name and CIN are required before you can open the dashboard. Other details are
+            saved and restored if you leave and come back.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>

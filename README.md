@@ -13,11 +13,11 @@ This is the **monorepo**. The API, organization app, and instance superadmin app
 
 ## Who signs in where
 
-| App | Port | Who |
-| --- | --- | --- |
+| App                                | Port | Who                                                               |
+| ---------------------------------- | ---- | ----------------------------------------------------------------- |
 | **Superadmin** (`apps/superadmin`) | 3001 | Instance superadmin — first-run setup, SMTP, create organizations |
-| **Organization** (`apps/web`) | 3000 | Org **admin** (CEO), HR, and employees |
-| **API** (`apps/api`) | 4000 | Shared HTTP API |
+| **Organization** (`apps/web`)      | 3000 | Org **admin** (CEO), HR, and employees                            |
+| **API** (`apps/api`)               | 4000 | Shared HTTP API                                                   |
 
 **Superadmin** is the person who ran this install. **Admin** is the organization owner inside a customer workspace. Those are different roles — that is why the instance app is not called admin.
 

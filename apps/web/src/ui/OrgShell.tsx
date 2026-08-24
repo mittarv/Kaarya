@@ -41,7 +41,12 @@ export default function OrgShell({ orgName, logoUrl, userName, nav = [], childre
         {nav.length ? (
           <nav className="org-nav" aria-label="Organization">
             {nav.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? "is-on" : "")}>
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => (isActive ? "is-on" : "")}
+              >
                 {item.label}
               </NavLink>
             ))}
