@@ -1,0 +1,23 @@
+{
+  "name": "@hrms/services",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hrms/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@hrms/config": "workspace:*",
+    "oxlint": "^1.79.0",
+    "typescript": "^7.0.2"
+  }
+}

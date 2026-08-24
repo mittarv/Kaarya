@@ -1,0 +1,460 @@
+// HRMS data model.
+//
+// Conventions (see CONTRIBUTING.md for the reasoning):
+//   - Primary keys are UUIDv7 in CHAR(36). Time-ordered, so InnoDB still appends
+//     rather than splitting pages. AuditLog uses BIGINT because it is high volume.
+//   - No nullable column ever participates in a unique index. MySQL treats NULLs
+//     as distinct, so `UNIQUE(org_id, key)` with a nullable org_id would silently
+//     permit duplicates. Instance- and organization-scoped settings therefore live
+//     in separate tables rather than one table with a nullable discriminator.
+//   - No soft deletes. Business codes are never reused, which matters for audit
+//     trails and avoids the same NULL-in-unique-index trap.
+//   - Timestamps are DATETIME(3) and always stored in UTC.
+//   - "Who did this" columns (createdById, grantedById, actorUserId) are plain
+//     columns with no foreign key: audit trails must survive user deletion
+//     unchanged rather than being nulled out by a cascade.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------------------------------------------------------------------------
+// Instance
+// ---------------------------------------------------------------------------
+
+/// A single installation. Exactly one row, enforced by the unique `singleton`
+/// column: a second insert collides on the index instead of racing through an
+/// application-level existence check during first-run setup.
+model Instance {
+  id                      String   @id @default(uuid(7)) @db.Char(36)
+  singleton               Int      @unique @default(1)
+  instanceName            String?  @db.VarChar(255)
+  isSetupDone             Boolean  @default(false)
+  isTelemetryEnabled      Boolean  @default(true)
+  allowSignup             Boolean  @default(false)
+  allowOrgCreationByUsers Boolean  @default(false)
+  createdAt               DateTime @default(now()) @db.DateTime(3)
+  updatedAt               DateTime @updatedAt @db.DateTime(3)
+
+  emailSetting  InstanceEmailSetting?
+  authProviders InstanceAuthProvider[]
+
+  @@map("instances")
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+/// Global identity. One row per email address across the whole instance, with
+/// organization access expressed through OrganizationMember, so one person can
+/// belong to several organizations.
+model User {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  email           String    @unique @db.VarChar(320)
+  passwordHash    String?   @db.VarChar(255) // null for OAuth-only accounts
+  firstName       String?   @db.VarChar(100)
+  lastName        String?   @db.VarChar(100)
+  avatarUrl       String?   @db.VarChar(500)
+  isInstanceAdmin Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  emailVerifiedAt DateTime? @db.DateTime(3)
+  lastLoginAt     DateTime? @db.DateTime(3)
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+
+  memberships        OrganizationMember[]
+  sessions           Session[]
+  verificationTokens VerificationToken[]
+
+  @@index([isInstanceAdmin])
+  @@map("users")
+}
+
+/// One row per issued refresh token. `familyId` ties a rotation lineage
+/// together: refreshing revokes the old row and issues a new one in the same
+/// family, and presenting an already-revoked token means replay, so the whole
+/// family is revoked. This is also what makes instant offboarding possible
+/// despite short-lived JWT access tokens.
+model Session {
+  id               String    @id @default(uuid(7)) @db.Char(36)
+  userId           String    @db.Char(36)
+  familyId         String    @db.Char(36)
+  refreshTokenHash Bytes     @unique @db.Binary(32) // SHA-256, never the raw token
+  expiresAt        DateTime  @db.DateTime(3)
+  revokedAt        DateTime? @db.DateTime(3)
+  replacedById     String?   @db.Char(36)
+  ipAddress        String?   @db.VarChar(45)
+  userAgent        String?   @db.VarChar(512)
+  createdAt        DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  id         String                @id @default(uuid(7)) @db.Char(36)
+  userId     String                @db.Char(36)
+  type       VerificationTokenType
+  tokenHash  Bytes                 @unique @db.Binary(32)
+  expiresAt  DateTime              @db.DateTime(3)
+  consumedAt DateTime?             @db.DateTime(3)
+  createdAt  DateTime              @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("verification_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy
+// ---------------------------------------------------------------------------
+
+/// A customer account. Routed as /:slug, so `slug` is capped at 63 characters
+/// to stay a valid DNS label should subdomains ever be added.
+model Organization {
+  id          String             @id @default(uuid(7)) @db.Char(36)
+  name        String             @db.VarChar(255)
+  slug        String             @unique @db.VarChar(63)
+  status      OrganizationStatus @default(ACTIVE)
+  logoUrl     String?            @db.VarChar(500)
+  createdById String?            @db.Char(36)
+  createdAt   DateTime           @default(now()) @db.DateTime(3)
+  updatedAt   DateTime           @updatedAt @db.DateTime(3)
+
+  members       OrganizationMember[]
+  entities      Entity[]
+  roles         Role[]
+  invitations   Invitation[]
+  emailSetting  OrganizationEmailSetting?
+  authProviders OrganizationAuthProvider[]
+
+  @@map("organizations")
+}
+
+/// Membership carries no role column of its own: a member's effective
+/// permissions are the union over their MemberRole rows.
+model OrganizationMember {
+  id             String       @id @default(uuid(7)) @db.Char(36)
+  organizationId String       @db.Char(36)
+  userId         String       @db.Char(36)
+  status         MemberStatus @default(ACTIVE)
+  joinedAt       DateTime     @default(now()) @db.DateTime(3)
+  updatedAt      DateTime     @updatedAt @db.DateTime(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles        MemberRole[]
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+/// A legal employer inside an organization. A group with two legal companies is
+/// one organization with two entities. Every future HR table carries entityId.
+model Entity {
+  id                   String       @id @default(uuid(7)) @db.Char(36)
+  organizationId       String       @db.Char(36)
+  legalName            String       @db.VarChar(255)
+  displayName          String?      @db.VarChar(255)
+  code                 String       @db.VarChar(50)
+  countryCode          String       @db.Char(2) // ISO 3166-1 alpha-2
+  currencyCode         String       @db.Char(3) // ISO 4217
+  timezone             String       @db.VarChar(64) // IANA, e.g. Asia/Kolkata
+  fiscalYearStartMonth Int          @db.TinyInt // 1-12
+  addressLine1         String?      @db.VarChar(255)
+  addressLine2         String?      @db.VarChar(255)
+  city                 String?      @db.VarChar(100)
+  state                String?      @db.VarChar(100)
+  postalCode           String?      @db.VarChar(20)
+  status               EntityStatus @default(ACTIVE)
+  createdAt            DateTime     @default(now()) @db.DateTime(3)
+  updatedAt            DateTime     @updatedAt @db.DateTime(3)
+
+  organization  Organization         @relation(fields: [organizationId], references: [id])
+  registrations EntityRegistration[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("entities")
+}
+
+/// Country-specific statutory identifiers (PAN, TAN, GSTIN, PF, ESI, EIN...).
+/// Separate rows rather than a JSON column because these are individually
+/// validated and searched, which JSON in MySQL only supports via a generated
+/// column plus an index per field.
+model EntityRegistration {
+  id        String   @id @default(uuid(7)) @db.Char(36)
+  entityId  String   @db.Char(36)
+  type      String   @db.VarChar(50)
+  value     String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, type])
+  @@map("entity_registrations")
+}
+
+// ---------------------------------------------------------------------------
+// Access control
+// ---------------------------------------------------------------------------
+
+/// Defined by application code and seeded on migrate; customers can bundle
+/// permissions into roles but cannot invent new ones. `resource`, `action` and
+/// `category` exist so the permission matrix UI can render itself without a
+/// hardcoded frontend list.
+model Permission {
+  id          String   @id @default(uuid(7)) @db.Char(36)
+  key         String   @unique @db.VarChar(100) // "entity:create"
+  resource    String   @db.VarChar(50)
+  action      String   @db.VarChar(50)
+  label       String   @db.VarChar(150)
+  category    String   @db.VarChar(50)
+  isSensitive Boolean  @default(false) // gates field-level access
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+
+  roles RolePermission[]
+
+  @@index([resource])
+  @@map("permissions")
+}
+
+/// Roles belong to an organization. System roles are copied into each new
+/// organization from templates in code, which avoids a global-vs-local nullable
+/// organizationId and means shipping a new template never silently changes an
+/// existing customer's permissions.
+model Role {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  organizationId String   @db.Char(36)
+  key            String   @db.VarChar(50)
+  name           String   @db.VarChar(100)
+  description    String?  @db.VarChar(500)
+  isSystem       Boolean  @default(false) // cannot be renamed or deleted
+  isDefault      Boolean  @default(false) // granted to new members
+  rank           Int      @default(0) // you may only grant roles at or below your own rank
+  createdAt      DateTime @default(now()) @db.DateTime(3)
+  updatedAt      DateTime @updatedAt @db.DateTime(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  RolePermission[]
+  assignments  MemberRole[]
+
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+/// Scope sits here rather than on MemberRole so a single role can say "read
+/// every employee but only edit my own team", and so it composes with
+/// field-level permissions such as `employee.salary:read`.
+model RolePermission {
+  roleId       String    @db.Char(36)
+  permissionId String    @db.Char(36)
+  scope        DataScope @default(ALL)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model MemberRole {
+  id          String   @id @default(uuid(7)) @db.Char(36)
+  memberId    String   @db.Char(36)
+  roleId      String   @db.Char(36)
+  grantedById String?  @db.Char(36)
+  grantedAt   DateTime @default(now()) @db.DateTime(3)
+
+  member OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role   Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, roleId])
+  @@index([roleId])
+  @@map("member_roles")
+}
+
+model Invitation {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  organizationId String    @db.Char(36)
+  email          String    @db.VarChar(320)
+  roleId         String    @db.Char(36)
+  tokenHash      Bytes     @unique @db.Binary(32)
+  invitedById    String?   @db.Char(36)
+  expiresAt      DateTime  @db.DateTime(3)
+  acceptedAt     DateTime? @db.DateTime(3)
+  revokedAt      DateTime? @db.DateTime(3)
+  createdAt      DateTime  @default(now()) @db.DateTime(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // "One pending invite per email" is enforced in a transaction rather than by a
+  // unique index: MySQL has no partial indexes, so it cannot express uniqueness
+  // over only the rows where acceptedAt and revokedAt are still null.
+  @@index([organizationId, email])
+  @@map("invitations")
+}
+
+// ---------------------------------------------------------------------------
+// Configuration
+//
+// Resolution order at call time is organization setting, then instance setting,
+// then environment. Secrets are AES-256-GCM ciphertext (iv + auth tag + payload)
+// keyed from CONFIG_ENCRYPTION_KEY; `keyVersion` exists so keys can be rotated.
+// The API never returns them, only a masked value and an isConfigured flag.
+// ---------------------------------------------------------------------------
+
+model InstanceEmailSetting {
+  id             String         @id @default(uuid(7)) @db.Char(36)
+  instanceId     String         @unique @db.Char(36)
+  host           String         @db.VarChar(255)
+  port           Int
+  encryption     SmtpEncryption @default(STARTTLS)
+  username       String?        @db.VarChar(255)
+  passwordCipher Bytes?         @db.Blob
+  keyVersion     Int            @default(1)
+  fromEmail      String         @db.VarChar(320)
+  fromName       String?        @db.VarChar(255)
+  isEnabled      Boolean        @default(false)
+  lastTestedAt   DateTime?      @db.DateTime(3)
+  lastTestError  String?        @db.Text
+  updatedAt      DateTime       @updatedAt @db.DateTime(3)
+
+  instance Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@map("instance_email_settings")
+}
+
+model OrganizationEmailSetting {
+  id             String         @id @default(uuid(7)) @db.Char(36)
+  organizationId String         @unique @db.Char(36)
+  host           String         @db.VarChar(255)
+  port           Int
+  encryption     SmtpEncryption @default(STARTTLS)
+  username       String?        @db.VarChar(255)
+  passwordCipher Bytes?         @db.Blob
+  keyVersion     Int            @default(1)
+  fromEmail      String         @db.VarChar(320)
+  fromName       String?        @db.VarChar(255)
+  isEnabled      Boolean        @default(false)
+  lastTestedAt   DateTime?      @db.DateTime(3)
+  lastTestError  String?        @db.Text
+  updatedAt      DateTime       @updatedAt @db.DateTime(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_email_settings")
+}
+
+model InstanceAuthProvider {
+  id                 String           @id @default(uuid(7)) @db.Char(36)
+  instanceId         String           @db.Char(36)
+  provider           AuthProviderKind
+  clientId           String           @db.VarChar(255)
+  clientSecretCipher Bytes            @db.Blob
+  keyVersion         Int              @default(1)
+  allowedDomains     String?          @db.VarChar(500) // comma-separated
+  isEnabled          Boolean          @default(false)
+  updatedAt          DateTime         @updatedAt @db.DateTime(3)
+
+  instance Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, provider])
+  @@map("instance_auth_providers")
+}
+
+model OrganizationAuthProvider {
+  id                 String           @id @default(uuid(7)) @db.Char(36)
+  organizationId     String           @db.Char(36)
+  provider           AuthProviderKind
+  clientId           String           @db.VarChar(255)
+  clientSecretCipher Bytes            @db.Blob
+  keyVersion         Int              @default(1)
+  allowedDomains     String?          @db.VarChar(500)
+  isEnabled          Boolean          @default(false)
+  updatedAt          DateTime         @updatedAt @db.DateTime(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider])
+  @@map("organization_auth_providers")
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+/// BIGINT primary key rather than UUID: this is the one v1 table that grows
+/// without bound, and it is append-only so a sequential key is ideal.
+model AuditLog {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String?  @db.Char(36)
+  actorUserId    String?  @db.Char(36)
+  action         String   @db.VarChar(100) // "entity.created"
+  targetType     String   @db.VarChar(50)
+  targetId       String?  @db.Char(36)
+  ipAddress      String?  @db.VarChar(45)
+  userAgent      String?  @db.VarChar(512)
+  metadata       Json?
+  createdAt      DateTime @default(now()) @db.DateTime(3)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MemberStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum EntityStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SmtpEncryption {
+  NONE
+  STARTTLS
+  TLS
+}
+
+enum AuthProviderKind {
+  GOOGLE
+}
+
+enum VerificationTokenType {
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+/// Deliberately minimal. DEPARTMENT, SELF_AND_REPORTS and any site-based scope
+/// get appended when the employee module forces the question; appending values
+/// to a MySQL 8 enum is an in-place ALTER.
+enum DataScope {
+  ALL
+  SELF
+}

@@ -1,0 +1,44 @@
+# Notes for AI agents
+
+Read `CONTRIBUTING.md` first — it holds the reasoning behind the conventions
+below, and most of them exist because of a specific failure mode.
+
+## Things that will look like mistakes but are not
+
+- **`.js` extensions on relative imports in `apps/api`.** ESM with
+  `moduleResolution: NodeNext`. `import { x } from "./y.js"` resolves `y.ts`.
+  Do not "fix" these.
+- **`singleton Int @unique @default(1)` on `Instance`.** MySQL cannot express
+  "at most one row" and has no partial indexes, so a constant column with a
+  unique index does it. This is what makes first-run setup safe against two
+  concurrent requests.
+- **Near-duplicate tables** (`instance_email_settings` /
+  `organization_email_settings`). Merging them requires a nullable
+  discriminator, and MySQL treats NULLs in a unique index as distinct, which
+  would silently allow duplicates. Do not consolidate them.
+- **No `deleted_at` anywhere.** Soft deletes are deliberately not used; see
+  `CONTRIBUTING.md`.
+- **TypeScript 7.** Do not add tooling that imports the compiler as a library
+  (`typescript-eslint`, webpack loaders, ts-morph). There is no stable
+  programmatic API until 7.1.
+
+## Hard rules
+
+1. Guard routes with `requirePermission("resource:action")`. Never branch on a
+   role name.
+2. Return responses through `serialize(...)`. Never hand a database record
+   straight to `res.json()`.
+3. Every tenant-scoped query filters on `organizationId` from the authenticated
+   context, never from request input.
+4. New permissions go in `apps/api/src/lib/permissions.ts`.
+5. Never log or return a secret. Check `logger.ts` redaction when adding a field
+   that holds one.
+
+## Verifying a change
+
+```bash
+pnpm check    # format, lint, typecheck
+pnpm build
+```
+
+`pnpm db:migrate` needs MySQL running via `docker compose up -d`.

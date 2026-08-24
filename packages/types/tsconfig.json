@@ -1,0 +1,5 @@
+{
+  "extends": "@hrms/config/tsconfig/dom.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules"]
+}

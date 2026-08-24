@@ -1,0 +1,19 @@
+/* Shared design tokens for @hrms/web and @hrms/admin.
+   Tailwind v4 is configured in CSS, so this file is the single source of truth
+   for colours and radii across both frontends. Each app imports "tailwindcss"
+   itself so that Tailwind's source detection resolves against the app, not
+   against node_modules. */
+@theme {
+  --color-brand-50: oklch(0.97 0.014 254);
+  --color-brand-100: oklch(0.93 0.032 255);
+  --color-brand-200: oklch(0.88 0.059 254);
+  --color-brand-300: oklch(0.81 0.101 252);
+  --color-brand-400: oklch(0.71 0.143 254);
+  --color-brand-500: oklch(0.62 0.184 260);
+  --color-brand-600: oklch(0.55 0.203 263);
+  --color-brand-700: oklch(0.49 0.191 264);
+  --color-brand-800: oklch(0.42 0.161 266);
+  --color-brand-900: oklch(0.38 0.132 266);
+
+  --radius-card: 0.75rem;
+}

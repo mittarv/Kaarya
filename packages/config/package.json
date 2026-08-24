@@ -1,0 +1,17 @@
+{
+  "name": "@hrms/config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "files": [
+    "tsconfig",
+    "tailwind"
+  ],
+  "exports": {
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/dom.json": "./tsconfig/dom.json",
+    "./tsconfig/react.json": "./tsconfig/react.json",
+    "./tailwind/preset.css": "./tailwind/preset.css"
+  }
+}
