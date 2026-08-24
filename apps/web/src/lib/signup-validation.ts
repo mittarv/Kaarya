@@ -46,7 +46,9 @@ export const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
 export const normalizeOrganizationName = (value: string) => value.trim().replace(/\s+/g, " ");
 
-export const validateSignup = (input: SignupInput): { errors: SignupFieldError[]; values: ValidSignup } => {
+export const validateSignup = (
+  input: SignupInput,
+): { errors: SignupFieldError[]; values: ValidSignup } => {
   const emailRaw = asString(input.email);
   const password = asString(input.password);
   const organizationRaw = asString(input.organizationName);
@@ -79,4 +81,6 @@ export const validateSignup = (input: SignupInput): { errors: SignupFieldError[]
 };
 
 export const fieldErrors = (errors: SignupFieldError[]) =>
-  Object.fromEntries(errors.map((error) => [error.field, error.message])) as Partial<Record<SignupField, string>>;
+  Object.fromEntries(errors.map((error) => [error.field, error.message])) as Partial<
+    Record<SignupField, string>
+  >;

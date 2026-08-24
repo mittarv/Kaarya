@@ -11,7 +11,9 @@ const TYPES: Record<string, string> = {
 };
 
 export const saveOrgLogo = async (organizationId: string, dataUrl: string) => {
-  const match = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/i.exec(dataUrl.replace(/\s/g, ""));
+  const match = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/i.exec(
+    dataUrl.replace(/\s/g, ""),
+  );
   if (!match) {
     throw new Error("Logo must be a PNG, JPEG, WebP, or SVG.");
   }

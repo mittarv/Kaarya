@@ -24,7 +24,9 @@ export function useColorCatalog() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<{ success: true; data: { catalog: ColorTokenDef[]; presets: Preset[] } }>("/api/catalog/colors")
+    api<{ success: true; data: { catalog: ColorTokenDef[]; presets: Preset[] } }>(
+      "/api/catalog/colors",
+    )
       .then((body) => {
         setCatalog(body.data.catalog);
         setPresets(body.data.presets);
@@ -38,7 +40,9 @@ export function useColorCatalog() {
 export function useModuleCatalog() {
   const [modules, setModules] = useState<HrmsModule[]>([]);
   useEffect(() => {
-    void api<{ success: true; data: HrmsModule[] }>("/api/catalog/modules").then((body) => setModules(body.data));
+    void api<{ success: true; data: HrmsModule[] }>("/api/catalog/modules").then((body) =>
+      setModules(body.data),
+    );
   }, []);
   return modules;
 }

@@ -5,9 +5,19 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-export default function Button({ variant = "primary", className = "", children, type = "button", ...props }: Props) {
+export default function Button({
+  variant = "primary",
+  className = "",
+  children,
+  type = "button",
+  ...props
+}: Props) {
   return (
-    <button type={type} className={`btn ${variant === "ghost" ? "ghost" : ""} ${className}`.trim()} {...props}>
+    <button
+      type={type}
+      className={`btn ${variant === "ghost" ? "ghost" : ""} ${className}`.trim()}
+      {...props}
+    >
       {children}
     </button>
   );

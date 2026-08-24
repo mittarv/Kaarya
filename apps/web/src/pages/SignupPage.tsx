@@ -60,12 +60,17 @@ export default function SignupPage() {
     setBusy(true);
     track("admin_signup_submitted");
     try {
-      const body = await registerRequest(result.values.email, result.values.password, result.values.organizationName);
+      const body = await registerRequest(
+        result.values.email,
+        result.values.password,
+        result.values.organizationName,
+      );
       clearSignupDraft();
       track("admin_signup_success");
       navigate(acceptSession(body.data.token, body.data.user), { replace: true });
     } catch (err) {
-      const error = err instanceof ApiError ? err : new ApiError(SIGNUP_MESSAGES.generic, 0, "unknown");
+      const error =
+        err instanceof ApiError ? err : new ApiError(SIGNUP_MESSAGES.generic, 0, "unknown");
       if (error.code === "duplicate_email") {
         setDuplicateEmail(true);
         setErrors({ email: SIGNUP_MESSAGES.emailExists });
@@ -99,7 +104,10 @@ export default function SignupPage() {
           Create your
           <span> organization admin account.</span>
         </h1>
-        <p className="lede">Register with your work email, a password, and your organization name. Company details come next.</p>
+        <p className="lede">
+          Register with your work email, a password, and your organization name. Company details
+          come next.
+        </p>
         <HeroArt />
       </section>
       <section className="auth-panel">
@@ -125,7 +133,11 @@ export default function SignupPage() {
                 setDuplicateEmail(false);
               }}
               onBlur={() => {
-                const result = validateSignup({ email, password: password || "xxxxxxxx", organizationName: organizationName || "AB" });
+                const result = validateSignup({
+                  email,
+                  password: password || "xxxxxxxx",
+                  organizationName: organizationName || "AB",
+                });
                 setErrors((current) => ({ ...current, email: fieldErrors(result.errors).email }));
               }}
               aria-invalid={Boolean(errors.email)}
@@ -159,14 +171,24 @@ export default function SignupPage() {
                 onChange={(event) => {
                   markStarted();
                   setPassword(event.target.value);
-                  if (errors.password) setErrors((current) => ({ ...current, password: undefined }));
+                  if (errors.password)
+                    setErrors((current) => ({ ...current, password: undefined }));
                 }}
                 onBlur={() => {
-                  const result = validateSignup({ email: email || "a@b.co", password, organizationName: organizationName || "AB" });
-                  setErrors((current) => ({ ...current, password: fieldErrors(result.errors).password }));
+                  const result = validateSignup({
+                    email: email || "a@b.co",
+                    password,
+                    organizationName: organizationName || "AB",
+                  });
+                  setErrors((current) => ({
+                    ...current,
+                    password: fieldErrors(result.errors).password,
+                  }));
                 }}
                 aria-invalid={Boolean(errors.password)}
-                aria-describedby={errors.password ? "signup-password-error" : "signup-password-hint"}
+                aria-describedby={
+                  errors.password ? "signup-password-error" : "signup-password-hint"
+                }
                 required
                 minLength={8}
               />
@@ -203,11 +225,19 @@ export default function SignupPage() {
                 markStarted();
                 setOrganizationName(event.target.value);
                 writeSignupDraft({ email, organizationName: event.target.value });
-                if (errors.organizationName) setErrors((current) => ({ ...current, organizationName: undefined }));
+                if (errors.organizationName)
+                  setErrors((current) => ({ ...current, organizationName: undefined }));
               }}
               onBlur={() => {
-                const result = validateSignup({ email: email || "a@b.co", password: password || "xxxxxxxx", organizationName });
-                setErrors((current) => ({ ...current, organizationName: fieldErrors(result.errors).organizationName }));
+                const result = validateSignup({
+                  email: email || "a@b.co",
+                  password: password || "xxxxxxxx",
+                  organizationName,
+                });
+                setErrors((current) => ({
+                  ...current,
+                  organizationName: fieldErrors(result.errors).organizationName,
+                }));
               }}
               aria-invalid={Boolean(errors.organizationName)}
               aria-describedby={errors.organizationName ? "signup-org-error" : undefined}

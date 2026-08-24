@@ -11,7 +11,13 @@ type Props = {
   applyToDocument?: boolean;
 };
 
-export default function ColorPalette({ catalog, presets, value, onChange, applyToDocument = false }: Props) {
+export default function ColorPalette({
+  catalog,
+  presets,
+  value,
+  onChange,
+  applyToDocument = false,
+}: Props) {
   const scheme = useMemo(() => liveScheme(value, catalog), [value, catalog]);
 
   useEffect(() => {

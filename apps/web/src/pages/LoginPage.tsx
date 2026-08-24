@@ -75,7 +75,12 @@ export default function LoginPage() {
         <HeroArt />
       </section>
       <section className="auth-panel">
-        <form className="card" onSubmit={!methods ? onLookup : methods.password ? onPassword : (event) => event.preventDefault()}>
+        <form
+          className="card"
+          onSubmit={
+            !methods ? onLookup : methods.password ? onPassword : (event) => event.preventDefault()
+          }
+        >
           <p className="eyebrow">Welcome back</p>
           <h2>Sign in</h2>
           <label>
@@ -95,7 +100,11 @@ export default function LoginPage() {
           {methods?.organizationName ? (
             <p className="hint">
               {methods.organizationName}
-              {googleOnly ? " — Google sign-in only." : both ? " — Google or password." : " — email and password."}
+              {googleOnly
+                ? " — Google sign-in only."
+                : both
+                  ? " — Google or password."
+                  : " — email and password."}
             </p>
           ) : null}
           {methods?.password ? (

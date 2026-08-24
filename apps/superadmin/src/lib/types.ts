@@ -185,4 +185,3 @@ export type Designation = {
   department?: Department | null;
   salaryGrade?: SalaryGrade | null;
 };
-

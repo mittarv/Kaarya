@@ -36,7 +36,10 @@ instanceRouter.get("/smtp", requireAuth, requireSuperadmin, async (_req, res) =>
 instanceRouter.put("/smtp", requireAuth, requireSuperadmin, async (req: AuthedRequest, res) => {
   const parsed = smtpSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid SMTP settings." });
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid SMTP settings.",
+    });
     return;
   }
 

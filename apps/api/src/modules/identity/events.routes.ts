@@ -30,7 +30,8 @@ eventsRouter.post("/", limiter, (req, res) => {
     return;
   }
 
-  const raw = req.body?.properties && typeof req.body.properties === "object" ? req.body.properties : {};
+  const raw =
+    req.body?.properties && typeof req.body.properties === "object" ? req.body.properties : {};
   const properties = Object.fromEntries(
     Object.entries(raw as Record<string, unknown>).filter(([key]) => !SENSITIVE.test(key)),
   );

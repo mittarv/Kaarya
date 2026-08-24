@@ -49,8 +49,8 @@ export default function IntroPage() {
         <p className="eyebrow">From the makers of Mitt Arv</p>
         <h2>Mitt Arv means My Legacy in Swedish.</h2>
         <p className="lede">
-          We build tools that keep what matters safe. HRMS is how we look after the people who
-          build that legacy at work — one API, two apps, yours to host.
+          We build tools that keep what matters safe. HRMS is how we look after the people who build
+          that legacy at work — one API, two apps, yours to host.
         </p>
       </section>
 
@@ -61,17 +61,26 @@ export default function IntroPage() {
           <li>
             <span>01</span>
             <h3>Instance</h3>
-            <p>This install. The first account is Instance Superadmin: SMTP, signup policy, and the list of organizations.</p>
+            <p>
+              This install. The first account is Instance Superadmin: SMTP, signup policy, and the
+              list of organizations.
+            </p>
           </li>
           <li>
             <span>02</span>
             <h3>Organization</h3>
-            <p>A company account. Branding, org admins, and invited users live here — like a Plane workspace.</p>
+            <p>
+              A company account. Branding, org admins, and invited users live here — like a Plane
+              workspace.
+            </p>
           </li>
           <li>
             <span>03</span>
             <h3>Entity</h3>
-            <p>A legal employer inside that org. Payroll, leave calendars, and contracts sit on the entity, not the instance.</p>
+            <p>
+              A legal employer inside that org. Payroll, leave calendars, and contracts sit on the
+              entity, not the instance.
+            </p>
           </li>
         </ol>
       </section>
@@ -82,7 +91,10 @@ export default function IntroPage() {
         <div className="intro-why-grid">
           <article>
             <h3>Self-hosted</h3>
-            <p>One Compose file. Postgres, Redis, and object storage on a laptop — no cloud bus required.</p>
+            <p>
+              One Compose file. Postgres, Redis, and object storage on a laptop — no cloud bus
+              required.
+            </p>
           </article>
           <article>
             <h3>Modular</h3>
@@ -90,7 +102,10 @@ export default function IntroPage() {
           </article>
           <article>
             <h3>Open source</h3>
-            <p>AGPL-3.0-or-later. Inspect it, extend it, and keep the same architecture for a commercial edition later.</p>
+            <p>
+              AGPL-3.0-or-later. Inspect it, extend it, and keep the same architecture for a
+              commercial edition later.
+            </p>
           </article>
         </div>
       </section>
@@ -98,7 +113,10 @@ export default function IntroPage() {
       <section className="intro-cta">
         <p className="eyebrow">Secure this instance</p>
         <h2>Create the Instance Superadmin next.</h2>
-        <p className="lede">Email and password for whoever ran this install. SMTP and organizations come after, in Superadmin.</p>
+        <p className="lede">
+          Email and password for whoever ran this install. SMTP and organizations come after, in
+          Superadmin.
+        </p>
         <div className="hero-actions">
           <Button onClick={startSetup}>Begin setup</Button>
           <Button variant="ghost" onClick={startLogin}>

@@ -57,7 +57,9 @@ export default function SetupPage({ setupComplete = false }: { setupComplete?: b
 
   const goTo = (next: StepId) => {
     setStep(next);
-    if (STEPS.findIndex((item) => item.id === next) > STEPS.findIndex((item) => item.id === unlocked)) {
+    if (
+      STEPS.findIndex((item) => item.id === next) > STEPS.findIndex((item) => item.id === unlocked)
+    ) {
       setUnlocked(next);
     }
   };
@@ -76,24 +78,27 @@ export default function SetupPage({ setupComplete = false }: { setupComplete?: b
   const onCreate = submitHandler(async () => {
     setSaving(true);
     try {
-      const body = await api<{ success: true; data: { token: string; user: User } }>("/api/setup/complete", {
-        method: "POST",
-        body: JSON.stringify({
-          email: form.email,
-          password: form.password,
-          firstName: form.firstName,
-          lastName: form.lastName,
-          phone: form.phone,
-          smtp: {
-            host: form.smtpHost,
-            port: Number(form.smtpPort),
-            username: form.smtpUsername || form.email,
-            password: form.smtpPassword,
-            fromEmail: form.smtpFromEmail || form.email,
-            fromName: form.smtpFromName,
-          },
-        }),
-      });
+      const body = await api<{ success: true; data: { token: string; user: User } }>(
+        "/api/setup/complete",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email: form.email,
+            password: form.password,
+            firstName: form.firstName,
+            lastName: form.lastName,
+            phone: form.phone,
+            smtp: {
+              host: form.smtpHost,
+              port: Number(form.smtpPort),
+              username: form.smtpUsername || form.email,
+              password: form.smtpPassword,
+              fromEmail: form.smtpFromEmail || form.email,
+              fromName: form.smtpFromName,
+            },
+          }),
+        },
+      );
       navigate(acceptSession(body.data.token, body.data.user));
     } finally {
       setSaving(false);
@@ -118,7 +123,11 @@ export default function SetupPage({ setupComplete = false }: { setupComplete?: b
       onStepSelect={(id) => goTo(id as StepId)}
     >
       {step === "tour" ? (
-        <TourStep onBack={() => navigate("/")} onContinue={() => goTo("account")} onSignIn={showLogin} />
+        <TourStep
+          onBack={() => navigate("/")}
+          onContinue={() => goTo("account")}
+          onSignIn={showLogin}
+        />
       ) : null}
       {step === "account" ? (
         <AccountStep
@@ -181,20 +190,26 @@ function TourStep({
         <p className="eyebrow">Secure the instance</p>
         <h1>Instance, then organizations, then entities.</h1>
         <p className="lede">
-          The first person on this install becomes Instance Superadmin and signs in with email and password.
-          SMTP is required on this step so invites can go out. Google sign-in is per organization, later.
+          The first person on this install becomes Instance Superadmin and signs in with email and
+          password. SMTP is required on this step so invites can go out. Google sign-in is per
+          organization, later.
         </p>
       </div>
       <ol className="tour-grid">
         <li>
           <span>01</span>
           <h2>Instance</h2>
-          <p>This server. You own health, mail, and which organizations exist. Always email and password.</p>
+          <p>
+            This server. You own health, mail, and which organizations exist. Always email and
+            password.
+          </p>
         </li>
         <li>
           <span>02</span>
           <h2>Organization</h2>
-          <p>A company account. Choose email and password, Google, or both for that org’s people.</p>
+          <p>
+            A company account. Choose email and password, Google, or both for that org’s people.
+          </p>
         </li>
         <li>
           <span>03</span>
@@ -301,16 +316,29 @@ function AccountStep({
           <div className="grid-2">
             <label>
               First name
-              <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+              <input
+                value={form.firstName}
+                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                required
+              />
             </label>
             <label>
               Last name
-              <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+              <input
+                value={form.lastName}
+                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                required
+              />
             </label>
           </div>
           <label>
             Work email
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            <input
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              required
+            />
           </label>
           <label>
             Password
@@ -325,7 +353,10 @@ function AccountStep({
           </label>
           <label>
             Phone <em>(optional)</em>
-            <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            />
           </label>
           {error ? <p className="error">{error}</p> : null}
           <div className="hero-actions">
@@ -389,7 +420,11 @@ function MailStep({
       <form className="card" onSubmit={onSubmit}>
         <label>
           SMTP host
-          <input value={form.smtpHost} onChange={(e) => setForm({ ...form, smtpHost: e.target.value })} required />
+          <input
+            value={form.smtpHost}
+            onChange={(e) => setForm({ ...form, smtpHost: e.target.value })}
+            required
+          />
         </label>
         <label>
           Port
@@ -429,7 +464,11 @@ function MailStep({
         </label>
         <label>
           From name
-          <input value={form.smtpFromName} onChange={(e) => setForm({ ...form, smtpFromName: e.target.value })} required />
+          <input
+            value={form.smtpFromName}
+            onChange={(e) => setForm({ ...form, smtpFromName: e.target.value })}
+            required
+          />
         </label>
         {error ? <p className="error">{error}</p> : null}
         <div className="hero-actions">

@@ -7,7 +7,11 @@ type GoogleProfile = {
   lastName: string;
 };
 
-export const exchangeGoogleCode = async (code: string, clientId: string, clientSecretCipher: string) => {
+export const exchangeGoogleCode = async (
+  code: string,
+  clientId: string,
+  clientSecretCipher: string,
+) => {
   const clientSecret = decryptSecret(clientSecretCipher);
   const body = new URLSearchParams({
     code,
@@ -22,9 +26,15 @@ export const exchangeGoogleCode = async (code: string, clientId: string, clientS
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
-  const tokenJson = (await tokenRes.json()) as { access_token?: string; error?: string; error_description?: string };
+  const tokenJson = (await tokenRes.json()) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  };
   if (!tokenRes.ok || !tokenJson.access_token) {
-    throw new Error(tokenJson.error_description || tokenJson.error || "Google could not issue a token.");
+    throw new Error(
+      tokenJson.error_description || tokenJson.error || "Google could not issue a token.",
+    );
   }
 
   const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {

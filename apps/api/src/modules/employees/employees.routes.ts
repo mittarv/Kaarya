@@ -11,7 +11,11 @@ import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./p
 
 const employeesRouter = Router();
 const optionalText = z.string().trim().max(191).optional().nullable();
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable();
+const dateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional()
+  .nullable();
 
 const updateSchema = z.object({
   firstName: z.string().trim().max(191).optional(),
@@ -43,8 +47,10 @@ const updateSchema = z.object({
   country: optionalText,
 });
 
-const toDate = (value: string | null | undefined) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
-const fromDate = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
+const toDate = (value: string | null | undefined) =>
+  value ? new Date(`${value}T00:00:00.000Z`) : null;
+const fromDate = (value: Date | null | undefined) =>
+  value ? value.toISOString().slice(0, 10) : null;
 
 const memberInclude = {
   user: true,
@@ -100,7 +106,11 @@ const serializeMember = (
     .map((module) => {
       const locked = EMPLOYEE_LOCKED_MODULE_IDS.has(module.id);
       const orgDefault = enabled.get(module.id)?.employeeAccess ?? module.employeeDefault;
-      const allowed = isAdmin ? true : overrides.has(module.id) ? Boolean(overrides.get(module.id)) : orgDefault;
+      const allowed = isAdmin
+        ? true
+        : overrides.has(module.id)
+          ? Boolean(overrides.get(module.id))
+          : orgDefault;
       return {
         id: module.id,
         name: module.name,
@@ -239,436 +249,598 @@ const loadOpenInvite = async (organizationId: string, id: string) =>
     where: { id, organizationId, acceptedAt: null, kind: "EMPLOYEE" },
   });
 
-employeesRouter.get("/", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
-  const [members, pending] = await Promise.all([
-    prisma.membership.findMany({
-      where: { organizationId: req.organizationId },
-      include: { user: true, department: true, designation: true },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.invite.findMany({
-      where: { organizationId: req.organizationId, acceptedAt: null, kind: "EMPLOYEE" },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+employeesRouter.get(
+  "/",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const [members, pending] = await Promise.all([
+      prisma.membership.findMany({
+        where: { organizationId: req.organizationId },
+        include: { user: true, department: true, designation: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.invite.findMany({
+        where: { organizationId: req.organizationId, acceptedAt: null, kind: "EMPLOYEE" },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
 
-  res.json({
-    success: true,
-    data: {
-      members: members.map((membership) => ({
-        id: membership.user.id,
-        email: membership.user.email,
-        firstName: membership.user.firstName,
-        lastName: membership.user.lastName,
-        phone: membership.user.phone,
-        roleSlug: membership.roleSlug,
-        roleName: roleLabel(membership.roleSlug),
-        employeeNumber: membership.employeeNumber,
-        department: membership.department?.name ?? null,
-        designation: membership.designation?.name ?? null,
-        employmentStatus: membership.employmentStatus,
-      })),
-      pendingInvites: await Promise.all(
-        pending.map(async (invite) => {
-          const draft = parseDraft(invite.draft);
-          const department = draft.departmentId
-            ? await prisma.department.findFirst({
-                where: { id: draft.departmentId, organizationId: req.organizationId },
-                select: { name: true },
-              })
-            : null;
-          return {
-            id: invite.id,
-            email: invite.email,
-            firstName: draft.firstName || null,
-            lastName: draft.lastName || null,
-            roleSlug: invite.roleSlug,
-            roleName: roleLabel(invite.roleSlug),
-            employeeNumber: draft.employeeNumber || null,
-            department: department?.name ?? null,
-            expiresAt: invite.expiresAt,
-          };
-        }),
-      ),
-    },
-  });
-});
+    res.json({
+      success: true,
+      data: {
+        members: members.map((membership) => ({
+          id: membership.user.id,
+          email: membership.user.email,
+          firstName: membership.user.firstName,
+          lastName: membership.user.lastName,
+          phone: membership.user.phone,
+          roleSlug: membership.roleSlug,
+          roleName: roleLabel(membership.roleSlug),
+          employeeNumber: membership.employeeNumber,
+          department: membership.department?.name ?? null,
+          designation: membership.designation?.name ?? null,
+          employmentStatus: membership.employmentStatus,
+        })),
+        pendingInvites: await Promise.all(
+          pending.map(async (invite) => {
+            const draft = parseDraft(invite.draft);
+            const department = draft.departmentId
+              ? await prisma.department.findFirst({
+                  where: { id: draft.departmentId, organizationId: req.organizationId },
+                  select: { name: true },
+                })
+              : null;
+            return {
+              id: invite.id,
+              email: invite.email,
+              firstName: draft.firstName || null,
+              lastName: draft.lastName || null,
+              roleSlug: invite.roleSlug,
+              roleName: roleLabel(invite.roleSlug),
+              employeeNumber: draft.employeeNumber || null,
+              department: department?.name ?? null,
+              expiresAt: invite.expiresAt,
+            };
+          }),
+        ),
+      },
+    });
+  },
+);
 
-employeesRouter.get("/options", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
-  const [departments, designations, salaryGrades] = await Promise.all([
-    prisma.department.findMany({ where: { organizationId: req.organizationId }, orderBy: { name: "asc" } }),
-    prisma.designation.findMany({ where: { organizationId: req.organizationId }, orderBy: { name: "asc" } }),
-    prisma.salaryGrade.findMany({ where: { organizationId: req.organizationId }, orderBy: { name: "asc" } }),
-  ]);
-  const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-  res.json({
-    success: true,
-    data: {
-      roles: ROLE_TEMPLATES.filter((role) => allowed.includes(role.slug)).map((role) => ({
-        slug: role.slug,
-        name: role.name,
-        description: role.description,
-      })),
-      departments,
-      designations,
-      salaryGrades,
-    },
-  });
-});
-
-employeesRouter.post("/invite", requireAuth, requirePermission("people.invite"), async (req: AuthedRequest, res) => {
-  const parsed = z
-    .object({
-      email: z.string().email(),
-      roleSlug: z.string().default("employee"),
-    })
-    .safeParse(req.body);
-
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "A valid employee email is required." });
-    return;
-  }
-
-  const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-  const roleSlug = parsed.data.roleSlug || "employee";
-  if (!allowed.includes(roleSlug)) {
-    res.status(403).json({ success: false, message: "You cannot invite someone with that role." });
-    return;
-  }
-
-  const email = parsed.data.email.toLowerCase().trim();
-  const organization = await prisma.organization.findUnique({ where: { id: req.organizationId } });
-  if (!organization) {
-    res.status(404).json({ success: false, message: "Organization not found." });
-    return;
-  }
-
-  const existingMember = await prisma.membership.findFirst({
-    where: { organizationId: req.organizationId, user: { email } },
-  });
-  if (existingMember) {
-    res.status(409).json({ success: false, message: "That person is already in this organization." });
-    return;
-  }
-
-  const token = createInviteToken();
-  const created = await prisma.invite.create({
-    data: {
-      organizationId: organization.id,
-      email,
-      kind: "EMPLOYEE",
-      roleSlug,
-      tokenHash: hashInviteToken(token),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      invitedById: req.user!.id,
-      draft: {},
-    },
-  });
-
-  const inviteUrl = `${env.appUrl}/invite/${token}`;
-  await sendMail(email, "employeeInvite", {
-    orgName: organization.name,
-    inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-    inviteUrl,
-  });
-
-  res.status(201).json({
-    success: true,
-    message: `Invite sent to ${email} as ${roleLabel(roleSlug)}. You can edit their details while the invite is pending.`,
-    data: { inviteUrl, id: created.id },
-  });
-});
-
-employeesRouter.get("/invites/:id", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
-  const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
-  if (!invite) {
-    res.status(404).json({ success: false, message: "Pending invite not found." });
-    return;
-  }
-  const modules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  res.json({ success: true, data: await serializeInvite(invite, req.organizationId!, modules) });
-});
-
-employeesRouter.patch("/invites/:id", requireAuth, requirePermission("people.edit"), async (req: AuthedRequest, res) => {
-  const parsed = updateSchema.extend({ email: z.string().email().optional() }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid invite details." });
-    return;
-  }
-  const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
-  if (!invite) {
-    res.status(404).json({ success: false, message: "Pending invite not found." });
-    return;
-  }
-
-  let roleSlug = invite.roleSlug;
-  if (parsed.data.roleSlug && parsed.data.roleSlug !== invite.roleSlug) {
+employeesRouter.get(
+  "/options",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const [departments, designations, salaryGrades] = await Promise.all([
+      prisma.department.findMany({
+        where: { organizationId: req.organizationId },
+        orderBy: { name: "asc" },
+      }),
+      prisma.designation.findMany({
+        where: { organizationId: req.organizationId },
+        orderBy: { name: "asc" },
+      }),
+      prisma.salaryGrade.findMany({
+        where: { organizationId: req.organizationId },
+        orderBy: { name: "asc" },
+      }),
+    ]);
     const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-    if (!allowed.includes(parsed.data.roleSlug)) {
-      res.status(403).json({ success: false, message: "You cannot assign that role." });
+    res.json({
+      success: true,
+      data: {
+        roles: ROLE_TEMPLATES.filter((role) => allowed.includes(role.slug)).map((role) => ({
+          slug: role.slug,
+          name: role.name,
+          description: role.description,
+        })),
+        departments,
+        designations,
+        salaryGrades,
+      },
+    });
+  },
+);
+
+employeesRouter.post(
+  "/invite",
+  requireAuth,
+  requirePermission("people.invite"),
+  async (req: AuthedRequest, res) => {
+    const parsed = z
+      .object({
+        email: z.string().email(),
+        roleSlug: z.string().default("employee"),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "A valid employee email is required." });
       return;
     }
-    roleSlug = parsed.data.roleSlug;
-  }
 
-  let email = invite.email;
-  if (parsed.data.email) {
-    email = parsed.data.email.toLowerCase().trim();
-    const taken = await prisma.membership.findFirst({
+    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+    const roleSlug = parsed.data.roleSlug || "employee";
+    if (!allowed.includes(roleSlug)) {
+      res
+        .status(403)
+        .json({ success: false, message: "You cannot invite someone with that role." });
+      return;
+    }
+
+    const email = parsed.data.email.toLowerCase().trim();
+    const organization = await prisma.organization.findUnique({
+      where: { id: req.organizationId },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Organization not found." });
+      return;
+    }
+
+    const existingMember = await prisma.membership.findFirst({
       where: { organizationId: req.organizationId, user: { email } },
     });
-    if (taken) {
-      res.status(409).json({ success: false, message: "That person is already in this organization." });
+    if (existingMember) {
+      res
+        .status(409)
+        .json({ success: false, message: "That person is already in this organization." });
       return;
     }
-  }
 
-  const current = parseDraft(invite.draft);
-  const next: InviteDraft = {
-    ...current,
-    firstName: parsed.data.firstName === undefined ? current.firstName : parsed.data.firstName,
-    lastName: parsed.data.lastName === undefined ? current.lastName : parsed.data.lastName,
-    phone: parsed.data.phone === undefined ? current.phone : parsed.data.phone,
-    employeeNumber: parsed.data.employeeNumber === undefined ? current.employeeNumber : parsed.data.employeeNumber,
-    departmentId: parsed.data.departmentId === undefined ? current.departmentId : parsed.data.departmentId,
-    designationId: parsed.data.designationId === undefined ? current.designationId : parsed.data.designationId,
-    salaryGradeId: parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
-    employmentType: parsed.data.employmentType === undefined ? current.employmentType : parsed.data.employmentType,
-    employmentStatus: parsed.data.employmentStatus === undefined ? current.employmentStatus : parsed.data.employmentStatus,
-    joinedOn: parsed.data.joinedOn === undefined ? current.joinedOn : parsed.data.joinedOn,
-    workLocation: parsed.data.workLocation === undefined ? current.workLocation : parsed.data.workLocation,
-    profile: {
-      ...current.profile,
-      dateOfBirth: parsed.data.dateOfBirth === undefined ? current.profile?.dateOfBirth : parsed.data.dateOfBirth,
-      gender: parsed.data.gender === undefined ? current.profile?.gender : parsed.data.gender,
-      nationality: parsed.data.nationality === undefined ? current.profile?.nationality : parsed.data.nationality,
-      maritalStatus: parsed.data.maritalStatus === undefined ? current.profile?.maritalStatus : parsed.data.maritalStatus,
-      personalEmail: parsed.data.personalEmail === undefined ? current.profile?.personalEmail : parsed.data.personalEmail,
-      bloodGroup: parsed.data.bloodGroup === undefined ? current.profile?.bloodGroup : parsed.data.bloodGroup,
-      emergencyContactName:
-        parsed.data.emergencyContactName === undefined ? current.profile?.emergencyContactName : parsed.data.emergencyContactName,
-      emergencyContactPhone:
-        parsed.data.emergencyContactPhone === undefined ? current.profile?.emergencyContactPhone : parsed.data.emergencyContactPhone,
-      emergencyContactRelation:
-        parsed.data.emergencyContactRelation === undefined
-          ? current.profile?.emergencyContactRelation
-          : parsed.data.emergencyContactRelation,
-      addressLine1: parsed.data.addressLine1 === undefined ? current.profile?.addressLine1 : parsed.data.addressLine1,
-      addressLine2: parsed.data.addressLine2 === undefined ? current.profile?.addressLine2 : parsed.data.addressLine2,
-      city: parsed.data.city === undefined ? current.profile?.city : parsed.data.city,
-      state: parsed.data.state === undefined ? current.profile?.state : parsed.data.state,
-      postalCode: parsed.data.postalCode === undefined ? current.profile?.postalCode : parsed.data.postalCode,
-      country: parsed.data.country === undefined ? current.profile?.country : parsed.data.country,
-    },
-    tools: current.tools,
-  };
+    const token = createInviteToken();
+    const created = await prisma.invite.create({
+      data: {
+        organizationId: organization.id,
+        email,
+        kind: "EMPLOYEE",
+        roleSlug,
+        tokenHash: hashInviteToken(token),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        invitedById: req.user!.id,
+        draft: {},
+      },
+    });
 
-  const updated = await prisma.invite.update({
-    where: { id: invite.id },
-    data: { email, roleSlug, draft: JSON.parse(JSON.stringify(next)) },
-  });
-  const modules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  res.json({
-    success: true,
-    message: "Pending invite updated. These details apply when they join.",
-    data: await serializeInvite(updated, req.organizationId!, modules),
-  });
-});
+    const inviteUrl = `${env.appUrl}/invite/${token}`;
+    await sendMail(email, "employeeInvite", {
+      orgName: organization.name,
+      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+      inviteUrl,
+    });
 
-employeesRouter.patch("/invites/:id/tools", requireAuth, requirePermission("people.tools"), async (req: AuthedRequest, res) => {
-  const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Invalid tool access." });
-    return;
-  }
-  const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
-  if (!invite) {
-    res.status(404).json({ success: false, message: "Pending invite not found." });
-    return;
-  }
-  const current = parseDraft(invite.draft);
-  const updated = await prisma.invite.update({
-    where: { id: invite.id },
-    data: { draft: JSON.parse(JSON.stringify({ ...current, tools: parsed.data.access })) },
-  });
-  const modules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  res.json({
-    success: true,
-    message: "Tool access saved on the invite.",
-    data: await serializeInvite(updated, req.organizationId!, modules),
-  });
-});
+    res.status(201).json({
+      success: true,
+      message: `Invite sent to ${email} as ${roleLabel(roleSlug)}. You can edit their details while the invite is pending.`,
+      data: { inviteUrl, id: created.id },
+    });
+  },
+);
 
-employeesRouter.get("/:id", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
-  const membership = await prisma.membership.findFirst({
-    where: { organizationId: req.organizationId, userId: String(req.params.id) },
-    include: memberInclude,
-  });
-  if (!membership) {
-    res.status(404).json({ success: false, message: "Person not found." });
-    return;
-  }
-  const modules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  res.json({ success: true, data: serializeMember(membership, modules) });
-});
+employeesRouter.get(
+  "/invites/:id",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
+    if (!invite) {
+      res.status(404).json({ success: false, message: "Pending invite not found." });
+      return;
+    }
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({ success: true, data: await serializeInvite(invite, req.organizationId!, modules) });
+  },
+);
 
-employeesRouter.patch("/:id", requireAuth, requirePermission("people.edit"), async (req: AuthedRequest, res) => {
-  const parsed = updateSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid employee details." });
-    return;
-  }
+employeesRouter.patch(
+  "/invites/:id",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const parsed = updateSchema
+      .extend({ email: z.string().email().optional() })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Invalid invite details.",
+      });
+      return;
+    }
+    const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
+    if (!invite) {
+      res.status(404).json({ success: false, message: "Pending invite not found." });
+      return;
+    }
 
-  const membership = await prisma.membership.findFirst({
-    where: { organizationId: req.organizationId, userId: String(req.params.id) },
-  });
-  if (!membership) {
-    res.status(404).json({ success: false, message: "Person not found." });
-    return;
-  }
+    let roleSlug = invite.roleSlug;
+    if (parsed.data.roleSlug && parsed.data.roleSlug !== invite.roleSlug) {
+      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+      if (!allowed.includes(parsed.data.roleSlug)) {
+        res.status(403).json({ success: false, message: "You cannot assign that role." });
+        return;
+      }
+      roleSlug = parsed.data.roleSlug;
+    }
 
-  if (membership.roleSlug === "org_admin" && req.membershipRole !== "org_admin") {
-    res.status(403).json({ success: false, message: "Only an admin can edit another admin." });
-    return;
-  }
+    let email = invite.email;
+    if (parsed.data.email) {
+      email = parsed.data.email.toLowerCase().trim();
+      const taken = await prisma.membership.findFirst({
+        where: { organizationId: req.organizationId, user: { email } },
+      });
+      if (taken) {
+        res
+          .status(409)
+          .json({ success: false, message: "That person is already in this organization." });
+        return;
+      }
+    }
 
-  let nextRole = membership.roleSlug;
-  if (parsed.data.roleSlug && parsed.data.roleSlug !== membership.roleSlug) {
+    const current = parseDraft(invite.draft);
+    const next: InviteDraft = {
+      ...current,
+      firstName: parsed.data.firstName === undefined ? current.firstName : parsed.data.firstName,
+      lastName: parsed.data.lastName === undefined ? current.lastName : parsed.data.lastName,
+      phone: parsed.data.phone === undefined ? current.phone : parsed.data.phone,
+      employeeNumber:
+        parsed.data.employeeNumber === undefined
+          ? current.employeeNumber
+          : parsed.data.employeeNumber,
+      departmentId:
+        parsed.data.departmentId === undefined ? current.departmentId : parsed.data.departmentId,
+      designationId:
+        parsed.data.designationId === undefined ? current.designationId : parsed.data.designationId,
+      salaryGradeId:
+        parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
+      employmentType:
+        parsed.data.employmentType === undefined
+          ? current.employmentType
+          : parsed.data.employmentType,
+      employmentStatus:
+        parsed.data.employmentStatus === undefined
+          ? current.employmentStatus
+          : parsed.data.employmentStatus,
+      joinedOn: parsed.data.joinedOn === undefined ? current.joinedOn : parsed.data.joinedOn,
+      workLocation:
+        parsed.data.workLocation === undefined ? current.workLocation : parsed.data.workLocation,
+      profile: {
+        ...current.profile,
+        dateOfBirth:
+          parsed.data.dateOfBirth === undefined
+            ? current.profile?.dateOfBirth
+            : parsed.data.dateOfBirth,
+        gender: parsed.data.gender === undefined ? current.profile?.gender : parsed.data.gender,
+        nationality:
+          parsed.data.nationality === undefined
+            ? current.profile?.nationality
+            : parsed.data.nationality,
+        maritalStatus:
+          parsed.data.maritalStatus === undefined
+            ? current.profile?.maritalStatus
+            : parsed.data.maritalStatus,
+        personalEmail:
+          parsed.data.personalEmail === undefined
+            ? current.profile?.personalEmail
+            : parsed.data.personalEmail,
+        bloodGroup:
+          parsed.data.bloodGroup === undefined
+            ? current.profile?.bloodGroup
+            : parsed.data.bloodGroup,
+        emergencyContactName:
+          parsed.data.emergencyContactName === undefined
+            ? current.profile?.emergencyContactName
+            : parsed.data.emergencyContactName,
+        emergencyContactPhone:
+          parsed.data.emergencyContactPhone === undefined
+            ? current.profile?.emergencyContactPhone
+            : parsed.data.emergencyContactPhone,
+        emergencyContactRelation:
+          parsed.data.emergencyContactRelation === undefined
+            ? current.profile?.emergencyContactRelation
+            : parsed.data.emergencyContactRelation,
+        addressLine1:
+          parsed.data.addressLine1 === undefined
+            ? current.profile?.addressLine1
+            : parsed.data.addressLine1,
+        addressLine2:
+          parsed.data.addressLine2 === undefined
+            ? current.profile?.addressLine2
+            : parsed.data.addressLine2,
+        city: parsed.data.city === undefined ? current.profile?.city : parsed.data.city,
+        state: parsed.data.state === undefined ? current.profile?.state : parsed.data.state,
+        postalCode:
+          parsed.data.postalCode === undefined
+            ? current.profile?.postalCode
+            : parsed.data.postalCode,
+        country: parsed.data.country === undefined ? current.profile?.country : parsed.data.country,
+      },
+      tools: current.tools,
+    };
+
+    const updated = await prisma.invite.update({
+      where: { id: invite.id },
+      data: { email, roleSlug, draft: JSON.parse(JSON.stringify(next)) },
+    });
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({
+      success: true,
+      message: "Pending invite updated. These details apply when they join.",
+      data: await serializeInvite(updated, req.organizationId!, modules),
+    });
+  },
+);
+
+employeesRouter.patch(
+  "/invites/:id/tools",
+  requireAuth,
+  requirePermission("people.tools"),
+  async (req: AuthedRequest, res) => {
+    const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Invalid tool access." });
+      return;
+    }
+    const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
+    if (!invite) {
+      res.status(404).json({ success: false, message: "Pending invite not found." });
+      return;
+    }
+    const current = parseDraft(invite.draft);
+    const updated = await prisma.invite.update({
+      where: { id: invite.id },
+      data: { draft: JSON.parse(JSON.stringify({ ...current, tools: parsed.data.access })) },
+    });
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({
+      success: true,
+      message: "Tool access saved on the invite.",
+      data: await serializeInvite(updated, req.organizationId!, modules),
+    });
+  },
+);
+
+employeesRouter.get(
+  "/:id",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      include: memberInclude,
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({ success: true, data: serializeMember(membership, modules) });
+  },
+);
+
+employeesRouter.patch(
+  "/:id",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const parsed = updateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Invalid employee details.",
+      });
+      return;
+    }
+
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+
+    if (membership.roleSlug === "org_admin" && req.membershipRole !== "org_admin") {
+      res.status(403).json({ success: false, message: "Only an admin can edit another admin." });
+      return;
+    }
+
+    let nextRole = membership.roleSlug;
+    if (parsed.data.roleSlug && parsed.data.roleSlug !== membership.roleSlug) {
+      if (membership.roleSlug === "org_admin") {
+        res
+          .status(400)
+          .json({ success: false, message: "The organization admin role cannot be changed here." });
+        return;
+      }
+      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+      if (!allowed.includes(parsed.data.roleSlug)) {
+        res.status(403).json({ success: false, message: "You cannot assign that role." });
+        return;
+      }
+      nextRole = parsed.data.roleSlug;
+    }
+
+    let employeeNumber =
+      parsed.data.employeeNumber === undefined
+        ? membership.employeeNumber
+        : parsed.data.employeeNumber;
+    if (!employeeNumber) {
+      employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: membership.userId },
+          data: {
+            firstName: parsed.data.firstName ?? undefined,
+            lastName: parsed.data.lastName ?? undefined,
+            phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
+          },
+        });
+        await tx.membership.update({
+          where: { id: membership.id },
+          data: {
+            roleSlug: nextRole,
+            employeeNumber,
+            departmentId:
+              parsed.data.departmentId === undefined ? undefined : parsed.data.departmentId || null,
+            designationId:
+              parsed.data.designationId === undefined
+                ? undefined
+                : parsed.data.designationId || null,
+            salaryGradeId:
+              parsed.data.salaryGradeId === undefined
+                ? undefined
+                : parsed.data.salaryGradeId || null,
+            employmentType:
+              parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
+            employmentStatus: parsed.data.employmentStatus ?? undefined,
+            joinedOn: parsed.data.joinedOn === undefined ? undefined : toDate(parsed.data.joinedOn),
+            workLocation:
+              parsed.data.workLocation === undefined ? undefined : parsed.data.workLocation,
+          },
+        });
+        await tx.employeeProfile.upsert({
+          where: { membershipId: membership.id },
+          create: {
+            membershipId: membership.id,
+            dateOfBirth: toDate(parsed.data.dateOfBirth),
+            gender: parsed.data.gender ?? null,
+            nationality: parsed.data.nationality ?? null,
+            maritalStatus: parsed.data.maritalStatus ?? null,
+            personalEmail: parsed.data.personalEmail ?? null,
+            bloodGroup: parsed.data.bloodGroup ?? null,
+            emergencyContactName: parsed.data.emergencyContactName ?? null,
+            emergencyContactPhone: parsed.data.emergencyContactPhone ?? null,
+            emergencyContactRelation: parsed.data.emergencyContactRelation ?? null,
+            addressLine1: parsed.data.addressLine1 ?? null,
+            addressLine2: parsed.data.addressLine2 ?? null,
+            city: parsed.data.city ?? null,
+            state: parsed.data.state ?? null,
+            postalCode: parsed.data.postalCode ?? null,
+            country: parsed.data.country ?? null,
+          },
+          update: {
+            dateOfBirth:
+              parsed.data.dateOfBirth === undefined ? undefined : toDate(parsed.data.dateOfBirth),
+            gender: parsed.data.gender === undefined ? undefined : parsed.data.gender,
+            nationality:
+              parsed.data.nationality === undefined ? undefined : parsed.data.nationality,
+            maritalStatus:
+              parsed.data.maritalStatus === undefined ? undefined : parsed.data.maritalStatus,
+            personalEmail:
+              parsed.data.personalEmail === undefined ? undefined : parsed.data.personalEmail,
+            bloodGroup: parsed.data.bloodGroup === undefined ? undefined : parsed.data.bloodGroup,
+            emergencyContactName:
+              parsed.data.emergencyContactName === undefined
+                ? undefined
+                : parsed.data.emergencyContactName,
+            emergencyContactPhone:
+              parsed.data.emergencyContactPhone === undefined
+                ? undefined
+                : parsed.data.emergencyContactPhone,
+            emergencyContactRelation:
+              parsed.data.emergencyContactRelation === undefined
+                ? undefined
+                : parsed.data.emergencyContactRelation,
+            addressLine1:
+              parsed.data.addressLine1 === undefined ? undefined : parsed.data.addressLine1,
+            addressLine2:
+              parsed.data.addressLine2 === undefined ? undefined : parsed.data.addressLine2,
+            city: parsed.data.city === undefined ? undefined : parsed.data.city,
+            state: parsed.data.state === undefined ? undefined : parsed.data.state,
+            postalCode: parsed.data.postalCode === undefined ? undefined : parsed.data.postalCode,
+            country: parsed.data.country === undefined ? undefined : parsed.data.country,
+          },
+        });
+      });
+    } catch (error) {
+      const duplicate =
+        typeof error === "object" && error && "code" in error && error.code === "P2002";
+      res.status(duplicate ? 409 : 400).json({
+        success: false,
+        message: duplicate
+          ? "That employee ID is already in use."
+          : "Could not save employee details.",
+      });
+      return;
+    }
+
+    const refreshed = await prisma.membership.findFirstOrThrow({
+      where: { id: membership.id },
+      include: memberInclude,
+    });
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({
+      success: true,
+      message: "Employee saved.",
+      data: serializeMember(refreshed, modules),
+    });
+  },
+);
+
+employeesRouter.patch(
+  "/:id/tools",
+  requireAuth,
+  requirePermission("people.tools"),
+  async (req: AuthedRequest, res) => {
+    const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Invalid tool access." });
+      return;
+    }
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
     if (membership.roleSlug === "org_admin") {
-      res.status(400).json({ success: false, message: "The organization admin role cannot be changed here." });
+      res.status(400).json({ success: false, message: "Admins already have every tool." });
       return;
     }
-    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-    if (!allowed.includes(parsed.data.roleSlug)) {
-      res.status(403).json({ success: false, message: "You cannot assign that role." });
-      return;
-    }
-    nextRole = parsed.data.roleSlug;
-  }
 
-  let employeeNumber = parsed.data.employeeNumber === undefined ? membership.employeeNumber : parsed.data.employeeNumber;
-  if (!employeeNumber) {
-    employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
-  }
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: membership.userId },
-        data: {
-          firstName: parsed.data.firstName ?? undefined,
-          lastName: parsed.data.lastName ?? undefined,
-          phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
-        },
-      });
-      await tx.membership.update({
-        where: { id: membership.id },
-        data: {
-          roleSlug: nextRole,
-          employeeNumber,
-          departmentId: parsed.data.departmentId === undefined ? undefined : parsed.data.departmentId || null,
-          designationId: parsed.data.designationId === undefined ? undefined : parsed.data.designationId || null,
-          salaryGradeId: parsed.data.salaryGradeId === undefined ? undefined : parsed.data.salaryGradeId || null,
-          employmentType: parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
-          employmentStatus: parsed.data.employmentStatus ?? undefined,
-          joinedOn: parsed.data.joinedOn === undefined ? undefined : toDate(parsed.data.joinedOn),
-          workLocation: parsed.data.workLocation === undefined ? undefined : parsed.data.workLocation,
-        },
-      });
-      await tx.employeeProfile.upsert({
-        where: { membershipId: membership.id },
-        create: {
-          membershipId: membership.id,
-          dateOfBirth: toDate(parsed.data.dateOfBirth),
-          gender: parsed.data.gender ?? null,
-          nationality: parsed.data.nationality ?? null,
-          maritalStatus: parsed.data.maritalStatus ?? null,
-          personalEmail: parsed.data.personalEmail ?? null,
-          bloodGroup: parsed.data.bloodGroup ?? null,
-          emergencyContactName: parsed.data.emergencyContactName ?? null,
-          emergencyContactPhone: parsed.data.emergencyContactPhone ?? null,
-          emergencyContactRelation: parsed.data.emergencyContactRelation ?? null,
-          addressLine1: parsed.data.addressLine1 ?? null,
-          addressLine2: parsed.data.addressLine2 ?? null,
-          city: parsed.data.city ?? null,
-          state: parsed.data.state ?? null,
-          postalCode: parsed.data.postalCode ?? null,
-          country: parsed.data.country ?? null,
-        },
-        update: {
-          dateOfBirth: parsed.data.dateOfBirth === undefined ? undefined : toDate(parsed.data.dateOfBirth),
-          gender: parsed.data.gender === undefined ? undefined : parsed.data.gender,
-          nationality: parsed.data.nationality === undefined ? undefined : parsed.data.nationality,
-          maritalStatus: parsed.data.maritalStatus === undefined ? undefined : parsed.data.maritalStatus,
-          personalEmail: parsed.data.personalEmail === undefined ? undefined : parsed.data.personalEmail,
-          bloodGroup: parsed.data.bloodGroup === undefined ? undefined : parsed.data.bloodGroup,
-          emergencyContactName: parsed.data.emergencyContactName === undefined ? undefined : parsed.data.emergencyContactName,
-          emergencyContactPhone: parsed.data.emergencyContactPhone === undefined ? undefined : parsed.data.emergencyContactPhone,
-          emergencyContactRelation:
-            parsed.data.emergencyContactRelation === undefined ? undefined : parsed.data.emergencyContactRelation,
-          addressLine1: parsed.data.addressLine1 === undefined ? undefined : parsed.data.addressLine1,
-          addressLine2: parsed.data.addressLine2 === undefined ? undefined : parsed.data.addressLine2,
-          city: parsed.data.city === undefined ? undefined : parsed.data.city,
-          state: parsed.data.state === undefined ? undefined : parsed.data.state,
-          postalCode: parsed.data.postalCode === undefined ? undefined : parsed.data.postalCode,
-          country: parsed.data.country === undefined ? undefined : parsed.data.country,
-        },
-      });
+    const orgModules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
     });
-  } catch (error) {
-    const duplicate = typeof error === "object" && error && "code" in error && error.code === "P2002";
-    res.status(duplicate ? 409 : 400).json({
-      success: false,
-      message: duplicate ? "That employee ID is already in use." : "Could not save employee details.",
+    const enabled = new Set(orgModules.filter((row) => row.enabled).map((row) => row.moduleId));
+    await prisma.$transaction(
+      Object.entries(parsed.data.access)
+        .filter(([moduleId]) => enabled.has(moduleId) && !EMPLOYEE_LOCKED_MODULE_IDS.has(moduleId))
+        .map(([moduleId, allowed]) =>
+          prisma.membershipModule.upsert({
+            where: { membershipId_moduleId: { membershipId: membership.id, moduleId } },
+            create: { membershipId: membership.id, moduleId, allowed },
+            update: { allowed },
+          }),
+        ),
+    );
+
+    const refreshed = await prisma.membership.findFirstOrThrow({
+      where: { id: membership.id },
+      include: memberInclude,
     });
-    return;
-  }
-
-  const refreshed = await prisma.membership.findFirstOrThrow({
-    where: { id: membership.id },
-    include: memberInclude,
-  });
-  const modules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  res.json({ success: true, message: "Employee saved.", data: serializeMember(refreshed, modules) });
-});
-
-employeesRouter.patch("/:id/tools", requireAuth, requirePermission("people.tools"), async (req: AuthedRequest, res) => {
-  const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Invalid tool access." });
-    return;
-  }
-  const membership = await prisma.membership.findFirst({
-    where: { organizationId: req.organizationId, userId: String(req.params.id) },
-  });
-  if (!membership) {
-    res.status(404).json({ success: false, message: "Person not found." });
-    return;
-  }
-  if (membership.roleSlug === "org_admin") {
-    res.status(400).json({ success: false, message: "Admins already have every tool." });
-    return;
-  }
-
-  const orgModules = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
-  const enabled = new Set(orgModules.filter((row) => row.enabled).map((row) => row.moduleId));
-  await prisma.$transaction(
-    Object.entries(parsed.data.access)
-      .filter(([moduleId]) => enabled.has(moduleId) && !EMPLOYEE_LOCKED_MODULE_IDS.has(moduleId))
-      .map(([moduleId, allowed]) =>
-        prisma.membershipModule.upsert({
-          where: { membershipId_moduleId: { membershipId: membership.id, moduleId } },
-          create: { membershipId: membership.id, moduleId, allowed },
-          update: { allowed },
-        }),
-      ),
-  );
-
-  const refreshed = await prisma.membership.findFirstOrThrow({
-    where: { id: membership.id },
-    include: memberInclude,
-  });
-  res.json({ success: true, message: "Tool access updated.", data: serializeMember(refreshed, orgModules) });
-});
+    res.json({
+      success: true,
+      message: "Tool access updated.",
+      data: serializeMember(refreshed, orgModules),
+    });
+  },
+);
 
 export default employeesRouter;

@@ -52,7 +52,9 @@ export default function LoginPage() {
           Sign in to
           <span> instance superadmin.</span>
         </h1>
-        <p className="lede">Create organizations, SMTP, and sign-in methods for this installation.</p>
+        <p className="lede">
+          Create organizations, SMTP, and sign-in methods for this installation.
+        </p>
         <HeroArt />
       </section>
       <section className="auth-panel">
@@ -73,7 +75,9 @@ export default function LoginPage() {
               autoComplete="username"
             />
           </label>
-          {methods?.role === "instance" ? <p className="hint">Instance superadmin — email and password only.</p> : null}
+          {methods?.role === "instance" ? (
+            <p className="hint">Instance superadmin — email and password only.</p>
+          ) : null}
           {methods?.password ? (
             <label>
               Password

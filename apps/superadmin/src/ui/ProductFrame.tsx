@@ -11,7 +11,13 @@ type Props = {
   onStepSelect?: (id: string) => void;
 };
 
-export default function ProductFrame({ children, steps, currentStep, unlockedStep, onStepSelect }: Props) {
+export default function ProductFrame({
+  children,
+  steps,
+  currentStep,
+  unlockedStep,
+  onStepSelect,
+}: Props) {
   const currentIndex = steps?.findIndex((step) => step.id === currentStep) ?? -1;
   const unlockedIndex = Math.max(
     currentIndex,
@@ -25,7 +31,8 @@ export default function ProductFrame({ children, steps, currentStep, unlockedSte
       {steps ? (
         <nav className="setup-nav" aria-label="Setup progress">
           {steps.map((step, index) => {
-            const state = index === currentIndex ? "current" : index <= unlockedIndex ? "done" : "upcoming";
+            const state =
+              index === currentIndex ? "current" : index <= unlockedIndex ? "done" : "upcoming";
             const clickable = Boolean(onStepSelect) && index <= unlockedIndex;
             return (
               <button

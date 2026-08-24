@@ -43,9 +43,12 @@ const uniqueOrgSlug = async (tx: Prisma.TransactionClient, name: string) => {
 export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | RegisterFailure> => {
   const parsed = validateSignup({
     email: input && typeof input === "object" ? (input as { email?: unknown }).email : undefined,
-    password: input && typeof input === "object" ? (input as { password?: unknown }).password : undefined,
+    password:
+      input && typeof input === "object" ? (input as { password?: unknown }).password : undefined,
     organizationName:
-      input && typeof input === "object" ? (input as { organizationName?: unknown }).organizationName : undefined,
+      input && typeof input === "object"
+        ? (input as { organizationName?: unknown }).organizationName
+        : undefined,
   });
 
   if (parsed.errors[0]) {
@@ -65,7 +68,12 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
   ]);
 
   if (existingUser) {
-    return { status: 409, code: "duplicate_email", message: SIGNUP_MESSAGES.emailExists, field: "email" };
+    return {
+      status: 409,
+      code: "duplicate_email",
+      message: SIGNUP_MESSAGES.emailExists,
+      field: "email",
+    };
   }
   if (existingOrg) {
     return {
@@ -77,7 +85,9 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
   }
 
   const passwordHash = await hashPassword(password);
-  const colorScheme = buildColorScheme(COLOR_PRESETS[0]?.values ?? { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" });
+  const colorScheme = buildColorScheme(
+    COLOR_PRESETS[0]?.values ?? { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" },
+  );
   const modules = resolveEnabledModules();
 
   try {
@@ -138,7 +148,12 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const target = uniqueTarget(error);
       if (target.includes("email")) {
-        return { status: 409, code: "duplicate_email", message: SIGNUP_MESSAGES.emailExists, field: "email" };
+        return {
+          status: 409,
+          code: "duplicate_email",
+          message: SIGNUP_MESSAGES.emailExists,
+          field: "email",
+        };
       }
       if (target.includes("name")) {
         return {

@@ -18,7 +18,10 @@ type MeResponse = {
 
 export const saveSession = (token: string, user: User) => {
   setToken(token);
-  localStorage.setItem("hrms_user", JSON.stringify({ ...user, memberships: user.memberships ?? [] }));
+  localStorage.setItem(
+    "hrms_user",
+    JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
+  );
   const firstOrg = user.memberships?.[0]?.organization.id;
   if (firstOrg) {
     localStorage.setItem("hrms_org", firstOrg);
@@ -67,7 +70,9 @@ export const startGoogleLogin = async (organizationId: string, inviteToken?: str
   if (inviteToken) {
     query.set("inviteToken", inviteToken);
   }
-  const body = await api<{ success: true; data: { url: string } }>(`/api/auth/google/start?${query.toString()}`);
+  const body = await api<{ success: true; data: { url: string } }>(
+    `/api/auth/google/start?${query.toString()}`,
+  );
   return body.data.url;
 };
 
@@ -100,7 +105,9 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
   const next: User = {
     ...user,
     memberships: user.memberships.map((membership, index) =>
-      index === 0 ? { ...membership, organization: { ...membership.organization, ...partial } } : membership,
+      index === 0
+        ? { ...membership, organization: { ...membership.organization, ...partial } }
+        : membership,
     ),
   };
   localStorage.setItem("hrms_user", JSON.stringify(next));

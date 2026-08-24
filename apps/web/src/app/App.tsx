@@ -100,7 +100,8 @@ function Guard({ children, onboard = false }: { children: ReactNode; onboard?: b
     return <RedirectToSuperadmin />;
   }
   const membership = user.memberships?.[0];
-  const needsOnboard = membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete;
+  const needsOnboard =
+    membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete;
   if (needsOnboard && !onboard) {
     return <Navigate to="/app/onboard" replace />;
   }

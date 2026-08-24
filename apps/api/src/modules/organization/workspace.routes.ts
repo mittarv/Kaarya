@@ -3,7 +3,13 @@ import { z } from "zod";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
-import { requireAuth, requireAnyPermission, requireOrgMember, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requireOrgMember,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 
 const workspaceRouter = Router();
@@ -11,7 +17,10 @@ const member = [requireAuth, requireOrgMember] as const;
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const toolsAdmin = [requireAuth, requirePermission("tools.manage")] as const;
 const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
-const structureRead = [requireAuth, requireAnyPermission("structure.manage", "people.read")] as const;
+const structureRead = [
+  requireAuth,
+  requireAnyPermission("structure.manage", "people.read"),
+] as const;
 
 const optionalText = z.string().trim().max(191).optional().nullable();
 
@@ -39,7 +48,9 @@ const publicOrg = <T extends { googleClientSecret?: string | null }>(organizatio
   return safe;
 };
 
-const withCatalog = (rows: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>) => {
+const withCatalog = (
+  rows: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
+) => {
   const enabled = new Map(rows.map((row) => [row.moduleId, row]));
   return getModuleCatalog()
     .filter((module) => enabled.get(module.id)?.enabled)
@@ -53,7 +64,15 @@ const withCatalog = (rows: Array<{ moduleId: string; enabled: boolean; employeeA
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   await seedOrgRoles(prisma, organizationId);
-  const [organization, modules, departmentCount, gradeCount, designationCount, peopleCount, overrides] = await Promise.all([
+  const [
+    organization,
+    modules,
+    departmentCount,
+    gradeCount,
+    designationCount,
+    peopleCount,
+    overrides,
+  ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
     prisma.organizationModule.findMany({ where: { organizationId } }),
     prisma.department.count({ where: { organizationId } }),
@@ -100,7 +119,10 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid company profile." });
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid company profile.",
+    });
     return;
   }
 
@@ -112,7 +134,11 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
 
   const cin = parsed.data.cin === undefined ? existing.cin : parsed.data.cin;
   if (parsed.data.onboardingComplete && !cin?.trim()) {
-    res.status(400).json({ success: false, code: "cin_required", message: "CIN is required to complete company details." });
+    res.status(400).json({
+      success: false,
+      code: "cin_required",
+      message: "CIN is required to complete company details.",
+    });
     return;
   }
 
@@ -141,17 +167,24 @@ workspaceRouter.post("/profile/logo", ...companyAdmin, async (req: AuthedRequest
     });
     res.json({ success: true, message: "Logo saved.", data: { logoUrl: organization.logoUrl } });
   } catch (error) {
-    res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Could not save logo." });
+    res.status(400).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Could not save logo.",
+    });
   }
 });
 
 workspaceRouter.patch("/modules", ...toolsAdmin, async (req: AuthedRequest, res) => {
-  const parsed = z.object({ employeeAccess: z.record(z.string(), z.boolean()) }).safeParse(req.body);
+  const parsed = z
+    .object({ employeeAccess: z.record(z.string(), z.boolean()) })
+    .safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, message: "Invalid tool access." });
     return;
   }
-  const rows = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
+  const rows = await prisma.organizationModule.findMany({
+    where: { organizationId: req.organizationId },
+  });
   await prisma.$transaction(
     rows.map((row) =>
       prisma.organizationModule.update({
@@ -166,7 +199,9 @@ workspaceRouter.patch("/modules", ...toolsAdmin, async (req: AuthedRequest, res)
       }),
     ),
   );
-  const refreshed = await prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } });
+  const refreshed = await prisma.organizationModule.findMany({
+    where: { organizationId: req.organizationId },
+  });
   res.json({
     success: true,
     message: "Employee tool access updated.",
@@ -191,11 +226,18 @@ workspaceRouter.get("/departments", ...structureRead, async (req: AuthedRequest,
 workspaceRouter.post("/departments", ...structureAdmin, async (req: AuthedRequest, res) => {
   const parsed = deptSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid department." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid department." });
     return;
   }
   const row = await prisma.department.create({
-    data: { organizationId: req.organizationId!, name: parsed.data.name, code: parsed.data.code || null, description: parsed.data.description || null },
+    data: {
+      organizationId: req.organizationId!,
+      name: parsed.data.name,
+      code: parsed.data.code || null,
+      description: parsed.data.description || null,
+    },
   });
   res.status(201).json({ success: true, message: "Department added.", data: row });
 });
@@ -218,7 +260,9 @@ workspaceRouter.patch("/departments/:id", ...structureAdmin, async (req: AuthedR
 });
 
 workspaceRouter.delete("/departments/:id", ...structureAdmin, async (req: AuthedRequest, res) => {
-  await prisma.department.deleteMany({ where: { id: String(req.params.id), organizationId: req.organizationId } });
+  await prisma.department.deleteMany({
+    where: { id: String(req.params.id), organizationId: req.organizationId },
+  });
   res.json({ success: true, message: "Department removed." });
 });
 
@@ -242,7 +286,10 @@ workspaceRouter.get("/salary-grades", ...structureRead, async (req: AuthedReques
 workspaceRouter.post("/salary-grades", ...structureAdmin, async (req: AuthedRequest, res) => {
   const parsed = gradeSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid salary level." });
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid salary level.",
+    });
     return;
   }
   const count = await prisma.salaryGrade.count({ where: { organizationId: req.organizationId } });
@@ -279,7 +326,9 @@ workspaceRouter.patch("/salary-grades/:id", ...structureAdmin, async (req: Authe
 });
 
 workspaceRouter.delete("/salary-grades/:id", ...structureAdmin, async (req: AuthedRequest, res) => {
-  await prisma.salaryGrade.deleteMany({ where: { id: String(req.params.id), organizationId: req.organizationId } });
+  await prisma.salaryGrade.deleteMany({
+    where: { id: String(req.params.id), organizationId: req.organizationId },
+  });
   res.json({ success: true, message: "Salary level removed." });
 });
 
@@ -302,7 +351,9 @@ workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest
 workspaceRouter.post("/designations", ...structureAdmin, async (req: AuthedRequest, res) => {
   const parsed = titleSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid job title." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid job title." });
     return;
   }
   const row = await prisma.designation.create({
@@ -340,7 +391,9 @@ workspaceRouter.patch("/designations/:id", ...structureAdmin, async (req: Authed
 });
 
 workspaceRouter.delete("/designations/:id", ...structureAdmin, async (req: AuthedRequest, res) => {
-  await prisma.designation.deleteMany({ where: { id: String(req.params.id), organizationId: req.organizationId } });
+  await prisma.designation.deleteMany({
+    where: { id: String(req.params.id), organizationId: req.organizationId },
+  });
   res.json({ success: true, message: "Job title removed." });
 });
 
