@@ -1,46 +1,72 @@
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto";
-import { createHash } from "node:crypto";
+import crypto from "node:crypto";
 import { env } from "../config/env.js";
 
-const ALGORITHM = "aes-256-gcm";
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+export const createInviteToken = () => crypto.randomBytes(32).toString("hex");
 
-function key(): Buffer {
-  return Buffer.from(env.CONFIG_ENCRYPTION_KEY, "hex");
-}
+export const hashInviteToken = (token: string) =>
+  crypto.createHash("sha256").update(token).digest("hex");
 
-/**
- * Encrypts a configuration secret (SMTP password, OAuth client secret).
- * Layout is iv || authTag || ciphertext so the whole value round-trips as one
- * BLOB column and needs no separate fields.
- */
-export function encryptSecret(plaintext: string): Buffer {
-  const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv(ALGORITHM, key(), iv);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
-}
+export const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
 
-export function decryptSecret(payload: Buffer): string {
-  if (payload.length <= IV_BYTES + TAG_BYTES) {
-    throw new Error("Encrypted payload is too short to be valid");
+const secretKey = () => crypto.createHash("sha256").update(env.jwtSecret).digest();
+
+export const encryptSecret = (plain: string) => {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", secretKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1.${iv.toString("hex")}.${tag.toString("hex")}.${encrypted.toString("hex")}`;
+};
+
+export const decryptSecret = (value: string) => {
+  if (!value.startsWith("v1.")) {
+    return value;
   }
-  const iv = payload.subarray(0, IV_BYTES);
-  const tag = payload.subarray(IV_BYTES, IV_BYTES + TAG_BYTES);
-  const ciphertext = payload.subarray(IV_BYTES + TAG_BYTES);
+  const [, ivHex, tagHex, dataHex] = value.split(".");
+  if (!ivHex || !tagHex || !dataHex) {
+    throw new Error("Invalid secret payload.");
+  }
+  const decipher = crypto.createDecipheriv("aes-256-gcm", secretKey(), Buffer.from(ivHex, "hex"));
+  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+  return Buffer.concat([decipher.update(Buffer.from(dataHex, "hex")), decipher.final()]).toString("utf8");
+};
 
-  const decipher = createDecipheriv(ALGORITHM, key(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
-}
+export const googleRedirectUri = () => `${env.appUrl.replace(/\/$/, "")}/login/google/callback`;
 
-/** Refresh and invitation tokens are stored as a hash, never in plaintext. */
-export function hashToken(token: string): Buffer {
-  return createHash("sha256").update(token, "utf8").digest();
-}
+type GoogleState = { orgId: string; inviteToken?: string; exp: number };
 
-export function tokenMatches(token: string, storedHash: Buffer): boolean {
-  const candidate = hashToken(token);
-  return candidate.length === storedHash.length && timingSafeEqual(candidate, storedHash);
-}
+export const signGoogleState = (payload: Omit<GoogleState, "exp">) => {
+  const body: GoogleState = { ...payload, exp: Date.now() + 10 * 60 * 1000 };
+  const encoded = Buffer.from(JSON.stringify(body)).toString("base64url");
+  const mac = crypto.createHmac("sha256", env.jwtSecret).update(encoded).digest("base64url");
+  return `${encoded}.${mac}`;
+};
+
+export const readGoogleState = (state: string): GoogleState | null => {
+  const [encoded, mac] = state.split(".");
+  if (!encoded || !mac) {
+    return null;
+  }
+  const expected = crypto.createHmac("sha256", env.jwtSecret).update(encoded).digest("base64url");
+  const a = Buffer.from(mac);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as GoogleState;
+    if (!parsed.orgId || parsed.exp < Date.now()) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+

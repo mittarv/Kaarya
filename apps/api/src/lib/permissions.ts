@@ -1,157 +1,90 @@
-/**
- * The permission registry is the source of truth for what actions exist.
- * Customers compose these into roles; they cannot invent new ones. The seed
- * upserts this list into the `permissions` table on every migration.
- *
- * Route handlers must always guard on a permission key, never on a role name —
- * that is what allows custom roles to be added later without touching call sites.
- */
+import type { Prisma } from "./prisma.js";
 
-export const PERMISSION_CATEGORIES = {
-  INSTANCE: "instance",
-  ORGANIZATION: "organization",
-  SETTINGS: "settings",
-  ENTITY: "entity",
-  PEOPLE: "people",
-  ACCESS: "access",
-  AUDIT: "audit",
-} as const;
-
-export interface PermissionDefinition {
-  key: string;
-  resource: string;
-  action: string;
-  label: string;
-  category: string;
-  /** Sensitive permissions gate individual response fields via the serializer. */
-  isSensitive?: boolean;
-}
-
-function define(
-  resource: string,
-  action: string,
-  label: string,
-  category: string,
-  isSensitive = false,
-): PermissionDefinition {
-  return { key: `${resource}:${action}`, resource, action, label, category, isSensitive };
-}
-
-const { INSTANCE, ORGANIZATION, SETTINGS, ENTITY, PEOPLE, ACCESS, AUDIT } = PERMISSION_CATEGORIES;
-
-export const PERMISSIONS: readonly PermissionDefinition[] = [
-  // Instance scope. Only ever granted to instance admins, never through an
-  // organization role.
-  define("instance", "read", "View instance configuration", INSTANCE),
-  define("instance", "update", "Change instance configuration", INSTANCE),
-  define("organization", "create", "Create organizations", INSTANCE),
-  define("organization", "suspend", "Suspend or reactivate organizations", INSTANCE),
-
-  // Organization scope.
-  define("organization", "read", "View organization profile", ORGANIZATION),
-  define("organization", "update", "Edit organization profile", ORGANIZATION),
-
-  define("email_settings", "read", "View email configuration", SETTINGS),
-  define("email_settings", "update", "Change email configuration", SETTINGS, true),
-  define("email_settings", "test", "Send a test email", SETTINGS),
-  define("auth_settings", "read", "View sign-in configuration", SETTINGS),
-  define("auth_settings", "update", "Change sign-in configuration", SETTINGS, true),
-
-  define("entity", "create", "Create legal entities", ENTITY),
-  define("entity", "read", "View legal entities", ENTITY),
-  define("entity", "update", "Edit legal entities", ENTITY),
-  define("entity", "archive", "Archive legal entities", ENTITY),
-
-  define("member", "read", "View members", PEOPLE),
-  define("member", "invite", "Invite members", PEOPLE),
-  define("member", "update", "Edit members", PEOPLE),
-  define("member", "remove", "Remove members", PEOPLE),
-
-  define("role", "read", "View roles and permissions", ACCESS),
-  define("role", "create", "Create roles", ACCESS),
-  define("role", "update", "Edit roles and their permissions", ACCESS),
-  define("role", "delete", "Delete roles", ACCESS),
-
-  define("audit_log", "read", "View the audit log", AUDIT),
+export const PERMISSIONS = [
+  "company.manage",
+  "tools.manage",
+  "structure.manage",
+  "people.read",
+  "people.invite",
+  "people.edit",
+  "people.tools",
+  "roles.manage",
 ] as const;
 
-export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
+export type Permission = (typeof PERMISSIONS)[number];
 
-export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+export const ALL_PERMISSIONS: Permission[] = [...PERMISSIONS];
 
-/**
- * Templates copied into each new organization as real `roles` rows. Copying
- * rather than referencing global roles keeps `UNIQUE(organization_id, key)`
- * free of nullable columns, and means changing a template in a later release
- * never silently alters an existing customer's permissions.
- *
- * `rank` is the privilege-escalation guard: a member may only assign roles
- * ranked at or below their own highest rank.
- */
-export interface SystemRoleTemplate {
-  key: string;
+export type RoleTemplate = {
+  slug: string;
   name: string;
   description: string;
-  rank: number;
-  isDefault: boolean;
-  /** `"*"` grants every organization-scoped permission. */
-  permissions: readonly string[] | "*";
-}
+  isSystem: boolean;
+  permissions: Permission[];
+};
 
-const INSTANCE_ONLY_PERMISSIONS = new Set([
-  "instance:read",
-  "instance:update",
-  "organization:create",
-  "organization:suspend",
-]);
-
-/** Organization roles can never be granted instance-scoped permissions. */
-export const ORGANIZATION_PERMISSION_KEYS = PERMISSION_KEYS.filter(
-  (key) => !INSTANCE_ONLY_PERMISSIONS.has(key),
-);
-
-export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
+export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
-    key: "owner",
-    name: "Owner",
-    description: "Full control of the organization, including access management.",
-    rank: 100,
-    isDefault: false,
-    permissions: "*",
+    slug: "org_admin",
+    name: "Admin",
+    description: "Full access — the organization owner / CEO.",
+    isSystem: true,
+    permissions: ALL_PERMISSIONS,
   },
   {
-    key: "admin",
-    name: "Administrator",
-    description: "Manages settings, entities and people, but cannot delete roles.",
-    rank: 80,
-    isDefault: false,
-    permissions: ORGANIZATION_PERMISSION_KEYS.filter((key) => key !== "role:delete"),
+    slug: "hr",
+    name: "HR",
+    description: "Onboard people, edit profiles, assign departments, and grant employee tools.",
+    isSystem: true,
+    permissions: ["people.read", "people.invite", "people.edit", "people.tools", "structure.manage"],
   },
   {
-    key: "hr_manager",
-    name: "HR Manager",
-    description: "Manages people and views entity configuration.",
-    rank: 60,
-    isDefault: false,
-    permissions: [
-      "organization:read",
-      "entity:read",
-      "member:read",
-      "member:invite",
-      "member:update",
-      "role:read",
-    ],
+    slug: "employee",
+    name: "Employee",
+    description: "Uses the tools granted to them. Cannot onboard others.",
+    isSystem: true,
+    permissions: [],
   },
-  {
-    key: "member",
-    name: "Member",
-    description: "Baseline access granted to everyone in the organization.",
-    rank: 10,
-    isDefault: true,
-    permissions: ["organization:read", "entity:read", "member:read"],
-  },
-] as const;
+];
 
-export function resolveTemplatePermissions(template: SystemRoleTemplate): readonly string[] {
-  return template.permissions === "*" ? ORGANIZATION_PERMISSION_KEYS : template.permissions;
-}
+export const roleName = (slug: string) => ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
+
+export const hasPermission = (granted: string[] | undefined, permission: Permission) =>
+  Boolean(granted?.includes(permission));
+
+export const seedOrgRoles = async (
+  tx: Pick<Prisma.TransactionClient, "orgRole" | "orgRolePermission">,
+  organizationId: string,
+) => {
+  for (const template of ROLE_TEMPLATES) {
+    const existing = await tx.orgRole.findUnique({
+      where: { organizationId_slug: { organizationId, slug: template.slug } },
+    });
+    const role =
+      existing ??
+      (await tx.orgRole.create({
+        data: {
+          organizationId,
+          slug: template.slug,
+          name: template.name,
+          description: template.description,
+          isSystem: template.isSystem,
+        },
+      }));
+    if (!existing && template.permissions.length) {
+      await tx.orgRolePermission.createMany({
+        data: template.permissions.map((permission) => ({ roleId: role.id, permission })),
+      });
+    }
+  }
+};
+
+export const assignableRoleSlugs = (actorRole: string, permissions: string[]) => {
+  if (actorRole === "org_admin" || permissions.includes("roles.manage")) {
+    return ROLE_TEMPLATES.filter((role) => role.slug !== "org_admin").map((role) => role.slug);
+  }
+  if (permissions.includes("people.invite")) {
+    return ["employee"];
+  }
+  return [];
+};

@@ -1,0 +1,308 @@
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../../lib/prisma.js";
+import { verifyPassword } from "../../lib/password.js";
+import { signAuthToken } from "../../lib/jwt.js";
+import { googleRedirectUri, hashInviteToken, readGoogleState, signGoogleState } from "../../lib/crypto.js";
+import { SIGNUP_MESSAGES } from "./register.validation.js";
+import { createRateLimiter } from "../../lib/rate-limit.js";
+import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import { parseDraft, provisionMembership } from "../employees/provision.js";
+import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
+import { registerAdmin } from "./register.js";
+import { serializeUser } from "./serialize-user.js";
+
+const identityRouter = Router();
+
+const registerLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: SIGNUP_MESSAGES.rateLimited,
+});
+
+identityRouter.post("/register", registerLimiter, async (req, res, next) => {
+  try {
+    const result = await registerAdmin(req.body);
+    if ("status" in result) {
+      res.status(result.status).json({
+        success: false,
+        code: result.code,
+        message: result.message,
+        field: result.field,
+      });
+      return;
+    }
+    res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
+identityRouter.get("/google/redirect-uri", (_req, res) => {
+  res.json({ success: true, data: { redirectUri: googleRedirectUri() } });
+});
+
+identityRouter.post("/methods", async (req, res) => {
+  const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Email is required." });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase().trim();
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: {
+      memberships: {
+        include: { organization: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (user?.isPlatformSuperadmin) {
+    res.json({
+      success: true,
+      data: {
+        role: "instance",
+        password: true,
+        google: false,
+      },
+    });
+    return;
+  }
+
+  const membership = user?.memberships[0];
+  if (membership) {
+    res.json({
+      success: true,
+      data: {
+        role: "member",
+        organizationId: membership.organization.id,
+        organizationName: membership.organization.name,
+        password: membership.organization.passwordLoginEnabled,
+        google: membership.organization.googleLoginEnabled,
+        googleClientId: membership.organization.googleLoginEnabled ? membership.organization.googleClientId : null,
+      },
+    });
+    return;
+  }
+
+  res.status(404).json({ success: false, message: "No account for that email. Use an invite link if you were invited." });
+});
+
+identityRouter.post("/login", async (req, res) => {
+  const parsed = z
+    .object({
+      email: z.string().email(),
+      password: z.string().min(1),
+    })
+    .safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Email and password are required." });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: parsed.data.email.toLowerCase().trim() },
+    include: {
+      memberships: {
+        include: { organization: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+    res.status(401).json({ success: false, message: "Invalid email or password." });
+    return;
+  }
+
+  if (!user.isPlatformSuperadmin) {
+    const org = user.memberships[0]?.organization;
+    if (!org?.passwordLoginEnabled) {
+      res.status(403).json({
+        success: false,
+        message: "This organization signs in with Google only.",
+      });
+      return;
+    }
+  }
+
+  if (user.isPlatformSuperadmin) {
+    await prisma.setupState.upsert({
+      where: { id: 1 },
+      update: { completed: true, completedAt: new Date() },
+      create: { id: 1, completed: true, completedAt: new Date() },
+    });
+  }
+
+  const token = signAuthToken({
+    sub: user.id,
+    email: user.email,
+    isPlatformSuperadmin: user.isPlatformSuperadmin,
+  });
+
+  res.json({
+    success: true,
+    data: {
+      token,
+      user: serializeUser(user),
+    },
+  });
+});
+
+identityRouter.get("/google/start", async (req, res) => {
+  const organizationId = typeof req.query.organizationId === "string" ? req.query.organizationId : "";
+  const inviteToken = typeof req.query.inviteToken === "string" ? req.query.inviteToken : undefined;
+  const org = await prisma.organization.findUnique({ where: { id: organizationId } });
+  if (!org?.googleLoginEnabled || !org.googleClientId) {
+    res.status(400).json({ success: false, message: "Google sign-in is not enabled for this organization." });
+    return;
+  }
+
+  const state = signGoogleState({ orgId: org.id, inviteToken });
+  res.json({
+    success: true,
+    data: { url: googleAuthorizeUrl(org.googleClientId, state) },
+  });
+});
+
+identityRouter.post("/google", async (req, res) => {
+  const parsed = z
+    .object({
+      code: z.string().min(1),
+      state: z.string().min(1),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Google sign-in did not finish." });
+    return;
+  }
+
+  const state = readGoogleState(parsed.data.state);
+  if (!state) {
+    res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });
+    return;
+  }
+
+  const org = await prisma.organization.findUnique({ where: { id: state.orgId } });
+  if (!org?.googleLoginEnabled || !org.googleClientId || !org.googleClientSecret) {
+    res.status(400).json({ success: false, message: "Google sign-in is not enabled for this organization." });
+    return;
+  }
+
+  let profile;
+  try {
+    profile = await exchangeGoogleCode(parsed.data.code, org.googleClientId, org.googleClientSecret);
+  } catch (error) {
+    res.status(401).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Google sign-in failed.",
+    });
+    return;
+  }
+
+  const invite = state.inviteToken
+    ? await prisma.invite.findUnique({
+        where: { tokenHash: hashInviteToken(state.inviteToken) },
+      })
+    : null;
+
+  if (invite) {
+    if (invite.organizationId !== org.id || invite.acceptedAt || invite.expiresAt.getTime() < Date.now()) {
+      res.status(400).json({ success: false, message: "Invite is invalid or expired." });
+      return;
+    }
+    if (invite.email.toLowerCase() !== profile.email) {
+      res.status(403).json({
+        success: false,
+        message: `Sign in with ${invite.email}. Google returned ${profile.email}.`,
+      });
+      return;
+    }
+  }
+
+  const existing = await prisma.user.findUnique({
+    where: { email: profile.email },
+    include: { memberships: { include: { organization: true } } },
+  });
+
+  if (existing?.isPlatformSuperadmin) {
+    res.status(403).json({ success: false, message: "Instance admin signs in with email and password only." });
+    return;
+  }
+
+  if (!existing && !invite) {
+    res.status(404).json({ success: false, message: "No account for that Google email. Ask your admin for an invite." });
+    return;
+  }
+
+  const user = await prisma.$transaction(async (tx) => {
+    const account =
+      existing ??
+      (await tx.user.create({
+        data: {
+          email: profile.email,
+          passwordHash: null,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+        },
+      }));
+
+    if (invite) {
+      await provisionMembership(tx, {
+        userId: account.id,
+        organizationId: org.id,
+        roleSlug: invite.roleSlug,
+        draft: parseDraft(invite.draft),
+      });
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: new Date() },
+      });
+    }
+
+    return tx.user.findUniqueOrThrow({
+      where: { id: account.id },
+      include: { memberships: { include: { organization: true } } },
+    });
+  });
+
+  const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
+  if (!inOrg) {
+    res.status(403).json({ success: false, message: "That Google account is not in this organization." });
+    return;
+  }
+
+  const token = signAuthToken({
+    sub: user.id,
+    email: user.email,
+    isPlatformSuperadmin: user.isPlatformSuperadmin,
+  });
+
+  res.json({
+    success: true,
+    data: {
+      token,
+      user: serializeUser(user),
+    },
+  });
+});
+
+identityRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.id },
+    include: {
+      memberships: { include: { organization: true } },
+    },
+  });
+  if (!user) {
+    res.status(404).json({ success: false, message: "Account not found." });
+    return;
+  }
+  res.json({ success: true, data: serializeUser(user) });
+});
+
+export default identityRouter;

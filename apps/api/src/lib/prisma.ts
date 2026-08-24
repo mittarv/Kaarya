@@ -2,10 +2,19 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { env } from "../config/env.js";
 import { PrismaClient } from "../generated/prisma/client.js";
 
-// Prisma 7 is Rust-free: the query compiler runs in JS and talks to the database
-// through a driver adapter, which is why one must be passed explicitly.
-const adapter = new PrismaMariaDb(env.DATABASE_URL);
+const adapter = new PrismaMariaDb(env.databaseUrl);
 
-export const prisma = new PrismaClient({ adapter });
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export type { PrismaClient } from "../generated/prisma/client.js";
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    adapter,
+    log: env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+  });
+
+if (env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+}
+
+export { PrismaClient, Prisma } from "../generated/prisma/client.js";
