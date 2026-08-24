@@ -13,6 +13,13 @@ export type SmtpEncryption = "NONE" | "STARTTLS" | "TLS";
 export type AuthProviderKind = "GOOGLE";
 export type DataScope = "ALL" | "SELF";
 
+/**
+ * Where a resolved instance setting came from. Environment wins over the
+ * database; when `source` is `"environment"` the admin UI must render the
+ * field read-only.
+ */
+export type SettingSource = "environment" | "database";
+
 export interface ApiErrorBody {
   code: string;
   message: string;
@@ -31,6 +38,8 @@ export interface InstanceInfo {
   instanceName: string | null;
   allowSignup: boolean;
   allowOrgCreationByUsers: boolean;
+  /** True when instance SMTP is configured via env or database. */
+  isSmtpConfigured: boolean;
 }
 
 export interface CurrentUser {
@@ -72,8 +81,12 @@ export interface Entity {
 }
 
 /**
- * Secrets are never returned. `isConfigured` tells the UI whether a value
- * exists so it can show "configured" instead of an empty field.
+ * Secrets are never returned. `isPasswordConfigured` tells the UI whether a
+ * value exists so it can show "configured" instead of an empty field.
+ *
+ * When `source` is `"environment"`, `isEditable` is false and the admin UI
+ * must render the fields read-only — accepting an edit that cannot stick is
+ * worse than greying them out.
  */
 export interface EmailSettings {
   host: string;
@@ -86,6 +99,8 @@ export interface EmailSettings {
   isPasswordConfigured: boolean;
   lastTestedAt: string | null;
   lastTestError: string | null;
+  source: SettingSource;
+  isEditable: boolean;
 }
 
 export interface AuthProviderSettings {
@@ -94,6 +109,8 @@ export interface AuthProviderSettings {
   allowedDomains: string[];
   isEnabled: boolean;
   isSecretConfigured: boolean;
+  source: SettingSource;
+  isEditable: boolean;
 }
 
 export interface Permission {

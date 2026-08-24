@@ -72,6 +72,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@hrms/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       '@node-rs/argon2':
         specifier: ^2.1.0
         version: 2.1.0

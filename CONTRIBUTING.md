@@ -44,6 +44,29 @@ record, so the two authorization paths stay separate.
 It is the first clause of the `where`, not an afterthought, and it is never
 derived from user input — only from the authenticated context.
 
+### Instance configuration precedence
+
+Environment variables win over the instance database row, and the admin UI
+renders env-managed fields as read-only. Environment values are never written
+into the database.
+
+```
+organization DB row  →  environment  →  instance DB row  →  not configured
+```
+
+This matches Mattermost, Sentry, Gitea and Grafana. It deliberately diverges
+from Plane's "seed once if missing" pattern, which creates silent config drift:
+change the Helm value, redeploy, and nothing happens because the row already
+exists.
+
+Environment can only govern the _instance_ default. Per-organization SMTP and
+OAuth settings always live in the database — there is no sensible way to express
+them as env vars.
+
+When reading settings for the admin UI, return `source` (`"environment"` or
+`"database"`) and `isEditable`. Never return a decrypted secret; return
+`isPasswordConfigured` / `isSecretConfigured` instead.
+
 ## Database conventions
 
 MySQL 8, and several of these exist specifically because of how MySQL behaves.

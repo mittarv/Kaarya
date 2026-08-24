@@ -33,6 +33,9 @@ below, and most of them exist because of a specific failure mode.
 4. New permissions go in `apps/api/src/lib/permissions.ts`.
 5. Never log or return a secret. Check `logger.ts` redaction when adding a field
    that holds one.
+6. Instance SMTP/OAuth resolution goes through `instance-settings.ts`. Environment
+   wins over the database and is never written into it. Do not invent a
+   "seed once if missing" path.
 
 ## Verifying a change
 

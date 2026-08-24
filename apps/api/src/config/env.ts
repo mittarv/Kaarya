@@ -23,9 +23,39 @@ const envSchema = z.object({
 
   WEB_APP_URL: z.url().default("http://localhost:3000"),
   ADMIN_APP_URL: z.url().default("http://localhost:3001"),
+
+  // Optional instance-level overlays. When set they win over the database and
+  // the admin UI shows the fields as read-only — see instance-settings.ts.
+  // Environment values are never written into the database.
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_ENCRYPTION: z.enum(["NONE", "STARTTLS", "TLS"]).optional(),
+  SMTP_USERNAME: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+  SMTP_FROM_EMAIL: z.email().optional(),
+  SMTP_FROM_NAME: z.string().min(1).optional(),
+
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  GOOGLE_ALLOWED_DOMAINS: z.string().min(1).optional(),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema
+  // Partial configuration is worse than none: it looks configured but cannot
+  // send, so fail at boot rather than at the first password reset.
+  .refine((value) => value.SMTP_HOST === undefined || value.SMTP_FROM_EMAIL !== undefined, {
+    message: "SMTP_FROM_EMAIL is required when SMTP_HOST is set",
+    path: ["SMTP_FROM_EMAIL"],
+  })
+  .refine(
+    (value) =>
+      (value.GOOGLE_CLIENT_ID === undefined) === (value.GOOGLE_CLIENT_SECRET === undefined),
+    {
+      message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
+      path: ["GOOGLE_CLIENT_ID"],
+    },
+  )
+  .safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues
