@@ -213,6 +213,9 @@ export type CompanyEntity = {
 export type CountryOption = {
   code: string;
   name: string;
+  currencyCode?: string;
+  defaultTimezone?: string;
+  timezones?: string[];
   states: Array<string | { code: string; name: string }>;
   postalLabel: string;
   postalHint: string | null;

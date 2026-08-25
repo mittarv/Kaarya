@@ -338,16 +338,16 @@ model Company {
 }
 
 model CompanyAddress {
-  id          String              @id @default(uuid())
+  id          String             @id @default(uuid())
   companyId   String
   addressType CompanyAddressType
-  addressLine String              @db.VarChar(500)
-  country     String              @db.VarChar(2)
+  addressLine String             @db.VarChar(500)
+  country     String             @db.VarChar(2)
   state       String?
   city        String?
   postalCode  String?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
@@ -374,4 +374,20 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([resourceType, resourceId])
   @@map("hrms_ce_audit_logs")
+}
+
+/// ISO countries for company profile country / currency / timezone pickers.
+model Country {
+  id              String   @id @default(uuid())
+  code            String   @unique @db.Char(2)
+  name            String   @db.VarChar(100)
+  currencyCode    String   @db.Char(3)
+  defaultTimezone String   @db.VarChar(64)
+  timezones       Json
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([sortOrder, name])
+  @@map("hrms_ce_countries")
 }

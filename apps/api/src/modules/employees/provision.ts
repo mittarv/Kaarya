@@ -1,11 +1,12 @@
-import type { Prisma } from "../../lib/prisma.js";
+import { badRequest } from "../../lib/errors.js";
+import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
   ALL_PERMISSIONS,
   ROLE_TEMPLATES,
   seedOrgRoles,
   type Permission,
 } from "../../lib/permissions.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -129,15 +130,27 @@ export const provisionMembership = async (
     employeeNumber = await nextEmployeeNumber(db, input.organizationId);
   }
 
+  const structure = await resolveOrgStructureIds(db, input.organizationId, {
+    departmentId: draft.departmentId,
+    designationId: draft.designationId,
+    salaryGradeId: draft.salaryGradeId,
+  });
+  if (!structure.ok) {
+    throw badRequest(structure.message);
+  }
+  const departmentId = structure.departmentId || existing?.departmentId || null;
+  const designationId = structure.designationId || existing?.designationId || null;
+  const salaryGradeId = structure.salaryGradeId || existing?.salaryGradeId || null;
+
   const membership = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
           employeeNumber,
-          departmentId: draft.departmentId || existing.departmentId,
-          designationId: draft.designationId || existing.designationId,
-          salaryGradeId: draft.salaryGradeId || existing.salaryGradeId,
+          departmentId,
+          designationId,
+          salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
           employmentStatus: draft.employmentStatus || existing.employmentStatus || "active",
           joinedOn: draft.joinedOn ? toDate(draft.joinedOn) : existing.joinedOn,
@@ -150,9 +163,9 @@ export const provisionMembership = async (
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
           employeeNumber,
-          departmentId: draft.departmentId || null,
-          designationId: draft.designationId || null,
-          salaryGradeId: draft.salaryGradeId || null,
+          departmentId,
+          designationId,
+          salaryGradeId,
           employmentType: draft.employmentType || null,
           employmentStatus: draft.employmentStatus || "active",
           joinedOn: toDate(draft.joinedOn) || new Date(),
