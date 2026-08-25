@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { isIndiaCountry } from "../../lib/country-catalog.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
@@ -136,23 +137,27 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
   const cin = parsed.data.cin === undefined ? existing.cin : parsed.data.cin;
   const legalName =
     parsed.data.legalName === undefined ? existing.legalName : parsed.data.legalName;
-  if (parsed.data.onboardingComplete) {
-    if (!legalName?.trim()) {
-      res.status(400).json({
-        success: false,
-        code: "legal_name_required",
-        message: "Legal name is required to complete company details.",
-      });
-      return;
-    }
-    if (!cin?.trim()) {
-      res.status(400).json({
-        success: false,
-        code: "cin_required",
-        message: "CIN is required to complete company details.",
-      });
-      return;
-    }
+  const country = parsed.data.country === undefined ? existing.country : parsed.data.country;
+  if (!legalName?.trim()) {
+    res.status(400).json({
+      success: false,
+      code: "legal_name_required",
+      message: parsed.data.onboardingComplete
+        ? "Legal name is required to complete company details."
+        : "Legal name is required.",
+    });
+    return;
+  }
+  // CIN is an India corporate identifier — only require it for Indian organizations.
+  if (isIndiaCountry(country) && !cin?.trim()) {
+    res.status(400).json({
+      success: false,
+      code: "cin_required",
+      message: parsed.data.onboardingComplete
+        ? "CIN is required for Indian organizations to complete company details."
+        : "CIN is required for Indian organizations.",
+    });
+    return;
   }
 
   const { onboardingComplete, ...profile } = parsed.data;
