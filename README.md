@@ -1,87 +1,76 @@
-# HRMS
+<div align="center">
+  <img src="https://mittarvtesting.blob.core.windows.net/mittarv-icons/mittarv-logo-horizontal-coloured.png" alt="MittArv HRMS" width="280" />
 
-Open-source, multi-entity Human Resource Management System. Self-hostable, AGPL-3.0.
+  <h1>MittArv HRMS</h1>
 
-> Status: early scaffold. The tenancy and access-control model is settled and the
-> toolchain builds end to end; the feature work described below is in progress.
+  <p>
+    Open-source, self-hostable Human Resource Management System.
+    One install, many organizations. AGPL-3.0.
+  </p>
+</div>
 
-## The model
+This is the **monorepo**. The API, organization app, and instance superadmin app live here. Do not use the older `hrms-backend` / `hrms-frontend` trees for new work.
 
-Three levels of scope, which is what makes multi-country payroll and compliance
-tractable later:
+## Who signs in where
 
-- **Instance** — one server installation, configured by an instance admin
-  through a separate admin app ("god mode"): SMTP defaults, sign-in providers,
-  whether users may create organizations.
-- **Organization** — a customer account, addressed by path as `/:orgSlug`.
-- **Entity** — a legal employer inside an organization. A group operating an
-  Indian private limited company and a US corporation is one organization with
-  two entities, each with its own currency, timezone, fiscal year and statutory
-  registrations. Every HR record belongs to an entity.
+| App                                | Port | Who                                                               |
+| ---------------------------------- | ---- | ----------------------------------------------------------------- |
+| **Superadmin** (`apps/superadmin`) | 3001 | Instance superadmin — first-run setup, SMTP, create organizations |
+| **Organization** (`apps/web`)      | 3000 | Org **admin** (CEO), HR, and employees                            |
+| **API** (`apps/api`)               | 4000 | Shared HTTP API                                                   |
 
-Access control is permission-based rather than role-based at the point of
-enforcement: routes require permission keys such as `entity:create`, while roles
-are per-organization bundles of those keys. That means customers can define
-their own roles without any change to route handlers.
+**Superadmin** is the person who ran this install. **Admin** is the organization owner inside a customer workspace. Those are different roles — that is why the instance app is not called admin.
 
 ## Layout
 
 ```
 apps/
-  api      Express 5 + Prisma 7 + MySQL 8
-  web      Organization app (React 19, Vite, React Router, TanStack Query)
-  admin    Instance administration app
+  api         Express 5 + Prisma 7 + MySQL 8
+  web         Organization app (React 19, Vite)
+  superadmin  Instance superadmin app
 packages/
-  config   Shared tsconfig and Tailwind design tokens
-  types    Wire types shared by the API and both frontends
-  services Shared API client
+  config      Shared tsconfig and design tokens
+  types       Wire types shared by the API and both frontends
+  services    Shared API client
 ```
 
 ## Getting started
 
-Requires Node 22+, pnpm 11+, and Docker.
+Requires Node 22+ and pnpm 11+. MySQL can be the Docker service below or an existing database.
 
 ```bash
 pnpm install
 docker compose up -d
 
 cp apps/api/.env.example apps/api/.env
-# Then fill in the two secrets it asks for:
+# Set DATABASE_URL and JWT_SECRET (at least 16 characters).
 #   openssl rand -base64 48   -> JWT_SECRET
-#   openssl rand -hex 32      -> CONFIG_ENCRYPTION_KEY
 
 pnpm db:migrate
-pnpm db:seed
 pnpm dev
 ```
 
-| Service        | URL                   |
-| -------------- | --------------------- |
-| Organization   | http://localhost:3000 |
-| Administration | http://localhost:3001 |
-| API            | http://localhost:4000 |
-| Mail catcher   | http://localhost:8025 |
+| Service      | URL                   |
+| ------------ | --------------------- |
+| Organization | http://localhost:3000 |
+| Superadmin   | http://localhost:3001 |
+| API          | http://localhost:4000 |
+| Mail catcher | http://localhost:8025 |
 
-Opening the organization app shows whether the web, API and database layers are
-all reachable, which is the quickest way to confirm a working setup.
+Open **superadmin** first. Create the instance superadmin, then add an organization. Org admin, HR, and employees sign in on the organization app.
 
-If one of those ports is already taken, the dev servers fail immediately rather
-than quietly moving to the next free port, because drifting would put the web app
-on the admin app's port and break both the proxy and the API's CORS origins.
-Override them instead:
+If a port is already taken, the dev servers fail immediately instead of drifting onto another app’s port:
 
 ```bash
-WEB_PORT=3100 ADMIN_PORT=3101 API_PORT=4000 pnpm dev
+WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev
 ```
 
-`PORT` in `apps/api/.env` sets the API's own port; `API_PORT` tells the two
-frontends where to proxy. Note that macOS binds port 5000 to AirPlay Receiver,
-which is why the API defaults to 4000.
+`PORT` in `apps/api/.env` is the API’s own port. `API_PORT` tells both frontends where to proxy. macOS binds port 5000 to AirPlay Receiver, which is why the API defaults to 4000.
 
 ## Commands
 
 ```bash
-pnpm dev            # every app in watch mode
+pnpm dev            # API, organization app, and superadmin in watch mode
 pnpm build          # build everything
 pnpm check          # format, lint and typecheck
 pnpm fix            # autofix formatting and lint

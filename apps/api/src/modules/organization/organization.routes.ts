@@ -1,0 +1,248 @@
+import { Router } from "express";
+import { z } from "zod";
+import { Prisma } from "../../lib/prisma.js";
+import { env } from "../../config/env.js";
+import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
+import { buildColorScheme } from "../../lib/colors.js";
+import {
+  createInviteToken,
+  encryptSecret,
+  googleRedirectUri,
+  hashInviteToken,
+  slugify,
+} from "../../lib/crypto.js";
+import { seedOrgRoles } from "../../lib/permissions.js";
+import { prisma } from "../../lib/prisma.js";
+import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middleware/auth.js";
+import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
+import { sendMail } from "../notifications/mailer.js";
+
+const organizationRouter = Router();
+
+const colorInput = z.record(z.string(), z.string());
+
+const authFields = {
+  passwordLoginEnabled: z.boolean().optional(),
+  googleLoginEnabled: z.boolean().optional(),
+  googleClientId: z.string().optional(),
+  googleClientSecret: z.string().optional(),
+};
+
+const createOrgSchema = z.object({
+  name: z.string().min(2),
+  subdomain: z.string().min(2).optional(),
+  adminEmail: z.string().email(),
+  colors: colorInput,
+  moduleIds: z.array(z.string()).optional(),
+  ...authFields,
+});
+
+const updateAuthSchema = z.object(authFields);
+
+const exposeOrg = <
+  T extends {
+    googleClientSecret: string | null;
+    googleClientId: string | null;
+    passwordLoginEnabled: boolean;
+    googleLoginEnabled: boolean;
+  },
+>(
+  org: T,
+) => {
+  const { googleClientSecret: _secret, ...rest } = org;
+  return {
+    ...rest,
+    ...publicOrgAuth(org),
+  };
+};
+
+organizationRouter.get("/modules", (_req, res) => {
+  res.json({ success: true, data: getModuleCatalog() });
+});
+
+organizationRouter.get("/", requireAuth, requireSuperadmin, async (_req, res) => {
+  const organizations = await prisma.organization.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      modules: true,
+      memberships: {
+        where: { roleSlug: "org_admin" },
+        include: {
+          user: { select: { id: true, email: true, firstName: true, lastName: true } },
+        },
+      },
+      invites: {
+        where: { acceptedAt: null, kind: "ORG_ADMIN" },
+        select: { email: true },
+      },
+    },
+  });
+  res.json({
+    success: true,
+    data: {
+      googleRedirectUri: googleRedirectUri(),
+      organizations: organizations.map((org) => exposeOrg(org)),
+    },
+  });
+});
+
+organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedRequest, res) => {
+  const parsed = createOrgSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid organization.",
+    });
+    return;
+  }
+
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
+  const authError = validateAuthMode({
+    passwordLoginEnabled,
+    googleLoginEnabled,
+    googleClientId: parsed.data.googleClientId,
+    googleClientSecret: parsed.data.googleClientSecret,
+  });
+  if (authError) {
+    res.status(400).json({ success: false, message: authError });
+    return;
+  }
+
+  const name = parsed.data.name.trim();
+  const existingName = await prisma.organization.findUnique({
+    where: { name },
+    select: { id: true },
+  });
+  if (existingName) {
+    res.status(409).json({
+      success: false,
+      code: "duplicate_organization",
+      message: "Organization name already exists.",
+    });
+    return;
+  }
+  const subdomain = slugify(parsed.data.subdomain || name);
+  const colorScheme = buildColorScheme(parsed.data.colors);
+  const modules = resolveEnabledModules(parsed.data.moduleIds);
+  const adminEmail = parsed.data.adminEmail.toLowerCase().trim();
+
+  const created = await prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.create({
+      data: {
+        name,
+        slug: subdomain,
+        subdomain,
+        colorScheme: colorScheme as Prisma.InputJsonValue,
+        passwordLoginEnabled,
+        googleLoginEnabled,
+        googleClientId: googleLoginEnabled ? parsed.data.googleClientId?.trim() || null : null,
+        googleClientSecret:
+          googleLoginEnabled && parsed.data.googleClientSecret
+            ? encryptSecret(parsed.data.googleClientSecret.trim())
+            : null,
+        modules: {
+          create: modules.map((module) => ({
+            moduleId: module.id,
+            enabled: true,
+            employeeAccess: module.employeeDefault,
+          })),
+        },
+      },
+    });
+
+    await seedOrgRoles(tx, organization.id);
+
+    const token = createInviteToken();
+    await tx.invite.create({
+      data: {
+        organizationId: organization.id,
+        email: adminEmail,
+        kind: "ORG_ADMIN",
+        roleSlug: "org_admin",
+        tokenHash: hashInviteToken(token),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        invitedById: req.user!.id,
+      },
+    });
+
+    return { organization, token };
+  });
+
+  const inviteUrl = `${env.appUrl}/invite/${created.token}`;
+  try {
+    await sendMail(adminEmail, "adminInvite", {
+      orgName: name,
+      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+      inviteUrl,
+    });
+  } catch (error) {
+    console.error("[mail] admin invite failed", error);
+  }
+
+  res.status(201).json({
+    success: true,
+    message: `Organization created. Invite sent to ${adminEmail}.`,
+    data: {
+      organization: exposeOrg(created.organization),
+      inviteUrl,
+    },
+  });
+});
+
+organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req, res) => {
+  const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Organization not found." });
+    return;
+  }
+
+  const parsed = updateAuthSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid sign-in settings.",
+    });
+    return;
+  }
+
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
+  const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
+  const googleClientSecret = parsed.data.googleClientSecret?.trim();
+  const authError = validateAuthMode(
+    {
+      passwordLoginEnabled,
+      googleLoginEnabled,
+      googleClientId,
+      googleClientSecret,
+    },
+    Boolean(existing.googleClientSecret),
+  );
+  if (authError) {
+    res.status(400).json({ success: false, message: authError });
+    return;
+  }
+
+  const updated = await prisma.organization.update({
+    where: { id: existing.id },
+    data: {
+      passwordLoginEnabled,
+      googleLoginEnabled,
+      googleClientId: googleLoginEnabled ? googleClientId : null,
+      googleClientSecret: googleLoginEnabled
+        ? googleClientSecret
+          ? encryptSecret(googleClientSecret)
+          : existing.googleClientSecret
+        : null,
+    },
+  });
+
+  res.json({
+    success: true,
+    message: "Sign-in methods updated.",
+    data: exposeOrg(updated),
+  });
+});
+
+export default organizationRouter;

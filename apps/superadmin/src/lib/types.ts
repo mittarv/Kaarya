@@ -1,0 +1,187 @@
+import type { ColorScheme } from "./colors";
+
+export type Organization = {
+  id: string;
+  name: string;
+  slug: string;
+  subdomain: string;
+  status: string;
+  colorScheme: ColorScheme;
+  passwordLoginEnabled?: boolean;
+  googleLoginEnabled?: boolean;
+  googleClientId?: string | null;
+  googleConfigured?: boolean;
+  onboardingComplete?: boolean;
+  logoUrl?: string | null;
+  legalName?: string | null;
+  industry?: string | null;
+  website?: string | null;
+  phone?: string | null;
+  timezone?: string | null;
+  currency?: string | null;
+  country?: string | null;
+  city?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  postalCode?: string | null;
+  taxId?: string | null;
+  registrationNumber?: string | null;
+  fiscalYearStartMonth?: number | null;
+};
+
+export type User = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone?: string | null;
+  isPlatformSuperadmin: boolean;
+  colorScheme: ColorScheme | null;
+  memberships?: Array<{
+    roleSlug: string;
+    organization: Organization;
+  }>;
+};
+
+export type HrmsModule = {
+  id: string;
+  name: string;
+  description: string;
+  core: boolean;
+  defaultEnabled: boolean;
+  employeeDefault?: boolean;
+  employeeAccess?: boolean;
+  employeeLocked?: boolean;
+};
+
+export type WorkspaceStats = {
+  departments: number;
+  salaryGrades: number;
+  designations: number;
+  people: number;
+};
+
+export type Workspace = {
+  role: string;
+  permissions: string[];
+  organization: Organization;
+  modules: HrmsModule[];
+  catalog?: HrmsModule[];
+  stats: WorkspaceStats;
+};
+
+export type PersonSummary = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone?: string | null;
+  roleSlug: string;
+  roleName: string;
+  employeeNumber: string | null;
+  department: string | null;
+  designation: string | null;
+  employmentStatus: string;
+};
+
+export type PendingInvite = {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  roleSlug: string;
+  roleName: string;
+  employeeNumber: string | null;
+  department: string | null;
+  expiresAt: string;
+};
+
+export type PeopleDirectory = {
+  members: PersonSummary[];
+  pendingInvites: PendingInvite[];
+};
+
+export type PersonTool = {
+  id: string;
+  name: string;
+  description: string;
+  locked: boolean;
+  orgDefault: boolean;
+  allowed: boolean;
+  inherited: boolean;
+};
+
+export type PersonRecord = {
+  id: string;
+  membershipId: string;
+  pending?: boolean;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  roleSlug: string;
+  roleName: string;
+  employeeNumber: string | null;
+  departmentId: string | null;
+  designationId: string | null;
+  salaryGradeId: string | null;
+  department: { id: string; name: string } | null;
+  designation: { id: string; name: string } | null;
+  salaryGrade: { id: string; name: string } | null;
+  employmentType: string | null;
+  employmentStatus: string;
+  joinedOn: string | null;
+  workLocation: string | null;
+  profile: {
+    dateOfBirth: string | null;
+    gender: string | null;
+    nationality: string | null;
+    maritalStatus: string | null;
+    personalEmail: string | null;
+    bloodGroup: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+    emergencyContactRelation: string | null;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    state: string | null;
+    postalCode: string | null;
+    country: string | null;
+  };
+  tools: PersonTool[];
+};
+
+export type PeopleOptions = {
+  roles: Array<{ slug: string; name: string; description: string }>;
+  departments: Department[];
+  designations: Designation[];
+  salaryGrades: SalaryGrade[];
+};
+
+export type Department = {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+};
+
+export type SalaryGrade = {
+  id: string;
+  name: string;
+  code: string | null;
+  minAmount: number | null;
+  maxAmount: number | null;
+  currency: string | null;
+  description: string | null;
+};
+
+export type Designation = {
+  id: string;
+  name: string;
+  description: string | null;
+  departmentId: string | null;
+  salaryGradeId: string | null;
+  department?: Department | null;
+  salaryGrade?: SalaryGrade | null;
+};

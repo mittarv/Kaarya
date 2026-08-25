@@ -5,33 +5,73 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
+import { uploadsRoot } from "./lib/uploads.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import catalogRouter from "./modules/catalog/catalog.routes.js";
+import employeesRouter from "./modules/employees/employees.routes.js";
 import { healthRouter } from "./modules/health/health.router.js";
+import eventsRouter from "./modules/identity/events.routes.js";
+import identityRouter from "./modules/identity/identity.routes.js";
+import inviteRouter from "./modules/identity/invite.routes.js";
+import instanceRouter from "./modules/instance/instance.routes.js";
+import organizationRouter from "./modules/organization/organization.routes.js";
+import workspaceRouter from "./modules/organization/workspace.routes.js";
+import setupRouter from "./modules/setup/setup.routes.js";
 
 export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
-      // Both frontends are first-party and send credentials, so the origin list
-      // is explicit rather than a wildcard.
-      origin: [env.WEB_APP_URL, env.ADMIN_APP_URL],
+      origin: [env.WEB_APP_URL, env.SUPERADMIN_APP_URL],
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));
+  app.use("/uploads", express.static(uploadsRoot));
 
   const v1: Router = Router();
   v1.use("/health", healthRouter);
-
   app.use("/api/v1", v1);
 
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", service: "hrms-api" });
+  });
+
+  app.use("/api/catalog", catalogRouter);
+  app.use("/api/setup", setupRouter);
+  app.use("/api/auth", identityRouter);
+  app.use("/api/events", eventsRouter);
+  app.use("/api/invites", inviteRouter);
+  app.use("/api/platform", instanceRouter);
+  app.use("/api/platform/organizations", organizationRouter);
+  app.use("/api/org/employees", employeesRouter);
+  app.use("/api/org", workspaceRouter);
+
   app.use(notFoundHandler);
-  app.use(errorHandler);
+  app.use(
+    (error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (res.headersSent) {
+        next(error);
+        return;
+      }
+      if (error && typeof error === "object" && "status" in error && "message" in error) {
+        const status = Number((error as { status: number }).status) || 500;
+        const message =
+          status >= 500
+            ? "Something went wrong. Please try again."
+            : String((error as { message: string }).message);
+        const code = "code" in error ? String((error as { code: string }).code) : undefined;
+        res.status(status).json({ success: false, code, message });
+        return;
+      }
+      errorHandler(error, req, res, next);
+    },
+  );
 
   return app;
 }

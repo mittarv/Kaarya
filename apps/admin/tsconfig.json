@@ -1,5 +1,0 @@
-{
-  "extends": "@hrms/config/tsconfig/react.json",
-  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
-  "exclude": ["dist", "node_modules"]
-}

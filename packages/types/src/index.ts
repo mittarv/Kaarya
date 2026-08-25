@@ -84,7 +84,7 @@ export interface Entity {
  * Secrets are never returned. `isPasswordConfigured` tells the UI whether a
  * value exists so it can show "configured" instead of an empty field.
  *
- * When `source` is `"environment"`, `isEditable` is false and the admin UI
+ * When `source` is `"environment"`, `isEditable` is false and the superadmin UI
  * must render the fields read-only — accepting an edit that cannot stick is
  * worse than greying them out.
  */

@@ -11,7 +11,7 @@ export class ApiRequestError extends Error {
 }
 
 /**
- * Single entry point for API calls, shared by @hrms/web and @hrms/admin.
+ * Single entry point for API calls, shared by @hrms/web and @hrms/superadmin.
  *
  * Credentials are always included because auth tokens live in httpOnly cookies
  * rather than in JavaScript-readable storage, which removes the usual XSS
