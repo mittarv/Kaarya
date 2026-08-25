@@ -521,7 +521,8 @@ label em {
 }
 
 input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
-select {
+select,
+textarea {
   width: 100%;
   min-height: var(--touch);
   border: 1px solid var(--line);
@@ -532,8 +533,14 @@ select {
   font: inherit;
 }
 
+textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 .btn:focus-visible,
 .setup-nav-item:focus-visible,
 .nav-toggle:focus-visible {
@@ -682,7 +689,9 @@ input[type="color"] {
   font-weight: 600;
 }
 
-input[aria-invalid="true"] {
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
   border-color: #b42346;
 }
 
@@ -1638,5 +1647,100 @@ input[aria-invalid="true"] {
   .god-smtp .btn,
   .btn-google {
     width: 100%;
+  }
+}
+
+.company-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.company-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.9rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.company-card-logo {
+  width: 3.4rem;
+  height: 3.4rem;
+  object-fit: cover;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.company-card-logo.is-placeholder {
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--navy);
+  background: color-mix(in srgb, var(--teal) 16%, white);
+}
+
+.company-card-body {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.company-card-body span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 1.1rem 0.2rem;
+  color: var(--muted);
+}
+
+.company-edit-modal {
+  width: min(44rem, 100%);
+  max-height: min(90svh, 52rem);
+}
+
+.company-edit-form {
+  display: grid;
+  gap: 1.1rem;
+  margin-top: 0.8rem;
+}
+
+.company-edit-form fieldset {
+  margin: 0;
+  padding: 0.9rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.company-edit-form legend {
+  padding: 0 0.4rem 0 0;
+  font-weight: 700;
+}
+
+.field-error {
+  display: block;
+  margin-top: 0.35rem;
+  color: #b42346;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .company-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .company-card .btn {
+    grid-column: 1 / -1;
   }
 }

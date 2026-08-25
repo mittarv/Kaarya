@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import { readUser } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
-import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import type {
   Department,
   Designation,
@@ -15,12 +14,12 @@ import type {
   Workspace,
 } from "../lib/types";
 import Button from "../ui/Button";
-import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
+import OrgCompanyPage from "./OrgCompanyPage";
 import OrgEmployeePage from "./OrgEmployeePage";
 
 const SECTION_PERMISSION: Record<string, string> = {
-  company: "company.manage",
+  company: "company.read",
   tools: "tools.manage",
   structure: "structure.manage",
   people: "people.read",
@@ -61,7 +60,11 @@ export default function OrgHomePage() {
 
   const permissions = workspace?.permissions || [];
   const needed = SECTION_PERMISSION[section];
-  if (workspace && needed && !can(permissions, needed)) {
+  const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
+  if (workspace && section === "company" && !canOpenCompany) {
+    return <Navigate to="/app" replace />;
+  }
+  if (workspace && section !== "company" && needed && !can(permissions, needed)) {
     return <Navigate to="/app" replace />;
   }
   if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
@@ -71,7 +74,9 @@ export default function OrgHomePage() {
   const org = workspace?.organization;
   const nav = [
     { to: "/app", label: "Overview", end: true },
-    can(permissions, "company.manage") ? { to: "/app/company", label: "Company" } : null,
+    can(permissions, "company.read") || can(permissions, "company.manage")
+      ? { to: "/app/company", label: "Company" }
+      : null,
     can(permissions, "tools.manage") ? { to: "/app/tools", label: "Tools" } : null,
     can(permissions, "structure.manage") ? { to: "/app/structure", label: "Structure" } : null,
     can(permissions, "people.read") ? { to: "/app/people", label: "People" } : null,
@@ -88,7 +93,7 @@ export default function OrgHomePage() {
       {!workspace ? <p className="hint">Loading workspace…</p> : null}
       {workspace && section === "home" ? <Overview workspace={workspace} /> : null}
       {workspace && section === "company" ? (
-        <CompanyTab workspace={workspace} onSaved={setWorkspace} onError={setError} />
+        <OrgCompanyPage permissions={permissions} onError={setError} />
       ) : null}
       {workspace && section === "tools" ? (
         <ToolsTab
@@ -175,72 +180,6 @@ function Overview({ workspace }: { workspace: Workspace }) {
         </div>
       </section>
     </>
-  );
-}
-
-function CompanyTab({
-  workspace,
-  onSaved,
-  onError,
-}: {
-  workspace: Workspace;
-  onSaved: (workspace: Workspace) => void;
-  onError: (value: string) => void;
-}) {
-  const [form, setForm] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
-  const [notice, setNotice] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const onSubmit = submitHandler(async () => {
-    setSaving(true);
-    try {
-      if (form.logoDataUrl) {
-        const logo = await api<{ success: true; data: { logoUrl: string } }>(
-          "/api/org/profile/logo",
-          {
-            method: "POST",
-            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
-          },
-        );
-        setForm((current) => ({ ...current, logoUrl: logo.data.logoUrl, logoDataUrl: null }));
-        patchStoredOrg({ logoUrl: logo.data.logoUrl });
-      }
-      await api("/api/org/profile", {
-        method: "PATCH",
-        body: JSON.stringify(companyPayload(form)),
-      });
-      patchStoredOrg({ onboardingComplete: true });
-      await refreshSession();
-      const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
-      onSaved(body.data);
-      setForm(companyFormFromOrg(body.data.organization));
-      setNotice("Company profile saved.");
-    } finally {
-      setSaving(false);
-    }
-  }, onError);
-
-  return (
-    <form className="card" onSubmit={onSubmit}>
-      <div className="god-section-head">
-        <h2>Company details</h2>
-        <p className="hint">
-          All fields are optional. Logo, address, and tax IDs can be added whenever you are ready.
-        </p>
-      </div>
-      <CompanyFields
-        value={form}
-        onChange={(next) => {
-          setForm(next);
-          setNotice("");
-        }}
-        onError={onError}
-      />
-      {notice ? <p className="notice">{notice}</p> : null}
-      <Button type="submit" disabled={saving}>
-        {saving ? "Saving…" : "Save company"}
-      </Button>
-    </form>
   );
 }
 
