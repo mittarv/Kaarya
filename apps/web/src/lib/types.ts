@@ -198,11 +198,13 @@ export type SalaryGrade = {
 export type Designation = {
   id: string;
   name: string;
-  description: string | null;
-  departmentId: string | null;
-  salaryGradeId: string | null;
-  department?: Department | null;
-  salaryGrade?: SalaryGrade | null;
+  description?: string | null;
+  departmentId?: string | null;
+  jobPositionId?: string | null;
+  salaryGradeId?: string | null;
+  department?: { id: string; name: string } | null;
+  jobPosition?: { id: string; name: string } | null;
+  salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };
 
 export type CompanyAddress = {
