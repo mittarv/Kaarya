@@ -7,8 +7,6 @@ import { submitHandler } from "../lib/catalog";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import { isIndiaCountry } from "../lib/country-options";
 import type {
-  Department,
-  Designation,
   HrmsModule,
   PeopleDirectory,
   PeopleOptions,
@@ -22,6 +20,7 @@ import OrgCompanyPage from "./OrgCompanyPage";
 import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
 import OrgJobPositionsPage from "./OrgJobPositionsPage";
+import OrgJobRolesPage from "./OrgJobRolesPage";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -395,12 +394,8 @@ function StructureTab({
   permissions: string[];
   onError: (value: string) => void;
 }) {
-  const [pane, setPane] = useState<"departments" | "positions" | "grades" | "titles">(
-    "departments",
-  );
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [pane, setPane] = useState<"departments" | "positions" | "roles" | "grades">("departments");
   const [grades, setGrades] = useState<SalaryGrade[]>([]);
-  const [titles, setTitles] = useState<Designation[]>([]);
   const [notice, setNotice] = useState("");
   const [grade, setGrade] = useState({
     name: "",
@@ -409,22 +404,10 @@ function StructureTab({
     maxAmount: "",
     description: "",
   });
-  const [title, setTitle] = useState({
-    name: "",
-    departmentId: "",
-    salaryGradeId: "",
-    description: "",
-  });
 
   const load = async () => {
-    const [deptBody, gradeBody, titleBody] = await Promise.all([
-      api<{ success: true; data: Department[] }>("/api/org/departments"),
-      api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades"),
-      api<{ success: true; data: Designation[] }>("/api/org/designations"),
-    ]);
-    setDepartments(deptBody.data);
+    const gradeBody = await api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades");
     setGrades(gradeBody.data);
-    setTitles(titleBody.data);
   };
 
   useEffect(() => {
@@ -438,7 +421,7 @@ function StructureTab({
     await load();
   };
 
-  const switchPane = (next: "departments" | "positions" | "grades" | "titles") => {
+  const switchPane = (next: "departments" | "positions" | "roles" | "grades") => {
     setPane(next);
     setNotice("");
   };
@@ -468,26 +451,12 @@ function StructureTab({
     await load();
   }, onError);
 
-  const addTitle = submitHandler(async () => {
-    const body = await api<{ success: true; message: string }>("/api/org/designations", {
-      method: "POST",
-      body: JSON.stringify({
-        name: title.name,
-        departmentId: title.departmentId || null,
-        salaryGradeId: title.salaryGradeId || null,
-        description: title.description || null,
-      }),
-    });
-    setTitle({ name: "", departmentId: "", salaryGradeId: "", description: "" });
-    await after(body.message);
-  }, onError);
-
   return (
     <section className="card">
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Configure departments, optional job positions, salary levels, and job titles so people and
+          Configure departments, optional job positions, job roles, and salary levels so people and
           payroll can plug in later.
         </p>
       </div>
@@ -508,17 +477,17 @@ function StructureTab({
         </button>
         <button
           type="button"
+          className={pane === "roles" ? "is-on" : ""}
+          onClick={() => switchPane("roles")}
+        >
+          Job roles
+        </button>
+        <button
+          type="button"
           className={pane === "grades" ? "is-on" : ""}
           onClick={() => switchPane("grades")}
         >
           Salary levels
-        </button>
-        <button
-          type="button"
-          className={pane === "titles" ? "is-on" : ""}
-          onClick={() => switchPane("titles")}
-        >
-          Job titles
         </button>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
@@ -531,6 +500,14 @@ function StructureTab({
           permissions={permissions}
           onError={onError}
           onConfigureDepartments={() => switchPane("departments")}
+        />
+      ) : null}
+      {pane === "roles" ? (
+        <OrgJobRolesPage
+          permissions={permissions}
+          onError={onError}
+          onConfigureDepartments={() => switchPane("departments")}
+          onConfigurePositions={() => switchPane("positions")}
         />
       ) : null}
 
@@ -607,84 +584,6 @@ function StructureTab({
                   onClick={() =>
                     void api(`/api/org/salary-grades/${row.id}`, { method: "DELETE" })
                       .then(() => after("Salary level removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-
-      {pane === "titles" ? (
-        <>
-          <form className="inline-add" onSubmit={addTitle}>
-            <label>
-              Job title
-              <input
-                value={title.name}
-                onChange={(e) => setTitle({ ...title, name: e.target.value })}
-                required
-              />
-            </label>
-            <div className="grid-2">
-              <label>
-                Department
-                <select
-                  value={title.departmentId}
-                  onChange={(e) => setTitle({ ...title, departmentId: e.target.value })}
-                >
-                  <option value="">None</option>
-                  {departments.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Salary level
-                <select
-                  value={title.salaryGradeId}
-                  onChange={(e) => setTitle({ ...title, salaryGradeId: e.target.value })}
-                >
-                  <option value="">None</option>
-                  {grades.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={title.description}
-                onChange={(e) => setTitle({ ...title, description: e.target.value })}
-              />
-            </label>
-            <Button type="submit">Add job title</Button>
-          </form>
-          <ul className="org-list">
-            {titles.length === 0 ? <li>No job titles yet.</li> : null}
-            {titles.map((row) => (
-              <li key={`title-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>
-                  {[row.department?.name, row.salaryGrade?.name].filter(Boolean).join(" · ") ||
-                    "Unlinked"}
-                </span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    void api(`/api/org/designations/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Job title removed."))
                       .catch((err) =>
                         onError(err instanceof Error ? err.message : "Could not remove."),
                       )

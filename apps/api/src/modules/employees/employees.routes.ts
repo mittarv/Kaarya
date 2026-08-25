@@ -323,6 +323,13 @@ employeesRouter.get(
       }),
       prisma.designation.findMany({
         where: { organizationId: req.organizationId },
+        select: {
+          id: true,
+          name: true,
+          departmentId: true,
+          salaryGradeId: true,
+          description: true,
+        },
         orderBy: { name: "asc" },
       }),
       prisma.salaryGrade.findMany({
