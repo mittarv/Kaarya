@@ -5,6 +5,7 @@ import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
+import { isIndiaCountry } from "../lib/country-options";
 import type {
   Department,
   Designation,
@@ -213,8 +214,8 @@ function CompanyTab({
       onError("Legal name is required.");
       return;
     }
-    if (!form.cin.trim()) {
-      onError("CIN is required.");
+    if (isIndiaCountry(form.country) && !form.cin.trim()) {
+      onError("CIN is required for Indian organizations.");
       return;
     }
     setSaving(true);
@@ -258,7 +259,9 @@ function CompanyTab({
       <div className="god-section-head">
         <h2>Company details</h2>
         <p className="hint">
-          Legal name and CIN are required. Country sets currency and timezone automatically.
+          Legal name is required
+          {isIndiaCountry(form.country) ? "; CIN is required for Indian organizations" : ""}.
+          Country sets currency and timezone automatically.
         </p>
       </div>
       <CompanyFields
@@ -268,7 +271,7 @@ function CompanyTab({
           setNotice("");
         }}
         onError={onError}
-        required={["cin", "legalName"]}
+        required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
       />
       {notice ? <p className="notice">{notice}</p> : null}
       <Button type="submit" disabled={saving || !dirty}>

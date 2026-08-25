@@ -10,6 +10,7 @@ import {
   writeCompanyDetailsDraft,
 } from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
+import { isIndiaCountry } from "../lib/country-options";
 import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
@@ -73,12 +74,16 @@ export default function OrgOnboardPage() {
   }, [navigate, user?.colorScheme, user?.memberships?.[0]?.organization.id]);
 
   const onContinue = submitHandler(async () => {
-    if (!form.cin.trim()) {
-      setError("CIN is required.");
-      return;
-    }
     if (!form.legalName.trim()) {
       setError("Legal name is required.");
+      return;
+    }
+    if (isIndiaCountry(form.country) && !form.cin.trim()) {
+      setError("CIN is required for Indian organizations.");
+      return;
+    }
+    if (!form.country.trim()) {
+      setError("Country is required.");
       return;
     }
     setSaving(true);
@@ -135,11 +140,12 @@ export default function OrgOnboardPage() {
       />
       <main className="app-main">
         <header className="app-hero">
-          <p className="eyebrow">Company details + CIN</p>
+          <p className="eyebrow">Company details</p>
           <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
           <p className="lede">
-            Legal name and CIN are required before you can open the dashboard. Other details are
-            saved and restored if you leave and come back.
+            Legal name is required before you can open the dashboard
+            {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
+            Other details are saved and restored if you leave and come back.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
@@ -150,7 +156,7 @@ export default function OrgOnboardPage() {
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
             onError={setError}
-            required={["cin", "legalName"]}
+            required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
           />
           {error ? (
             <p className="error" role="alert" aria-live="assertive">
