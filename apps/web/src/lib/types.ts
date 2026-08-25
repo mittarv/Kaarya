@@ -178,6 +178,13 @@ export type Department = {
   head?: DepartmentHead | null;
 };
 
+export type JobPosition = {
+  id: string;
+  name: string;
+  departmentId: string;
+  department?: { id: string; name: string } | null;
+};
+
 export type SalaryGrade = {
   id: string;
   name: string;

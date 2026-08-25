@@ -73,6 +73,8 @@ model User {
   companiesUpdated      Company[]      @relation("CompanyUpdater")
   departmentsCreated    Department[]   @relation("DepartmentCreator")
   departmentsUpdated    Department[]   @relation("DepartmentUpdater")
+  jobPositionsCreated   JobPosition[]  @relation("JobPositionCreator")
+  jobPositionsUpdated   JobPosition[]  @relation("JobPositionUpdater")
 
   @@map("hrms_ce_users")
 }
@@ -114,6 +116,7 @@ model Organization {
   modules      OrganizationModule[]
   invites      Invite[]
   departments  Department[]
+  jobPositions JobPosition[]
   salaryGrades SalaryGrade[]
   designations Designation[]
   roles        OrgRole[]
@@ -276,12 +279,35 @@ model Department {
   updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   designations Designation[]
   memberships  Membership[]
+  jobPositions JobPosition[]
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@index([companyId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
+}
+
+model JobPosition {
+  id              String   @id @default(uuid())
+  organizationId  String
+  departmentId    String
+  name            String
+  nameKey         String
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdBy    User?        @relation("JobPositionCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?        @relation("JobPositionUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, departmentId, nameKey])
+  @@index([organizationId])
+  @@index([departmentId])
+  @@map("hrms_ce_job_positions")
 }
 
 model SalaryGrade {
