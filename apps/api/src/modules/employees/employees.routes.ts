@@ -3,6 +3,7 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { assignableRoleSlugs, ROLE_TEMPLATES } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -249,50 +250,6 @@ const loadOpenInvite = async (organizationId: string, id: string) =>
     where: { id, organizationId, acceptedAt: null, kind: "EMPLOYEE" },
   });
 
-const normalizeOptionalId = (value: string | null | undefined) => {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (value === null || value.trim() === "") {
-    return null;
-  }
-  return value;
-};
-
-const resolveOrgStructureIds = async (
-  organizationId: string,
-  ids: {
-    departmentId?: string | null;
-    designationId?: string | null;
-    salaryGradeId?: string | null;
-  },
-) => {
-  const departmentId = normalizeOptionalId(ids.departmentId);
-  const designationId = normalizeOptionalId(ids.designationId);
-  const salaryGradeId = normalizeOptionalId(ids.salaryGradeId);
-  const [department, designation, salaryGrade] = await Promise.all([
-    departmentId
-      ? prisma.department.findFirst({ where: { id: departmentId, organizationId } })
-      : null,
-    designationId
-      ? prisma.designation.findFirst({ where: { id: designationId, organizationId } })
-      : null,
-    salaryGradeId
-      ? prisma.salaryGrade.findFirst({ where: { id: salaryGradeId, organizationId } })
-      : null,
-  ]);
-  if (departmentId && !department) {
-    return { ok: false as const, message: "That department is not in this organization." };
-  }
-  if (designationId && !designation) {
-    return { ok: false as const, message: "That job title is not in this organization." };
-  }
-  if (salaryGradeId && !salaryGrade) {
-    return { ok: false as const, message: "That salary level is not in this organization." };
-  }
-  return { ok: true as const, departmentId, designationId, salaryGradeId };
-};
-
 employeesRouter.get(
   "/",
   requireAuth,
@@ -526,7 +483,7 @@ employeesRouter.patch(
     }
 
     const current = parseDraft(invite.draft);
-    const structure = await resolveOrgStructureIds(req.organizationId!, parsed.data);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -728,7 +685,7 @@ employeesRouter.patch(
       employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
     }
 
-    const structure = await resolveOrgStructureIds(req.organizationId!, parsed.data);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
