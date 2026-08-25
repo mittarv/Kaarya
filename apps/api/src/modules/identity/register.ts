@@ -6,6 +6,7 @@ import { hashPassword } from "../../lib/password.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { resolveEnabledModules } from "../registry.js";
 import { provisionMembership } from "../employees/provision.js";
+import { ensureDefaultCompany } from "../organization/company.provision.js";
 import { SIGNUP_MESSAGES, validateSignup } from "./register.validation.js";
 import { serializeUser } from "./serialize-user.js";
 
@@ -125,6 +126,11 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       });
 
       await seedOrgRoles(tx, organization.id);
+      await ensureDefaultCompany(tx, {
+        organizationId: organization.id,
+        name: organizationName,
+        createdByUserId: createdUser.id,
+      });
       await provisionMembership(tx, {
         userId: createdUser.id,
         organizationId: organization.id,

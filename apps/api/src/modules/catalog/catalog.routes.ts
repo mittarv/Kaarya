@@ -6,6 +6,7 @@ import {
   MIN_PICKED_COLORS,
 } from "../../lib/colors.js";
 import { getModuleCatalog } from "../registry.js";
+import { serializeCountries } from "../../lib/countries.js";
 
 const publicRouter = Router();
 
@@ -23,6 +24,10 @@ publicRouter.get("/colors", (_req, res) => {
 
 publicRouter.get("/modules", (_req, res) => {
   res.json({ success: true, data: getModuleCatalog() });
+});
+
+publicRouter.get("/countries", (_req, res) => {
+  res.json({ success: true, data: serializeCountries() });
 });
 
 export default publicRouter;

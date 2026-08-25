@@ -1,6 +1,7 @@
 import type { Prisma } from "./prisma.js";
 
 export const PERMISSIONS = [
+  "company.read",
   "company.manage",
   "tools.manage",
   "structure.manage",
@@ -78,9 +79,15 @@ export const seedOrgRoles = async (
           isSystem: template.isSystem,
         },
       }));
-    if (!existing && template.permissions.length) {
+    const granted = await tx.orgRolePermission.findMany({
+      where: { roleId: role.id },
+      select: { permission: true },
+    });
+    const have = new Set(granted.map((row) => row.permission));
+    const missing = template.permissions.filter((permission) => !have.has(permission));
+    if (missing.length) {
       await tx.orgRolePermission.createMany({
-        data: template.permissions.map((permission) => ({ roleId: role.id, permission })),
+        data: missing.map((permission) => ({ roleId: role.id, permission })),
       });
     }
   }

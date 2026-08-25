@@ -186,3 +186,35 @@ export type Designation = {
   department?: Department | null;
   salaryGrade?: SalaryGrade | null;
 };
+
+export type CompanyAddress = {
+  addressLine: string;
+  country: string;
+  state: string | null;
+  city: string | null;
+  postalCode: string | null;
+};
+
+export type CompanyEntity = {
+  id: string;
+  organizationId: string;
+  name: string;
+  logoUrl: string | null;
+  status: "ACTIVE" | "INACTIVE";
+  parentCompanyId: string | null;
+  parentCompany: { id: string; name: string } | null;
+  registeredOffice: CompanyAddress | null;
+  headquarters: CompanyAddress | null;
+  corporate: CompanyAddress | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CountryOption = {
+  code: string;
+  name: string;
+  states: Array<string | { code: string; name: string }>;
+  postalLabel: string;
+  postalHint: string | null;
+  postalPattern: string | null;
+};
