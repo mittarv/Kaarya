@@ -23,6 +23,7 @@ type SmtpForm = {
   fromEmail: string;
   fromName: string;
   passwordSet: boolean;
+  isEditable: boolean;
 };
 
 const initials = (name: string) =>
@@ -65,6 +66,7 @@ export default function PlatformPage() {
     fromEmail: "",
     fromName: "MittArv HRMS",
     passwordSet: false,
+    isEditable: true,
   });
   const [form, setForm] = useState({
     name: "",
@@ -95,9 +97,10 @@ export default function PlatformPage() {
         moduleIds: body.data.filter((module) => module.defaultEnabled).map((module) => module.id),
       }));
     });
-    void api<{ success: true; data: Omit<SmtpForm, "password"> & { port: number } }>(
-      "/api/platform/smtp",
-    ).then((body) => {
+    void api<{
+      success: true;
+      data: Omit<SmtpForm, "password"> & { port: number; isEditable?: boolean };
+    }>("/api/platform/smtp").then((body) => {
       setSmtp({
         host: body.data.host,
         port: String(body.data.port),
@@ -106,6 +109,7 @@ export default function PlatformPage() {
         fromEmail: body.data.fromEmail,
         fromName: body.data.fromName,
         passwordSet: body.data.passwordSet,
+        isEditable: body.data.isEditable !== false,
       });
     });
   }, []);
@@ -137,6 +141,9 @@ export default function PlatformPage() {
   }, setError);
 
   const onSaveSmtp = submitHandler(async () => {
+    if (!smtp.isEditable) {
+      return;
+    }
     const body = await api<{ success: true; message: string }>("/api/platform/smtp", {
       method: "PUT",
       body: JSON.stringify({
@@ -209,7 +216,11 @@ export default function PlatformPage() {
       <form className="card god-smtp" onSubmit={onSaveSmtp}>
         <div className="god-section-head">
           <h2>Instance mail (SMTP)</h2>
-          <p className="hint">Required for invites. Stored in the database. Edit anytime.</p>
+          <p className="hint">
+            {smtp.isEditable
+              ? "Required for invites. Stored in the database. Edit anytime."
+              : "Configured from environment variables. Those values win over the database and cannot be edited here."}
+          </p>
         </div>
         <button type="button" className="text-btn" onClick={() => setGuide("smtp")}>
           How to set up SMTP
@@ -221,6 +232,7 @@ export default function PlatformPage() {
               value={smtp.host}
               onChange={(e) => setSmtp({ ...smtp, host: e.target.value })}
               required
+              disabled={!smtp.isEditable}
             />
           </label>
           <label>
@@ -229,6 +241,7 @@ export default function PlatformPage() {
               value={smtp.port}
               onChange={(e) => setSmtp({ ...smtp, port: e.target.value })}
               required
+              disabled={!smtp.isEditable}
             />
           </label>
         </div>
@@ -239,6 +252,7 @@ export default function PlatformPage() {
               value={smtp.username}
               onChange={(e) => setSmtp({ ...smtp, username: e.target.value })}
               required
+              disabled={!smtp.isEditable}
             />
           </label>
           <label>
@@ -247,8 +261,9 @@ export default function PlatformPage() {
               type="password"
               value={smtp.password}
               onChange={(e) => setSmtp({ ...smtp, password: e.target.value })}
-              required={!smtp.passwordSet}
+              required={!smtp.passwordSet && smtp.isEditable}
               autoComplete="new-password"
+              disabled={!smtp.isEditable}
             />
           </label>
         </div>
@@ -260,6 +275,7 @@ export default function PlatformPage() {
               value={smtp.fromEmail}
               onChange={(e) => setSmtp({ ...smtp, fromEmail: e.target.value })}
               required
+              disabled={!smtp.isEditable}
             />
           </label>
           <label>
@@ -268,10 +284,11 @@ export default function PlatformPage() {
               value={smtp.fromName}
               onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })}
               required
+              disabled={!smtp.isEditable}
             />
           </label>
         </div>
-        <Button type="submit">Save mail settings</Button>
+        {smtp.isEditable ? <Button type="submit">Save mail settings</Button> : null}
       </form>
 
       <div className={`god-grid ${orgs.length ? "has-tenants" : "is-empty"}`}>

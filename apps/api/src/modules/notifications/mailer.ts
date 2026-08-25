@@ -19,6 +19,11 @@ const fromEnv = () =>
     : null;
 
 export const getSmtpConfig = async () => {
+  const fromFile = fromEnv();
+  if (fromFile) {
+    return { ...fromFile, source: "environment" as const };
+  }
+
   const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
   if (stored) {
     return {
@@ -28,12 +33,8 @@ export const getSmtpConfig = async () => {
       password: stored.password,
       fromEmail: stored.fromEmail,
       fromName: stored.fromName,
+      source: "database" as const,
     };
-  }
-
-  const fromFile = fromEnv();
-  if (fromFile) {
-    return fromFile;
   }
 
   return null;
