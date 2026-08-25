@@ -296,3 +296,19 @@ model Designation {
   @@index([organizationId])
   @@map("hrms_ce_designations")
 }
+
+/// ISO countries for company profile country / currency / timezone pickers.
+model Country {
+  id              String   @id @default(uuid())
+  code            String   @unique @db.Char(2)
+  name            String   @db.VarChar(100)
+  currencyCode    String   @db.Char(3)
+  defaultTimezone String   @db.VarChar(64)
+  timezones       Json
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([sortOrder, name])
+  @@map("hrms_ce_countries")
+}

@@ -5,6 +5,7 @@ import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
+import { isIndiaCountry } from "../lib/country-options";
 import type {
   Department,
   Designation,
@@ -81,7 +82,19 @@ export default function OrgHomePage() {
     <OrgShell
       orgName={org?.name || user?.memberships?.[0]?.organization.name || "Organization"}
       logoUrl={org?.logoUrl}
-      userName={user ? `${user.firstName} ${user.lastName}` : undefined}
+      userName={
+        user
+          ? [
+              user.firstName,
+              user.lastName &&
+              user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
+                ? user.lastName
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || user.email
+          : undefined
+      }
       nav={nav}
     >
       {error ? <p className="error">{error}</p> : null}
@@ -188,12 +201,26 @@ function CompanyTab({
   onError: (value: string) => void;
 }) {
   const [form, setForm] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
+  const [saved, setSaved] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const dirty =
+    JSON.stringify(companyPayload(form)) !== JSON.stringify(companyPayload(saved)) ||
+    Boolean(form.logoDataUrl);
+
   const onSubmit = submitHandler(async () => {
+    if (!form.legalName.trim()) {
+      onError("Legal name is required.");
+      return;
+    }
+    if (isIndiaCountry(form.country) && !form.cin.trim()) {
+      onError("CIN is required for Indian organizations.");
+      return;
+    }
     setSaving(true);
     try {
+      let nextForm = form;
       if (form.logoDataUrl) {
         const logo = await api<{ success: true; data: { logoUrl: string } }>(
           "/api/org/profile/logo",
@@ -202,18 +229,25 @@ function CompanyTab({
             body: JSON.stringify({ dataUrl: form.logoDataUrl }),
           },
         );
-        setForm((current) => ({ ...current, logoUrl: logo.data.logoUrl, logoDataUrl: null }));
+        nextForm = { ...form, logoUrl: logo.data.logoUrl, logoDataUrl: null };
+        setForm(nextForm);
         patchStoredOrg({ logoUrl: logo.data.logoUrl });
       }
       await api("/api/org/profile", {
         method: "PATCH",
-        body: JSON.stringify(companyPayload(form)),
+        body: JSON.stringify(companyPayload(nextForm)),
       });
-      patchStoredOrg({ onboardingComplete: true });
+      patchStoredOrg({
+        onboardingComplete: true,
+        cin: nextForm.cin.trim(),
+        legalName: nextForm.legalName.trim(),
+      });
       await refreshSession();
       const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
       onSaved(body.data);
-      setForm(companyFormFromOrg(body.data.organization));
+      const refreshed = companyFormFromOrg(body.data.organization);
+      setForm(refreshed);
+      setSaved(refreshed);
       setNotice("Company profile saved.");
     } finally {
       setSaving(false);
@@ -221,11 +255,13 @@ function CompanyTab({
   }, onError);
 
   return (
-    <form className="card" onSubmit={onSubmit}>
+    <form className="card" onSubmit={onSubmit} noValidate>
       <div className="god-section-head">
         <h2>Company details</h2>
         <p className="hint">
-          All fields are optional. Logo, address, and tax IDs can be added whenever you are ready.
+          Legal name is required
+          {isIndiaCountry(form.country) ? "; CIN is required for Indian organizations" : ""}.
+          Country sets currency and timezone automatically.
         </p>
       </div>
       <CompanyFields
@@ -235,10 +271,11 @@ function CompanyTab({
           setNotice("");
         }}
         onError={onError}
+        required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
       />
       {notice ? <p className="notice">{notice}</p> : null}
-      <Button type="submit" disabled={saving}>
-        {saving ? "Saving…" : "Save company"}
+      <Button type="submit" disabled={saving || !dirty}>
+        {saving ? "Saving…" : dirty ? "Save company" : "Saved"}
       </Button>
     </form>
   );
@@ -380,6 +417,11 @@ function StructureTab({
     await load();
   };
 
+  const switchPane = (next: "departments" | "grades" | "titles") => {
+    setPane(next);
+    setNotice("");
+  };
+
   const addDept = submitHandler(async () => {
     const body = await api<{ success: true; message: string }>("/api/org/departments", {
       method: "POST",
@@ -390,19 +432,28 @@ function StructureTab({
   }, onError);
 
   const addGrade = submitHandler(async () => {
-    const body = await api<{ success: true; message: string }>("/api/org/salary-grades", {
-      method: "POST",
-      body: JSON.stringify({
-        name: grade.name,
-        code: grade.code || null,
-        minAmount: grade.minAmount ? Number(grade.minAmount) : null,
-        maxAmount: grade.maxAmount ? Number(grade.maxAmount) : null,
-        currency,
-        description: grade.description || null,
-      }),
-    });
+    const body = await api<{ success: true; message: string; data: SalaryGrade }>(
+      "/api/org/salary-grades",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: grade.name,
+          code: grade.code || null,
+          minAmount: grade.minAmount ? Number(grade.minAmount) : null,
+          maxAmount: grade.maxAmount ? Number(grade.maxAmount) : null,
+          currency,
+          description: grade.description || null,
+        }),
+      },
+    );
     setGrade({ name: "", code: "", minAmount: "", maxAmount: "", description: "" });
-    await after(body.message);
+    // Keep salary levels local to this pane — do not wait on a full reload to show the row.
+    setGrades((current) =>
+      current.some((row) => row.id === body.data.id) ? current : [...current, body.data],
+    );
+    setNotice(body.message);
+    setPane("grades");
+    await load();
   }, onError);
 
   const addTitle = submitHandler(async () => {
@@ -432,21 +483,21 @@ function StructureTab({
         <button
           type="button"
           className={pane === "departments" ? "is-on" : ""}
-          onClick={() => setPane("departments")}
+          onClick={() => switchPane("departments")}
         >
           Departments
         </button>
         <button
           type="button"
           className={pane === "grades" ? "is-on" : ""}
-          onClick={() => setPane("grades")}
+          onClick={() => switchPane("grades")}
         >
           Salary levels
         </button>
         <button
           type="button"
           className={pane === "titles" ? "is-on" : ""}
-          onClick={() => setPane("titles")}
+          onClick={() => switchPane("titles")}
         >
           Job titles
         </button>
@@ -486,7 +537,7 @@ function StructureTab({
           <ul className="org-list">
             {departments.length === 0 ? <li>No departments yet.</li> : null}
             {departments.map((row) => (
-              <li key={row.id}>
+              <li key={`dept-${row.id}`}>
                 <strong>{row.name}</strong>
                 <span>{row.code || "No code"}</span>
                 <button
@@ -517,7 +568,7 @@ function StructureTab({
                 <input
                   value={grade.name}
                   onChange={(e) => setGrade({ ...grade, name: e.target.value })}
-                  placeholder="L3"
+                  placeholder="Level A"
                   required
                 />
               </label>
@@ -526,6 +577,7 @@ function StructureTab({
                 <input
                   value={grade.code}
                   onChange={(e) => setGrade({ ...grade, code: e.target.value })}
+                  placeholder="L1"
                 />
               </label>
             </div>
@@ -536,6 +588,7 @@ function StructureTab({
                   inputMode="numeric"
                   value={grade.minAmount}
                   onChange={(e) => setGrade({ ...grade, minAmount: e.target.value })}
+                  placeholder="500000"
                 />
               </label>
               <label>
@@ -544,6 +597,7 @@ function StructureTab({
                   inputMode="numeric"
                   value={grade.maxAmount}
                   onChange={(e) => setGrade({ ...grade, maxAmount: e.target.value })}
+                  placeholder="800000"
                 />
               </label>
             </div>
@@ -552,6 +606,7 @@ function StructureTab({
               <input
                 value={grade.description}
                 onChange={(e) => setGrade({ ...grade, description: e.target.value })}
+                placeholder="Optional notes"
               />
             </label>
             <Button type="submit">Add salary level</Button>
@@ -559,12 +614,17 @@ function StructureTab({
           <ul className="org-list">
             {grades.length === 0 ? <li>No salary levels yet.</li> : null}
             {grades.map((row) => (
-              <li key={row.id}>
+              <li key={`grade-${row.id}`}>
                 <strong>{row.name}</strong>
                 <span>
-                  {typeof row.minAmount === "number" || typeof row.maxAmount === "number"
-                    ? `${row.currency || currency} ${row.minAmount ?? "—"} – ${row.maxAmount ?? "—"}`
-                    : "Range not set"}
+                  {[
+                    row.code || null,
+                    typeof row.minAmount === "number" || typeof row.maxAmount === "number"
+                      ? `${row.currency || currency} ${row.minAmount ?? "—"} – ${row.maxAmount ?? "—"}`
+                      : "Range not set",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <button
                   type="button"
@@ -638,7 +698,7 @@ function StructureTab({
           <ul className="org-list">
             {titles.length === 0 ? <li>No job titles yet.</li> : null}
             {titles.map((row) => (
-              <li key={row.id}>
+              <li key={`title-${row.id}`}>
                 <strong>{row.name}</strong>
                 <span>
                   {[row.department?.name, row.salaryGrade?.name].filter(Boolean).join(" · ") ||

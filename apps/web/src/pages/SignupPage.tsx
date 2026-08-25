@@ -29,6 +29,7 @@ export default function SignupPage() {
   const [banner, setBanner] = useState("");
   const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
 
   useEffect(() => {
     track("admin_signup_page_viewed");
@@ -46,6 +47,7 @@ export default function SignupPage() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submitting.current || busy) return;
     setBanner("");
     setDuplicateEmail(false);
 
@@ -57,6 +59,7 @@ export default function SignupPage() {
       return;
     }
 
+    submitting.current = true;
     setBusy(true);
     track("admin_signup_submitted");
     try {
@@ -89,6 +92,7 @@ export default function SignupPage() {
         track("admin_signup_failed", { error_type: error.code || "server" });
       }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -145,7 +149,7 @@ export default function SignupPage() {
               required
             />
             {errors.email ? (
-              <p id="signup-email-error" className="field-error" role="alert">
+              <p id="signup-email-error" className="field-error" role="alert" aria-live="polite">
                 {errors.email}
                 {duplicateEmail ? (
                   <>
@@ -206,7 +210,7 @@ export default function SignupPage() {
               Minimum 8 characters. Never stored in plaintext.
             </p>
             {errors.password ? (
-              <p id="signup-password-error" className="field-error" role="alert">
+              <p id="signup-password-error" className="field-error" role="alert" aria-live="polite">
                 {errors.password}
               </p>
             ) : null}
@@ -245,7 +249,7 @@ export default function SignupPage() {
               minLength={2}
             />
             {errors.organizationName ? (
-              <p id="signup-org-error" className="field-error" role="alert">
+              <p id="signup-org-error" className="field-error" role="alert" aria-live="polite">
                 {errors.organizationName}
               </p>
             ) : null}
