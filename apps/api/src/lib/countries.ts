@@ -3,11 +3,18 @@ export type StateOption = { code: string; name: string };
 export type CountryDef = {
   code: string;
   name: string;
+  currencyCode: string;
+  defaultTimezone: string;
+  timezones: string[];
+  sortOrder: number;
   states?: StateOption[];
   postalPattern?: string;
   postalLabel: string;
   postalHint?: string;
 };
+
+/** Alias used by the DB country catalog seed. */
+export type CountrySeed = CountryDef;
 
 const s = (code: string, name: string): StateOption => ({ code, name });
 
@@ -108,6 +115,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "IN",
     name: "India",
+    currencyCode: "INR",
+    defaultTimezone: "Asia/Kolkata",
+    timezones: ["Asia/Kolkata"],
+    sortOrder: 10,
     states: IN_STATES,
     postalPattern: "^\\d{6}$",
     postalLabel: "PIN code",
@@ -116,6 +127,17 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "US",
     name: "United States",
+    currencyCode: "USD",
+    defaultTimezone: "America/New_York",
+    timezones: [
+      "America/New_York",
+      "America/Chicago",
+      "America/Denver",
+      "America/Los_Angeles",
+      "America/Phoenix",
+      "Pacific/Honolulu",
+    ],
+    sortOrder: 20,
     states: US_STATES,
     postalPattern: "^\\d{5}(?:-\\d{4})?$",
     postalLabel: "ZIP code",
@@ -124,6 +146,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "GB",
     name: "United Kingdom",
+    currencyCode: "GBP",
+    defaultTimezone: "Europe/London",
+    timezones: ["Europe/London"],
+    sortOrder: 30,
     postalPattern: "^[A-Z]{1,2}\\d[A-Z\\d]?\\s*\\d[A-Z]{2}$",
     postalLabel: "Postcode",
     postalHint: "e.g. SW1A 1AA",
@@ -131,11 +157,19 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "AE",
     name: "United Arab Emirates",
+    currencyCode: "AED",
+    defaultTimezone: "Asia/Dubai",
+    timezones: ["Asia/Dubai"],
+    sortOrder: 40,
     postalLabel: "Postal code",
   },
   {
     code: "SG",
     name: "Singapore",
+    currencyCode: "SGD",
+    defaultTimezone: "Asia/Singapore",
+    timezones: ["Asia/Singapore"],
+    sortOrder: 50,
     postalPattern: "^\\d{6}$",
     postalLabel: "Postal code",
     postalHint: "6 digits",
@@ -143,6 +177,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "AU",
     name: "Australia",
+    currencyCode: "AUD",
+    defaultTimezone: "Australia/Sydney",
+    timezones: ["Australia/Sydney", "Australia/Melbourne", "Australia/Perth"],
+    sortOrder: 80,
     postalPattern: "^\\d{4}$",
     postalLabel: "Postcode",
     postalHint: "4 digits",
@@ -150,6 +188,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "CA",
     name: "Canada",
+    currencyCode: "CAD",
+    defaultTimezone: "America/Toronto",
+    timezones: ["America/Toronto", "America/Vancouver", "America/Edmonton"],
+    sortOrder: 90,
     postalPattern: "^[A-Z]\\d[A-Z]\\s?\\d[A-Z]\\d$",
     postalLabel: "Postal code",
     postalHint: "e.g. K1A 0B1",
@@ -157,6 +199,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "DE",
     name: "Germany",
+    currencyCode: "EUR",
+    defaultTimezone: "Europe/Berlin",
+    timezones: ["Europe/Berlin"],
+    sortOrder: 60,
     postalPattern: "^\\d{5}$",
     postalLabel: "Postal code",
     postalHint: "5 digits",
@@ -164,6 +210,10 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "FR",
     name: "France",
+    currencyCode: "EUR",
+    defaultTimezone: "Europe/Paris",
+    timezones: ["Europe/Paris"],
+    sortOrder: 70,
     postalPattern: "^\\d{5}$",
     postalLabel: "Postal code",
     postalHint: "5 digits",
@@ -171,19 +221,62 @@ export const COUNTRIES: CountryDef[] = [
   {
     code: "JP",
     name: "Japan",
+    currencyCode: "JPY",
+    defaultTimezone: "Asia/Tokyo",
+    timezones: ["Asia/Tokyo"],
+    sortOrder: 100,
     postalPattern: "^\\d{3}-?\\d{4}$",
     postalLabel: "Postal code",
   },
   {
     code: "NL",
     name: "Netherlands",
+    currencyCode: "EUR",
+    defaultTimezone: "Europe/Amsterdam",
+    timezones: ["Europe/Amsterdam"],
+    sortOrder: 120,
     postalPattern: "^\\d{4}\\s?[A-Z]{2}$",
     postalLabel: "Postcode",
   },
   {
     code: "IE",
     name: "Ireland",
+    currencyCode: "EUR",
+    defaultTimezone: "Europe/Dublin",
+    timezones: ["Europe/Dublin"],
+    sortOrder: 130,
     postalLabel: "Eircode",
+  },
+  {
+    code: "CN",
+    name: "China",
+    currencyCode: "CNY",
+    defaultTimezone: "Asia/Shanghai",
+    timezones: ["Asia/Shanghai", "Asia/Hong_Kong"],
+    sortOrder: 110,
+    postalPattern: "^\\d{6}$",
+    postalLabel: "Postal code",
+    postalHint: "6 digits",
+  },
+  {
+    code: "SA",
+    name: "Saudi Arabia",
+    currencyCode: "SAR",
+    defaultTimezone: "Asia/Riyadh",
+    timezones: ["Asia/Riyadh"],
+    sortOrder: 140,
+    postalLabel: "Postal code",
+  },
+  {
+    code: "ZA",
+    name: "South Africa",
+    currencyCode: "ZAR",
+    defaultTimezone: "Africa/Johannesburg",
+    timezones: ["Africa/Johannesburg"],
+    sortOrder: 150,
+    postalPattern: "^\\d{4}$",
+    postalLabel: "Postal code",
+    postalHint: "4 digits",
   },
 ];
 
@@ -215,8 +308,13 @@ export const serializeCountries = () =>
   COUNTRIES.map((country) => ({
     code: country.code,
     name: country.name,
+    currencyCode: country.currencyCode,
+    defaultTimezone: country.defaultTimezone,
+    timezones: country.timezones,
     states: country.states ?? [],
     postalLabel: country.postalLabel,
     postalHint: country.postalHint ?? null,
     postalPattern: country.postalPattern ?? null,
   }));
+
+export const COUNTRY_SEEDS: CountrySeed[] = COUNTRIES;

@@ -1,13 +1,12 @@
 import { Router } from "express";
 import { Prisma } from "../../lib/prisma.js";
 import { snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { hasPermission } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { saveCompanyLogo } from "../../lib/uploads.js";
 import {
   requireAuth,
   requireAnyPermission,
-  requireOrgMember,
+  requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { ensureDefaultCompany } from "./company.provision.js";
@@ -21,6 +20,7 @@ import { companySnapshot, serializeCompany } from "./serialize-company.js";
 
 const companyRouter = Router();
 const companyRead = [requireAuth, requireAnyPermission("company.read", "company.manage")] as const;
+const companyWrite = [requireAuth, requirePermission("company.manage")] as const;
 
 const companyInclude = {
   addresses: true,
@@ -77,15 +77,7 @@ companyRouter.get("/:companyId", ...companyRead, async (req: AuthedRequest, res)
   res.json({ success: true, data: serializeCompany(company) });
 });
 
-companyRouter.put("/:companyId", requireAuth, requireOrgMember, async (req: AuthedRequest, res) => {
-  if (!hasPermission(req.permissions, "company.manage")) {
-    res.status(403).json({
-      success: false,
-      message: "You do not have permission to update company information.",
-    });
-    return;
-  }
-
+companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res) => {
   const company = await loadCompany(req.organizationId!, String(req.params.companyId));
   if (!company) {
     notFound(res);

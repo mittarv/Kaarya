@@ -2,21 +2,20 @@ import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
+import { smtpFromEnvironment } from "./smtp-from-env.js";
 import { mailTemplates } from "./templates.js";
 
 type MailName = keyof typeof mailTemplates;
 
 const fromEnv = () =>
-  env.smtp.user && env.smtp.pass
-    ? {
-        host: env.smtp.host,
-        port: env.smtp.port,
-        username: env.smtp.user,
-        password: env.smtp.pass,
-        fromEmail: env.smtp.fromEmail || env.smtp.user,
-        fromName: env.smtp.fromName,
-      }
-    : null;
+  smtpFromEnvironment({
+    host: env.SMTP_HOST,
+    port: env.smtp.port,
+    user: env.smtp.user,
+    pass: env.smtp.pass,
+    fromEmail: env.smtp.fromEmail,
+    fromName: env.smtp.fromName,
+  });
 
 export const getSmtpConfig = async () => {
   const fromFile = fromEnv();
@@ -50,10 +49,10 @@ const createTransport = async (): Promise<Transporter | null> => {
     host: config.host,
     port: config.port,
     secure: config.port === 465,
-    auth: {
-      user: config.username,
-      pass: config.password,
-    },
+    auth:
+      config.username && config.password
+        ? { user: config.username, pass: config.password }
+        : undefined,
   });
 };
 

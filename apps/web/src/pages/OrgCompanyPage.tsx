@@ -129,7 +129,7 @@ const validateClient = (form: EntityForm, countries: CountryOption[]) => {
       fields[`${prefix}.country`] = "Country must be a supported country.";
       return;
     }
-    if (country.states.length) {
+    if ((country.states ?? []).length) {
       if (!payload.state) {
         fields[`${prefix}.state`] = "State is required for the selected country.";
       } else if (!stateAllowed(country.states, payload.state)) {
@@ -167,12 +167,16 @@ export default function OrgCompanyPage({
   const [confirmClose, setConfirmClose] = useState(false);
 
   const load = async () => {
-    const [companyBody, countryBody] = await Promise.all([
-      api<{ success: true; data: CompanyEntity[] }>("/api/org/companies"),
-      api<{ success: true; data: CountryOption[] }>("/api/catalog/countries"),
-    ]);
+    const companyBody = await api<{ success: true; data: CompanyEntity[] }>("/api/org/companies");
     setCompanies(companyBody.data);
-    setCountries(countryBody.data);
+    try {
+      const countryBody = await api<{ success: true; data: CountryOption[] }>(
+        "/api/catalog/countries",
+      );
+      setCountries(countryBody.data);
+    } catch {
+      setCountries([]);
+    }
     return companyBody.data;
   };
 

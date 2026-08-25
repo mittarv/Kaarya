@@ -65,7 +65,11 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
 
   const [existingUser, existingOrg] = await Promise.all([
     prisma.user.findUnique({ where: { email }, select: { id: true } }),
-    prisma.organization.findUnique({ where: { name: organizationName }, select: { id: true } }),
+    // MySQL utf8mb4_unicode/ai_ci makes this case-insensitive; keep findFirst for clarity.
+    prisma.organization.findFirst({
+      where: { name: organizationName },
+      select: { id: true },
+    }),
   ]);
 
   if (existingUser) {
@@ -98,7 +102,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
           email,
           passwordHash,
           firstName: "Admin",
-          lastName: organizationName.slice(0, 80),
+          lastName: "",
           emailVerified: false,
           colorScheme: colorScheme as Prisma.InputJsonValue,
         },

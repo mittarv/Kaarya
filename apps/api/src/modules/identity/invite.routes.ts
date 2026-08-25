@@ -97,18 +97,10 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         },
       }));
 
-    if (current) {
+    if (current && !current.passwordHash && parsed.data.password) {
       await tx.user.update({
         where: { id: current.id },
-        data: {
-          ...(current.passwordHash || !parsed.data.password
-            ? {}
-            : { passwordHash: await hashPassword(parsed.data.password) }),
-          firstName: parsed.data.firstName.trim(),
-          lastName: parsed.data.lastName.trim(),
-          phone: parsed.data.phone?.trim() || null,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-        },
+        data: { passwordHash: await hashPassword(parsed.data.password) },
       });
     }
 
