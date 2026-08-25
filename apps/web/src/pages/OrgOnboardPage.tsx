@@ -4,6 +4,11 @@ import { track } from "../lib/analytics";
 import { api } from "../lib/api";
 import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
+import {
+  clearCompanyDetailsDraft,
+  readCompanyDetailsDraft,
+  writeCompanyDetailsDraft,
+} from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
 import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
@@ -31,7 +36,33 @@ export default function OrgOnboardPage() {
     void api<{ success: true; data: Workspace }>("/api/org/workspace")
       .then((body) => {
         setWorkspace(body.data);
-        setForm(companyFormFromOrg(body.data.organization));
+        const fromOrg = companyFormFromOrg(body.data.organization);
+        const draft = readCompanyDetailsDraft(body.data.organization.id);
+        // Prefer saved org fields; fill empty fields from abandoned draft.
+        setForm(
+          draft
+            ? {
+                ...fromOrg,
+                legalName: fromOrg.legalName || draft.legalName,
+                industry: fromOrg.industry || draft.industry,
+                website: fromOrg.website || draft.website,
+                phone: fromOrg.phone || draft.phone,
+                timezone: fromOrg.timezone || draft.timezone,
+                currency: fromOrg.currency || draft.currency,
+                country: fromOrg.country || draft.country,
+                city: fromOrg.city || draft.city,
+                addressLine1: fromOrg.addressLine1 || draft.addressLine1,
+                addressLine2: fromOrg.addressLine2 || draft.addressLine2,
+                postalCode: fromOrg.postalCode || draft.postalCode,
+                taxId: fromOrg.taxId || draft.taxId,
+                registrationNumber: fromOrg.registrationNumber || draft.registrationNumber,
+                cin: fromOrg.cin || draft.cin,
+                fiscalYearStartMonth: fromOrg.fiscalYearStartMonth || draft.fiscalYearStartMonth,
+                logoUrl: fromOrg.logoUrl || draft.logoUrl,
+                logoDataUrl: null,
+              }
+            : fromOrg,
+        );
         if (body.data.role !== "org_admin" || body.data.organization.onboardingComplete) {
           navigate("/app", { replace: true });
         }
@@ -71,12 +102,16 @@ export default function OrgOnboardPage() {
         cin: form.cin.trim(),
         legalName: form.legalName.trim(),
       });
+      clearCompanyDetailsDraft();
       await refreshSession();
       navigate("/app");
     } finally {
       setSaving(false);
     }
   }, setError);
+
+  const organizationId =
+    workspace?.organization.id || user?.memberships?.[0]?.organization.id || "";
 
   return (
     <div className="app-shell org-workspace">
@@ -110,7 +145,10 @@ export default function OrgOnboardPage() {
         <form className="card" onSubmit={onContinue} noValidate>
           <CompanyFields
             value={form}
-            onChange={setForm}
+            onChange={(next) => {
+              setForm(next);
+              if (organizationId) writeCompanyDetailsDraft(organizationId, next);
+            }}
             onError={setError}
             required={["cin", "legalName"]}
           />

@@ -57,7 +57,6 @@ export default function LoginPage() {
   };
 
   const passwordOnly = Boolean(methods?.password) && !methods?.google;
-  const googleOnly = Boolean(methods?.google) && !methods?.password;
   const both = Boolean(methods?.password && methods?.google);
 
   return (
@@ -83,6 +82,11 @@ export default function LoginPage() {
         >
           <p className="eyebrow">Welcome back</p>
           <h2>Sign in</h2>
+          {methods?.organizationName ? (
+            <p className="auth-org-note">
+              Signing in to <strong>{methods.organizationName}</strong>
+            </p>
+          ) : null}
           <label>
             Email
             <input
@@ -97,16 +101,6 @@ export default function LoginPage() {
               autoComplete="username"
             />
           </label>
-          {methods?.organizationName ? (
-            <p className="hint">
-              {methods.organizationName}
-              {googleOnly
-                ? " — Google sign-in only."
-                : both
-                  ? " — Google or password."
-                  : " — email and password."}
-            </p>
-          ) : null}
           {methods?.password ? (
             <label>
               Password
@@ -118,6 +112,12 @@ export default function LoginPage() {
                 autoComplete="current-password"
               />
             </label>
+          ) : null}
+          {methods && !methods.password && methods.google ? (
+            <p className="hint">This organization uses Google sign-in only.</p>
+          ) : null}
+          {methods?.password && methods.google ? (
+            <p className="hint">You can use Google or email and password.</p>
           ) : null}
           {error ? <p className="error">{error}</p> : null}
           {!methods ? <Button type="submit">Continue</Button> : null}

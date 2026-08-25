@@ -136,23 +136,25 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
   const cin = parsed.data.cin === undefined ? existing.cin : parsed.data.cin;
   const legalName =
     parsed.data.legalName === undefined ? existing.legalName : parsed.data.legalName;
-  if (parsed.data.onboardingComplete) {
-    if (!legalName?.trim()) {
-      res.status(400).json({
-        success: false,
-        code: "legal_name_required",
-        message: "Legal name is required to complete company details.",
-      });
-      return;
-    }
-    if (!cin?.trim()) {
-      res.status(400).json({
-        success: false,
-        code: "cin_required",
-        message: "CIN is required to complete company details.",
-      });
-      return;
-    }
+  if (!legalName?.trim()) {
+    res.status(400).json({
+      success: false,
+      code: "legal_name_required",
+      message: parsed.data.onboardingComplete
+        ? "Legal name is required to complete company details."
+        : "Legal name is required.",
+    });
+    return;
+  }
+  if (!cin?.trim()) {
+    res.status(400).json({
+      success: false,
+      code: "cin_required",
+      message: parsed.data.onboardingComplete
+        ? "CIN is required to complete company details."
+        : "CIN is required.",
+    });
+    return;
   }
 
   const { onboardingComplete, ...profile } = parsed.data;

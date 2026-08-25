@@ -22,7 +22,7 @@ export default function OrgShell({ orgName, logoUrl, userName, nav = [], childre
       <SiteHeader
         badge={orgName}
         cta={
-          <>
+          <div className="org-header-user">
             {logoUrl ? <img className="org-nav-logo" src={logoUrl} alt="" /> : null}
             {userName ? <span className="app-user">{userName}</span> : null}
             <Button
@@ -34,7 +34,7 @@ export default function OrgShell({ orgName, logoUrl, userName, nav = [], childre
             >
               Sign out
             </Button>
-          </>
+          </div>
         }
       />
       <div className="org-body">
