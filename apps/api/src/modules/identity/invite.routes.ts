@@ -9,6 +9,7 @@ import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
+import { serializeUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
 
@@ -70,23 +71,25 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     });
     return;
   }
-  if (!parsed.data.password) {
+
+  const email = invite.email.toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email } });
+  const needsPassword = !existing?.passwordHash;
+  if (needsPassword && !parsed.data.password) {
     res.status(400).json({ success: false, message: "Password must be at least 8 characters." });
     return;
   }
 
-  const password = parsed.data.password;
   const colorScheme = buildColorScheme(parsed.data.colors);
-  const email = invite.email.toLowerCase();
 
   const user = await prisma.$transaction(async (tx) => {
-    const existing = await tx.user.findUnique({ where: { email } });
+    const current = await tx.user.findUnique({ where: { email } });
     const account =
-      existing ??
+      current ??
       (await tx.user.create({
         data: {
           email,
-          passwordHash: await hashPassword(password),
+          passwordHash: await hashPassword(parsed.data.password!),
           firstName: parsed.data.firstName.trim(),
           lastName: parsed.data.lastName.trim(),
           phone: parsed.data.phone?.trim() || null,
@@ -94,11 +97,13 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         },
       }));
 
-    if (existing) {
+    if (current) {
       await tx.user.update({
-        where: { id: existing.id },
+        where: { id: current.id },
         data: {
-          passwordHash: await hashPassword(password),
+          ...(current.passwordHash || !parsed.data.password
+            ? {}
+            : { passwordHash: await hashPassword(parsed.data.password) }),
           firstName: parsed.data.firstName.trim(),
           lastName: parsed.data.lastName.trim(),
           phone: parsed.data.phone?.trim() || null,
@@ -119,7 +124,10 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       data: { acceptedAt: new Date() },
     });
 
-    return account;
+    return tx.user.findUniqueOrThrow({
+      where: { id: account.id },
+      include: { memberships: { include: { organization: true } } },
+    });
   });
 
   if (invite.kind === "ORG_ADMIN") {
@@ -141,20 +149,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     message: "Account created.",
     data: {
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: parsed.data.firstName.trim(),
-        lastName: parsed.data.lastName.trim(),
-        isPlatformSuperadmin: user.isPlatformSuperadmin,
-        colorScheme,
-        memberships: [
-          {
-            roleSlug: invite.roleSlug,
-            organization: invite.organization,
-          },
-        ],
-      },
+      user: serializeUser(user),
     },
   });
 });

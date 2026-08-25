@@ -18,10 +18,13 @@ const smtpSchema = z.object({
 instanceRouter.get("/smtp", requireAuth, requireSuperadmin, async (_req, res) => {
   const config = await getSmtpConfig();
   const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
+  const fromEnvironment = config?.source === "environment";
   res.json({
     success: true,
     data: {
       configured: Boolean(config),
+      source: config?.source ?? null,
+      isEditable: !fromEnvironment,
       host: config?.host ?? "smtp.gmail.com",
       port: config?.port ?? 587,
       username: config?.username ?? "",
@@ -34,6 +37,14 @@ instanceRouter.get("/smtp", requireAuth, requireSuperadmin, async (_req, res) =>
 });
 
 instanceRouter.put("/smtp", requireAuth, requireSuperadmin, async (req: AuthedRequest, res) => {
+  const current = await getSmtpConfig();
+  if (current?.source === "environment") {
+    res.status(409).json({
+      success: false,
+      message: "SMTP is configured from environment and cannot be edited here.",
+    });
+    return;
+  }
   const parsed = smtpSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -76,6 +87,8 @@ instanceRouter.put("/smtp", requireAuth, requireSuperadmin, async (req: AuthedRe
     message: "Instance mail settings saved.",
     data: {
       configured: true,
+      source: "database",
+      isEditable: true,
       host: saved.host,
       port: saved.port,
       username: saved.username,

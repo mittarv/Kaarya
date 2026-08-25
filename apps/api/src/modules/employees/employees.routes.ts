@@ -249,6 +249,50 @@ const loadOpenInvite = async (organizationId: string, id: string) =>
     where: { id, organizationId, acceptedAt: null, kind: "EMPLOYEE" },
   });
 
+const normalizeOptionalId = (value: string | null | undefined) => {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value.trim() === "") {
+    return null;
+  }
+  return value;
+};
+
+const resolveOrgStructureIds = async (
+  organizationId: string,
+  ids: {
+    departmentId?: string | null;
+    designationId?: string | null;
+    salaryGradeId?: string | null;
+  },
+) => {
+  const departmentId = normalizeOptionalId(ids.departmentId);
+  const designationId = normalizeOptionalId(ids.designationId);
+  const salaryGradeId = normalizeOptionalId(ids.salaryGradeId);
+  const [department, designation, salaryGrade] = await Promise.all([
+    departmentId
+      ? prisma.department.findFirst({ where: { id: departmentId, organizationId } })
+      : null,
+    designationId
+      ? prisma.designation.findFirst({ where: { id: designationId, organizationId } })
+      : null,
+    salaryGradeId
+      ? prisma.salaryGrade.findFirst({ where: { id: salaryGradeId, organizationId } })
+      : null,
+  ]);
+  if (departmentId && !department) {
+    return { ok: false as const, message: "That department is not in this organization." };
+  }
+  if (designationId && !designation) {
+    return { ok: false as const, message: "That job title is not in this organization." };
+  }
+  if (salaryGradeId && !salaryGrade) {
+    return { ok: false as const, message: "That salary level is not in this organization." };
+  }
+  return { ok: true as const, departmentId, designationId, salaryGradeId };
+};
+
 employeesRouter.get(
   "/",
   requireAuth,
@@ -482,6 +526,11 @@ employeesRouter.patch(
     }
 
     const current = parseDraft(invite.draft);
+    const structure = await resolveOrgStructureIds(req.organizationId!, parsed.data);
+    if (!structure.ok) {
+      res.status(400).json({ success: false, message: structure.message });
+      return;
+    }
     const next: InviteDraft = {
       ...current,
       firstName: parsed.data.firstName === undefined ? current.firstName : parsed.data.firstName,
@@ -492,11 +541,11 @@ employeesRouter.patch(
           ? current.employeeNumber
           : parsed.data.employeeNumber,
       departmentId:
-        parsed.data.departmentId === undefined ? current.departmentId : parsed.data.departmentId,
+        structure.departmentId === undefined ? current.departmentId : structure.departmentId,
       designationId:
-        parsed.data.designationId === undefined ? current.designationId : parsed.data.designationId,
+        structure.designationId === undefined ? current.designationId : structure.designationId,
       salaryGradeId:
-        parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
+        structure.salaryGradeId === undefined ? current.salaryGradeId : structure.salaryGradeId,
       employmentType:
         parsed.data.employmentType === undefined
           ? current.employmentType
@@ -679,6 +728,12 @@ employeesRouter.patch(
       employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
     }
 
+    const structure = await resolveOrgStructureIds(req.organizationId!, parsed.data);
+    if (!structure.ok) {
+      res.status(400).json({ success: false, message: structure.message });
+      return;
+    }
+
     try {
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
@@ -694,16 +749,9 @@ employeesRouter.patch(
           data: {
             roleSlug: nextRole,
             employeeNumber,
-            departmentId:
-              parsed.data.departmentId === undefined ? undefined : parsed.data.departmentId || null,
-            designationId:
-              parsed.data.designationId === undefined
-                ? undefined
-                : parsed.data.designationId || null,
-            salaryGradeId:
-              parsed.data.salaryGradeId === undefined
-                ? undefined
-                : parsed.data.salaryGradeId || null,
+            departmentId: structure.departmentId,
+            designationId: structure.designationId,
+            salaryGradeId: structure.salaryGradeId,
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
