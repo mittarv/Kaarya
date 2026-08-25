@@ -318,6 +318,7 @@ employeesRouter.get(
     const [departments, designations, salaryGrades] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId },
+        select: { id: true, name: true, code: true, description: true },
         orderBy: { name: "asc" },
       }),
       prisma.designation.findMany({
