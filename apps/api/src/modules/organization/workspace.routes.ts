@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
@@ -368,12 +369,17 @@ workspaceRouter.post("/designations", ...structureAdmin, async (req: AuthedReque
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid job title." });
     return;
   }
+  const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
+  if (!structure.ok) {
+    res.status(400).json({ success: false, message: structure.message });
+    return;
+  }
   const row = await prisma.designation.create({
     data: {
       organizationId: req.organizationId!,
       name: parsed.data.name,
-      departmentId: parsed.data.departmentId || null,
-      salaryGradeId: parsed.data.salaryGradeId || null,
+      departmentId: structure.departmentId || null,
+      salaryGradeId: structure.salaryGradeId || null,
       description: parsed.data.description || null,
     },
     include: { department: true, salaryGrade: true },
@@ -394,9 +400,18 @@ workspaceRouter.patch("/designations/:id", ...structureAdmin, async (req: Authed
     res.status(404).json({ success: false, message: "Job title not found." });
     return;
   }
+  const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
+  if (!structure.ok) {
+    res.status(400).json({ success: false, message: structure.message });
+    return;
+  }
   const row = await prisma.designation.update({
     where: { id: existing.id },
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      departmentId: parsed.data.departmentId !== undefined ? structure.departmentId : undefined,
+      salaryGradeId: parsed.data.salaryGradeId !== undefined ? structure.salaryGradeId : undefined,
+    },
     include: { department: true, salaryGrade: true },
   });
   res.json({ success: true, message: "Job title updated.", data: row });

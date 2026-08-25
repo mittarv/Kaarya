@@ -34,6 +34,7 @@ setupRouter.get("/status", async (_req, res) => {
     data: {
       completed: Boolean(state?.completed),
       smtpConfigured:
+        Boolean(env.SMTP_HOST) ||
         Boolean(env.smtp.user && env.smtp.pass) ||
         Boolean(await prisma.smtpSettings.findUnique({ where: { id: 1 } })),
     },
