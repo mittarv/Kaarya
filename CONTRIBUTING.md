@@ -46,7 +46,7 @@ derived from user input — only from the authenticated context.
 
 ### Instance configuration precedence
 
-Environment variables win over the instance database row, and the admin UI
+Environment variables win over the instance database row, and the superadmin UI
 renders env-managed fields as read-only. Environment values are never written
 into the database.
 
@@ -63,7 +63,7 @@ Environment can only govern the _instance_ default. Per-organization SMTP and
 OAuth settings always live in the database — there is no sensible way to express
 them as env vars.
 
-When reading settings for the admin UI, return `source` (`"environment"` or
+When reading settings for the superadmin UI, return `source` (`"environment"` or
 `"database"`) and `isEditable`. Never return a decrypted secret; return
 `isPasswordConfigured` / `isSecretConfigured` instead.
 

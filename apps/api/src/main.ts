@@ -4,8 +4,8 @@ import { logger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
 
 const app = createApp();
-const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, "HRMS API listening");
+const server = app.listen(env.port, () => {
+  logger.info({ port: env.port, env: env.NODE_ENV }, "HRMS API listening");
 });
 
 async function shutdown(signal: string): Promise<void> {

@@ -1,4 +1,4 @@
-/* Shared design tokens for @hrms/web and @hrms/admin.
+/* Shared design tokens for @hrms/web and @hrms/superadmin.
    Tailwind v4 is configured in CSS, so this file is the single source of truth
    for colours and radii across both frontends. Each app imports "tailwindcss"
    itself so that Tailwind's source detection resolves against the app, not

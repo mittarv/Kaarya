@@ -1,0 +1,75 @@
+import { env } from "../../config/env.js";
+import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
+
+type GoogleProfile = {
+  email: string;
+  firstName: string;
+  lastName: string;
+};
+
+export const exchangeGoogleCode = async (
+  code: string,
+  clientId: string,
+  clientSecretCipher: string,
+) => {
+  const clientSecret = decryptSecret(clientSecretCipher);
+  const body = new URLSearchParams({
+    code,
+    client_id: clientId,
+    client_secret: clientSecret,
+    redirect_uri: googleRedirectUri(),
+    grant_type: "authorization_code",
+  });
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const tokenJson = (await tokenRes.json()) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  };
+  if (!tokenRes.ok || !tokenJson.access_token) {
+    throw new Error(
+      tokenJson.error_description || tokenJson.error || "Google could not issue a token.",
+    );
+  }
+
+  const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  const profile = (await profileRes.json()) as {
+    email?: string;
+    given_name?: string;
+    family_name?: string;
+    name?: string;
+  };
+  if (!profileRes.ok || !profile.email) {
+    throw new Error("Google did not return an email address.");
+  }
+
+  const names = (profile.name || "").split(/\s+/);
+  const result: GoogleProfile = {
+    email: profile.email.toLowerCase().trim(),
+    firstName: profile.given_name?.trim() || names[0] || "Team",
+    lastName: profile.family_name?.trim() || names.slice(1).join(" ") || "Member",
+  };
+  return result;
+};
+
+export const googleAuthorizeUrl = (clientId: string, state: string) => {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: googleRedirectUri(),
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    access_type: "online",
+    prompt: "select_account",
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+};
+
+export const instanceAppUrl = () => env.appUrl;

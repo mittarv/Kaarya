@@ -1,0 +1,99 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { getToken, loadMe, readUser, saveSession } from "@/lib/auth";
+import { applyColorScheme } from "@/lib/colors";
+import IntroPage from "@/pages/IntroPage";
+import LoginPage from "@/pages/LoginPage";
+import PlatformPage from "@/pages/PlatformPage";
+import SetupPage from "@/pages/SetupPage";
+
+const ORG_APP_URL = import.meta.env.VITE_ORG_APP_URL || "http://localhost:3000";
+
+export default function App() {
+  const [ready, setReady] = useState(false);
+  const [setupDone, setSetupDone] = useState(true);
+
+  useEffect(() => {
+    const boot = async () => {
+      try {
+        const status = await fetch("/api/setup/status").then((res) => res.json());
+        setSetupDone(Boolean(status.data?.completed));
+        const token = getToken();
+        if (token) {
+          const me = await loadMe();
+          if (me) {
+            saveSession(token, me);
+            applyColorScheme(me.colorScheme);
+          }
+        }
+      } catch {
+        setSetupDone(false);
+      } finally {
+        setReady(true);
+      }
+    };
+    void boot();
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="boot-screen">
+        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
+        <p>Loading Mitt Arv Superadmin…</p>
+      </div>
+    );
+  }
+
+  const sessionUser = readUser();
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            sessionUser?.isPlatformSuperadmin ? (
+              <Navigate to="/platform" replace />
+            ) : setupDone ? (
+              <Navigate to="/login" replace />
+            ) : (
+              <IntroPage />
+            )
+          }
+        />
+        <Route
+          path="/setup"
+          element={
+            sessionUser?.isPlatformSuperadmin ? (
+              <Navigate to="/platform" replace />
+            ) : (
+              <SetupPage setupComplete={setupDone} />
+            )
+          }
+        />
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/platform"
+          element={
+            <Guard setupDone={setupDone}>
+              <PlatformPage />
+            </Guard>
+          }
+        />
+        <Route path="*" element={<Navigate to={setupDone ? "/login" : "/"} replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolean }) {
+  const user = readUser();
+  if (!user) {
+    return <Navigate to={setupDone ? "/login" : "/"} replace />;
+  }
+  if (!user.isPlatformSuperadmin) {
+    window.location.href = ORG_APP_URL;
+    return <p className="hint">Organization workspaces live on the org app…</p>;
+  }
+  return children;
+}
