@@ -1,0 +1,78 @@
+import { normalizeLabel, normalizeNameKey } from "../../lib/names.js";
+
+export const DEPARTMENT_MESSAGES = {
+  nameRequired: "Department name is required.",
+  nameInvalid: "Please enter a valid department name.",
+  duplicate: "A department with this name already exists.",
+  headRequired: "Please select a valid employee as the department Head/Manager.",
+  headInvalid: "Please select a valid employee as the department Head/Manager.",
+  companyInvalid: "Company/entity was not found in this organization.",
+  notFound: "Department not found.",
+  dependency:
+    "This department cannot be removed because it is associated with employees or other organizational records.",
+  fieldsInvalid: "Please correct the highlighted fields.",
+  serverError: "Something went wrong. Please try again.",
+} as const;
+
+export type DepartmentInput = {
+  name?: unknown;
+  companyId?: unknown;
+  headEmployeeId?: unknown;
+  headMembershipId?: unknown;
+};
+
+export type ValidatedDepartment = {
+  name: string;
+  nameKey: string;
+  companyId: string | null;
+  headEmployeeId: string;
+};
+
+const blank = (value: unknown) => {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = normalizeLabel(value);
+  return trimmed.length ? trimmed : null;
+};
+
+const idValue = (value: unknown) => {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : null;
+};
+
+export const validateDepartment = (
+  input: DepartmentInput,
+): { values: ValidatedDepartment | null; fields: Record<string, string> } => {
+  const fields: Record<string, string> = {};
+  const name = blank(input.name);
+  if (!name) {
+    fields.name = DEPARTMENT_MESSAGES.nameRequired;
+  } else if (name.length > 191) {
+    fields.name = DEPARTMENT_MESSAGES.nameInvalid;
+  }
+
+  const headEmployeeId = idValue(input.headEmployeeId) || idValue(input.headMembershipId);
+  if (!headEmployeeId) {
+    fields.headEmployeeId = DEPARTMENT_MESSAGES.headRequired;
+  }
+
+  const companyId = idValue(input.companyId);
+
+  if (Object.keys(fields).length) {
+    return { values: null, fields };
+  }
+
+  return {
+    values: {
+      name: name!,
+      nameKey: normalizeNameKey(name!),
+      companyId,
+      headEmployeeId: headEmployeeId!,
+    },
+    fields,
+  };
+};
