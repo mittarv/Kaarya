@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { api } from "../lib/api";
+import {
+  FALLBACK_COUNTRIES,
+  findCountryOption,
+  isIndiaCountry,
+  type CountryOption,
+} from "../lib/country-options";
 import { MONTHS, type CompanyForm, readLogoFile } from "../lib/org";
-
-export type CountryOption = {
-  code: string;
-  name: string;
-  currencyCode: string;
-  defaultTimezone: string;
-  timezones: string[];
-};
 
 type Props = {
   value: CompanyForm;
@@ -19,7 +17,7 @@ type Props = {
 
 export default function CompanyFields({ value, onChange, onError, required = [] }: Props) {
   const preview = value.logoDataUrl || value.logoUrl;
-  const [countries, setCountries] = useState<CountryOption[]>([]);
+  const [countries, setCountries] = useState<CountryOption[]>(FALLBACK_COUNTRIES);
 
   useEffect(() => {
     void api<{ success: true; data: CountryOption[] }>("/api/catalog/countries")
@@ -29,34 +27,47 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
         }
       })
       .catch(() => {
-        // Keep the form usable; avoid a blocking banner for catalog load.
+        // Keep FALLBACK_COUNTRIES so the select stays usable.
       });
   }, []);
 
-  const selectedCountry = useMemo(() => {
-    const byName = countries.find((country) => country.name === value.country);
-    if (byName) return byName;
-    return countries.find((country) => country.code === value.country) ?? null;
-  }, [countries, value.country]);
+  const selectedCountry = useMemo(
+    () => findCountryOption(countries, value.country),
+    [countries, value.country],
+  );
 
-  const timezoneOptions = selectedCountry?.timezones?.length
-    ? selectedCountry.timezones
-    : value.timezone
-      ? [value.timezone]
-      : ["Asia/Kolkata"];
+  const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
+  const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
+
+  const timezoneOptions = useMemo(() => {
+    const zones = new Set<string>();
+    if (selectedCountry?.timezones?.length) {
+      for (const zone of selectedCountry.timezones) zones.add(zone);
+    }
+    if (value.timezone) zones.add(value.timezone);
+    if (zones.size === 0 && selectedCountry?.defaultTimezone) {
+      zones.add(selectedCountry.defaultTimezone);
+    }
+    return Array.from(zones);
+  }, [selectedCountry, value.timezone]);
 
   const currencyOptions = useMemo(() => {
     const codes = new Set<string>(countries.map((country) => country.currencyCode));
+    if (selectedCountry) codes.add(selectedCountry.currencyCode);
     if (value.currency) codes.add(value.currency);
     return Array.from(codes).toSorted();
-  }, [countries, value.currency]);
+  }, [countries, selectedCountry, value.currency]);
 
   const set = (patch: Partial<CompanyForm>) => onChange({ ...value, ...patch });
 
-  const onCountryChange = (countryName: string) => {
-    const match = countries.find((country) => country.name === countryName);
+  const onCountryChange = (countryCodeOrName: string) => {
+    if (!countryCodeOrName) {
+      set({ country: "", currency: "", timezone: "" });
+      return;
+    }
+    const match = findCountryOption(countries, countryCodeOrName);
     if (!match) {
-      set({ country: countryName });
+      set({ country: countryCodeOrName });
       return;
     }
     set({
@@ -80,7 +91,7 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
   };
 
   const requireLegal = required.includes("legalName");
-  const requireCin = required.includes("cin");
+  const requireCin = required.includes("cin") || isIndiaCountry(value.country);
 
   return (
     <div className="company-fields">
@@ -113,7 +124,7 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
         </label>
         <label>
           <span className="field-label">
-            CIN
+            {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
             {requireCin ? (
               <span className="req" aria-hidden="true">
                 *
@@ -123,7 +134,11 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
           <input
             value={value.cin}
             onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
-            placeholder="Corporate Identity Number"
+            placeholder={
+              isIndiaCountry(value.country)
+                ? "Corporate Identity Number"
+                : "Optional registration ID"
+            }
             required={requireCin}
             aria-required={requireCin}
           />
@@ -158,10 +173,15 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
         </label>
         <label>
           Country
-          <select value={value.country} onChange={(e) => onCountryChange(e.target.value)} required>
+          <select
+            value={countrySelectValue}
+            onChange={(e) => onCountryChange(e.target.value)}
+            required
+          >
             <option value="">Select country</option>
+            {orphanCountry ? <option value={orphanCountry}>{orphanCountry}</option> : null}
             {countries.map((country) => (
-              <option key={country.code} value={country.name}>
+              <option key={country.code} value={country.code}>
                 {country.name}
               </option>
             ))}
@@ -205,7 +225,12 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
       <div className="grid-2">
         <label>
           Timezone
-          <select value={value.timezone} onChange={(e) => set({ timezone: e.target.value })}>
+          <select
+            value={value.timezone}
+            onChange={(e) => set({ timezone: e.target.value })}
+            required={Boolean(value.country)}
+          >
+            <option value="">Select timezone</option>
             {timezoneOptions.map((zone) => (
               <option key={zone} value={zone}>
                 {zone}
@@ -215,7 +240,12 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
         </label>
         <label>
           Currency
-          <select value={value.currency} onChange={(e) => set({ currency: e.target.value })}>
+          <select
+            value={value.currency}
+            onChange={(e) => set({ currency: e.target.value })}
+            required={Boolean(value.country)}
+          >
+            <option value="">Select currency</option>
             {currencyOptions.map((code) => (
               <option key={code} value={code}>
                 {code}
