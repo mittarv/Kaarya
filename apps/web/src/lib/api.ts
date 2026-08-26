@@ -39,6 +39,11 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
+  // Avoid conditional GETs: Express ETags can return 304 with an empty body, and
+  // fetch treats 304 as not ok — which breaks JSON API clients on remount/refresh.
+  headers.set("Cache-Control", "no-cache");
+  headers.delete("If-None-Match");
+  headers.delete("If-Modified-Since");
   const token = getToken();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -50,9 +55,20 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(path, { ...init, headers });
+    response = await fetch(path, { ...init, headers, cache: "no-store" });
   } catch {
     throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
+  }
+
+  // Some proxies/browsers still surface 304; force a real body by retrying once.
+  if (response.status === 304) {
+    headers.delete("If-None-Match");
+    headers.delete("If-Modified-Since");
+    try {
+      response = await fetch(path, { ...init, headers, cache: "reload" });
+    } catch {
+      throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
+    }
   }
 
   let body: T | ApiErrorBody = {};
@@ -63,14 +79,25 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    const errorBody = body as ApiErrorBody;
+    const errorBody = body as ApiErrorBody & {
+      error?: { message?: string; code?: string };
+    };
+    const nested = errorBody.error;
     const message =
       response.status === 429
-        ? errorBody.message || "Too many attempts. Please try again in a few minutes."
+        ? errorBody.message ||
+          nested?.message ||
+          "Too many attempts. Please try again in a few minutes."
         : response.status >= 500
-          ? "Something went wrong. Please try again."
-          : errorBody.message || "Request failed.";
-    throw new ApiError(message, response.status, errorBody.code, errorBody.field, errorBody.fields);
+          ? nested?.message || errorBody.message || "Something went wrong. Please try again."
+          : errorBody.message || nested?.message || "Request failed.";
+    throw new ApiError(
+      message,
+      response.status,
+      errorBody.code || nested?.code,
+      errorBody.field,
+      errorBody.fields,
+    );
   }
 
   return body as T;
