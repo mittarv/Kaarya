@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
   FALLBACK_COUNTRIES,
@@ -6,16 +6,24 @@ import {
   isIndiaCountry,
   type CountryOption,
 } from "../lib/country-options";
-import { MONTHS, type CompanyForm, readLogoFile } from "../lib/org";
+import { MONTHS, type CompanyForm } from "../lib/org";
+import LogoControl from "./LogoControl";
 
 type Props = {
   value: CompanyForm;
   onChange: (value: CompanyForm) => void;
   onError?: (message: string) => void;
   required?: Array<"cin" | "legalName">;
+  readOnly?: boolean;
 };
 
-export default function CompanyFields({ value, onChange, onError, required = [] }: Props) {
+export default function CompanyFields({
+  value,
+  onChange,
+  onError,
+  required = [],
+  readOnly = false,
+}: Props) {
   const preview = value.logoDataUrl || value.logoUrl;
   const [countries, setCountries] = useState<CountryOption[]>(FALLBACK_COUNTRIES);
 
@@ -35,9 +43,6 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
     () => findCountryOption(countries, value.country),
     [countries, value.country],
   );
-
-  const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
-  const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
   const timezoneOptions = useMemo(() => {
     const zones = new Set<string>();
@@ -77,207 +82,215 @@ export default function CompanyFields({ value, onChange, onError, required = [] 
     });
   };
 
-  const onLogo = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    try {
-      const logoDataUrl = await readLogoFile(file);
-      set({ logoDataUrl });
-      onError?.("");
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : "Could not read that image.");
-    }
-  };
-
   const requireLegal = required.includes("legalName");
   const requireCin = required.includes("cin") || isIndiaCountry(value.country);
+  const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
+  const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
   return (
-    <div className="company-fields">
-      <label className="logo-picker">
-        {preview ? <img src={preview} alt="Organization logo preview" /> : <span>Add logo</span>}
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/svg+xml"
-          onChange={(event) => void onLogo(event)}
-        />
-      </label>
-      <p className="hint">PNG, JPEG, WebP, or SVG. Optional, under 1.5 MB.</p>
-      <div className="grid-2">
+    <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
+      <LogoControl
+        previewUrl={preview}
+        alt="Organization logo"
+        readOnly={readOnly}
+        onPicked={(dataUrl) => {
+          set({ logoDataUrl: dataUrl });
+          onError?.("");
+        }}
+        onRemove={readOnly ? undefined : () => set({ logoDataUrl: null, logoUrl: null })}
+        onError={(message) => onError?.(message)}
+      />
+      <fieldset className="company-fields-grid" disabled={readOnly}>
+        <legend className="sr-only">Organization profile fields</legend>
+        <div className="grid-2">
+          <label>
+            <span className="field-label">
+              Legal name
+              {!readOnly && requireLegal ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
+            <input
+              value={value.legalName}
+              onChange={(e) => set({ legalName: e.target.value })}
+              placeholder="Registered company name"
+              required={!readOnly && requireLegal}
+              aria-required={!readOnly && requireLegal}
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            <span className="field-label">
+              {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
+              {!readOnly && requireCin ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
+            <input
+              value={value.cin}
+              onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
+              placeholder={
+                isIndiaCountry(value.country)
+                  ? "Corporate Identity Number"
+                  : "Optional registration ID"
+              }
+              required={!readOnly && requireCin}
+              aria-required={!readOnly && requireCin}
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Industry
+            <input
+              value={value.industry}
+              onChange={(e) => set({ industry: e.target.value })}
+              placeholder="Software, healthcare…"
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            Website
+            <input
+              value={value.website}
+              onChange={(e) => set({ website: e.target.value })}
+              placeholder="https://"
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Phone
+            <input
+              value={value.phone}
+              onChange={(e) => set({ phone: e.target.value })}
+              placeholder="+91"
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            Country
+            <select
+              value={countrySelectValue}
+              onChange={(e) => onCountryChange(e.target.value)}
+              required={!readOnly}
+              disabled={readOnly}
+            >
+              <option value="">Select country</option>
+              {orphanCountry ? <option value={orphanCountry}>{orphanCountry}</option> : null}
+              {countries.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            City
+            <input
+              value={value.city}
+              onChange={(e) => set({ city: e.target.value })}
+              placeholder="Bengaluru"
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            Postal code
+            <input
+              value={value.postalCode}
+              onChange={(e) => set({ postalCode: e.target.value })}
+              placeholder="560001"
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
         <label>
-          <span className="field-label">
-            Legal name
-            {requireLegal ? (
-              <span className="req" aria-hidden="true">
-                *
-              </span>
-            ) : null}
-          </span>
+          Address
           <input
-            value={value.legalName}
-            onChange={(e) => set({ legalName: e.target.value })}
-            placeholder="Registered company name"
-            required={requireLegal}
-            aria-required={requireLegal}
+            value={value.addressLine1}
+            onChange={(e) => set({ addressLine1: e.target.value })}
+            placeholder="Line 1"
+            readOnly={readOnly}
           />
         </label>
         <label>
-          <span className="field-label">
-            {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
-            {requireCin ? (
-              <span className="req" aria-hidden="true">
-                *
-              </span>
-            ) : null}
-          </span>
+          Address line 2
           <input
-            value={value.cin}
-            onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
-            placeholder={
-              isIndiaCountry(value.country)
-                ? "Corporate Identity Number"
-                : "Optional registration ID"
-            }
-            required={requireCin}
-            aria-required={requireCin}
-          />
-        </label>
-      </div>
-      <div className="grid-2">
-        <label>
-          Industry
-          <input
-            value={value.industry}
-            onChange={(e) => set({ industry: e.target.value })}
-            placeholder="Software, healthcare…"
-          />
-        </label>
-        <label>
-          Website
-          <input
-            value={value.website}
-            onChange={(e) => set({ website: e.target.value })}
-            placeholder="https://"
-          />
-        </label>
-      </div>
-      <div className="grid-2">
-        <label>
-          Phone
-          <input
-            value={value.phone}
-            onChange={(e) => set({ phone: e.target.value })}
-            placeholder="+91"
-          />
-        </label>
-        <label>
-          Country
-          <select
-            value={countrySelectValue}
-            onChange={(e) => onCountryChange(e.target.value)}
-            required
-          >
-            <option value="">Select country</option>
-            {orphanCountry ? <option value={orphanCountry}>{orphanCountry}</option> : null}
-            {countries.map((country) => (
-              <option key={country.code} value={country.code}>
-                {country.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="grid-2">
-        <label>
-          City
-          <input
-            value={value.city}
-            onChange={(e) => set({ city: e.target.value })}
-            placeholder="Bengaluru"
-          />
-        </label>
-        <label>
-          Postal code
-          <input
-            value={value.postalCode}
-            onChange={(e) => set({ postalCode: e.target.value })}
-            placeholder="560001"
-          />
-        </label>
-      </div>
-      <label>
-        Address
-        <input
-          value={value.addressLine1}
-          onChange={(e) => set({ addressLine1: e.target.value })}
-          placeholder="Line 1"
-        />
-      </label>
-      <label>
-        Address line 2
-        <input
-          value={value.addressLine2}
-          onChange={(e) => set({ addressLine2: e.target.value })}
-          placeholder="Optional"
-        />
-      </label>
-      <div className="grid-2">
-        <label>
-          Timezone
-          <select
-            value={value.timezone}
-            onChange={(e) => set({ timezone: e.target.value })}
-            required={Boolean(value.country)}
-          >
-            <option value="">Select timezone</option>
-            {timezoneOptions.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Currency
-          <select
-            value={value.currency}
-            onChange={(e) => set({ currency: e.target.value })}
-            required={Boolean(value.country)}
-          >
-            <option value="">Select currency</option>
-            {currencyOptions.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="grid-2">
-        <label>
-          Fiscal year starts
-          <select
-            value={value.fiscalYearStartMonth}
-            onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
-          >
-            <option value="">Not set</option>
-            {MONTHS.map((month, index) => (
-              <option key={month} value={String(index + 1)}>
-                {month}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Tax / GST ID
-          <input
-            value={value.taxId}
-            onChange={(e) => set({ taxId: e.target.value })}
+            value={value.addressLine2}
+            onChange={(e) => set({ addressLine2: e.target.value })}
             placeholder="Optional"
+            readOnly={readOnly}
           />
         </label>
-      </div>
+        <div className="grid-2">
+          <label>
+            Timezone
+            <select
+              value={value.timezone}
+              onChange={(e) => set({ timezone: e.target.value })}
+              required={!readOnly && Boolean(value.country)}
+              disabled={readOnly}
+            >
+              <option value="">Select timezone</option>
+              {timezoneOptions.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Currency
+            <select
+              value={value.currency}
+              onChange={(e) => set({ currency: e.target.value })}
+              required={!readOnly && Boolean(value.country)}
+              disabled={readOnly}
+            >
+              <option value="">Select currency</option>
+              {currencyOptions.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Fiscal year starts
+            <select
+              value={value.fiscalYearStartMonth}
+              onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
+              disabled={readOnly}
+            >
+              <option value="">Not set</option>
+              {MONTHS.map((month, index) => (
+                <option key={month} value={String(index + 1)}>
+                  {month}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Tax / GST ID
+            <input
+              value={value.taxId}
+              onChange={(e) => set({ taxId: e.target.value })}
+              placeholder="Optional"
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
+      </fieldset>
     </div>
   );
 }
