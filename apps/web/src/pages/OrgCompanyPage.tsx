@@ -435,7 +435,16 @@ export default function OrgCompanyPage({
                   </span>
                 )}
                 <div className="company-card-body">
-                  <strong>{company.name}</strong>
+                  <div className="company-card-title">
+                    <strong>{company.name}</strong>
+                    <span
+                      className={`status-pill ${company.status === "INACTIVE" ? "is-inactive" : ""}`}
+                      role="status"
+                      title="Status is set by the system and cannot be changed here."
+                    >
+                      {company.status === "ACTIVE" ? "Active" : "Inactive"}
+                    </span>
+                  </div>
                   <span>
                     {company.parentCompanyName
                       ? `Parent: ${company.parentCompanyName}`
@@ -444,12 +453,6 @@ export default function OrgCompanyPage({
                   <span>Registered office · {formatAddress(company.registeredOffice)}</span>
                   <span>Headquarters · {formatAddress(company.headquarters)}</span>
                   <span>Corporate · {formatAddress(company.corporate)}</span>
-                  <span
-                    className={`status-pill ${company.status === "INACTIVE" ? "is-inactive" : ""}`}
-                    title="Status is set by the system and cannot be changed here."
-                  >
-                    {company.status === "ACTIVE" ? "Active" : "Inactive"}
-                  </span>
                 </div>
                 <div className="company-card-actions">
                   {canEdit ? (

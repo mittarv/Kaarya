@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
+  COUNTRY_DIAL_CODES,
   FALLBACK_COUNTRIES,
+  dialCodeForCountry,
   findCountryOption,
   isIndiaCountry,
+  withCountryDialCode,
   type CountryOption,
 } from "../lib/country-options";
 import { MONTHS, type CompanyForm } from "../lib/org";
@@ -65,6 +68,12 @@ export default function CompanyFields({
 
   const set = (patch: Partial<CompanyForm>) => onChange({ ...value, ...patch });
 
+  const phoneDialCode = useMemo(
+    () => dialCodeForCountry(countries, value.country),
+    [countries, value.country],
+  );
+  const phonePlaceholder = phoneDialCode ?? "+…";
+
   const onCountryChange = (countryCodeOrName: string) => {
     if (!countryCodeOrName) {
       set({ country: "", currency: "", timezone: "" });
@@ -75,10 +84,13 @@ export default function CompanyFields({
       set({ country: countryCodeOrName });
       return;
     }
+    const previousDial = dialCodeForCountry(countries, value.country);
+    const nextDial = COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
     set({
       country: match.name,
       currency: match.currencyCode,
       timezone: match.defaultTimezone,
+      phone: withCountryDialCode(value.phone, previousDial, nextDial),
     });
   };
 
@@ -170,7 +182,9 @@ export default function CompanyFields({
             <input
               value={value.phone}
               onChange={(e) => set({ phone: e.target.value })}
-              placeholder="+91"
+              placeholder={phonePlaceholder}
+              inputMode="tel"
+              autoComplete="tel"
               readOnly={readOnly}
             />
           </label>
