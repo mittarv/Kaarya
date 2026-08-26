@@ -12,7 +12,6 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
-import { syncPrimaryCompanyFromOrg } from "./company.provision.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 
 const workspaceRouter = Router();
@@ -169,7 +168,6 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
       ...(onboardingComplete === undefined ? {} : { onboardingComplete }),
     },
   });
-  await syncPrimaryCompanyFromOrg(prisma, organization, req.user?.id);
   res.json({ success: true, message: "Company profile saved.", data: publicOrg(organization) });
 });
 

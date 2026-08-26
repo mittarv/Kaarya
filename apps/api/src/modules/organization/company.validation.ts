@@ -3,9 +3,7 @@ import { countryByCode, isSupportedCountry, matchState } from "../../lib/countri
 export const COMPANY_MESSAGES = {
   nameRequired: "Company name is required.",
   nameInvalid: "Please enter a valid company name.",
-  parentSelf: "A company cannot be its own parent.",
-  parentCycle: "That parent company would create a circular relationship.",
-  parentMissing: "Parent company was not found in this organization.",
+  parentInvalid: "Please enter a valid parent company name.",
   countryInvalid: "Country must be a supported country.",
   stateInvalid: "State should match the selected country.",
   stateRequired: "State is required for the selected country.",
@@ -25,6 +23,7 @@ export type AddressInput = {
 
 export type CompanyUpdateInput = {
   name?: unknown;
+  parentCompanyName?: unknown;
   parentCompanyId?: unknown;
   removeLogo?: unknown;
   logoDataUrl?: unknown;
@@ -41,14 +40,17 @@ export type ValidatedAddress = {
   postalCode: string | null;
 };
 
+export type AddressPatch = { omitted: true } | { omitted: false; address: ValidatedAddress | null };
+export type ParentPatch = { omitted: true } | { omitted: false; value: string | null };
+
 export type ValidatedCompanyUpdate = {
   name: string;
-  parentCompanyId: string | null;
+  parentCompanyName: ParentPatch;
   removeLogo: boolean;
   logoDataUrl: string | null;
-  registeredOffice: ValidatedAddress | null;
-  headquarters: ValidatedAddress | null;
-  corporate: ValidatedAddress | null;
+  registeredOffice: AddressPatch;
+  headquarters: AddressPatch;
+  corporate: AddressPatch;
 };
 
 const blank = (value: unknown) => {
@@ -61,26 +63,6 @@ const blank = (value: unknown) => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
-
-export const parentWouldCycle = (
-  companyId: string,
-  parentId: string,
-  chain: Map<string, string | null>,
-) => {
-  if (parentId === companyId) {
-    return true;
-  }
-  const seen = new Set<string>();
-  let current: string | null = parentId;
-  while (current) {
-    if (current === companyId || seen.has(current)) {
-      return true;
-    }
-    seen.add(current);
-    current = chain.has(current) ? (chain.get(current) ?? null) : null;
-  }
-  return false;
-};
 
 export const validateAddress = (
   value: unknown,
@@ -153,6 +135,18 @@ export const validateAddress = (
   };
 };
 
+const parseAddressPatch = (
+  input: CompanyUpdateInput,
+  key: keyof CompanyUpdateInput,
+  prefix: string,
+): AddressPatch & { fields: Record<string, string> } => {
+  if (!Object.hasOwn(input, key)) {
+    return { omitted: true, fields: {} };
+  }
+  const parsed = validateAddress(input[key], prefix);
+  return { omitted: false, address: parsed.address, fields: parsed.fields };
+};
+
 export const validateCompanyUpdate = (
   input: CompanyUpdateInput,
 ): { values: ValidatedCompanyUpdate | null; fields: Record<string, string> } => {
@@ -164,18 +158,31 @@ export const validateCompanyUpdate = (
     fields.name = COMPANY_MESSAGES.nameInvalid;
   }
 
-  let parentCompanyId: string | null = null;
-  if (input.parentCompanyId !== undefined && input.parentCompanyId !== null) {
-    if (typeof input.parentCompanyId !== "string" || !input.parentCompanyId.trim()) {
-      parentCompanyId = null;
+  const parentKey = Object.hasOwn(input, "parentCompanyName")
+    ? "parentCompanyName"
+    : Object.hasOwn(input, "parentCompanyId")
+      ? "parentCompanyId"
+      : null;
+  let parentCompanyName: ParentPatch = { omitted: true };
+  if (parentKey) {
+    const parentRaw = input[parentKey];
+    if (parentRaw === undefined || parentRaw === null) {
+      parentCompanyName = { omitted: false, value: null };
+    } else if (typeof parentRaw !== "string") {
+      fields.parentCompanyName = COMPANY_MESSAGES.parentInvalid;
     } else {
-      parentCompanyId = input.parentCompanyId.trim();
+      const trimmed = parentRaw.trim();
+      if (trimmed.length > 191) {
+        fields.parentCompanyName = COMPANY_MESSAGES.parentInvalid;
+      } else {
+        parentCompanyName = { omitted: false, value: trimmed.length ? trimmed : null };
+      }
     }
   }
 
-  const registered = validateAddress(input.registeredOffice, "registeredOffice");
-  const headquarters = validateAddress(input.headquarters, "headquarters");
-  const corporate = validateAddress(input.corporate, "corporate");
+  const registered = parseAddressPatch(input, "registeredOffice", "registeredOffice");
+  const headquarters = parseAddressPatch(input, "headquarters", "headquarters");
+  const corporate = parseAddressPatch(input, "corporate", "corporate");
   Object.assign(fields, registered.fields, headquarters.fields, corporate.fields);
 
   const logoDataUrl = typeof input.logoDataUrl === "string" ? input.logoDataUrl.trim() : null;
@@ -188,13 +195,19 @@ export const validateCompanyUpdate = (
   return {
     values: {
       name: name!,
-      parentCompanyId,
+      parentCompanyName,
       removeLogo,
       logoDataUrl: logoDataUrl || null,
-      registeredOffice: registered.address,
-      headquarters: headquarters.address,
-      corporate: corporate.address,
+      registeredOffice: registered.omitted
+        ? { omitted: true }
+        : { omitted: false, address: registered.address },
+      headquarters: headquarters.omitted
+        ? { omitted: true }
+        : { omitted: false, address: headquarters.address },
+      corporate: corporate.omitted
+        ? { omitted: true }
+        : { omitted: false, address: corporate.address },
     },
-    fields,
+    fields: {},
   };
 };

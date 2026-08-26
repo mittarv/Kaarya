@@ -1,41 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  COMPANY_MESSAGES,
-  parentWouldCycle,
-  validateAddress,
-  validateCompanyUpdate,
-} from "./company.validation.js";
-
-describe("parentWouldCycle", () => {
-  it("rejects a company parenting itself", () => {
-    expect(parentWouldCycle("a", "a", new Map())).toBe(true);
-  });
-
-  it("rejects a circular chain", () => {
-    const chain = new Map<string, string | null>([
-      ["a", "b"],
-      ["b", "c"],
-      ["c", null],
-    ]);
-    expect(parentWouldCycle("c", "a", chain)).toBe(true);
-    expect(parentWouldCycle("b", "a", chain)).toBe(true);
-    expect(parentWouldCycle("a", "b", chain)).toBe(false);
-    expect(parentWouldCycle("a", "c", chain)).toBe(false);
-  });
-
-  it("allows a valid parent", () => {
-    const chain = new Map<string, string | null>([
-      ["a", null],
-      ["b", null],
-    ]);
-    expect(parentWouldCycle("a", "b", chain)).toBe(false);
-  });
-});
+import { COMPANY_MESSAGES, validateAddress, validateCompanyUpdate } from "./company.validation.js";
 
 describe("validateCompanyUpdate", () => {
   const valid = {
     name: "  MittArv Labs  ",
-    parentCompanyId: null,
+    parentCompanyName: null,
     registeredOffice: null,
     headquarters: null,
     corporate: null,
@@ -84,7 +53,7 @@ describe("validateCompanyUpdate", () => {
     expect(result.fields["registeredOffice.postalCode"]).toBe(COMPANY_MESSAGES.postalInvalid);
   });
 
-  it("accepts an Indian state code or name", () => {
+  it("persists an Indian state as its select code", () => {
     const byCode = validateAddress(
       {
         addressLine: "Plot 1",
@@ -96,7 +65,19 @@ describe("validateCompanyUpdate", () => {
       "registeredOffice",
     );
     expect(byCode.fields).toEqual({});
-    expect(byCode.address?.state).toBe("Telangana");
+    expect(byCode.address?.state).toBe("TS");
+
+    const byName = validateAddress(
+      {
+        addressLine: "Plot 1",
+        country: "IN",
+        state: "Telangana",
+        city: "Hyderabad",
+        postalCode: "500081",
+      },
+      "registeredOffice",
+    );
+    expect(byName.address?.state).toBe("TS");
   });
 
   it("accepts a complete Indian registered office", () => {
@@ -122,5 +103,33 @@ describe("validateCompanyUpdate", () => {
     );
     expect(result.address).toBeNull();
     expect(result.fields).toEqual({});
+  });
+
+  it("leaves omitted address keys untouched", () => {
+    const result = validateCompanyUpdate({ name: "MittArv Labs" });
+    expect(result.fields).toEqual({});
+    expect(result.values?.registeredOffice).toEqual({ omitted: true });
+    expect(result.values?.headquarters).toEqual({ omitted: true });
+    expect(result.values?.corporate).toEqual({ omitted: true });
+    expect(result.values?.parentCompanyName).toEqual({ omitted: true });
+  });
+
+  it("clears an address when the key is explicitly null", () => {
+    const result = validateCompanyUpdate({
+      name: "MittArv Labs",
+      registeredOffice: null,
+    });
+    expect(result.values?.registeredOffice).toEqual({ omitted: false, address: null });
+  });
+
+  it("stores parent company as a free-text label", () => {
+    const result = validateCompanyUpdate({
+      name: "MittArv Labs",
+      parentCompanyName: "  MittArv Holdings  ",
+    });
+    expect(result.values?.parentCompanyName).toEqual({
+      omitted: false,
+      value: "MittArv Holdings",
+    });
   });
 });
