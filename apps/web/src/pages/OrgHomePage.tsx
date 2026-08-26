@@ -416,7 +416,15 @@ function StructureTab({
       {notice ? <p className="notice">{notice}</p> : null}
 
       {pane === "departments" ? (
-        <OrgDepartmentsPage permissions={permissions} onError={onError} />
+        <OrgDepartmentsPage
+          permissions={permissions}
+          onError={onError}
+          onChanged={() => {
+            void load().catch((err) =>
+              onError(err instanceof Error ? err.message : "Could not load structure."),
+            );
+          }}
+        />
       ) : null}
 
       {pane === "grades" ? (
