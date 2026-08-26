@@ -16,6 +16,7 @@ import type {
 import Button from "../ui/Button";
 import OrgShell from "../ui/OrgShell";
 import OrgCompanyPage from "./OrgCompanyPage";
+import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -115,7 +116,11 @@ export default function OrgHomePage() {
         />
       ) : null}
       {workspace && section === "structure" ? (
-        <StructureTab currency={org?.currency || "INR"} onError={setError} />
+        <StructureTab
+          currency={org?.currency || "INR"}
+          permissions={permissions}
+          onError={setError}
+        />
       ) : null}
       {workspace && section === "people" && inviteId ? (
         <OrgEmployeePage inviteId={inviteId} permissions={permissions} onError={setError} />
@@ -284,9 +289,11 @@ function ToolsTab({
 
 function StructureTab({
   currency,
+  permissions,
   onError,
 }: {
   currency: string;
+  permissions: string[];
   onError: (value: string) => void;
 }) {
   const [pane, setPane] = useState<"departments" | "grades" | "titles">("departments");
@@ -294,7 +301,6 @@ function StructureTab({
   const [grades, setGrades] = useState<SalaryGrade[]>([]);
   const [titles, setTitles] = useState<Designation[]>([]);
   const [notice, setNotice] = useState("");
-  const [dept, setDept] = useState({ name: "", code: "", description: "" });
   const [grade, setGrade] = useState({
     name: "",
     code: "",
@@ -335,15 +341,6 @@ function StructureTab({
     setPane(next);
     setNotice("");
   };
-
-  const addDept = submitHandler(async () => {
-    const body = await api<{ success: true; message: string }>("/api/org/departments", {
-      method: "POST",
-      body: JSON.stringify(dept),
-    });
-    setDept({ name: "", code: "", description: "" });
-    await after(body.message);
-  }, onError);
 
   const addGrade = submitHandler(async () => {
     const body = await api<{ success: true; message: string; data: SalaryGrade }>(
@@ -389,7 +386,7 @@ function StructureTab({
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Departments, salary levels, and job titles stay separate so payroll and people can plug in
+          Configure departments, salary levels, and job titles so people and payroll can plug in
           later.
         </p>
       </div>
@@ -419,58 +416,15 @@ function StructureTab({
       {notice ? <p className="notice">{notice}</p> : null}
 
       {pane === "departments" ? (
-        <>
-          <form className="inline-add" onSubmit={addDept}>
-            <div className="grid-2">
-              <label>
-                Name
-                <input
-                  value={dept.name}
-                  onChange={(e) => setDept({ ...dept, name: e.target.value })}
-                  required
-                />
-              </label>
-              <label>
-                Code
-                <input
-                  value={dept.code}
-                  onChange={(e) => setDept({ ...dept, code: e.target.value })}
-                  placeholder="ENG"
-                />
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={dept.description}
-                onChange={(e) => setDept({ ...dept, description: e.target.value })}
-              />
-            </label>
-            <Button type="submit">Add department</Button>
-          </form>
-          <ul className="org-list">
-            {departments.length === 0 ? <li>No departments yet.</li> : null}
-            {departments.map((row) => (
-              <li key={`dept-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>{row.code || "No code"}</span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    void api(`/api/org/departments/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Department removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <OrgDepartmentsPage
+          permissions={permissions}
+          onError={onError}
+          onChanged={() => {
+            void load().catch((err) =>
+              onError(err instanceof Error ? err.message : "Could not load structure."),
+            );
+          }}
+        />
       ) : null}
 
       {pane === "grades" ? (

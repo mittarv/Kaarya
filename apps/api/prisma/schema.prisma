@@ -71,6 +71,8 @@ model User {
   organizationsCreated  Organization[] @relation("OrganizationCreator")
   companiesCreated      Company[]      @relation("CompanyCreator")
   companiesUpdated      Company[]      @relation("CompanyUpdater")
+  departmentsCreated    Department[]   @relation("DepartmentCreator")
+  departmentsUpdated    Department[]   @relation("DepartmentUpdater")
 
   @@map("hrms_ce_users")
 }
@@ -169,11 +171,12 @@ model Membership {
 
   user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  designation  Designation?       @relation(fields: [designationId], references: [id], onDelete: SetNull)
-  salaryGrade  SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
-  profile      EmployeeProfile?
-  moduleAccess MembershipModule[]
+  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  designation       Designation?       @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  salaryGrade       SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  headedDepartments Department[]       @relation("DepartmentHead")
+  profile           EmployeeProfile?
+  moduleAccess      MembershipModule[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -253,20 +256,31 @@ model Invite {
 }
 
 model Department {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  code           String?
-  description    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(uuid())
+  organizationId   String
+  companyId        String
+  name             String
+  nameKey          String
+  code             String?
+  description      String?
+  headMembershipId String?
+  createdByUserId  String?
+  updatedByUserId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  head         Membership?   @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   designations Designation[]
   memberships  Membership[]
 
-  @@unique([organizationId, name])
+  @@unique([organizationId, nameKey])
   @@index([organizationId])
+  @@index([companyId])
+  @@index([headMembershipId])
   @@map("hrms_ce_departments")
 }
 
@@ -326,6 +340,7 @@ model Company {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
+  departments  Department[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
