@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import { isIndiaCountry } from "../../lib/country-catalog.js";
-import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
@@ -13,6 +12,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { serializeJobRole } from "./serialize-job-role.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -293,83 +293,17 @@ workspaceRouter.delete("/salary-grades/:id", ...structureAdmin, async (req: Auth
   res.json({ success: true, message: "Salary level removed." });
 });
 
-const titleSchema = z.object({
-  name: z.string().trim().min(2),
-  departmentId: z.string().optional().nullable(),
-  salaryGradeId: z.string().optional().nullable(),
-  description: optionalText,
-});
-
 workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest, res) => {
   const rows = await prisma.designation.findMany({
     where: { organizationId: req.organizationId },
-    include: { department: true, salaryGrade: true },
+    include: {
+      department: { select: { id: true, name: true } },
+      jobPosition: { select: { id: true, name: true } },
+      salaryGrade: { select: { id: true, name: true } },
+    },
     orderBy: { name: "asc" },
   });
-  res.json({ success: true, data: rows });
-});
-
-workspaceRouter.post("/designations", ...structureAdmin, async (req: AuthedRequest, res) => {
-  const parsed = titleSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res
-      .status(400)
-      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid job title." });
-    return;
-  }
-  const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
-  if (!structure.ok) {
-    res.status(400).json({ success: false, message: structure.message });
-    return;
-  }
-  const row = await prisma.designation.create({
-    data: {
-      organizationId: req.organizationId!,
-      name: parsed.data.name,
-      departmentId: structure.departmentId || null,
-      salaryGradeId: structure.salaryGradeId || null,
-      description: parsed.data.description || null,
-    },
-    include: { department: true, salaryGrade: true },
-  });
-  res.status(201).json({ success: true, message: "Job title added.", data: row });
-});
-
-workspaceRouter.patch("/designations/:id", ...structureAdmin, async (req: AuthedRequest, res) => {
-  const parsed = titleSchema.partial().safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Invalid job title." });
-    return;
-  }
-  const existing = await prisma.designation.findFirst({
-    where: { id: String(req.params.id), organizationId: req.organizationId },
-  });
-  if (!existing) {
-    res.status(404).json({ success: false, message: "Job title not found." });
-    return;
-  }
-  const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
-  if (!structure.ok) {
-    res.status(400).json({ success: false, message: structure.message });
-    return;
-  }
-  const row = await prisma.designation.update({
-    where: { id: existing.id },
-    data: {
-      ...parsed.data,
-      departmentId: parsed.data.departmentId !== undefined ? structure.departmentId : undefined,
-      salaryGradeId: parsed.data.salaryGradeId !== undefined ? structure.salaryGradeId : undefined,
-    },
-    include: { department: true, salaryGrade: true },
-  });
-  res.json({ success: true, message: "Job title updated.", data: row });
-});
-
-workspaceRouter.delete("/designations/:id", ...structureAdmin, async (req: AuthedRequest, res) => {
-  await prisma.designation.deleteMany({
-    where: { id: String(req.params.id), organizationId: req.organizationId },
-  });
-  res.json({ success: true, message: "Job title removed." });
+  res.json({ success: true, data: rows.map((row) => serializeJobRole(row)) });
 });
 
 export default workspaceRouter;
