@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../lib/auth";
 import type { NavigationItem } from "../lib/types";
 import Button from "./Button";
@@ -83,6 +83,13 @@ export default function OrgShell({
   );
 }
 
+const pathMatches = (pathname: string, to: string, end = false) => {
+  if (end || to === "/app") {
+    return pathname === to || pathname === `${to}/`;
+  }
+  return pathname === to || pathname.startsWith(`${to}/`);
+};
+
 function MySpaceNav({
   item,
   onNavigate,
@@ -90,11 +97,19 @@ function MySpaceNav({
   item: NavigationItem;
   onNavigate?: (to: string) => boolean;
 }) {
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const openTimer = useRef<number>(0);
   const closeTimer = useRef<number>(0);
   const flyoutItems = [{ id: item.id, name: item.name, to: item.to }, ...(item.children ?? [])];
+
+  const activeItem =
+    [...flyoutItems]
+      .sort((a, b) => b.to.length - a.to.length)
+      .find((child) => pathMatches(location.pathname, child.to, child.to === item.to)) ?? null;
+  const pillLabel = activeItem?.name || item.name;
+  const sectionActive = Boolean(activeItem);
 
   const clearTimers = () => {
     window.clearTimeout(openTimer.current);
@@ -133,13 +148,15 @@ function MySpaceNav({
       onMouseLeave={scheduleClose}
     >
       <NavLink
-        to={item.to}
-        end
-        className={({ isActive }) => (isActive ? "is-on" : "")}
+        to={activeItem?.to || item.to}
+        end={!(activeItem && activeItem.id !== item.id)}
+        className={() => (sectionActive ? "is-on" : "")}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-current={sectionActive ? "page" : undefined}
         onClick={(event) => {
-          if (onNavigate && !onNavigate(item.to)) {
+          const target = activeItem?.to || item.to;
+          if (onNavigate && !onNavigate(target)) {
             event.preventDefault();
           }
         }}
@@ -150,35 +167,40 @@ function MySpaceNav({
           }
         }}
       >
-        {item.name}
+        {pillLabel}
       </NavLink>
       <div className="org-nav-panel" role="menu" hidden={!open}>
-        {flyoutItems.map((child) => (
-          <NavLink
-            key={child.id}
-            to={child.to}
-            end={child.to === "/app"}
-            role="menuitem"
-            onClick={(event) => {
-              if (onNavigate && !onNavigate(child.to)) {
-                event.preventDefault();
-                return;
-              }
-              setOpen(false);
-            }}
-            onFocus={() => {
-              window.clearTimeout(closeTimer.current);
-              setOpen(true);
-            }}
-            onBlur={(event) => {
-              if (!wrapRef.current?.contains(event.relatedTarget as Node)) {
-                scheduleClose();
-              }
-            }}
-          >
-            {child.name}
-          </NavLink>
-        ))}
+        {flyoutItems.map((child) => {
+          const isOn = activeItem?.id === child.id;
+          return (
+            <NavLink
+              key={child.id}
+              to={child.to}
+              end={child.to === "/app"}
+              role="menuitem"
+              className={isOn ? "is-on" : undefined}
+              aria-current={isOn ? "page" : undefined}
+              onClick={(event) => {
+                if (onNavigate && !onNavigate(child.to)) {
+                  event.preventDefault();
+                  return;
+                }
+                setOpen(false);
+              }}
+              onFocus={() => {
+                window.clearTimeout(closeTimer.current);
+                setOpen(true);
+              }}
+              onBlur={(event) => {
+                if (!wrapRef.current?.contains(event.relatedTarget as Node)) {
+                  scheduleClose();
+                }
+              }}
+            >
+              {child.name}
+            </NavLink>
+          );
+        })}
       </div>
     </div>
   );
