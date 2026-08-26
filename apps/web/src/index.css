@@ -1893,14 +1893,38 @@ textarea[aria-invalid="true"] {
   min-width: 0;
 }
 
-.company-card-body span {
+.company-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.55rem;
+  margin-bottom: 0.1rem;
+}
+
+.company-card-title strong {
+  min-width: 0;
+}
+
+.company-card-body > span {
   color: var(--muted);
   font-size: 0.88rem;
 }
 
 .company-card-body .status-pill {
-  margin-top: 0.2rem;
-  justify-self: start;
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: max-content;
+  margin: 0;
+  cursor: default;
+  pointer-events: none;
+  user-select: none;
+  color: var(--teal-deep);
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.company-card-body .status-pill.is-inactive {
+  color: var(--magenta);
 }
 
 .empty-state {

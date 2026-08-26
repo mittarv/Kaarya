@@ -6,6 +6,25 @@ export type CountryOption = {
   timezones: string[];
 };
 
+/** E.164 country calling codes for phone placeholders / prefixes. */
+export const COUNTRY_DIAL_CODES: Record<string, string> = {
+  IN: "+91",
+  US: "+1",
+  GB: "+44",
+  AE: "+971",
+  SG: "+65",
+  DE: "+49",
+  FR: "+33",
+  AU: "+61",
+  CA: "+1",
+  JP: "+81",
+  CN: "+86",
+  NL: "+31",
+  IE: "+353",
+  SA: "+966",
+  ZA: "+27",
+};
+
 /** Client fallback when `/api/catalog/countries` fails or has not loaded yet. */
 export const FALLBACK_COUNTRIES: CountryOption[] = [
   {
@@ -139,4 +158,42 @@ export const findCountryOption = (
     countries.find((country) => country.name.toLowerCase() === lower) ??
     null
   );
+};
+
+export const dialCodeForCountry = (
+  countries: CountryOption[],
+  value: string | null | undefined,
+): string | null => {
+  const match = findCountryOption(countries, value);
+  if (!match) return null;
+  return COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
+};
+
+/** True when the phone is empty or only contains a known dial-code prefix. */
+export const isDialCodeOnlyPhone = (phone: string | null | undefined): boolean => {
+  const trimmed = phone?.trim() ?? "";
+  if (!trimmed) return true;
+  const normalized = trimmed.replace(/[\s()-]/g, "");
+  return Object.values(COUNTRY_DIAL_CODES).some((code) => normalized === code);
+};
+
+export const withCountryDialCode = (
+  phone: string,
+  previousDial: string | null,
+  nextDial: string | null,
+): string => {
+  if (!nextDial) return phone;
+  const trimmed = phone.trim();
+  if (!trimmed || isDialCodeOnlyPhone(trimmed)) {
+    return nextDial;
+  }
+  if (previousDial) {
+    const escaped = previousDial.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const prefix = new RegExp(`^${escaped}[\\s-]*`);
+    if (prefix.test(trimmed)) {
+      const rest = trimmed.replace(prefix, "").trim();
+      return rest ? `${nextDial} ${rest}` : nextDial;
+    }
+  }
+  return phone;
 };
