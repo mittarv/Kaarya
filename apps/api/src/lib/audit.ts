@@ -34,6 +34,10 @@ export const writeAuditLog = async (
   });
 };
 
+export const actorDisplayName = (
+  user?: { firstName?: string | null; lastName?: string | null; email?: string | null } | null,
+) => `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+
 export const snapshotDiff = (before: Record<string, unknown>, after: Record<string, unknown>) => {
   const changedFields: string[] = [];
   const previousValues: Record<string, unknown> = {};

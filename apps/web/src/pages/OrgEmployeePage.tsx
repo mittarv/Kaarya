@@ -119,6 +119,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     { slug: person.roleSlug, name: person.roleName },
     ...(options?.roles.filter((role) => role.slug !== person.roleSlug) ?? []),
   ];
+  const titleOptions = (options?.designations ?? []).filter(
+    (row) => !form.departmentId || !row.departmentId || row.departmentId === form.departmentId,
+  );
+  const selectedTitle = options?.designations.find((row) => row.id === form.designationId);
+  if (selectedTitle && !titleOptions.some((row) => row.id === selectedTitle.id)) {
+    titleOptions.unshift(selectedTitle);
+  }
 
   return (
     <div className="org-stack">
@@ -139,8 +146,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Fill this in now even though they have not joined yet. Job, department, and tools are saved on the invite."
-              : "Employee ID, name, department, title, and role. Admin (CEO) can do everything HR can."}
+              ? "Fill this in now even though they have not joined yet. Job role, department, and tools are saved on the invite."
+              : "Employee ID, name, department, job role, and system access role. These stay separate — a job role never grants HRMS permissions."}
           </p>
         </div>
         <div className="grid-2">
@@ -194,11 +201,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             />
           </label>
           <label>
-            Role
+            System access role
             <select
               value={form.roleSlug}
               onChange={(e) => set("roleSlug", e.target.value)}
-              disabled={!canEdit || isAdmin}
+              disabled={!canEdit}
             >
               {roleChoices.map((role) => (
                 <option key={role.slug} value={role.slug}>
@@ -213,7 +220,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             Department
             <select
               value={form.departmentId}
-              onChange={(e) => set("departmentId", e.target.value)}
+              onChange={(e) => {
+                const departmentId = e.target.value;
+                const current = options?.designations.find((row) => row.id === form.designationId);
+                const keep = !current?.departmentId || current.departmentId === departmentId;
+                setForm((prev) => ({
+                  ...prev,
+                  departmentId,
+                  designationId: keep ? prev.designationId : "",
+                }));
+              }}
               disabled={!canEdit}
             >
               <option value="">Unassigned</option>
@@ -225,14 +241,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             </select>
           </label>
           <label>
-            Job title
+            Job role
             <select
               value={form.designationId}
               onChange={(e) => set("designationId", e.target.value)}
               disabled={!canEdit}
             >
               <option value="">Unassigned</option>
-              {options?.designations.map((row) => (
+              {titleOptions.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.name}
                 </option>

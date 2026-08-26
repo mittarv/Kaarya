@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
+import { readUser, logout } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import type {
-  Department,
-  Designation,
   HrmsModule,
   PeopleDirectory,
   PeopleOptions,
@@ -18,14 +20,25 @@ import type {
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
+import OrgAccessPage from "./OrgAccessPage";
 import OrgCompanyPage from "./OrgCompanyPage";
+import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
+import OrgJobPositionsPage from "./OrgJobPositionsPage";
+import OrgJobRolesPage from "./OrgJobRolesPage";
+import OrgMySpacePage from "./OrgMySpacePage";
+import OrgPlaceholderPage from "./OrgPlaceholderPage";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
   tools: "tools.manage",
   structure: "structure.manage",
   people: "people.read",
+  access: "roles.manage",
+  leave: "leave.view",
+  attendance: "attendance.view",
+  payroll: "payroll.view",
+  knowledge: "knowledge.view",
 };
 
 const can = (permissions: string[] | undefined, permission: string) =>
@@ -33,6 +46,7 @@ const can = (permissions: string[] | undefined, permission: string) =>
 
 export default function OrgHomePage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const user = readUser();
   const rest = location.pathname.replace(/^\/app\/?/, "");
   const parts = rest ? rest.split("/").filter(Boolean) : [];
@@ -41,6 +55,8 @@ export default function OrgHomePage() {
   const personId = section === "people" && parts[1] && parts[1] !== "invite" ? parts[1] : undefined;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
+  const [accessDirty, setAccessDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<string | null>(null);
 
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
@@ -61,6 +77,17 @@ export default function OrgHomePage() {
     );
   }, [user?.colorScheme, user?.memberships?.[0]?.organization.id]);
 
+  const allowNav = useCallback(
+    (to: string) => {
+      if (section === "access" && accessDirty && to !== location.pathname) {
+        setPendingLeave(to);
+        return false;
+      }
+      return true;
+    },
+    [accessDirty, location.pathname, section],
+  );
+
   const permissions = workspace?.permissions || [];
   const needed = SECTION_PERMISSION[section];
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
@@ -75,15 +102,20 @@ export default function OrgHomePage() {
   }
 
   const org = workspace?.organization;
-  const nav = [
-    { to: "/app", label: "Overview", end: true },
-    can(permissions, "company.read") || can(permissions, "company.manage")
-      ? { to: "/app/company", label: "Company" }
-      : null,
-    can(permissions, "tools.manage") ? { to: "/app/tools", label: "Tools" } : null,
-    can(permissions, "structure.manage") ? { to: "/app/structure", label: "Structure" } : null,
-    can(permissions, "people.read") ? { to: "/app/people", label: "People" } : null,
-  ].filter((item): item is { to: string; label: string; end?: boolean } => Boolean(item));
+  const extraNav = (workspace?.access?.navigation || [])
+    .filter((item) => item.id !== "my_space")
+    .flatMap((item) =>
+      item.children?.length
+        ? item.children.map((child) => ({ id: child.id, to: child.to, name: child.name }))
+        : [{ id: item.id, to: item.to, name: item.name }],
+    );
+  const mySpace = {
+    id: "my_space",
+    name: "My Space",
+    to: "/app",
+    locked: true as const,
+    children: extraNav,
+  };
 
   return (
     <OrgShell
@@ -102,11 +134,43 @@ export default function OrgHomePage() {
               .join(" ") || user.email
           : undefined
       }
-      nav={nav}
+      mySpace={mySpace}
+      onNavigate={allowNav}
     >
       {error ? <p className="error">{error}</p> : null}
       {!workspace ? <p className="hint">Loading workspace…</p> : null}
-      {workspace && section === "home" ? <Overview workspace={workspace} /> : null}
+      {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {workspace && section === "access" ? (
+        <OrgAccessPage
+          permissions={permissions}
+          onError={setError}
+          onDirtyChange={setAccessDirty}
+        />
+      ) : null}
+      {workspace && section === "leave" ? (
+        <OrgPlaceholderPage
+          title="Leave Management"
+          description="Request, approve, and track leave for the people this role can see."
+        />
+      ) : null}
+      {workspace && section === "attendance" ? (
+        <OrgPlaceholderPage
+          title="Team Attendance"
+          description="Attendance, holidays, and extra work for the people this role can see."
+        />
+      ) : null}
+      {workspace && section === "payroll" ? (
+        <OrgPlaceholderPage
+          title="Payroll"
+          description="Salary configuration, payroll runs, and payslips."
+        />
+      ) : null}
+      {workspace && section === "knowledge" ? (
+        <OrgPlaceholderPage
+          title="Policies & links"
+          description="Company policies and important links for employees."
+        />
+      ) : null}
       {workspace && section === "company" ? (
         <>
           {can(permissions, "company.manage") || can(permissions, "company.read") ? (
@@ -128,7 +192,11 @@ export default function OrgHomePage() {
         />
       ) : null}
       {workspace && section === "structure" ? (
-        <StructureTab currency={org?.currency || "INR"} onError={setError} />
+        <StructureTab
+          currency={org?.currency || "INR"}
+          permissions={permissions}
+          onError={setError}
+        />
       ) : null}
       {workspace && section === "people" && inviteId ? (
         <OrgEmployeePage inviteId={inviteId} permissions={permissions} onError={setError} />
@@ -139,72 +207,46 @@ export default function OrgHomePage() {
       {workspace && section === "people" && !personId && !inviteId ? (
         <PeopleTab permissions={permissions} onError={setError} />
       ) : null}
-    </OrgShell>
-  );
-}
-
-function Overview({ workspace }: { workspace: Workspace }) {
-  const { organization, modules, stats, role, permissions } = workspace;
-  const staff = (permissions || []).length > 0;
-  const employeeTools = modules.filter((module) => !module.employeeLocked);
-
-  return (
-    <>
-      <header className="app-hero">
-        <p className="eyebrow">
-          {role === "org_admin" ? "Admin workspace" : staff ? "HR workspace" : "Employee workspace"}
-        </p>
-        <h1>{organization.name}</h1>
-        <p className="lede">
-          {role === "org_admin"
-            ? "Modules enabled for this organization. Open a person to edit their details, department, and tools. Invite HR so they can onboard people the same way."
-            : staff
-              ? "You can onboard people, assign departments, and grant tools — same people work the admin can do."
-              : "Tools your organization has opened for you."}
-        </p>
-        {staff ? (
-          <dl className="god-stats">
-            <div>
-              <dt>People</dt>
-              <dd>{stats.people}</dd>
+      {pendingLeave ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="access-leave-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="access-leave-title">Unsaved changes</h2>
             </div>
-            <div>
-              <dt>Departments</dt>
-              <dd>{stats.departments}</dd>
+            <p>You have unsaved changes. Are you sure you want to leave?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setPendingLeave(null)}>
+                Continue Editing
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  const to = pendingLeave;
+                  setPendingLeave(null);
+                  setAccessDirty(false);
+                  if (to === "/login") {
+                    logout();
+                    navigate("/login");
+                    return;
+                  }
+                  if (to) {
+                    navigate(to);
+                  }
+                }}
+              >
+                Discard Changes
+              </Button>
             </div>
-            <div>
-              <dt>Salary levels</dt>
-              <dd>{stats.salaryGrades}</dd>
-            </div>
-          </dl>
-        ) : null}
-      </header>
-      <section className="card">
-        <h2>{role === "org_admin" ? "Enabled modules" : "Your tools"}</h2>
-        <p className="hint">
-          {role === "org_admin"
-            ? "These are the tools this organization has. Employee-facing ones are marked. You can still give a person extra tools from their profile."
-            : employeeTools.length
-              ? "Open a tool when it is ready. Placeholders for now."
-              : "No tools yet. Ask your admin or HR."}
-        </p>
-        <div className="org-tool-grid">
-          {(role === "org_admin" ? modules : employeeTools).map((module) => (
-            <article key={module.id} className="org-tool-card">
-              <h3>{module.name}</h3>
-              <p>{module.description}</p>
-              {role === "org_admin" ? (
-                <span className="status-pill">
-                  {module.employeeAccess ? "Employees can open" : "Admin only"}
-                </span>
-              ) : (
-                <span className="status-pill">Coming soon</span>
-              )}
-            </article>
-          ))}
+          </div>
         </div>
-      </section>
-    </>
+      ) : null}
+    </OrgShell>
   );
 }
 
@@ -437,17 +479,16 @@ function ToolsTab({
 
 function StructureTab({
   currency,
+  permissions,
   onError,
 }: {
   currency: string;
+  permissions: string[];
   onError: (value: string) => void;
 }) {
-  const [pane, setPane] = useState<"departments" | "grades" | "titles">("departments");
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [pane, setPane] = useState<"departments" | "positions" | "roles" | "grades">("departments");
   const [grades, setGrades] = useState<SalaryGrade[]>([]);
-  const [titles, setTitles] = useState<Designation[]>([]);
   const [notice, setNotice] = useState("");
-  const [dept, setDept] = useState({ name: "", code: "", description: "" });
   const [grade, setGrade] = useState({
     name: "",
     code: "",
@@ -455,22 +496,10 @@ function StructureTab({
     maxAmount: "",
     description: "",
   });
-  const [title, setTitle] = useState({
-    name: "",
-    departmentId: "",
-    salaryGradeId: "",
-    description: "",
-  });
 
   const load = async () => {
-    const [deptBody, gradeBody, titleBody] = await Promise.all([
-      api<{ success: true; data: Department[] }>("/api/org/departments"),
-      api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades"),
-      api<{ success: true; data: Designation[] }>("/api/org/designations"),
-    ]);
-    setDepartments(deptBody.data);
+    const gradeBody = await api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades");
     setGrades(gradeBody.data);
-    setTitles(titleBody.data);
   };
 
   useEffect(() => {
@@ -484,19 +513,10 @@ function StructureTab({
     await load();
   };
 
-  const switchPane = (next: "departments" | "grades" | "titles") => {
+  const switchPane = (next: "departments" | "positions" | "roles" | "grades") => {
     setPane(next);
     setNotice("");
   };
-
-  const addDept = submitHandler(async () => {
-    const body = await api<{ success: true; message: string }>("/api/org/departments", {
-      method: "POST",
-      body: JSON.stringify(dept),
-    });
-    setDept({ name: "", code: "", description: "" });
-    await after(body.message);
-  }, onError);
 
   const addGrade = submitHandler(async () => {
     const body = await api<{ success: true; message: string; data: SalaryGrade }>(
@@ -523,27 +543,13 @@ function StructureTab({
     await load();
   }, onError);
 
-  const addTitle = submitHandler(async () => {
-    const body = await api<{ success: true; message: string }>("/api/org/designations", {
-      method: "POST",
-      body: JSON.stringify({
-        name: title.name,
-        departmentId: title.departmentId || null,
-        salaryGradeId: title.salaryGradeId || null,
-        description: title.description || null,
-      }),
-    });
-    setTitle({ name: "", departmentId: "", salaryGradeId: "", description: "" });
-    await after(body.message);
-  }, onError);
-
   return (
     <section className="card">
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Departments, salary levels, and job titles stay separate so payroll and people can plug in
-          later.
+          Configure departments, optional job positions, job roles, and salary levels so people and
+          payroll can plug in later.
         </p>
       </div>
       <div className="struct-tabs" role="tablist">
@@ -556,74 +562,53 @@ function StructureTab({
         </button>
         <button
           type="button"
+          className={pane === "positions" ? "is-on" : ""}
+          onClick={() => switchPane("positions")}
+        >
+          Job positions
+        </button>
+        <button
+          type="button"
+          className={pane === "roles" ? "is-on" : ""}
+          onClick={() => switchPane("roles")}
+        >
+          Job roles
+        </button>
+        <button
+          type="button"
           className={pane === "grades" ? "is-on" : ""}
           onClick={() => switchPane("grades")}
         >
           Salary levels
         </button>
-        <button
-          type="button"
-          className={pane === "titles" ? "is-on" : ""}
-          onClick={() => switchPane("titles")}
-        >
-          Job titles
-        </button>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
 
       {pane === "departments" ? (
-        <>
-          <form className="inline-add" onSubmit={addDept}>
-            <div className="grid-2">
-              <label>
-                Name
-                <input
-                  value={dept.name}
-                  onChange={(e) => setDept({ ...dept, name: e.target.value })}
-                  required
-                />
-              </label>
-              <label>
-                Code
-                <input
-                  value={dept.code}
-                  onChange={(e) => setDept({ ...dept, code: e.target.value })}
-                  placeholder="ENG"
-                />
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={dept.description}
-                onChange={(e) => setDept({ ...dept, description: e.target.value })}
-              />
-            </label>
-            <Button type="submit">Add department</Button>
-          </form>
-          <ul className="org-list">
-            {departments.length === 0 ? <li>No departments yet.</li> : null}
-            {departments.map((row) => (
-              <li key={`dept-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>{row.code || "No code"}</span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    void api(`/api/org/departments/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Department removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <OrgDepartmentsPage
+          permissions={permissions}
+          onError={onError}
+          onChanged={() => {
+            void load().catch((err) =>
+              onError(err instanceof Error ? err.message : "Could not load structure."),
+            );
+          }}
+        />
+      ) : null}
+      {pane === "positions" ? (
+        <OrgJobPositionsPage
+          permissions={permissions}
+          onError={onError}
+          onConfigureDepartments={() => switchPane("departments")}
+        />
+      ) : null}
+      {pane === "roles" ? (
+        <OrgJobRolesPage
+          permissions={permissions}
+          onError={onError}
+          onConfigureDepartments={() => switchPane("departments")}
+          onConfigurePositions={() => switchPane("positions")}
+        />
       ) : null}
 
       {pane === "grades" ? (
@@ -711,84 +696,6 @@ function StructureTab({
           </ul>
         </>
       ) : null}
-
-      {pane === "titles" ? (
-        <>
-          <form className="inline-add" onSubmit={addTitle}>
-            <label>
-              Job title
-              <input
-                value={title.name}
-                onChange={(e) => setTitle({ ...title, name: e.target.value })}
-                required
-              />
-            </label>
-            <div className="grid-2">
-              <label>
-                Department
-                <select
-                  value={title.departmentId}
-                  onChange={(e) => setTitle({ ...title, departmentId: e.target.value })}
-                >
-                  <option value="">None</option>
-                  {departments.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Salary level
-                <select
-                  value={title.salaryGradeId}
-                  onChange={(e) => setTitle({ ...title, salaryGradeId: e.target.value })}
-                >
-                  <option value="">None</option>
-                  {grades.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={title.description}
-                onChange={(e) => setTitle({ ...title, description: e.target.value })}
-              />
-            </label>
-            <Button type="submit">Add job title</Button>
-          </form>
-          <ul className="org-list">
-            {titles.length === 0 ? <li>No job titles yet.</li> : null}
-            {titles.map((row) => (
-              <li key={`title-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>
-                  {[row.department?.name, row.salaryGrade?.name].filter(Boolean).join(" · ") ||
-                    "Unlinked"}
-                </span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    void api(`/api/org/designations/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Job title removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
     </section>
   );
 }
@@ -853,8 +760,9 @@ function PeopleTab({
           <div className="god-section-head">
             <h2>Onboard someone</h2>
             <p className="hint">
-              Admin can invite HR or employees. HR can invite employees. They get an email to join,
-              then you can fill their profile.
+              Admin can invite Super Admin, HR, finance, managers, or employees. Super Admin is
+              protected: the last person who can manage access cannot be removed. HR can invite
+              employees. System access role is what they can do in HRMS — not their job role.
             </p>
           </div>
           <label>
@@ -862,7 +770,7 @@ function PeopleTab({
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </label>
           <label>
-            Role
+            System access role
             <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)}>
               {(options?.roles.length
                 ? options.roles
@@ -881,7 +789,7 @@ function PeopleTab({
       <section className="card">
         <h2>People</h2>
         <p className="hint">
-          Open a person or a pending invite to edit employee ID, personal details, department, and
+          Open a person or a pending invite to edit employee ID, job role, system access role, and
           tools.
         </p>
         <ul className="org-list">

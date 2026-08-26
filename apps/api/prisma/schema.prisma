@@ -71,6 +71,12 @@ model User {
   organizationsCreated  Organization[] @relation("OrganizationCreator")
   companiesCreated      Company[]      @relation("CompanyCreator")
   companiesUpdated      Company[]      @relation("CompanyUpdater")
+  departmentsCreated    Department[]   @relation("DepartmentCreator")
+  departmentsUpdated    Department[]   @relation("DepartmentUpdater")
+  jobPositionsCreated   JobPosition[]  @relation("JobPositionCreator")
+  jobPositionsUpdated   JobPosition[]  @relation("JobPositionUpdater")
+  jobRolesCreated       Designation[]  @relation("JobRoleCreator")
+  jobRolesUpdated       Designation[]  @relation("JobRoleUpdater")
 
   @@map("hrms_ce_users")
 }
@@ -112,6 +118,7 @@ model Organization {
   modules      OrganizationModule[]
   invites      Invite[]
   departments  Department[]
+  jobPositions JobPosition[]
   salaryGrades SalaryGrade[]
   designations Designation[]
   roles        OrgRole[]
@@ -144,6 +151,7 @@ model OrgRolePermission {
   id         String @id @default(uuid())
   roleId     String
   permission String
+  scope      String @default("ORGANIZATION")
 
   role OrgRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
@@ -169,11 +177,12 @@ model Membership {
 
   user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  designation  Designation?       @relation(fields: [designationId], references: [id], onDelete: SetNull)
-  salaryGrade  SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
-  profile      EmployeeProfile?
-  moduleAccess MembershipModule[]
+  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  designation       Designation?       @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  salaryGrade       SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  headedDepartments Department[]       @relation("DepartmentHead")
+  profile           EmployeeProfile?
+  moduleAccess      MembershipModule[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -253,21 +262,56 @@ model Invite {
 }
 
 model Department {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  code           String?
-  description    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(uuid())
+  organizationId   String
+  companyId        String
+  name             String
+  nameKey          String
+  code             String?
+  description      String?
+  headMembershipId String?
+  createdByUserId  String?
+  updatedByUserId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  head         Membership?   @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   designations Designation[]
   memberships  Membership[]
+  jobPositions JobPosition[]
 
-  @@unique([organizationId, name])
+  @@unique([organizationId, nameKey])
   @@index([organizationId])
+  @@index([companyId])
+  @@index([headMembershipId])
   @@map("hrms_ce_departments")
+}
+
+model JobPosition {
+  id              String   @id @default(uuid())
+  organizationId  String
+  departmentId    String
+  name            String
+  nameKey         String
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdBy    User?        @relation("JobPositionCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?        @relation("JobPositionUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  designations Designation[]
+
+  @@unique([organizationId, departmentId, nameKey])
+  @@index([organizationId])
+  @@index([departmentId])
+  @@map("hrms_ce_job_positions")
 }
 
 model SalaryGrade {
@@ -293,22 +337,32 @@ model SalaryGrade {
 }
 
 model Designation {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  departmentId   String?
-  salaryGradeId  String?
-  description    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(uuid())
+  organizationId  String
+  name            String
+  nameKey         String
+  parentKey       String
+  departmentId    String?
+  jobPositionId   String?
+  salaryGradeId   String?
+  description     String?
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobPosition  JobPosition? @relation(fields: [jobPositionId], references: [id], onDelete: Restrict)
   salaryGrade  SalaryGrade? @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?        @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   memberships  Membership[]
 
-  @@unique([organizationId, name])
+  @@unique([organizationId, parentKey, nameKey])
   @@index([organizationId])
+  @@index([departmentId])
+  @@index([jobPositionId])
   @@map("hrms_ce_designations")
 }
 
@@ -326,6 +380,7 @@ model Company {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
+  departments  Department[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
