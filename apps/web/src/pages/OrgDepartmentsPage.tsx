@@ -14,6 +14,12 @@ type DepartmentForm = {
   headEmployeeId: string;
 };
 
+type DepartmentDependencies = {
+  employees: number;
+  jobRoles: number;
+  total: number;
+};
+
 const emptyForm = (companyId = ""): DepartmentForm => ({
   name: "",
   companyId,
@@ -49,6 +55,20 @@ const mapError = (err: unknown, fallback: string) => {
   return fallback;
 };
 
+const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
+  if (!dependencies || dependencies.total <= 0) {
+    return null;
+  }
+  const parts: string[] = [];
+  if (dependencies.employees > 0) {
+    parts.push(`${dependencies.employees} employee${dependencies.employees === 1 ? "" : "s"}`);
+  }
+  if (dependencies.jobRoles > 0) {
+    parts.push(`${dependencies.jobRoles} job role${dependencies.jobRoles === 1 ? "" : "s"}`);
+  }
+  return parts.length ? parts.join(" and ") : null;
+};
+
 export default function OrgDepartmentsPage({
   permissions,
   onError,
@@ -62,6 +82,7 @@ export default function OrgDepartmentsPage({
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [options, setOptions] = useState<DepartmentOptions | null>(null);
   const [search, setSearch] = useState("");
+  const [searching, setSearching] = useState(false);
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
@@ -72,35 +93,50 @@ export default function OrgDepartmentsPage({
   const [confirmClose, setConfirmClose] = useState(false);
   const [removing, setRemoving] = useState<Department | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+  const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
 
-  const load = async () => {
-    const [deptBody, optionBody] = await Promise.all([
-      api<{ success: true; data: Department[] }>("/api/org/departments"),
-      api<{ success: true; data: DepartmentOptions }>("/api/org/departments/options"),
-    ]);
-    setDepartments(deptBody.data);
+  const loadOptions = async () => {
+    const optionBody = await api<{ success: true; data: DepartmentOptions }>(
+      "/api/org/departments/options",
+    );
     setOptions(optionBody.data);
+    return optionBody.data;
+  };
+
+  const loadDepartments = async (query = search) => {
+    const needle = query.trim();
+    const path = needle
+      ? `/api/org/departments?search=${encodeURIComponent(needle)}`
+      : "/api/org/departments";
+    const deptBody = await api<{ success: true; data: Department[] }>(path);
+    setDepartments(deptBody.data);
     return deptBody.data;
   };
 
+  const load = async (query = search) => {
+    const [rows] = await Promise.all([loadDepartments(query), loadOptions()]);
+    return rows;
+  };
+
   useEffect(() => {
-    void load().catch((err) => onError(mapError(err, "Could not load departments.")));
+    void loadOptions().catch((err) => onError(mapError(err, "Could not load departments.")));
   }, [onError]);
 
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    if (!departments) {
-      return [];
-    }
-    if (!needle) {
-      return departments;
-    }
-    return departments.filter((row) => row.name.toLowerCase().includes(needle));
-  }, [departments, search]);
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setSearching(true);
+      void loadDepartments(search)
+        .catch((err) => onError(mapError(err, "Could not search departments.")))
+        .finally(() => setSearching(false));
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [search, onError]);
 
   const defaultCompanyId = options?.companies[0]?.id || "";
   const showCompany = (options?.companies.length || 0) > 1;
   const dirty = snapshot(form) !== baseline;
+  const rows = departments ?? [];
 
   const openCreate = () => {
     const next = emptyForm(defaultCompanyId);
@@ -172,6 +208,9 @@ export default function OrgDepartmentsPage({
     if (!value.name.trim()) {
       next.name = "Department name is required.";
     }
+    if (!value.headEmployeeId.trim()) {
+      next.headEmployeeId = "Please select a valid employee as the department Head/Manager.";
+    }
     if (showCompany && !value.companyId) {
       next.companyId = "Company/entity was not found in this organization.";
     }
@@ -198,7 +237,7 @@ export default function OrgDepartmentsPage({
         body: JSON.stringify({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
-          headEmployeeId: form.headEmployeeId || null,
+          headEmployeeId: form.headEmployeeId,
         }),
       });
       setNotice(body.message);
@@ -216,11 +255,19 @@ export default function OrgDepartmentsPage({
     }
   };
 
+  const openRemove = (department: Department) => {
+    setRemoving(department);
+    setRemoveError("");
+    setRemoveDependencies(null);
+  };
+
   const onRemove = async () => {
     if (!removing || removeBusy) {
       return;
     }
     setRemoveBusy(true);
+    setRemoveError("");
+    setRemoveDependencies(null);
     onError("");
     try {
       const body = await api<{ success: true; message: string }>(
@@ -232,8 +279,11 @@ export default function OrgDepartmentsPage({
       await load();
       onChanged?.();
     } catch (err) {
-      onError(mapError(err, "Could not remove department."));
-      setRemoving(null);
+      const message = mapError(err, "Could not remove department.");
+      setRemoveError(message);
+      if (err instanceof ApiError && err.dependencies) {
+        setRemoveDependencies(err.dependencies);
+      }
     } finally {
       setRemoveBusy(false);
     }
@@ -254,13 +304,14 @@ export default function OrgDepartmentsPage({
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
       {departments === null ? <p className="hint">Loading departments…</p> : null}
-      {departments && departments.length === 0 ? (
+      {departments && searching ? <p className="hint">Searching…</p> : null}
+      {departments && !searching && departments.length === 0 && !search.trim() ? (
         <p className="empty-state">No departments have been configured yet.</p>
       ) : null}
-      {departments && departments.length > 0 && filtered.length === 0 ? (
+      {departments && !searching && departments.length === 0 && search.trim() ? (
         <p className="empty-state">No departments found.</p>
       ) : null}
-      {filtered.length ? (
+      {rows.length ? (
         <div className="struct-table-wrap">
           <table className="struct-table">
             <thead>
@@ -272,7 +323,7 @@ export default function OrgDepartmentsPage({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
+              {rows.map((row) => (
                 <tr key={row.id}>
                   <td>
                     <strong>{row.name}</strong>
@@ -289,7 +340,7 @@ export default function OrgDepartmentsPage({
                         >
                           Edit
                         </button>
-                        <button type="button" className="text-btn" onClick={() => setRemoving(row)}>
+                        <button type="button" className="text-btn" onClick={() => openRemove(row)}>
                           Remove
                         </button>
                       </div>
@@ -361,6 +412,7 @@ export default function OrgDepartmentsPage({
                 currentHead={editing?.head ?? null}
                 value={form.headEmployeeId}
                 error={fields.headEmployeeId}
+                required
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               />
               <div className="hero-actions">
@@ -409,8 +461,24 @@ export default function OrgDepartmentsPage({
             <p className="hint">
               {removing.name} will be removed if it has no employees or other records attached.
             </p>
+            {removeError ? (
+              <p className="error" role="alert">
+                {removeError}
+                {dependencySummary(removeDependencies)
+                  ? ` Linked: ${dependencySummary(removeDependencies)}.`
+                  : ""}
+              </p>
+            ) : null}
             <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setRemoving(null)} disabled={removeBusy}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setRemoving(null);
+                  setRemoveError("");
+                  setRemoveDependencies(null);
+                }}
+                disabled={removeBusy}
+              >
                 Cancel
               </Button>
               <Button onClick={() => void onRemove()} disabled={removeBusy}>
@@ -429,12 +497,14 @@ function HeadPicker({
   currentHead,
   value,
   error,
+  required,
   onChange,
 }: {
   heads: DepartmentHead[];
   currentHead: DepartmentHead | null;
   value: string;
   error?: string;
+  required?: boolean;
   onChange: (value: string) => void;
 }) {
   const roster = useMemo(() => {
@@ -467,6 +537,11 @@ function HeadPicker({
   return (
     <label className="head-picker">
       Head / Manager
+      {required ? (
+        <span className="req" aria-hidden="true">
+          *
+        </span>
+      ) : null}
       <input
         value={query}
         onChange={(event) => {
@@ -480,26 +555,13 @@ function HeadPicker({
         onBlur={() => {
           window.setTimeout(() => setOpen(false), 120);
         }}
-        placeholder="Not assigned"
+        placeholder="Search employee…"
         aria-invalid={Boolean(error)}
+        aria-required={required}
         autoComplete="off"
       />
       {open ? (
         <ul className="head-picker-list" role="listbox">
-          <li>
-            <button
-              type="button"
-              className={!value ? "is-on" : ""}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                onChange("");
-                setQuery("");
-                setOpen(false);
-              }}
-            >
-              Not assigned
-            </button>
-          </li>
           {matches.length === 0 ? <li className="is-empty">No employees found.</li> : null}
           {matches.map((row) => (
             <li key={row.id}>

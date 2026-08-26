@@ -83,12 +83,9 @@ const resolveCompanyId = async (organizationId: string, requestedId: string | nu
 
 const resolveHead = async (
   organizationId: string,
-  headEmployeeId: string | null,
+  headEmployeeId: string,
   currentHeadId?: string | null,
 ) => {
-  if (!headEmployeeId) {
-    return { ok: true as const, id: null };
-  }
   const keepCurrent = Boolean(currentHeadId && currentHeadId === headEmployeeId);
   const membership = await prisma.membership.findFirst({
     where: {
@@ -259,6 +256,9 @@ const saveDepartment = async (
       const before = existing ? departmentSnapshot(serializeDepartment(existing)) : {};
       const after = departmentSnapshot(serialized);
       const diff = snapshotDiff(before, after);
+      const headChanged =
+        Boolean(existing) &&
+        (before as { headEmployeeId?: string | null }).headEmployeeId !== after.headEmployeeId;
       await writeAuditLog(tx, {
         ...actor,
         action: existing ? "DEPARTMENT_UPDATED" : "DEPARTMENT_CREATED",
@@ -266,6 +266,19 @@ const saveDepartment = async (
         entityId: row.id,
         ...diff,
       });
+      if (headChanged) {
+        await writeAuditLog(tx, {
+          ...actor,
+          action: "DEPARTMENT_HEAD_CHANGED",
+          entityType: "department",
+          entityId: row.id,
+          changedFields: ["headEmployeeId"],
+          previousValues: {
+            headEmployeeId: (before as { headEmployeeId?: string | null }).headEmployeeId ?? null,
+          },
+          updatedValues: { headEmployeeId: after.headEmployeeId },
+        });
+      }
       return serialized;
     });
 
@@ -317,6 +330,7 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
       success: false,
       code: "department_in_use",
       message: DEPARTMENT_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
