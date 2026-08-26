@@ -151,6 +151,7 @@ model OrgRolePermission {
   id         String @id @default(uuid())
   roleId     String
   permission String
+  scope      String @default("ORGANIZATION")
 
   role OrgRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
 

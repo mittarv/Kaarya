@@ -12,6 +12,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 
 const workspaceRouter = Router();
@@ -92,14 +93,15 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const overrideMap = new Map(overrides.map((row) => [row.moduleId, row.allowed]));
-  const isAdmin = req.membershipRole === "org_admin";
-  const visible = isAdmin
+  const canManageTools = (req.permissions || []).includes("tools.manage");
+  const visible = canManageTools
     ? catalog
     : catalog.filter((module) => {
         if (module.employeeLocked) return false;
         if (overrideMap.has(module.id)) return Boolean(overrideMap.get(module.id));
         return module.employeeAccess;
       });
+  const access = await currentAccess(req);
   res.json({
     success: true,
     data: {
@@ -107,7 +109,8 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       permissions: req.permissions || [],
       organization: publicOrg(organization),
       modules: visible,
-      catalog: isAdmin || (req.permissions || []).includes("tools.manage") ? catalog : visible,
+      catalog: canManageTools ? catalog : visible,
+      access,
       stats: {
         departments: departmentCount,
         salaryGrades: gradeCount,
@@ -116,6 +119,10 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       },
     },
   });
+});
+
+workspaceRouter.get("/me/access", ...member, async (req: AuthedRequest, res) => {
+  res.json({ success: true, data: await currentAccess(req) });
 });
 
 workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, res) => {
