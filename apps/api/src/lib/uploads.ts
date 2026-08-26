@@ -10,7 +10,7 @@ const TYPES: Record<string, string> = {
   "image/svg+xml": "svg",
 };
 
-export const saveOrgLogo = async (organizationId: string, dataUrl: string) => {
+const saveLogo = async (dir: string, publicPath: string, dataUrl: string) => {
   const match = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/i.exec(
     dataUrl.replace(/\s/g, ""),
   );
@@ -23,11 +23,20 @@ export const saveOrgLogo = async (organizationId: string, dataUrl: string) => {
     throw new Error("Logo must be under 1.5 MB.");
   }
   const ext = TYPES[mime];
-  const dir = path.join(ROOT, "orgs", organizationId);
   await fs.mkdir(dir, { recursive: true });
   const filename = `logo.${ext}`;
   await fs.writeFile(path.join(dir, filename), buffer);
-  return `/uploads/orgs/${organizationId}/${filename}?v=${Date.now()}`;
+  return `${publicPath}/${filename}?v=${Date.now()}`;
 };
+
+export const saveOrgLogo = async (organizationId: string, dataUrl: string) =>
+  saveLogo(path.join(ROOT, "orgs", organizationId), `/uploads/orgs/${organizationId}`, dataUrl);
+
+export const saveCompanyLogo = async (organizationId: string, companyId: string, dataUrl: string) =>
+  saveLogo(
+    path.join(ROOT, "orgs", organizationId, "companies", companyId),
+    `/uploads/orgs/${organizationId}/companies/${companyId}`,
+    dataUrl,
+  );
 
 export const uploadsRoot = ROOT;
