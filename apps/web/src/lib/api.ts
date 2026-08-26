@@ -12,6 +12,11 @@ type ApiErrorBody = {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
+  dependencies?: {
+    employees?: number;
+    jobRoles?: number;
+    total?: number;
+  };
 };
 
 export class ApiError extends Error {
@@ -19,6 +24,11 @@ export class ApiError extends Error {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
+  dependencies?: {
+    employees: number;
+    jobRoles: number;
+    total: number;
+  };
 
   constructor(
     message: string,
@@ -26,6 +36,11 @@ export class ApiError extends Error {
     code?: string,
     field?: string,
     fields?: Record<string, string>,
+    dependencies?: {
+      employees: number;
+      jobRoles: number;
+      total: number;
+    },
   ) {
     super(message);
     this.name = "ApiError";
@@ -33,6 +48,7 @@ export class ApiError extends Error {
     this.code = code;
     this.field = field;
     this.fields = fields;
+    this.dependencies = dependencies;
   }
 }
 
@@ -70,7 +86,21 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? "Something went wrong. Please try again."
           : errorBody.message || "Request failed.";
-    throw new ApiError(message, response.status, errorBody.code, errorBody.field, errorBody.fields);
+    const dependencies = errorBody.dependencies
+      ? {
+          employees: Number(errorBody.dependencies.employees ?? 0),
+          jobRoles: Number(errorBody.dependencies.jobRoles ?? 0),
+          total: Number(errorBody.dependencies.total ?? 0),
+        }
+      : undefined;
+    throw new ApiError(
+      message,
+      response.status,
+      errorBody.code,
+      errorBody.field,
+      errorBody.fields,
+      dependencies,
+    );
   }
 
   return body as T;
