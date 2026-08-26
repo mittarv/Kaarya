@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { api, ApiError } from "../lib/api";
 import { readLogoFile } from "../lib/org";
 import type { CompanyAddress, CompanyEntity, CountryOption } from "../lib/types";
@@ -14,7 +14,7 @@ type AddressForm = {
 
 type EntityForm = {
   name: string;
-  parentCompanyId: string;
+  parentCompanyName: string;
   logoUrl: string | null;
   logoDataUrl: string | null;
   removeLogo: boolean;
@@ -44,7 +44,7 @@ const addressFrom = (value: CompanyAddress | null): AddressForm =>
 
 const formFromCompany = (company: CompanyEntity): EntityForm => ({
   name: company.name,
-  parentCompanyId: company.parentCompanyId || "",
+  parentCompanyName: company.parentCompanyName || "",
   logoUrl: company.logoUrl,
   logoDataUrl: null,
   removeLogo: false,
@@ -75,7 +75,7 @@ const payloadAddress = (value: AddressForm) => {
 const snapshot = (form: EntityForm) =>
   JSON.stringify({
     name: form.name.trim(),
-    parentCompanyId: form.parentCompanyId,
+    parentCompanyName: form.parentCompanyName.trim(),
     logoDataUrl: form.logoDataUrl,
     removeLogo: form.removeLogo,
     registeredOffice: payloadAddress(form.registeredOffice),
@@ -283,7 +283,7 @@ export default function OrgCompanyPage({
           method: "PUT",
           body: JSON.stringify({
             name: form.name.trim(),
-            parentCompanyId: form.parentCompanyId || null,
+            parentCompanyName: form.parentCompanyName.trim() || null,
             removeLogo: form.removeLogo,
             logoDataUrl: form.logoDataUrl,
             registeredOffice: payloadAddress(form.registeredOffice),
@@ -316,11 +316,6 @@ export default function OrgCompanyPage({
     }
   };
 
-  const parents = useMemo(
-    () => companies?.filter((row) => row.id !== editing?.id) ?? [],
-    [companies, editing?.id],
-  );
-
   return (
     <section className="card">
       <div className="god-section-head">
@@ -351,8 +346,8 @@ export default function OrgCompanyPage({
                 <div className="company-card-body">
                   <strong>{company.name}</strong>
                   <span>
-                    {company.parentCompany
-                      ? `Parent: ${company.parentCompany.name}`
+                    {company.parentCompanyName
+                      ? `Parent: ${company.parentCompanyName}`
                       : "No parent company"}
                   </span>
                   <span>Registered office · {formatAddress(company.registeredOffice)}</span>
@@ -432,19 +427,16 @@ export default function OrgCompanyPage({
                 </label>
                 <label>
                   Parent company
-                  <select
-                    value={form.parentCompanyId}
-                    onChange={(event) => setForm({ ...form, parentCompanyId: event.target.value })}
-                  >
-                    <option value="">None</option>
-                    {parents.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                  </select>
-                  {fields.parentCompanyId ? (
-                    <span className="field-error">{fields.parentCompanyId}</span>
+                  <input
+                    value={form.parentCompanyName}
+                    onChange={(event) =>
+                      setForm({ ...form, parentCompanyName: event.target.value })
+                    }
+                    placeholder="Optional"
+                    aria-invalid={Boolean(fields.parentCompanyName)}
+                  />
+                  {fields.parentCompanyName ? (
+                    <span className="field-error">{fields.parentCompanyName}</span>
                   ) : null}
                 </label>
               </fieldset>

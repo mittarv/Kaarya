@@ -4,7 +4,6 @@ export const DEPARTMENT_MESSAGES = {
   nameRequired: "Department name is required.",
   nameInvalid: "Please enter a valid department name.",
   duplicate: "A department with this name already exists.",
-  headRequired: "Please select a valid employee as the department Head/Manager.",
   headInvalid: "Please select a valid employee as the department Head/Manager.",
   companyInvalid: "Company/entity was not found in this organization.",
   notFound: "Department not found.",
@@ -25,7 +24,7 @@ export type ValidatedDepartment = {
   name: string;
   nameKey: string;
   companyId: string | null;
-  headEmployeeId: string;
+  headEmployeeId: string | null;
 };
 
 const blank = (value: unknown) => {
@@ -56,10 +55,6 @@ export const validateDepartment = (
   }
 
   const headEmployeeId = idValue(input.headEmployeeId) || idValue(input.headMembershipId);
-  if (!headEmployeeId) {
-    fields.headEmployeeId = DEPARTMENT_MESSAGES.headRequired;
-  }
-
   const companyId = idValue(input.companyId);
 
   if (Object.keys(fields).length) {
@@ -71,7 +66,7 @@ export const validateDepartment = (
       name: name!,
       nameKey: normalizeNameKey(name!),
       companyId,
-      headEmployeeId: headEmployeeId!,
+      headEmployeeId,
     },
     fields,
   };
