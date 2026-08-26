@@ -25,6 +25,7 @@ import setupRouter from "./modules/setup/setup.routes.js";
 
 export function createApp(): Express {
   const app = express();
+  app.set("etag", false);
 
   app.disable("x-powered-by");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
