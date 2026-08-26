@@ -9,11 +9,10 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { ensureDefaultCompany } from "./company.provision.js";
 import {
   COMPANY_MESSAGES,
-  parentWouldCycle,
   validateCompanyUpdate,
+  type AddressPatch,
   type ValidatedAddress,
 } from "./company.validation.js";
 import { companySnapshot, serializeCompany } from "./serialize-company.js";
@@ -24,7 +23,6 @@ const companyWrite = [requireAuth, requirePermission("company.manage")] as const
 
 const companyInclude = {
   addresses: true,
-  parent: { select: { id: true, name: true } },
 } as const;
 
 const ADDRESS_TYPES = ["REGISTERED_OFFICE", "HEADQUARTERS", "CORPORATE"] as const;
@@ -42,26 +40,12 @@ const loadCompany = (organizationId: string, companyId: string) =>
 const actorName = (req: AuthedRequest) =>
   `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() || req.user?.email || null;
 
-companyRouter.get("/", ...companyRead, async (req: AuthedRequest, res) => {
-  const organization = await prisma.organization.findUnique({
-    where: { id: req.organizationId },
-  });
-  if (organization) {
-    await ensureDefaultCompany(prisma, {
-      organizationId: organization.id,
-      name: organization.legalName || organization.name,
-      logoUrl: organization.logoUrl,
-      createdByUserId: organization.createdByUserId,
-      addressLine1: organization.addressLine1,
-      addressLine2: organization.addressLine2,
-      city: organization.city,
-      country: organization.country,
-      postalCode: organization.postalCode,
-    });
-  }
+const addressValue = (patch: AddressPatch): ValidatedAddress | null | undefined =>
+  patch.omitted ? undefined : patch.address;
 
+companyRouter.get("/", ...companyRead, async (req: AuthedRequest, res) => {
   const rows = await prisma.company.findMany({
-    where: { organizationId: req.organizationId },
+    where: { organizationId: req.organizationId, status: "ACTIVE" },
     include: companyInclude,
     orderBy: { createdAt: "asc" },
   });
@@ -94,65 +78,19 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
     return;
   }
 
-  if (parsed.values.parentCompanyId === company.id) {
-    res.status(400).json({
-      success: false,
-      message: COMPANY_MESSAGES.fieldsInvalid,
-      fields: { parentCompanyId: COMPANY_MESSAGES.parentSelf },
-    });
-    return;
+  const addresses: Partial<Record<(typeof ADDRESS_TYPES)[number], ValidatedAddress | null>> = {};
+  const registered = addressValue(parsed.values.registeredOffice);
+  const headquarters = addressValue(parsed.values.headquarters);
+  const corporate = addressValue(parsed.values.corporate);
+  if (registered !== undefined) {
+    addresses.REGISTERED_OFFICE = registered;
   }
-
-  if (parsed.values.parentCompanyId) {
-    const siblings = await prisma.company.findMany({
-      where: { organizationId: req.organizationId },
-      select: { id: true, parentCompanyId: true },
-    });
-    const chain = new Map(siblings.map((row) => [row.id, row.parentCompanyId]));
-    const parent = siblings.find((row) => row.id === parsed.values!.parentCompanyId);
-    if (!parent) {
-      res.status(400).json({
-        success: false,
-        message: COMPANY_MESSAGES.fieldsInvalid,
-        fields: { parentCompanyId: COMPANY_MESSAGES.parentMissing },
-      });
-      return;
-    }
-    if (parentWouldCycle(company.id, parsed.values.parentCompanyId, chain)) {
-      res.status(400).json({
-        success: false,
-        message: COMPANY_MESSAGES.fieldsInvalid,
-        fields: { parentCompanyId: COMPANY_MESSAGES.parentCycle },
-      });
-      return;
-    }
+  if (headquarters !== undefined) {
+    addresses.HEADQUARTERS = headquarters;
   }
-
-  let logoUrl = company.logoUrl;
-  if (parsed.values.removeLogo) {
-    logoUrl = null;
+  if (corporate !== undefined) {
+    addresses.CORPORATE = corporate;
   }
-  if (parsed.values.logoDataUrl) {
-    try {
-      logoUrl = await saveCompanyLogo(req.organizationId!, company.id, parsed.values.logoDataUrl);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "";
-      res.status(400).json({
-        success: false,
-        message:
-          detail.includes("PNG") || detail.includes("1.5")
-            ? detail
-            : "Unable to upload the company logo. Please try again.",
-      });
-      return;
-    }
-  }
-
-  const addresses: Record<(typeof ADDRESS_TYPES)[number], ValidatedAddress | null> = {
-    REGISTERED_OFFICE: parsed.values.registeredOffice,
-    HEADQUARTERS: parsed.values.headquarters,
-    CORPORATE: parsed.values.corporate,
-  };
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
@@ -160,14 +98,19 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
         where: { id: company.id },
         data: {
           name: parsed.values!.name,
-          parentCompanyId: parsed.values!.parentCompanyId,
-          logoUrl,
+          ...(parsed.values!.parentCompanyName.omitted
+            ? {}
+            : { parentCompanyName: parsed.values!.parentCompanyName.value }),
+          ...(parsed.values!.removeLogo ? { logoUrl: null } : {}),
           updatedByUserId: req.user!.id,
         },
       });
 
       for (const addressType of ADDRESS_TYPES) {
-        const next = addresses[addressType];
+        if (!Object.hasOwn(addresses, addressType)) {
+          continue;
+        }
+        const next = addresses[addressType] ?? null;
         const existing = company.addresses.find((row) => row.addressType === addressType);
         if (!next) {
           if (existing) {
@@ -210,10 +153,37 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
       return fresh;
     });
 
+    let result = updated;
+    if (parsed.values.logoDataUrl) {
+      try {
+        const logoUrl = await saveCompanyLogo(
+          req.organizationId!,
+          company.id,
+          parsed.values.logoDataUrl,
+        );
+        result = await prisma.company.update({
+          where: { id: company.id },
+          data: { logoUrl },
+          include: companyInclude,
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "";
+        res.status(400).json({
+          success: false,
+          message:
+            detail.includes("PNG") || detail.includes("1.5")
+              ? detail
+              : "Unable to upload the company logo. Please try again.",
+          data: serializeCompany(updated),
+        });
+        return;
+      }
+    }
+
     res.json({
       success: true,
       message: "Company information saved.",
-      data: serializeCompany(updated),
+      data: serializeCompany(result),
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

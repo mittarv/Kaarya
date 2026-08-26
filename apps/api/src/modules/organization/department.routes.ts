@@ -81,16 +81,27 @@ const resolveCompanyId = async (organizationId: string, requestedId: string | nu
   return { ok: true as const, companyId: company.id };
 };
 
-const resolveHead = async (organizationId: string, headEmployeeId: string) => {
+const resolveHead = async (
+  organizationId: string,
+  headEmployeeId: string | null,
+  currentHeadId?: string | null,
+) => {
+  if (!headEmployeeId) {
+    return { ok: true as const, id: null };
+  }
+  const keepCurrent = Boolean(currentHeadId && currentHeadId === headEmployeeId);
   const membership = await prisma.membership.findFirst({
     where: {
       id: headEmployeeId,
       organizationId,
-      employmentStatus: { not: "exited" },
+      ...(keepCurrent ? {} : { employmentStatus: { not: "exited" as const } }),
     },
     select: { id: true },
   });
-  return membership?.id ?? null;
+  if (!membership) {
+    return { ok: false as const };
+  }
+  return { ok: true as const, id: membership.id };
 };
 
 const nameTaken = async (organizationId: string, nameKey: string, excludeId?: string) => {
@@ -188,8 +199,12 @@ const saveDepartment = async (
     return;
   }
 
-  const headEmployeeId = await resolveHead(req.organizationId!, parsed.values.headEmployeeId);
-  if (!headEmployeeId) {
+  const head = await resolveHead(
+    req.organizationId!,
+    parsed.values.headEmployeeId,
+    existing?.headMembershipId,
+  );
+  if (!head.ok) {
     res.status(400).json({
       success: false,
       message: DEPARTMENT_MESSAGES.fieldsInvalid,
@@ -222,7 +237,7 @@ const saveDepartment = async (
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
               companyId: company.companyId,
-              headMembershipId: headEmployeeId,
+              headMembershipId: head.id,
               updatedByUserId: req.user!.id,
             },
             include: departmentInclude,
@@ -233,7 +248,7 @@ const saveDepartment = async (
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
               companyId: company.companyId,
-              headMembershipId: headEmployeeId,
+              headMembershipId: head.id,
               createdByUserId: req.user!.id,
               updatedByUserId: req.user!.id,
             },

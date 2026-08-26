@@ -52,9 +52,11 @@ const mapError = (err: unknown, fallback: string) => {
 export default function OrgDepartmentsPage({
   permissions,
   onError,
+  onChanged,
 }: {
   permissions: string[];
   onError: (value: string) => void;
+  onChanged?: () => void;
 }) {
   const canManage = permissions.includes("structure.manage");
   const [departments, setDepartments] = useState<Department[] | null>(null);
@@ -170,9 +172,6 @@ export default function OrgDepartmentsPage({
     if (!value.name.trim()) {
       next.name = "Department name is required.";
     }
-    if (!value.headEmployeeId) {
-      next.headEmployeeId = "Please select a valid employee as the department Head/Manager.";
-    }
     if (showCompany && !value.companyId) {
       next.companyId = "Company/entity was not found in this organization.";
     }
@@ -199,13 +198,14 @@ export default function OrgDepartmentsPage({
         body: JSON.stringify({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
-          headEmployeeId: form.headEmployeeId,
+          headEmployeeId: form.headEmployeeId || null,
         }),
       });
       setNotice(body.message);
       setModal(null);
       setEditing(null);
       await load();
+      onChanged?.();
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
@@ -230,6 +230,7 @@ export default function OrgDepartmentsPage({
       setNotice(body.message);
       setRemoving(null);
       await load();
+      onChanged?.();
     } catch (err) {
       onError(mapError(err, "Could not remove department."));
       setRemoving(null);
@@ -357,6 +358,7 @@ export default function OrgDepartmentsPage({
               ) : null}
               <HeadPicker
                 heads={options?.heads || []}
+                currentHead={editing?.head ?? null}
                 value={form.headEmployeeId}
                 error={fields.headEmployeeId}
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
@@ -424,16 +426,24 @@ export default function OrgDepartmentsPage({
 
 function HeadPicker({
   heads,
+  currentHead,
   value,
   error,
   onChange,
 }: {
   heads: DepartmentHead[];
+  currentHead: DepartmentHead | null;
   value: string;
   error?: string;
   onChange: (value: string) => void;
 }) {
-  const selected = heads.find((row) => row.id === value);
+  const roster = useMemo(() => {
+    if (!currentHead || heads.some((row) => row.id === currentHead.id)) {
+      return heads;
+    }
+    return [currentHead, ...heads];
+  }, [heads, currentHead]);
+  const selected = roster.find((row) => row.id === value);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -442,17 +452,17 @@ function HeadPicker({
       setQuery("");
       return;
     }
-    const current = heads.find((row) => row.id === value);
+    const current = roster.find((row) => row.id === value);
     setQuery(current ? headLabel(current) : "");
-  }, [heads, value]);
+  }, [roster, value]);
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle || (selected && query === headLabel(selected))) {
-      return heads;
+      return roster;
     }
-    return heads.filter((row) => headLabel(row).toLowerCase().includes(needle));
-  }, [heads, query, selected]);
+    return roster.filter((row) => headLabel(row).toLowerCase().includes(needle));
+  }, [roster, query, selected]);
 
   return (
     <label className="head-picker">
@@ -470,12 +480,26 @@ function HeadPicker({
         onBlur={() => {
           window.setTimeout(() => setOpen(false), 120);
         }}
-        placeholder="Search employee…"
+        placeholder="Not assigned"
         aria-invalid={Boolean(error)}
         autoComplete="off"
       />
       {open ? (
         <ul className="head-picker-list" role="listbox">
+          <li>
+            <button
+              type="button"
+              className={!value ? "is-on" : ""}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange("");
+                setQuery("");
+                setOpen(false);
+              }}
+            >
+              Not assigned
+            </button>
+          </li>
           {matches.length === 0 ? <li className="is-empty">No employees found.</li> : null}
           {matches.map((row) => (
             <li key={row.id}>
@@ -490,6 +514,7 @@ function HeadPicker({
                 }}
               >
                 {headLabel(row)}
+                {row.employmentStatus === "exited" ? " (exited)" : ""}
               </button>
             </li>
           ))}

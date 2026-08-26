@@ -219,8 +219,7 @@ export type CompanyEntity = {
   name: string;
   logoUrl: string | null;
   status: "ACTIVE" | "INACTIVE";
-  parentCompanyId: string | null;
-  parentCompany: { id: string; name: string } | null;
+  parentCompanyName: string | null;
   registeredOffice: CompanyAddress | null;
   headquarters: CompanyAddress | null;
   corporate: CompanyAddress | null;

@@ -12,14 +12,13 @@ type CompanyRecord = {
   organizationId: string;
   name: string;
   logoUrl: string | null;
-  parentCompanyId: string | null;
+  parentCompanyName: string | null;
   status: "ACTIVE" | "INACTIVE";
   createdByUserId: string | null;
   updatedByUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
   addresses: AddressRecord[];
-  parent?: { id: string; name: string } | null;
 };
 
 const serializeAddress = (address: AddressRecord | null | undefined) =>
@@ -41,8 +40,7 @@ export const serializeCompany = (company: CompanyRecord) => {
     name: company.name,
     logoUrl: company.logoUrl,
     status: company.status,
-    parentCompanyId: company.parentCompanyId,
-    parentCompany: company.parent ? { id: company.parent.id, name: company.parent.name } : null,
+    parentCompanyName: company.parentCompanyName,
     registeredOffice: serializeAddress(byType.get("REGISTERED_OFFICE")),
     headquarters: serializeAddress(byType.get("HEADQUARTERS")),
     corporate: serializeAddress(byType.get("CORPORATE")),
@@ -56,7 +54,7 @@ export const serializeCompany = (company: CompanyRecord) => {
 export const companySnapshot = (company: ReturnType<typeof serializeCompany>) => ({
   name: company.name,
   logoUrl: company.logoUrl,
-  parentCompanyId: company.parentCompanyId,
+  parentCompanyName: company.parentCompanyName,
   registeredOffice: company.registeredOffice,
   headquarters: company.headquarters,
   corporate: company.corporate,

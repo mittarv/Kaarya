@@ -37,16 +37,6 @@ SET `companyId` = (
 )
 WHERE `department`.`companyId` IS NULL;
 
-UPDATE `hrms_ce_departments` AS `department`
-SET `headMembershipId` = (
-    SELECT `membership`.`id`
-    FROM `hrms_ce_memberships` AS `membership`
-    WHERE `membership`.`organizationId` = `department`.`organizationId`
-    ORDER BY CASE WHEN `membership`.`roleSlug` = 'org_admin' THEN 0 ELSE 1 END, `membership`.`createdAt` ASC, `membership`.`id` ASC
-    LIMIT 1
-)
-WHERE `department`.`headMembershipId` IS NULL;
-
 ALTER TABLE `hrms_ce_departments`
     MODIFY `companyId` VARCHAR(191) NOT NULL,
     MODIFY `nameKey` VARCHAR(191) NOT NULL;
