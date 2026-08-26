@@ -1800,3 +1800,99 @@ textarea[aria-invalid="true"] {
     grid-column: 1 / -1;
   }
 }
+
+.struct-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.struct-search {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.struct-search input {
+  width: 100%;
+}
+
+.struct-table-wrap {
+  overflow-x: auto;
+}
+
+.struct-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.struct-table th,
+.struct-table td {
+  text-align: left;
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.struct-table th {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.department-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.head-picker {
+  position: relative;
+}
+
+.head-picker-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--navy) 16%, transparent);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.head-picker-list button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.7rem;
+  cursor: pointer;
+  color: var(--navy);
+}
+
+.head-picker-list button:hover,
+.head-picker-list button.is-on {
+  background: color-mix(in srgb, var(--teal) 14%, white);
+}
+
+.head-picker-list .is-empty {
+  padding: 0.65rem 0.7rem;
+  color: var(--muted);
+}
