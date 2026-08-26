@@ -1,26 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import type { AccessCatalog, AccessConfig, AccessRole, AccessRoleConfig } from "../lib/types";
+import type {
+  AccessCatalog,
+  AccessConfig,
+  AccessGrant,
+  AccessRole,
+  AccessRoleConfig,
+} from "../lib/types";
 import Button from "../ui/Button";
 
 type Draft = {
   modules: string[];
   features: string[];
   permissions: string[];
+  grants: AccessGrant[];
 };
 
 const snapshot = (draft: Draft) =>
   JSON.stringify({
     modules: [...draft.modules].toSorted(),
     features: [...draft.features].toSorted(),
-    permissions: [...draft.permissions].toSorted(),
+    grants: [...draft.grants]
+      .map((row) => ({ permission: row.permission, scope: row.scope }))
+      .toSorted((a, b) => a.permission.localeCompare(b.permission)),
   });
 
 const fromConfig = (config: AccessConfig): Draft => ({
   modules: config.modules,
   features: config.features,
   permissions: config.permissions,
+  grants: config.grants,
 });
+
+const grantFor = (
+  permissionId: string,
+  existing: AccessGrant[],
+  catalog: AccessCatalog,
+): AccessGrant => {
+  const kept = existing.find((row) => row.permission === permissionId);
+  if (kept) {
+    return kept;
+  }
+  const permission = catalog.permissions.find((row) => row.id === permissionId);
+  const feature = catalog.features.find((row) => row.id === permission?.featureId);
+  return { permission: permissionId, scope: feature?.defaultScope || "ORGANIZATION" };
+};
 
 const mapError = (err: unknown, fallback: string) => {
   if (err instanceof ApiError) {
@@ -45,9 +69,11 @@ const matches = (needle: string, ...values: Array<string | null | undefined>) =>
 export default function OrgAccessPage({
   permissions,
   onError,
+  onDirtyChange,
 }: {
   permissions: string[];
   onError: (value: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const canManage = permissions.includes("roles.manage");
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
@@ -80,6 +106,23 @@ export default function OrgAccessPage({
   }, [onError]);
 
   const dirty = Boolean(draft) && snapshot(draft!) !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   const openRole = async (role: AccessRole) => {
     if (expandedId === role.id) {
@@ -132,7 +175,7 @@ export default function OrgAccessPage({
     await expandRole(nextId);
   };
 
-  const toggle = (key: keyof Draft, id: string, locked: boolean) => {
+  const toggle = (key: "modules" | "features" | "permissions", id: string, locked: boolean) => {
     if (!draft || locked || !canManage) {
       return;
     }
@@ -180,7 +223,14 @@ export default function OrgAccessPage({
         }
       }
 
-      return { modules, features, permissions: permissionIds };
+      return {
+        modules,
+        features,
+        permissions: permissionIds,
+        grants: permissionIds.map((permissionId) =>
+          grantFor(permissionId, current.grants, catalog),
+        ),
+      };
     });
   };
 
@@ -195,7 +245,14 @@ export default function OrgAccessPage({
         `/api/org/access-roles/${expandedId}/access`,
         {
           method: "PUT",
-          body: JSON.stringify(draft),
+          body: JSON.stringify({
+            modules: draft.modules,
+            features: draft.features,
+            permissions: draft.grants.map((row) => ({
+              id: row.permission,
+              scope: row.scope,
+            })),
+          }),
         },
       );
       const next = fromConfig(body.data);
