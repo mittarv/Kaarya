@@ -18,6 +18,7 @@ import OrgShell from "../ui/OrgShell";
 import OrgCompanyPage from "./OrgCompanyPage";
 import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
+import OrgJobPositionsPage from "./OrgJobPositionsPage";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -296,7 +297,9 @@ function StructureTab({
   permissions: string[];
   onError: (value: string) => void;
 }) {
-  const [pane, setPane] = useState<"departments" | "grades" | "titles">("departments");
+  const [pane, setPane] = useState<"departments" | "positions" | "grades" | "titles">(
+    "departments",
+  );
   const [departments, setDepartments] = useState<Department[]>([]);
   const [grades, setGrades] = useState<SalaryGrade[]>([]);
   const [titles, setTitles] = useState<Designation[]>([]);
@@ -337,7 +340,7 @@ function StructureTab({
     await load();
   };
 
-  const switchPane = (next: "departments" | "grades" | "titles") => {
+  const switchPane = (next: "departments" | "positions" | "grades" | "titles") => {
     setPane(next);
     setNotice("");
   };
@@ -386,8 +389,8 @@ function StructureTab({
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Configure departments, salary levels, and job titles so people and payroll can plug in
-          later.
+          Configure departments, optional job positions, salary levels, and job titles so people and
+          payroll can plug in later.
         </p>
       </div>
       <div className="struct-tabs" role="tablist">
@@ -397,6 +400,13 @@ function StructureTab({
           onClick={() => switchPane("departments")}
         >
           Departments
+        </button>
+        <button
+          type="button"
+          className={pane === "positions" ? "is-on" : ""}
+          onClick={() => switchPane("positions")}
+        >
+          Job positions
         </button>
         <button
           type="button"
@@ -424,6 +434,13 @@ function StructureTab({
               onError(err instanceof Error ? err.message : "Could not load structure."),
             );
           }}
+        />
+      ) : null}
+      {pane === "positions" ? (
+        <OrgJobPositionsPage
+          permissions={permissions}
+          onError={onError}
+          onConfigureDepartments={() => switchPane("departments")}
         />
       ) : null}
 
