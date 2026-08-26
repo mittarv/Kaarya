@@ -301,7 +301,7 @@ export const matchState = (countryCode: string, state: string | null) => {
   const found = def.states.find(
     (row) => row.code.toLowerCase() === needle || row.name.toLowerCase() === needle,
   );
-  return found?.name ?? null;
+  return found?.code ?? null;
 };
 
 export const serializeCountries = () =>
