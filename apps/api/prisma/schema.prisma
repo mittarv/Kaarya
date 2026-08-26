@@ -327,20 +327,18 @@ model Designation {
 }
 
 model Company {
-  id              String        @id @default(uuid())
-  organizationId  String
-  name            String
-  logoUrl         String?       @db.VarChar(512)
-  parentCompanyId String?
-  status          CompanyStatus @default(ACTIVE)
-  createdByUserId String?
-  updatedByUserId String?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                String        @id @default(uuid())
+  organizationId    String
+  name              String
+  logoUrl           String?       @db.VarChar(512)
+  parentCompanyName String?
+  status            CompanyStatus @default(ACTIVE)
+  createdByUserId   String?
+  updatedByUserId   String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parent       Company?         @relation("CompanyParent", fields: [parentCompanyId], references: [id], onDelete: SetNull)
-  children     Company[]        @relation("CompanyParent")
   addresses    CompanyAddress[]
   departments  Department[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
@@ -348,7 +346,6 @@ model Company {
 
   @@unique([organizationId, name])
   @@index([organizationId])
-  @@index([parentCompanyId])
   @@map("hrms_ce_companies")
 }
 
