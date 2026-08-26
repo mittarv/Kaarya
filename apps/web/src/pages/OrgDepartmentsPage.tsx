@@ -17,6 +17,7 @@ type DepartmentForm = {
 type DepartmentDependencies = {
   employees: number;
   jobRoles: number;
+  jobPositions: number;
   total: number;
 };
 
@@ -65,6 +66,11 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
   }
   if (dependencies.jobRoles > 0) {
     parts.push(`${dependencies.jobRoles} job role${dependencies.jobRoles === 1 ? "" : "s"}`);
+  }
+  if (dependencies.jobPositions > 0) {
+    parts.push(
+      `${dependencies.jobPositions} job position${dependencies.jobPositions === 1 ? "" : "s"}`,
+    );
   }
   return parts.length ? parts.join(" and ") : null;
 };
