@@ -1,0 +1,476 @@
+export const ACCESS_SCOPES = ["SELF", "TEAM", "DEPARTMENT", "ORGANIZATION", "ENTITY"] as const;
+
+export type AccessScope = (typeof ACCESS_SCOPES)[number];
+
+export const DEFAULT_ACCESS_SCOPE: AccessScope = "ORGANIZATION";
+
+export const ACCESS_ACTIONS = ["view", "create", "edit", "delete", "approve", "export"] as const;
+
+export type AccessAction = (typeof ACCESS_ACTIONS)[number];
+
+export type AccessModuleDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  locked: boolean;
+  productModuleId: string | null;
+};
+
+export type AccessFeatureDefinition = {
+  id: string;
+  moduleId: string;
+  name: string;
+  description: string;
+  locked: boolean;
+  route: string;
+  productModuleId: string | null;
+  defaultScope: AccessScope;
+};
+
+export type AccessPermissionDefinition = {
+  id: string;
+  featureId: string;
+  name: string;
+  action: AccessAction;
+  locked: boolean;
+};
+
+export const ACCESS_MODULES: AccessModuleDefinition[] = [
+  {
+    id: "my_space",
+    name: "My Space",
+    description: "Personal employee workspace shown after login.",
+    locked: true,
+    productModuleId: null,
+  },
+  {
+    id: "people_structure",
+    name: "People & Structure",
+    description: "Directory, departments, positions, and job roles.",
+    locked: false,
+    productModuleId: "employees",
+  },
+  {
+    id: "operations",
+    name: "Operations",
+    description: "Leave and day-to-day employee operations.",
+    locked: false,
+    productModuleId: "leave",
+  },
+  {
+    id: "attendance_time",
+    name: "Attendance & Time",
+    description: "Attendance, holidays, and extra work.",
+    locked: false,
+    productModuleId: "attendance",
+  },
+  {
+    id: "payroll",
+    name: "Payroll",
+    description: "Salary configuration, runs, and payslips.",
+    locked: false,
+    productModuleId: "payroll",
+  },
+  {
+    id: "administration",
+    name: "Administration",
+    description: "Company profile, tools, and access settings.",
+    locked: false,
+    productModuleId: "organization",
+  },
+];
+
+export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
+  {
+    id: "my_space_home",
+    moduleId: "my_space",
+    name: "My Space",
+    description: "Default employee workspace.",
+    locked: true,
+    route: "/app",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "people_directory",
+    moduleId: "people_structure",
+    name: "People directory",
+    description: "View and onboard people.",
+    locked: false,
+    route: "/app/people",
+    productModuleId: "employees",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "org_structure",
+    moduleId: "people_structure",
+    name: "Organization structure",
+    description: "Departments, job positions, and job roles.",
+    locked: false,
+    route: "/app/structure",
+    productModuleId: "organization",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "leave_management",
+    moduleId: "operations",
+    name: "Leave Management",
+    description: "Leave types, balances, and requests.",
+    locked: false,
+    route: "/app/leave",
+    productModuleId: "leave",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "knowledge_base",
+    moduleId: "operations",
+    name: "Policies & links",
+    description: "Company policies and important links.",
+    locked: false,
+    route: "/app/knowledge",
+    productModuleId: "knowledge",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "team_attendance",
+    moduleId: "attendance_time",
+    name: "Team Attendance",
+    description: "Attendance calendar and extra work.",
+    locked: false,
+    route: "/app/attendance",
+    productModuleId: "attendance",
+    defaultScope: "TEAM",
+  },
+  {
+    id: "payroll_admin",
+    moduleId: "payroll",
+    name: "Payroll",
+    description: "Salary config, runs, and payslips.",
+    locked: false,
+    route: "/app/payroll",
+    productModuleId: "payroll",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "company_profile",
+    moduleId: "administration",
+    name: "Company",
+    description: "Legal entity and company profile.",
+    locked: false,
+    route: "/app/company",
+    productModuleId: "organization",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "tools_config",
+    moduleId: "administration",
+    name: "Tools",
+    description: "Which product modules this organization has.",
+    locked: false,
+    route: "/app/tools",
+    productModuleId: "organization",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "access_permissions",
+    moduleId: "administration",
+    name: "Feature access & permissions",
+    description: "System access roles and what they can open.",
+    locked: false,
+    route: "/app/access",
+    productModuleId: "access",
+    defaultScope: "ORGANIZATION",
+  },
+];
+
+export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
+  { id: "space.view", featureId: "my_space_home", name: "View", action: "view", locked: true },
+  { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
+  {
+    id: "people.invite",
+    featureId: "people_directory",
+    name: "Create",
+    action: "create",
+    locked: false,
+  },
+  { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
+  {
+    id: "people.tools",
+    featureId: "people_directory",
+    name: "Manage tools",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "structure.manage",
+    featureId: "org_structure",
+    name: "Edit",
+    action: "edit",
+    locked: false,
+  },
+  { id: "leave.view", featureId: "leave_management", name: "View", action: "view", locked: false },
+  {
+    id: "leave.create",
+    featureId: "leave_management",
+    name: "Create",
+    action: "create",
+    locked: false,
+  },
+  { id: "leave.edit", featureId: "leave_management", name: "Edit", action: "edit", locked: false },
+  {
+    id: "leave.delete",
+    featureId: "leave_management",
+    name: "Delete",
+    action: "delete",
+    locked: false,
+  },
+  {
+    id: "leave.approve",
+    featureId: "leave_management",
+    name: "Approve",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "leave.export",
+    featureId: "leave_management",
+    name: "Export",
+    action: "export",
+    locked: false,
+  },
+  {
+    id: "knowledge.view",
+    featureId: "knowledge_base",
+    name: "View",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "attendance.view",
+    featureId: "team_attendance",
+    name: "View",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "attendance.create",
+    featureId: "team_attendance",
+    name: "Create",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "attendance.edit",
+    featureId: "team_attendance",
+    name: "Edit",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "attendance.delete",
+    featureId: "team_attendance",
+    name: "Delete",
+    action: "delete",
+    locked: false,
+  },
+  {
+    id: "attendance.export",
+    featureId: "team_attendance",
+    name: "Export",
+    action: "export",
+    locked: false,
+  },
+  { id: "payroll.view", featureId: "payroll_admin", name: "View", action: "view", locked: false },
+  {
+    id: "payroll.create",
+    featureId: "payroll_admin",
+    name: "Create",
+    action: "create",
+    locked: false,
+  },
+  { id: "payroll.edit", featureId: "payroll_admin", name: "Edit", action: "edit", locked: false },
+  {
+    id: "payroll.delete",
+    featureId: "payroll_admin",
+    name: "Delete",
+    action: "delete",
+    locked: false,
+  },
+  {
+    id: "payroll.export",
+    featureId: "payroll_admin",
+    name: "Export",
+    action: "export",
+    locked: false,
+  },
+  { id: "company.read", featureId: "company_profile", name: "View", action: "view", locked: false },
+  {
+    id: "company.manage",
+    featureId: "company_profile",
+    name: "Edit",
+    action: "edit",
+    locked: false,
+  },
+  { id: "tools.manage", featureId: "tools_config", name: "Edit", action: "edit", locked: false },
+  {
+    id: "roles.manage",
+    featureId: "access_permissions",
+    name: "Edit",
+    action: "edit",
+    locked: false,
+  },
+];
+
+export const LOCKED_MODULE_IDS = ACCESS_MODULES.filter((row) => row.locked).map((row) => row.id);
+export const LOCKED_FEATURE_IDS = ACCESS_FEATURES.filter((row) => row.locked).map((row) => row.id);
+export const LOCKED_PERMISSION_IDS = ACCESS_PERMISSIONS.filter((row) => row.locked).map(
+  (row) => row.id,
+);
+
+const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));
+const featureById = new Map(ACCESS_FEATURES.map((row) => [row.id, row]));
+const permissionById = new Map(ACCESS_PERMISSIONS.map((row) => [row.id, row]));
+
+export const accessModule = (id: string) => moduleById.get(id);
+export const accessFeature = (id: string) => featureById.get(id);
+export const accessPermission = (id: string) => permissionById.get(id);
+
+export const isAccessScope = (value: string): value is AccessScope =>
+  (ACCESS_SCOPES as readonly string[]).includes(value);
+
+export const uniqueIds = (values: string[]) => [...new Set(values)];
+
+export const defaultScopeForPermission = (permissionId: string): AccessScope => {
+  const permission = permissionById.get(permissionId);
+  if (!permission) {
+    return DEFAULT_ACCESS_SCOPE;
+  }
+  return featureById.get(permission.featureId)?.defaultScope ?? DEFAULT_ACCESS_SCOPE;
+};
+
+export const expandAccessFromPermissions = (
+  permissionIds: string[],
+  grants?: Array<{ permission: string; scope: string }>,
+) => {
+  const granted = uniqueIds([...LOCKED_PERMISSION_IDS, ...permissionIds]);
+  const known = granted.filter((id) => permissionById.has(id));
+  const featureIds = uniqueIds([
+    ...LOCKED_FEATURE_IDS,
+    ...known
+      .map((id) => permissionById.get(id)?.featureId)
+      .filter((id): id is string => Boolean(id)),
+  ]);
+  const moduleIds = uniqueIds([
+    ...LOCKED_MODULE_IDS,
+    ...featureIds
+      .map((id) => featureById.get(id)?.moduleId)
+      .filter((id): id is string => Boolean(id)),
+  ]);
+  const grantMap = new Map(
+    (grants ?? []).map((row) => [row.permission, isAccessScope(row.scope) ? row.scope : null]),
+  );
+  return {
+    modules: moduleIds.filter((id) => moduleById.has(id)),
+    features: featureIds.filter((id) => featureById.has(id)),
+    permissions: known,
+    grants: known.map((permission) => ({
+      permission,
+      scope: grantMap.get(permission) || defaultScopeForPermission(permission),
+    })),
+  };
+};
+
+export type NavigationItem = {
+  id: string;
+  name: string;
+  to: string;
+  locked?: boolean;
+  children?: Array<{ id: string; name: string; to: string }>;
+};
+
+export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
+  const enabled = new Set(enabledProductModuleIds);
+  const productOk = (productModuleId: string | null) =>
+    !productModuleId || enabled.has(productModuleId);
+  const features = ACCESS_FEATURES.filter(
+    (feature) => feature.locked || productOk(feature.productModuleId),
+  );
+  const featureIds = new Set(features.map((row) => row.id));
+  const moduleIds = new Set(features.map((row) => row.moduleId));
+  const modules = ACCESS_MODULES.filter((module) => module.locked || moduleIds.has(module.id));
+  const permissions = ACCESS_PERMISSIONS.filter((permission) =>
+    featureIds.has(permission.featureId),
+  );
+  return { modules, features, permissions };
+};
+
+export const serializeAccessCatalog = (enabledProductModuleIds: string[]) => {
+  const catalog = catalogForEnabledModules(enabledProductModuleIds);
+  return {
+    scopes: ACCESS_SCOPES.map((id) => ({ id, name: id.charAt(0) + id.slice(1).toLowerCase() })),
+    modules: catalog.modules.map((module) => ({
+      id: module.id,
+      name: module.name,
+      description: module.description,
+      locked: module.locked,
+    })),
+    features: catalog.features.map((feature) => ({
+      id: feature.id,
+      moduleId: feature.moduleId,
+      name: feature.name,
+      description: feature.description,
+      locked: feature.locked,
+      route: feature.route,
+      defaultScope: feature.defaultScope,
+    })),
+    permissions: catalog.permissions.map((permission) => ({
+      id: permission.id,
+      featureId: permission.featureId,
+      name: permission.name,
+      action: permission.action,
+      locked: permission.locked,
+    })),
+  };
+};
+
+export const buildNavigation = (
+  permissionIds: string[],
+  enabledProductModuleIds: string[],
+): NavigationItem[] => {
+  const catalog = catalogForEnabledModules(enabledProductModuleIds);
+  const granted = new Set([...LOCKED_PERMISSION_IDS, ...permissionIds]);
+  const features = catalog.features.filter((feature) => {
+    if (feature.locked) {
+      return true;
+    }
+    return catalog.permissions.some(
+      (permission) => permission.featureId === feature.id && granted.has(permission.id),
+    );
+  });
+  const featureIds = new Set(features.map((row) => row.id));
+  const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
+    const children = features
+      .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
+      .filter((feature) => feature.id !== "my_space_home")
+      .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
+    if (module.id === "my_space") {
+      return {
+        id: module.id,
+        name: module.name,
+        to: "/app",
+        locked: true,
+        children,
+      };
+    }
+    if (!children.length) {
+      return null;
+    }
+    return {
+      id: module.id,
+      name: module.name,
+      to: children[0]?.to || "/app",
+      children,
+    };
+  });
+  return items.filter((item): item is NavigationItem => item !== null);
+};

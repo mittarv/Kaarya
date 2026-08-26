@@ -1,0 +1,382 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, ApiError } from "../lib/api";
+import type { Department, JobPosition } from "../lib/types";
+import Button from "../ui/Button";
+
+const mapError = (err: unknown, fallback: string) => {
+  if (err instanceof ApiError) {
+    if (err.status === 403) {
+      return "You do not have permission to manage job positions.";
+    }
+    if (err.status >= 500 || err.code === "network_error") {
+      return "Something went wrong. Please try again.";
+    }
+    return err.message || fallback;
+  }
+  return fallback;
+};
+
+export default function OrgJobPositionsPage({
+  permissions,
+  onError,
+  onConfigureDepartments,
+}: {
+  permissions: string[];
+  onError: (value: string) => void;
+  onConfigureDepartments: () => void;
+}) {
+  const canManage = permissions.includes("structure.manage");
+  const [departments, setDepartments] = useState<Department[] | null>(null);
+  const [positions, setPositions] = useState<JobPosition[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [notice, setNotice] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [modal, setModal] = useState<{ mode: "create" | "edit"; department: Department } | null>(
+    null,
+  );
+  const [editing, setEditing] = useState<JobPosition | null>(null);
+  const [name, setName] = useState("");
+  const [baseline, setBaseline] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [removing, setRemoving] = useState<JobPosition | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+
+  const load = async () => {
+    const [deptBody, positionBody] = await Promise.all([
+      api<{ success: true; data: Department[] }>("/api/org/departments"),
+      api<{ success: true; data: JobPosition[] }>("/api/org/job-positions"),
+    ]);
+    setDepartments(deptBody.data);
+    setPositions(positionBody.data);
+    setExpanded((current) => {
+      const many = deptBody.data.length > 5;
+      const next = { ...current };
+      for (const department of deptBody.data) {
+        if (next[department.id] === undefined) {
+          next[department.id] = !many;
+        }
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    void load().catch((err) => onError(mapError(err, "Could not load job positions.")));
+  }, [onError]);
+
+  const needle = search.trim().toLowerCase();
+  const grouped = useMemo(() => {
+    const list = positions || [];
+    const matched = needle ? list.filter((row) => row.name.toLowerCase().includes(needle)) : list;
+    return matched;
+  }, [positions, needle]);
+
+  const dirty = name.trim() !== baseline;
+
+  const openCreate = (department: Department) => {
+    setModal({ mode: "create", department });
+    setEditing(null);
+    setName("");
+    setBaseline("");
+    setFields({});
+    setConfirmClose(false);
+    onError("");
+  };
+
+  const openEdit = async (position: JobPosition, department: Department) => {
+    try {
+      const body = await api<{ success: true; data: JobPosition }>(
+        `/api/org/job-positions/${position.id}`,
+      );
+      setModal({ mode: "edit", department });
+      setEditing(body.data);
+      setName(body.data.name);
+      setBaseline(body.data.name.trim());
+      setFields({});
+      setConfirmClose(false);
+      onError("");
+    } catch (err) {
+      onError(mapError(err, "Job position not found."));
+    }
+  };
+
+  const closeModal = () => {
+    if (saving) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    setModal(null);
+    setEditing(null);
+  };
+
+  useEffect(() => {
+    if (!modal) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (confirmClose) {
+        setConfirmClose(false);
+        return;
+      }
+      closeModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modal, confirmClose, dirty, saving]);
+
+  const onSave = async () => {
+    if (saving || !modal) {
+      return;
+    }
+    if (!name.trim()) {
+      setFields({ name: "Job position name is required." });
+      onError("Please correct the highlighted fields.");
+      return;
+    }
+    setSaving(true);
+    onError("");
+    try {
+      const path =
+        modal.mode === "edit" && editing
+          ? `/api/org/job-positions/${editing.id}`
+          : "/api/org/job-positions";
+      const body = await api<{ success: true; message: string }>(path, {
+        method: modal.mode === "edit" ? "PUT" : "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          ...(modal.mode === "create" ? { departmentId: modal.department.id } : {}),
+        }),
+      });
+      setNotice(body.message);
+      setModal(null);
+      setEditing(null);
+      setExpanded((current) => ({ ...current, [modal.department.id]: true }));
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) {
+        setFields(err.fields);
+      }
+      onError(mapError(err, "Please correct the highlighted fields."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onRemove = async () => {
+    if (!removing || removeBusy) {
+      return;
+    }
+    setRemoveBusy(true);
+    onError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/org/job-positions/${removing.id}`,
+        { method: "DELETE" },
+      );
+      setNotice(body.message);
+      setRemoving(null);
+      await load();
+    } catch (err) {
+      onError(mapError(err, "Could not remove job position."));
+      setRemoving(null);
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
+
+  const searching = Boolean(needle);
+
+  return (
+    <>
+      <div className="struct-toolbar">
+        <label className="struct-search">
+          <span className="sr-only">Search job positions</span>
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search job positions…"
+          />
+        </label>
+      </div>
+      {notice ? <p className="notice">{notice}</p> : null}
+      {departments === null || positions === null ? (
+        <p className="hint">Loading job positions…</p>
+      ) : null}
+      {departments && departments.length === 0 ? (
+        <div className="empty-state">
+          <p>Please configure departments before creating job positions.</p>
+          <Button onClick={onConfigureDepartments}>Configure departments</Button>
+        </div>
+      ) : null}
+      {departments && departments.length > 0 && searching && grouped.length === 0 ? (
+        <p className="empty-state">No job positions found.</p>
+      ) : null}
+      {departments && departments.length > 0 && (!searching || grouped.length > 0)
+        ? (searching
+            ? departments.filter((department) =>
+                grouped.some((row) => row.departmentId === department.id),
+              )
+            : departments
+          ).map((department) => {
+            const rows = grouped.filter((row) => row.departmentId === department.id);
+            const open = searching || expanded[department.id];
+            return (
+              <section key={department.id} className="struct-accordion">
+                <button
+                  type="button"
+                  className="struct-accordion-head"
+                  onClick={() => setExpanded((current) => ({ ...current, [department.id]: !open }))}
+                  aria-expanded={open}
+                >
+                  <strong>
+                    {department.name} ({rows.length})
+                  </strong>
+                  <span>{open ? "Hide" : "Show"}</span>
+                </button>
+                {open ? (
+                  <div className="struct-accordion-body">
+                    {rows.length === 0 ? (
+                      <p className="empty-state">No job positions configured.</p>
+                    ) : (
+                      <ul className="struct-child-list">
+                        {rows.map((row) => (
+                          <li key={row.id}>
+                            <strong>{row.name}</strong>
+                            {canManage ? (
+                              <div className="row-actions">
+                                <button
+                                  type="button"
+                                  className="text-btn"
+                                  onClick={() => void openEdit(row, department)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="text-btn"
+                                  onClick={() => setRemoving(row)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {canManage ? (
+                      <Button variant="ghost" onClick={() => openCreate(department)}>
+                        Create job position
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </section>
+            );
+          })
+        : null}
+
+      {modal ? (
+        <div className="guide-overlay" role="presentation" onClick={closeModal}>
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="position-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="guide-modal-head">
+              <h2 id="position-modal-title">
+                {modal.mode === "edit" ? "Edit job position" : "Create job position"}
+              </h2>
+              <button type="button" className="text-btn" onClick={closeModal}>
+                Close
+              </button>
+            </div>
+            <form
+              className="department-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void onSave();
+              }}
+            >
+              <p className="hint">Department · {modal.department.name}</p>
+              <label>
+                Job position name
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                  aria-invalid={Boolean(fields.name)}
+                />
+                {fields.name ? <span className="field-error">{fields.name}</span> : null}
+              </label>
+              <div className="hero-actions">
+                <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmClose ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discard-pos"
+          >
+            <h2 id="discard-pos">
+              You have unsaved changes. Are you sure you want to discard them?
+            </h2>
+            <div className="hero-actions">
+              <Button variant="ghost" onClick={() => setConfirmClose(false)}>
+                Continue editing
+              </Button>
+              <Button
+                onClick={() => {
+                  setConfirmClose(false);
+                  setModal(null);
+                  setEditing(null);
+                }}
+              >
+                Discard changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {removing ? (
+        <div className="guide-overlay" role="presentation">
+          <div className="guide-modal" role="dialog" aria-modal="true" aria-labelledby="remove-pos">
+            <h2 id="remove-pos">Are you sure you want to remove this job position?</h2>
+            <p className="hint">{removing.name}</p>
+            <div className="hero-actions">
+              <Button variant="ghost" onClick={() => setRemoving(null)} disabled={removeBusy}>
+                Cancel
+              </Button>
+              <Button onClick={() => void onRemove()} disabled={removeBusy}>
+                {removeBusy ? "Removing…" : "Remove"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
