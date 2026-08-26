@@ -119,6 +119,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     { slug: person.roleSlug, name: person.roleName },
     ...(options?.roles.filter((role) => role.slug !== person.roleSlug) ?? []),
   ];
+  const titleOptions = (options?.designations ?? []).filter(
+    (row) => !form.departmentId || !row.departmentId || row.departmentId === form.departmentId,
+  );
+  const selectedTitle = options?.designations.find((row) => row.id === form.designationId);
+  if (selectedTitle && !titleOptions.some((row) => row.id === selectedTitle.id)) {
+    titleOptions.unshift(selectedTitle);
+  }
 
   return (
     <div className="org-stack">
@@ -213,7 +220,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             Department
             <select
               value={form.departmentId}
-              onChange={(e) => set("departmentId", e.target.value)}
+              onChange={(e) => {
+                const departmentId = e.target.value;
+                const current = options?.designations.find((row) => row.id === form.designationId);
+                const keep = !current?.departmentId || current.departmentId === departmentId;
+                setForm((prev) => ({
+                  ...prev,
+                  departmentId,
+                  designationId: keep ? prev.designationId : "",
+                }));
+              }}
               disabled={!canEdit}
             >
               <option value="">Unassigned</option>
@@ -232,7 +248,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               disabled={!canEdit}
             >
               <option value="">Unassigned</option>
-              {options?.designations.map((row) => (
+              {titleOptions.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.name}
                 </option>

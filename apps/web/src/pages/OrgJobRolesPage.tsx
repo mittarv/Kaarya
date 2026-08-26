@@ -90,6 +90,7 @@ export default function OrgJobRolesPage({
   const dirty = name.trim() !== baseline;
   const searching = Boolean(needle);
   const usesPositions = Boolean(options?.usesJobPositions);
+  const orphanRoles = filtered.filter((role) => !role.departmentId);
 
   const openCreate = (parent: Parent) => {
     setModal({ mode: "create", parent });
@@ -291,67 +292,80 @@ export default function OrgJobRolesPage({
                   {departmentOpen ? (
                     <div className="struct-accordion-body">
                       {usesPositions ? (
-                        departmentPositions.length === 0 ? (
-                          <div className="empty-state">
-                            <p>No job positions configured for this department.</p>
-                            {canManage ? (
-                              <Button variant="ghost" onClick={onConfigurePositions}>
-                                Configure job positions
-                              </Button>
-                            ) : null}
-                          </div>
-                        ) : (
-                          departmentPositions
-                            .filter((position) => {
-                              if (!searching) {
-                                return true;
-                              }
-                              return filtered.some((role) => role.jobPositionId === position.id);
-                            })
-                            .map((position) => {
-                              const positionOpen = searching || expandedPositions[position.id];
-                              const positionRoles = filtered.filter(
-                                (role) => role.jobPositionId === position.id,
-                              );
-                              const parent: Parent = { department, position };
-                              return (
-                                <section key={position.id} className="struct-accordion">
-                                  <button
-                                    type="button"
-                                    className="struct-accordion-head"
-                                    onClick={() =>
-                                      setExpandedPositions((current) => ({
-                                        ...current,
-                                        [position.id]: !positionOpen,
-                                      }))
-                                    }
-                                    aria-expanded={positionOpen}
-                                  >
-                                    <strong>
-                                      {position.name} ({positionRoles.length})
-                                    </strong>
-                                    <span>{positionOpen ? "Hide" : "Show"}</span>
-                                  </button>
-                                  {positionOpen ? (
-                                    <div className="struct-accordion-body">
-                                      {positionRoles.length === 0 ? (
-                                        <p className="empty-state">No job roles configured.</p>
-                                      ) : (
-                                        <ul className="struct-child-list">
-                                          {positionRoles.map((role) => roleRow(role, parent))}
-                                        </ul>
-                                      )}
-                                      {canManage ? (
-                                        <Button variant="ghost" onClick={() => openCreate(parent)}>
-                                          Create job role
-                                        </Button>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </section>
-                              );
-                            })
-                        )
+                        <>
+                          {departmentRoles.length ? (
+                            <>
+                              <p className="hint">Department-level roles</p>
+                              <ul className="struct-child-list">
+                                {departmentRoles.map((role) => roleRow(role, parentForDepartment))}
+                              </ul>
+                            </>
+                          ) : null}
+                          {departmentPositions.length === 0 ? (
+                            <div className="empty-state">
+                              <p>No job positions configured for this department.</p>
+                              {canManage ? (
+                                <Button variant="ghost" onClick={onConfigurePositions}>
+                                  Configure job positions
+                                </Button>
+                              ) : null}
+                            </div>
+                          ) : (
+                            departmentPositions
+                              .filter((position) => {
+                                if (!searching) {
+                                  return true;
+                                }
+                                return filtered.some((role) => role.jobPositionId === position.id);
+                              })
+                              .map((position) => {
+                                const positionOpen = searching || expandedPositions[position.id];
+                                const positionRoles = filtered.filter(
+                                  (role) => role.jobPositionId === position.id,
+                                );
+                                const parent: Parent = { department, position };
+                                return (
+                                  <section key={position.id} className="struct-accordion">
+                                    <button
+                                      type="button"
+                                      className="struct-accordion-head"
+                                      onClick={() =>
+                                        setExpandedPositions((current) => ({
+                                          ...current,
+                                          [position.id]: !positionOpen,
+                                        }))
+                                      }
+                                      aria-expanded={positionOpen}
+                                    >
+                                      <strong>
+                                        {position.name} ({positionRoles.length})
+                                      </strong>
+                                      <span>{positionOpen ? "Hide" : "Show"}</span>
+                                    </button>
+                                    {positionOpen ? (
+                                      <div className="struct-accordion-body">
+                                        {positionRoles.length === 0 ? (
+                                          <p className="empty-state">No job roles configured.</p>
+                                        ) : (
+                                          <ul className="struct-child-list">
+                                            {positionRoles.map((role) => roleRow(role, parent))}
+                                          </ul>
+                                        )}
+                                        {canManage ? (
+                                          <Button
+                                            variant="ghost"
+                                            onClick={() => openCreate(parent)}
+                                          >
+                                            Create job role
+                                          </Button>
+                                        ) : null}
+                                      </div>
+                                    ) : null}
+                                  </section>
+                                );
+                              })
+                          )}
+                        </>
                       ) : (
                         <>
                           {departmentRoles.length === 0 ? (
@@ -374,6 +388,21 @@ export default function OrgJobRolesPage({
               );
             })
         : null}
+
+      {orphanRoles.length ? (
+        <section className="struct-accordion">
+          <div className="struct-accordion-head">
+            <strong>Unassigned job roles</strong>
+          </div>
+          <div className="struct-accordion-body">
+            <ul className="struct-child-list">
+              {orphanRoles.map((role) =>
+                roleRow(role, { department: { id: "", name: "Unassigned" } }),
+              )}
+            </ul>
+          </div>
+        </section>
+      ) : null}
 
       {modal ? (
         <div className="guide-overlay" role="presentation" onClick={closeModal}>

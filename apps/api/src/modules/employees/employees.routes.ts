@@ -327,6 +327,7 @@ employeesRouter.get(
           id: true,
           name: true,
           departmentId: true,
+          jobPositionId: true,
           salaryGradeId: true,
           description: true,
         },
