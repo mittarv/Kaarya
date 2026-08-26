@@ -262,7 +262,12 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
     return;
   }
 
-  if (await nameTaken(req.organizationId!, role.parentKey, parsed.values.nameKey, role.id)) {
+  const parentKey =
+    role.jobPositionId || role.departmentId
+      ? jobRoleParentKey(role.departmentId || "", role.jobPositionId)
+      : role.parentKey;
+
+  if (await nameTaken(req.organizationId!, parentKey, parsed.values.nameKey, role.id)) {
     res.status(409).json({
       success: false,
       message: JOB_ROLE_MESSAGES.duplicate,
@@ -274,10 +279,11 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
   try {
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.designation.update({
-        where: { id: role.id },
+        where: { id: role.id, organizationId: req.organizationId },
         data: {
           name: parsed.values!.name,
           nameKey: parsed.values!.nameKey,
+          parentKey,
           updatedByUserId: req.user!.id,
         },
         include: roleInclude,
@@ -331,7 +337,9 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.designation.delete({ where: { id: role.id } });
+      await tx.designation.delete({
+        where: { id: role.id, organizationId: req.organizationId },
+      });
       await writeAuditLog(tx, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
