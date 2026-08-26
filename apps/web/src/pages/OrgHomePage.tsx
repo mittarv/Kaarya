@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { readUser } from "../lib/auth";
+import { readUser, logout } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import type {
@@ -39,6 +39,7 @@ const can = (permissions: string[] | undefined, permission: string) =>
 
 export default function OrgHomePage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const user = readUser();
   const rest = location.pathname.replace(/^\/app\/?/, "");
   const parts = rest ? rest.split("/").filter(Boolean) : [];
@@ -47,6 +48,8 @@ export default function OrgHomePage() {
   const personId = section === "people" && parts[1] && parts[1] !== "invite" ? parts[1] : undefined;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
+  const [accessDirty, setAccessDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<string | null>(null);
 
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
@@ -66,6 +69,17 @@ export default function OrgHomePage() {
       setError(err instanceof Error ? err.message : "Could not load workspace."),
     );
   }, [user?.colorScheme, user?.memberships?.[0]?.organization.id]);
+
+  const allowNav = useCallback(
+    (to: string) => {
+      if (section === "access" && accessDirty && to !== location.pathname) {
+        setPendingLeave(to);
+        return false;
+      }
+      return true;
+    },
+    [accessDirty, location.pathname, section],
+  );
 
   const permissions = workspace?.permissions || [];
   const needed = SECTION_PERMISSION[section];
@@ -95,7 +109,6 @@ export default function OrgHomePage() {
     locked: true as const,
     children: extraNav,
   };
-  const nav = extraNav.map((item) => ({ to: item.to, label: item.name }));
 
   return (
     <OrgShell
@@ -114,14 +127,18 @@ export default function OrgHomePage() {
               .join(" ") || user.email
           : undefined
       }
-      nav={nav}
       mySpace={mySpace}
+      onNavigate={allowNav}
     >
       {error ? <p className="error">{error}</p> : null}
       {!workspace ? <p className="hint">Loading workspace…</p> : null}
       {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {workspace && section === "access" ? (
-        <OrgAccessPage permissions={permissions} onError={setError} />
+        <OrgAccessPage
+          permissions={permissions}
+          onError={setError}
+          onDirtyChange={setAccessDirty}
+        />
       ) : null}
       {workspace && section === "leave" ? (
         <OrgPlaceholderPage
@@ -172,6 +189,45 @@ export default function OrgHomePage() {
       ) : null}
       {workspace && section === "people" && !personId && !inviteId ? (
         <PeopleTab permissions={permissions} onError={setError} />
+      ) : null}
+      {pendingLeave ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="access-leave-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="access-leave-title">Unsaved changes</h2>
+            </div>
+            <p>You have unsaved changes. Are you sure you want to leave?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setPendingLeave(null)}>
+                Continue Editing
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  const to = pendingLeave;
+                  setPendingLeave(null);
+                  setAccessDirty(false);
+                  if (to === "/login") {
+                    logout();
+                    navigate("/login");
+                    return;
+                  }
+                  if (to) {
+                    navigate(to);
+                  }
+                }}
+              >
+                Discard Changes
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </OrgShell>
   );
@@ -547,8 +603,9 @@ function PeopleTab({
           <div className="god-section-head">
             <h2>Onboard someone</h2>
             <p className="hint">
-              Admin can invite HR, finance, managers, or employees. HR can invite employees. System
-              access role is what they can do in HRMS — not their job role.
+              Admin can invite Super Admin, HR, finance, managers, or employees. Super Admin is
+              protected: the last person who can manage access cannot be removed. HR can invite
+              employees. System access role is what they can do in HRMS — not their job role.
             </p>
           </div>
           <label>

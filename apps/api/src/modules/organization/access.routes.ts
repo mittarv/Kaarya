@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { buildNavigation, serializeAccessCatalog } from "../../lib/access-catalog.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { PROTECTED_ROLE_SLUG, seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -32,16 +33,6 @@ const loadRole = (organizationId: string, roleId: string) =>
     where: { id: roleId, organizationId },
     include: { permissions: true },
   });
-
-const otherRoleHasAccessManage = async (organizationId: string, excludeRoleId: string) => {
-  const count = await prisma.orgRolePermission.count({
-    where: {
-      permission: "roles.manage",
-      role: { organizationId, id: { not: excludeRoleId } },
-    },
-  });
-  return count > 0;
-};
 
 accessRouter.get("/", ...accessAdmin, async (req: AuthedRequest, res) => {
   await seedOrgRoles(prisma, req.organizationId!);
@@ -107,7 +98,11 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
   }
 
   const nextHasManage = parsed.values.permissions.includes("roles.manage");
-  if (!nextHasManage && !(await otherRoleHasAccessManage(req.organizationId!, role.id))) {
+  if (
+    await wouldLeaveNoAccessManager(prisma, req.organizationId!, {
+      roleSlugHasManage: { slug: role.slug, hasManage: nextHasManage },
+    })
+  ) {
     res.status(400).json({
       success: false,
       message: ACCESS_MESSAGES.lockout,

@@ -205,7 +205,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             <select
               value={form.roleSlug}
               onChange={(e) => set("roleSlug", e.target.value)}
-              disabled={!canEdit || isAdmin}
+              disabled={!canEdit}
             >
               {roleChoices.map((role) => (
                 <option key={role.slug} value={role.slug}>

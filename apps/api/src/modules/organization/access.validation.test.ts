@@ -93,6 +93,23 @@ describe("validateAccessConfig", () => {
     );
   });
 
+  it("keeps TEAM scope when grants are sent as objects", () => {
+    const result = validateAccessConfig({
+      ...manager,
+      permissions: [
+        { id: "leave.view", scope: "TEAM" },
+        { id: "leave.approve", scope: "TEAM" },
+      ],
+    });
+    expect(result.fields).toEqual({});
+    expect(result.values?.grants.find((row) => row.permission === "leave.view")?.scope).toBe(
+      "TEAM",
+    );
+    expect(result.values?.grants.find((row) => row.permission === "leave.approve")?.scope).toBe(
+      "TEAM",
+    );
+  });
+
   it("rejects an invalid scope", () => {
     const result = validateAccessConfig({
       ...manager,

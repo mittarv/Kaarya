@@ -13,6 +13,7 @@ type Props = {
   userName?: string;
   nav?: OrgNavItem[];
   mySpace?: NavigationItem | null;
+  onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
 
@@ -22,9 +23,16 @@ export default function OrgShell({
   userName,
   nav = [],
   mySpace,
+  onNavigate,
   children,
 }: Props) {
   const navigate = useNavigate();
+  const go = (to: string, action: () => void) => {
+    if (onNavigate && !onNavigate(to)) {
+      return;
+    }
+    action();
+  };
 
   return (
     <div className="app-shell org-workspace">
@@ -36,10 +44,12 @@ export default function OrgShell({
             {userName ? <span className="app-user">{userName}</span> : null}
             <Button
               variant="ghost"
-              onClick={() => {
-                logout();
-                navigate("/login");
-              }}
+              onClick={() =>
+                go("/login", () => {
+                  logout();
+                  navigate("/login");
+                })
+              }
             >
               Sign out
             </Button>
@@ -49,13 +59,18 @@ export default function OrgShell({
       <div className="org-body">
         {nav.length || mySpace ? (
           <nav className="org-nav" aria-label="Organization">
-            {mySpace ? <MySpaceNav item={mySpace} /> : null}
+            {mySpace ? <MySpaceNav item={mySpace} onNavigate={onNavigate} /> : null}
             {nav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) => (isActive ? "is-on" : "")}
+                onClick={(event) => {
+                  if (onNavigate && !onNavigate(item.to)) {
+                    event.preventDefault();
+                  }
+                }}
               >
                 {item.label}
               </NavLink>
@@ -68,7 +83,13 @@ export default function OrgShell({
   );
 }
 
-function MySpaceNav({ item }: { item: NavigationItem }) {
+function MySpaceNav({
+  item,
+  onNavigate,
+}: {
+  item: NavigationItem;
+  onNavigate?: (to: string) => boolean;
+}) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const openTimer = useRef<number>(0);
@@ -117,6 +138,11 @@ function MySpaceNav({ item }: { item: NavigationItem }) {
         className={({ isActive }) => (isActive ? "is-on" : "")}
         aria-haspopup="menu"
         aria-expanded={open}
+        onClick={(event) => {
+          if (onNavigate && !onNavigate(item.to)) {
+            event.preventDefault();
+          }
+        }}
         onFocus={scheduleOpen}
         onBlur={(event) => {
           if (!wrapRef.current?.contains(event.relatedTarget as Node)) {
@@ -133,7 +159,13 @@ function MySpaceNav({ item }: { item: NavigationItem }) {
             to={child.to}
             end={child.to === "/app"}
             role="menuitem"
-            onClick={() => setOpen(false)}
+            onClick={(event) => {
+              if (onNavigate && !onNavigate(child.to)) {
+                event.preventDefault();
+                return;
+              }
+              setOpen(false);
+            }}
             onFocus={() => {
               window.clearTimeout(closeTimer.current);
               setOpen(true);

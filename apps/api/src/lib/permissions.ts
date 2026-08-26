@@ -130,18 +130,9 @@ export const seedOrgRoles = async (
       });
     }
 
-    const granted = await tx.orgRolePermission.findMany({
-      where: { roleId: role.id },
-      select: { permission: true },
-    });
-    const have = new Set(granted.map((row) => row.permission));
-    const shouldFill = !existing || template.slug === PROTECTED_ROLE_SLUG;
-    const missing = shouldFill
-      ? template.permissions.filter((permission) => !have.has(permission))
-      : [];
-    if (missing.length) {
+    if (!existing && template.permissions.length) {
       await tx.orgRolePermission.createMany({
-        data: missing.map((permission) => ({
+        data: template.permissions.map((permission) => ({
           roleId: role.id,
           permission,
           scope: seedScope(template, permission),
@@ -153,9 +144,7 @@ export const seedOrgRoles = async (
 
 export const assignableRoleSlugs = (permissions: string[]) => {
   if (permissions.includes("roles.manage")) {
-    return ROLE_TEMPLATES.filter((role) => role.slug !== PROTECTED_ROLE_SLUG).map(
-      (role) => role.slug,
-    );
+    return ROLE_TEMPLATES.map((role) => role.slug);
   }
   if (permissions.includes("people.invite")) {
     return ["employee"];
