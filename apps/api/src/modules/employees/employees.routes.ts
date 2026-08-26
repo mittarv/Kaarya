@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
-import { assignableRoleSlugs, ROLE_TEMPLATES } from "../../lib/permissions.js";
+import { assignableRoleSlugs, seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { sendMail } from "../notifications/mailer.js";
@@ -338,14 +338,25 @@ employeesRouter.get(
         orderBy: { name: "asc" },
       }),
     ]);
-    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+    await seedOrgRoles(prisma, req.organizationId!);
+    const allowed = assignableRoleSlugs(req.permissions || []);
+    const roles = await prisma.orgRole.findMany({
+      where: { organizationId: req.organizationId, slug: { in: allowed } },
+    });
+    const order = ["hr", "finance", "manager", "employee"];
+    const sortedRoles = roles.toSorted(
+      (a, b) =>
+        (order.indexOf(a.slug) === -1 ? 99 : order.indexOf(a.slug)) -
+          (order.indexOf(b.slug) === -1 ? 99 : order.indexOf(b.slug)) ||
+        a.name.localeCompare(b.name),
+    );
     res.json({
       success: true,
       data: {
-        roles: ROLE_TEMPLATES.filter((role) => allowed.includes(role.slug)).map((role) => ({
+        roles: sortedRoles.map((role) => ({
           slug: role.slug,
           name: role.name,
-          description: role.description,
+          description: role.description || "",
         })),
         departments,
         designations,
@@ -372,7 +383,7 @@ employeesRouter.post(
       return;
     }
 
-    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+    const allowed = assignableRoleSlugs(req.permissions || []);
     const roleSlug = parsed.data.roleSlug || "employee";
     if (!allowed.includes(roleSlug)) {
       res
@@ -469,7 +480,7 @@ employeesRouter.patch(
 
     let roleSlug = invite.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== invite.roleSlug) {
-      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+      const allowed = assignableRoleSlugs(req.permissions || []);
       if (!allowed.includes(parsed.data.roleSlug)) {
         res.status(403).json({ success: false, message: "You cannot assign that role." });
         return;
@@ -678,7 +689,7 @@ employeesRouter.patch(
           .json({ success: false, message: "The organization admin role cannot be changed here." });
         return;
       }
-      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+      const allowed = assignableRoleSlugs(req.permissions || []);
       if (!allowed.includes(parsed.data.roleSlug)) {
         res.status(403).json({ success: false, message: "You cannot assign that role." });
         return;
