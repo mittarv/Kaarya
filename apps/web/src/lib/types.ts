@@ -68,7 +68,67 @@ export type Workspace = {
   organization: Organization;
   modules: HrmsModule[];
   catalog?: HrmsModule[];
+  access?: MeAccess;
   stats: WorkspaceStats;
+};
+
+export type AccessRole = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  protected: boolean;
+  updatedAt: string;
+};
+
+export type AccessCatalog = {
+  scopes: Array<{ id: string; name: string }>;
+  modules: Array<{ id: string; name: string; description: string; locked: boolean }>;
+  features: Array<{
+    id: string;
+    moduleId: string;
+    name: string;
+    description: string;
+    locked: boolean;
+    route: string;
+    defaultScope: string;
+  }>;
+  permissions: Array<{
+    id: string;
+    featureId: string;
+    name: string;
+    action: string;
+    locked: boolean;
+  }>;
+};
+
+export type AccessGrant = { permission: string; scope: string };
+
+export type AccessConfig = {
+  modules: string[];
+  features: string[];
+  permissions: string[];
+  grants: AccessGrant[];
+};
+
+export type AccessRoleConfig = AccessConfig & { role: AccessRole };
+
+export type NavigationChild = { id: string; name: string; to: string };
+
+export type NavigationItem = {
+  id: string;
+  name: string;
+  to: string;
+  locked?: boolean;
+  children?: NavigationChild[];
+};
+
+export type MeAccess = AccessConfig & {
+  role: string;
+  roleDetail: { id: string; slug: string; name: string };
+  catalog: AccessCatalog;
+  navigation: NavigationItem[];
 };
 
 export type PersonSummary = {

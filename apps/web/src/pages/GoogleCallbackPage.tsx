@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { acceptSession, completeGoogleLogin } from "../lib/auth";
 
@@ -6,6 +6,7 @@ export default function GoogleCallbackPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [error, setError] = useState("");
+  const exchanging = useRef(false);
 
   useEffect(() => {
     const googleError = params.get("error");
@@ -19,11 +20,16 @@ export default function GoogleCallbackPage() {
       setError("Google sign-in did not return a code.");
       return;
     }
+    if (exchanging.current) {
+      return;
+    }
+    exchanging.current = true;
     void completeGoogleLogin(code, state)
       .then((body) => {
         navigate(acceptSession(body.data.token, body.data.user), { replace: true });
       })
       .catch((err: unknown) => {
+        exchanging.current = false;
         setError(err instanceof Error ? err.message : "Google sign-in failed.");
       });
   }, [navigate, params]);
