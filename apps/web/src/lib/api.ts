@@ -11,19 +11,28 @@ type ApiErrorBody = {
   message?: string;
   code?: string;
   field?: string;
+  fields?: Record<string, string>;
 };
 
 export class ApiError extends Error {
   status: number;
   code?: string;
   field?: string;
+  fields?: Record<string, string>;
 
-  constructor(message: string, status: number, code?: string, field?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    field?: string,
+    fields?: Record<string, string>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.field = field;
+    this.fields = fields;
   }
 }
 
@@ -61,7 +70,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? "Something went wrong. Please try again."
           : errorBody.message || "Request failed.";
-    throw new ApiError(message, response.status, errorBody.code, errorBody.field);
+    throw new ApiError(message, response.status, errorBody.code, errorBody.field, errorBody.fields);
   }
 
   return body as T;

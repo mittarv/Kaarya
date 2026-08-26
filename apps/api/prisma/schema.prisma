@@ -18,6 +18,17 @@ enum InviteKind {
   EMPLOYEE
 }
 
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CompanyAddressType {
+  REGISTERED_OFFICE
+  HEADQUARTERS
+  CORPORATE
+}
+
 model SetupState {
   id          Int       @id @default(1)
   completed   Boolean   @default(false)
@@ -58,6 +69,8 @@ model User {
   memberships           Membership[]
   invitesSent           Invite[]       @relation("InviteSender")
   organizationsCreated  Organization[] @relation("OrganizationCreator")
+  companiesCreated      Company[]      @relation("CompanyCreator")
+  companiesUpdated      Company[]      @relation("CompanyUpdater")
 
   @@map("hrms_ce_users")
 }
@@ -94,7 +107,7 @@ model Organization {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  createdBy    User?               @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdBy    User?                @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   memberships  Membership[]
   modules      OrganizationModule[]
   invites      Invite[]
@@ -102,6 +115,8 @@ model Organization {
   salaryGrades SalaryGrade[]
   designations Designation[]
   roles        OrgRole[]
+  companies    Company[]
+  auditLogs    AuditLog[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -295,6 +310,67 @@ model Designation {
   @@unique([organizationId, name])
   @@index([organizationId])
   @@map("hrms_ce_designations")
+}
+
+model Company {
+  id                String        @id @default(uuid())
+  organizationId    String
+  name              String
+  logoUrl           String?       @db.VarChar(512)
+  parentCompanyName String?
+  status            CompanyStatus @default(ACTIVE)
+  createdByUserId   String?
+  updatedByUserId   String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  addresses    CompanyAddress[]
+  createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("hrms_ce_companies")
+}
+
+model CompanyAddress {
+  id          String             @id @default(uuid())
+  companyId   String
+  addressType CompanyAddressType
+  addressLine String             @db.VarChar(500)
+  country     String             @db.VarChar(2)
+  state       String?
+  city        String?
+  postalCode  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, addressType])
+  @@index([companyId])
+  @@map("hrms_ce_company_addresses")
+}
+
+model AuditLog {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  actorUserId    String?
+  actorName      String
+  action         String
+  resourceType   String
+  resourceId     String
+  changedFields  Json
+  previousValues Json
+  updatedValues  Json
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([resourceType, resourceId])
+  @@map("hrms_ce_audit_logs")
 }
 
 /// ISO countries for company profile country / currency / timezone pickers.

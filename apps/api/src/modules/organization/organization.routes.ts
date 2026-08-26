@@ -16,6 +16,7 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middleware/auth.js";
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail } from "../notifications/mailer.js";
+import { ensureDefaultCompany } from "./company.provision.js";
 
 const organizationRouter = Router();
 
@@ -152,6 +153,11 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     });
 
     await seedOrgRoles(tx, organization.id);
+    await ensureDefaultCompany(tx, {
+      organizationId: organization.id,
+      name,
+      createdByUserId: req.user!.id,
+    });
 
     const token = createInviteToken();
     await tx.invite.create({
