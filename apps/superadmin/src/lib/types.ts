@@ -159,11 +159,29 @@ export type PeopleOptions = {
   salaryGrades: SalaryGrade[];
 };
 
+export type DepartmentHead = {
+  id: string;
+  name: string;
+  title: string | null;
+  employmentStatus?: string;
+};
+
 export type Department = {
   id: string;
   name: string;
-  code: string | null;
-  description: string | null;
+  code?: string | null;
+  description?: string | null;
+  companyId?: string;
+  company?: { id: string; name: string } | null;
+  headEmployeeId?: string | null;
+  head?: DepartmentHead | null;
+};
+
+export type JobPosition = {
+  id: string;
+  name: string;
+  departmentId: string;
+  department?: { id: string; name: string } | null;
 };
 
 export type SalaryGrade = {
@@ -179,9 +197,11 @@ export type SalaryGrade = {
 export type Designation = {
   id: string;
   name: string;
-  description: string | null;
-  departmentId: string | null;
-  salaryGradeId: string | null;
-  department?: Department | null;
-  salaryGrade?: SalaryGrade | null;
+  description?: string | null;
+  departmentId?: string | null;
+  jobPositionId?: string | null;
+  salaryGradeId?: string | null;
+  department?: { id: string; name: string } | null;
+  jobPosition?: { id: string; name: string } | null;
+  salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };

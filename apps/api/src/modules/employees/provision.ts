@@ -1,7 +1,8 @@
+import { LOCKED_PERMISSION_IDS } from "../../lib/access-catalog.js";
 import { badRequest } from "../../lib/errors.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
-  ALL_PERMISSIONS,
+  PERMISSIONS,
   ROLE_TEMPLATES,
   seedOrgRoles,
   type Permission,
@@ -239,15 +240,18 @@ export const permissionsForRole = async (
   organizationId: string,
   roleSlug: string,
 ): Promise<Permission[]> => {
-  if (roleSlug === "org_admin") {
-    return ALL_PERMISSIONS;
-  }
   await seedOrgRoles(prisma, organizationId);
   const role = await prisma.orgRole.findUnique({
     where: { organizationId_slug: { organizationId, slug: roleSlug } },
     include: { permissions: true },
   });
-  return (role?.permissions.map((row) => row.permission).filter(Boolean) ?? []) as Permission[];
+  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
+  for (const row of role?.permissions ?? []) {
+    granted.add(row.permission);
+  }
+  return [...granted].filter((permission) =>
+    (PERMISSIONS as readonly string[]).includes(permission),
+  ) as Permission[];
 };
 
 export const roleLabel = (slug: string) =>

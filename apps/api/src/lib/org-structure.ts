@@ -38,7 +38,13 @@ export const resolveOrgStructureIds = async (
     return { ok: false as const, message: "That department is not in this organization." };
   }
   if (designationId && !designation) {
-    return { ok: false as const, message: "That job title is not in this organization." };
+    return { ok: false as const, message: "That job role is not in this organization." };
+  }
+  if (designation?.departmentId && departmentId && designation.departmentId !== departmentId) {
+    return {
+      ok: false as const,
+      message: "That job role does not belong to the selected department.",
+    };
   }
   if (salaryGradeId && !salaryGrade) {
     return { ok: false as const, message: "That salary level is not in this organization." };

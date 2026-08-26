@@ -1524,7 +1524,7 @@ textarea[aria-invalid="true"] {
 .org-nav {
   display: flex;
   gap: 0.4rem;
-  overflow-x: auto;
+  overflow: visible;
   padding-bottom: 0.15rem;
 }
 
@@ -1840,6 +1840,11 @@ textarea[aria-invalid="true"] {
     border-radius: 0.9rem;
   }
 
+  .org-nav-panel {
+    top: 0;
+    left: calc(100% + 0.45rem);
+  }
+
   .org-tool-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2042,4 +2047,240 @@ textarea[aria-invalid="true"] {
   .company-card-actions .btn {
     width: 100%;
   }
+}
+
+.struct-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.struct-search {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.struct-search input {
+  width: 100%;
+}
+
+.struct-table-wrap {
+  overflow-x: auto;
+}
+
+.struct-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.struct-table th,
+.struct-table td {
+  text-align: left;
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.struct-table th {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.department-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.head-picker {
+  position: relative;
+}
+
+.head-picker-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--navy) 16%, transparent);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.head-picker-list button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.7rem;
+  cursor: pointer;
+  color: var(--navy);
+}
+
+.head-picker-list button:hover,
+.head-picker-list button.is-on {
+  background: color-mix(in srgb, var(--teal) 14%, white);
+}
+
+.head-picker-list .is-empty {
+  padding: 0.65rem 0.7rem;
+  color: var(--muted);
+}
+
+.struct-accordion {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.struct-accordion-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  background: color-mix(in srgb, var(--cream) 55%, white);
+  font: inherit;
+  font-weight: 700;
+  color: var(--navy);
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+}
+
+.struct-accordion-head span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.struct-accordion-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem 1rem;
+}
+
+.struct-child-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.struct-child-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.struct-child-list li:last-child {
+  border-bottom: 0;
+}
+
+.org-nav-flyout {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.org-nav-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 30;
+  min-width: 15rem;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.45rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--navy) 18%, transparent);
+}
+
+.org-nav-panel[hidden] {
+  display: none;
+}
+
+.access-role-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.access-config {
+  display: grid;
+  gap: 1rem;
+}
+
+.access-config fieldset {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.access-config legend {
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.access-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.access-check-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.35rem 0.15rem;
+}
+
+.access-check-list span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.access-check-list em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.access-shortcut-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-shortcut-grid .org-tool-card {
+  text-decoration: none;
+  color: inherit;
+  display: grid;
 }
