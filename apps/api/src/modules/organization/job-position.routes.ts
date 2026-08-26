@@ -199,7 +199,7 @@ jobPositionRouter.put("/:positionId", ...positionWrite, async (req: AuthedReques
   try {
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.jobPosition.update({
-        where: { id: position.id },
+        where: { id: position.id, organizationId: req.organizationId },
         data: {
           name: parsed.values!.name,
           nameKey: parsed.values!.nameKey,
@@ -259,7 +259,9 @@ jobPositionRouter.delete("/:positionId", ...positionWrite, async (req: AuthedReq
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.jobPosition.delete({ where: { id: position.id } });
+      await tx.jobPosition.delete({
+        where: { id: position.id, organizationId: req.organizationId },
+      });
       await writeAuditLog(tx, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
