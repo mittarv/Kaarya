@@ -22,14 +22,26 @@ export const countDepartmentDependencies = async (
 };
 
 export const countJobPositionDependencies = async (
-  _db: Db,
-  _organizationId: string,
-  _jobPositionId: string,
+  db: Db,
+  organizationId: string,
+  jobPositionId: string,
 ) => {
-  // Job roles attach to positions in HRMS-9. Until then a position has no children.
+  const jobRoles = await db.designation.count({ where: { organizationId, jobPositionId } });
   return {
-    jobRoles: 0,
+    jobRoles,
     employees: 0,
-    total: 0,
+    total: jobRoles,
+  };
+};
+
+export const countJobRoleDependencies = async (
+  db: Db,
+  organizationId: string,
+  designationId: string,
+) => {
+  const employees = await db.membership.count({ where: { organizationId, designationId } });
+  return {
+    employees,
+    total: employees,
   };
 };
