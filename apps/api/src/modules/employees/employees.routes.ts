@@ -1,10 +1,12 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
-import { assignableRoleSlugs, ROLE_TEMPLATES } from "../../lib/permissions.js";
+import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
+import { assignableRoleSlugs, seedOrgRoles } from "../../lib/permissions.js";
+import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { sendMail } from "../notifications/mailer.js";
@@ -12,6 +14,43 @@ import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./p
 
 const employeesRouter = Router();
 const optionalText = z.string().trim().max(191).optional().nullable();
+
+const resolveAssignableRole = async (
+  req: AuthedRequest,
+  res: Response,
+  currentSlug: string,
+  nextSlug: string | undefined,
+  holder: { membershipId?: string; inviteId?: string },
+) => {
+  if (!nextSlug || nextSlug === currentSlug) {
+    return currentSlug;
+  }
+  const granted = req.permissions || [];
+  if (
+    (currentSlug === "org_admin" || nextSlug === "org_admin") &&
+    !granted.includes("roles.manage")
+  ) {
+    res.status(403).json({ success: false, message: "You cannot assign that role." });
+    return null;
+  }
+  const allowed = assignableRoleSlugs(granted);
+  if (!allowed.includes(nextSlug)) {
+    res.status(403).json({ success: false, message: "You cannot assign that role." });
+    return null;
+  }
+  if (
+    await wouldLeaveNoAccessManager(prisma, req.organizationId!, {
+      treatMembershipAs: holder.membershipId
+        ? { id: holder.membershipId, roleSlug: nextSlug }
+        : undefined,
+      treatInviteAs: holder.inviteId ? { id: holder.inviteId, roleSlug: nextSlug } : undefined,
+    })
+  ) {
+    res.status(400).json({ success: false, message: ACCESS_MESSAGES.lockout });
+    return null;
+  }
+  return nextSlug;
+};
 const dateOnly = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -338,14 +377,25 @@ employeesRouter.get(
         orderBy: { name: "asc" },
       }),
     ]);
-    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+    await seedOrgRoles(prisma, req.organizationId!);
+    const allowed = assignableRoleSlugs(req.permissions || []);
+    const roles = await prisma.orgRole.findMany({
+      where: { organizationId: req.organizationId, slug: { in: allowed } },
+    });
+    const order = ["org_admin", "hr", "finance", "manager", "employee"];
+    const sortedRoles = roles.toSorted(
+      (a, b) =>
+        (order.indexOf(a.slug) === -1 ? 99 : order.indexOf(a.slug)) -
+          (order.indexOf(b.slug) === -1 ? 99 : order.indexOf(b.slug)) ||
+        a.name.localeCompare(b.name),
+    );
     res.json({
       success: true,
       data: {
-        roles: ROLE_TEMPLATES.filter((role) => allowed.includes(role.slug)).map((role) => ({
+        roles: sortedRoles.map((role) => ({
           slug: role.slug,
           name: role.name,
-          description: role.description,
+          description: role.description || "",
         })),
         departments,
         designations,
@@ -372,7 +422,7 @@ employeesRouter.post(
       return;
     }
 
-    const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
+    const allowed = assignableRoleSlugs(req.permissions || []);
     const roleSlug = parsed.data.roleSlug || "employee";
     if (!allowed.includes(roleSlug)) {
       res
@@ -469,12 +519,17 @@ employeesRouter.patch(
 
     let roleSlug = invite.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== invite.roleSlug) {
-      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-      if (!allowed.includes(parsed.data.roleSlug)) {
-        res.status(403).json({ success: false, message: "You cannot assign that role." });
+      const nextRole = await resolveAssignableRole(
+        req,
+        res,
+        invite.roleSlug,
+        parsed.data.roleSlug,
+        { inviteId: invite.id },
+      );
+      if (!nextRole) {
         return;
       }
-      roleSlug = parsed.data.roleSlug;
+      roleSlug = nextRole;
     }
 
     let email = invite.email;
@@ -665,25 +720,19 @@ employeesRouter.patch(
       return;
     }
 
-    if (membership.roleSlug === "org_admin" && req.membershipRole !== "org_admin") {
-      res.status(403).json({ success: false, message: "Only an admin can edit another admin." });
-      return;
-    }
-
     let nextRole = membership.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== membership.roleSlug) {
-      if (membership.roleSlug === "org_admin") {
-        res
-          .status(400)
-          .json({ success: false, message: "The organization admin role cannot be changed here." });
+      const resolved = await resolveAssignableRole(
+        req,
+        res,
+        membership.roleSlug,
+        parsed.data.roleSlug,
+        { membershipId: membership.id },
+      );
+      if (!resolved) {
         return;
       }
-      const allowed = assignableRoleSlugs(req.membershipRole || "", req.permissions || []);
-      if (!allowed.includes(parsed.data.roleSlug)) {
-        res.status(403).json({ success: false, message: "You cannot assign that role." });
-        return;
-      }
-      nextRole = parsed.data.roleSlug;
+      nextRole = resolved;
     }
 
     let employeeNumber =

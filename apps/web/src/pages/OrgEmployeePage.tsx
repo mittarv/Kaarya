@@ -146,8 +146,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Fill this in now even though they have not joined yet. Job, department, and tools are saved on the invite."
-              : "Employee ID, name, department, title, and role. Admin (CEO) can do everything HR can."}
+              ? "Fill this in now even though they have not joined yet. Job role, department, and tools are saved on the invite."
+              : "Employee ID, name, department, job role, and system access role. These stay separate — a job role never grants HRMS permissions."}
           </p>
         </div>
         <div className="grid-2">
@@ -201,11 +201,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             />
           </label>
           <label>
-            Role
+            System access role
             <select
               value={form.roleSlug}
               onChange={(e) => set("roleSlug", e.target.value)}
-              disabled={!canEdit || isAdmin}
+              disabled={!canEdit}
             >
               {roleChoices.map((role) => (
                 <option key={role.slug} value={role.slug}>
@@ -241,7 +241,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
             </select>
           </label>
           <label>
-            Job title
+            Job role
             <select
               value={form.designationId}
               onChange={(e) => set("designationId", e.target.value)}
