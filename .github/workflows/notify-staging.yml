@@ -1,0 +1,26 @@
+# Ping private ops when a commit lands on dev. Cluster names and secrets stay in hrms-ops.
+# Set repository secret OPS_DISPATCH_TOKEN (PAT that can dispatch on mittarv/hrms-ops).
+# If the secret is missing, this job no-ops so open-source clones are unaffected.
+
+name: Notify staging
+
+on:
+  push:
+    branches: [dev]
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch hrms-ops
+        env:
+          GH_TOKEN: ${{ secrets.OPS_DISPATCH_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "OPS_DISPATCH_TOKEN is not set; skip staging ping."
+            exit 0
+          fi
+          jq -n --arg sha "$SHA" \
+            '{event_type:"hrms-dev-merged",client_payload:{sha:$sha}}' \
+            | gh api --method POST repos/mittarv/hrms-ops/dispatches --input -
