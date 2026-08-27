@@ -71,10 +71,7 @@ export default function OrgJobRolesPage({
         roleCountsByDept.set(role.departmentId, (roleCountsByDept.get(role.departmentId) || 0) + 1);
       }
       if (role.jobPositionId) {
-        roleCountsByPos.set(
-          role.jobPositionId,
-          (roleCountsByPos.get(role.jobPositionId) || 0) + 1,
-        );
+        roleCountsByPos.set(role.jobPositionId, (roleCountsByPos.get(role.jobPositionId) || 0) + 1);
       }
     }
 
@@ -419,10 +416,7 @@ export default function OrgJobRolesPage({
                             </ul>
                           )}
                           {canManage ? (
-                            <Button
-                              variant="ghost"
-                              onClick={() => openCreate(parentForDepartment)}
-                            >
+                            <Button variant="ghost" onClick={() => openCreate(parentForDepartment)}>
                               Create job role
                             </Button>
                           ) : null}
