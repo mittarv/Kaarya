@@ -16,6 +16,7 @@ import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
+import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
 import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
 import OrgJobPositionsPage from "./OrgJobPositionsPage";
@@ -95,6 +96,18 @@ export default function OrgHomePage() {
   if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
     return <Navigate to="/app/onboard" replace />;
   }
+  if (workspace && workspace.role !== "org_admin" && workspace.profileComplete === false) {
+    if (section !== "complete-profile") {
+      return <Navigate to="/app/complete-profile" replace />;
+    }
+  }
+  if (
+    workspace &&
+    section === "complete-profile" &&
+    (workspace.role === "org_admin" || workspace.profileComplete !== false)
+  ) {
+    return <Navigate to="/app" replace />;
+  }
 
   const org = workspace?.organization;
   const extraNav = (workspace?.access?.navigation || [])
@@ -135,6 +148,9 @@ export default function OrgHomePage() {
       {error ? <p className="error">{error}</p> : null}
       {!workspace ? <p className="hint">Loading workspace…</p> : null}
       {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {workspace && section === "complete-profile" ? (
+        <OrgCompleteProfilePage onError={setError} />
+      ) : null}
       {workspace && section === "access" ? (
         <OrgAccessPage
           permissions={permissions}
@@ -555,10 +571,13 @@ function PeopleTab({
   permissions: string[];
   onError: (value: string) => void;
 }) {
-  const navigate = useNavigate();
   const canInvite = permissions.includes("people.invite");
   const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [employeeNumber, setEmployeeNumber] = useState("");
   const [roleSlug, setRoleSlug] = useState("employee");
+  const [departmentId, setDepartmentId] = useState("");
   const [notice, setNotice] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory>({ members: [], pendingInvites: [] });
@@ -576,6 +595,9 @@ function PeopleTab({
     ) {
       setRoleSlug(optionsBody.data.roles[0].slug);
     }
+    if (!departmentId && optionsBody.data.departments[0]) {
+      setDepartmentId(optionsBody.data.departments[0].id);
+    }
   };
 
   useEffect(() => {
@@ -589,15 +611,21 @@ function PeopleTab({
       "/api/org/employees/invite",
       {
         method: "POST",
-        body: JSON.stringify({ email, roleSlug }),
+        body: JSON.stringify({
+          email,
+          firstName,
+          lastName,
+          employeeNumber,
+          roleSlug,
+          departmentId,
+        }),
       },
     );
     setNotice(body.message);
     setEmail("");
-    if (body.data?.id) {
-      navigate(`/app/people/invite/${body.data.id}`);
-      return;
-    }
+    setFirstName("");
+    setLastName("");
+    setEmployeeNumber("");
     await load();
   }, onError);
 
@@ -608,28 +636,71 @@ function PeopleTab({
           <div className="god-section-head">
             <h2>Onboard someone</h2>
             <p className="hint">
-              Admin can invite Super Admin, HR, finance, managers, or employees. Super Admin is
-              protected: the last person who can manage access cannot be removed. HR can invite
-              employees. System access role is what they can do in HRMS — not their job role.
+              Invite with first name, last name, employee ID, system access role, and department.
+              Personal details are completed by the person after they join. Tool access comes from
+              their department — configure it under Structure → Departments.
             </p>
           </div>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label>
-            System access role
-            <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)}>
-              {(options?.roles.length
-                ? options.roles
-                : [{ slug: "employee", name: "Employee", description: "" }]
-              ).map((role) => (
-                <option key={role.slug} value={role.slug}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid-2">
+            <label>
+              First name
+              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+            </label>
+            <label>
+              Last name
+              <input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label>
+              Employee ID
+              <input
+                value={employeeNumber}
+                onChange={(e) => setEmployeeNumber(e.target.value)}
+                placeholder="EMP-0001"
+                required
+              />
+            </label>
+            <label>
+              Work email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label>
+              System access role
+              <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)} required>
+                {(options?.roles.length
+                  ? options.roles
+                  : [{ slug: "employee", name: "Employee", description: "" }]
+                ).map((role) => (
+                  <option key={role.slug} value={role.slug}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Department
+              <select
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                required
+              >
+                <option value="">Select department</option>
+                {(options?.departments || []).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {notice ? <p className="notice">{notice}</p> : null}
           <Button type="submit">Send invite</Button>
         </form>
@@ -637,8 +708,8 @@ function PeopleTab({
       <section className="card">
         <h2>People</h2>
         <p className="hint">
-          Open a person or a pending invite to edit employee ID, job role, system access role, and
-          tools.
+          Open a person to review job details. Pending invites only keep inviter-owned fields;
+          invitees finish personal details after login.
         </p>
         <ul className="org-list">
           {people.members.map((member) => (

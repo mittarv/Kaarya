@@ -80,6 +80,14 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
+  const draft = parseDraft(invite.draft);
+  const firstName = (draft.firstName || parsed.data.firstName).trim();
+  const lastName = (draft.lastName || parsed.data.lastName).trim();
+  if (!firstName || !lastName) {
+    res.status(400).json({ success: false, message: "First and last name are required." });
+    return;
+  }
+
   const colorScheme = buildColorScheme(parsed.data.colors);
 
   const user = await prisma.$transaction(async (tx) => {
@@ -90,9 +98,9 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         data: {
           email,
           passwordHash: await hashPassword(parsed.data.password!),
-          firstName: parsed.data.firstName.trim(),
-          lastName: parsed.data.lastName.trim(),
-          phone: parsed.data.phone?.trim() || null,
+          firstName,
+          lastName,
+          phone: parsed.data.phone?.trim() || draft.phone || null,
           colorScheme: colorScheme as Prisma.InputJsonValue,
         },
       }));
@@ -108,7 +116,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       userId: account.id,
       organizationId: invite.organizationId,
       roleSlug: invite.roleSlug,
-      draft: parseDraft(invite.draft),
+      draft,
     });
 
     await tx.invite.update({
@@ -124,7 +132,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
 
   if (invite.kind === "ORG_ADMIN") {
     await sendMail(email, "adminWelcome", {
-      firstName: parsed.data.firstName.trim(),
+      firstName,
       orgName: invite.organization.name,
       appUrl: env.appUrl,
     });

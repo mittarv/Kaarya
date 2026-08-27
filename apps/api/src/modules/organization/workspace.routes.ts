@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { isIndiaCountry } from "../../lib/country-catalog.js";
+import { resolveMemberTools } from "../../lib/member-tools.js";
+import {
+  isEmployeeProfileComplete,
+  missingEmployeeProfileFields,
+} from "../../lib/profile-completion.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
@@ -74,6 +79,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     gradeCount,
     designationCount,
     peopleCount,
+    membership,
     overrides,
   ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
@@ -83,6 +89,12 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     prisma.designation.count({ where: { organizationId } }),
     prisma.membership.count({ where: { organizationId } }),
     req.membershipId
+      ? prisma.membership.findUnique({
+          where: { id: req.membershipId },
+          include: { profile: true, user: { select: { phone: true } } },
+        })
+      : Promise.resolve(null),
+    req.membershipId
       ? prisma.membershipModule.findMany({ where: { membershipId: req.membershipId } })
       : Promise.resolve([]),
   ]);
@@ -91,17 +103,39 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     return;
   }
 
+  const departmentTools = membership?.departmentId
+    ? await prisma.departmentModule.findMany({ where: { departmentId: membership.departmentId } })
+    : [];
   const catalog = withCatalog(modules);
-  const overrideMap = new Map(overrides.map((row) => [row.moduleId, row.allowed]));
+  const tools = resolveMemberTools({
+    roleSlug: req.membershipRole || "employee",
+    orgModules: modules,
+    membershipOverrides: overrides,
+    departmentTools: departmentTools.length ? departmentTools : null,
+  });
   const canManageTools = (req.permissions || []).includes("tools.manage");
   const visible = canManageTools
     ? catalog
     : catalog.filter((module) => {
-        if (module.employeeLocked) return false;
-        if (overrideMap.has(module.id)) return Boolean(overrideMap.get(module.id));
-        return module.employeeAccess;
+        const tool = tools.find((row) => row.id === module.id);
+        return Boolean(tool?.allowed);
       });
   const access = await currentAccess(req);
+  const profileComplete =
+    req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
+  const missingProfileFields =
+    profileComplete || !membership
+      ? []
+      : missingEmployeeProfileFields({
+          phone: membership.user.phone,
+          dateOfBirth: membership.profile?.dateOfBirth,
+          gender: membership.profile?.gender,
+          addressLine1: membership.profile?.addressLine1,
+          city: membership.profile?.city,
+          country: membership.profile?.country,
+          emergencyContactName: membership.profile?.emergencyContactName,
+          emergencyContactPhone: membership.profile?.emergencyContactPhone,
+        });
   res.json({
     success: true,
     data: {
@@ -111,6 +145,8 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       modules: visible,
       catalog: canManageTools ? catalog : visible,
       access,
+      profileComplete,
+      missingProfileFields,
       stats: {
         departments: departmentCount,
         salaryGrades: gradeCount,
@@ -123,6 +159,173 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
 workspaceRouter.get("/me/access", ...member, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: await currentAccess(req) });
+});
+
+workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    include: { profile: true, user: true },
+  });
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+  const fields = {
+    phone: membership.user.phone,
+    dateOfBirth: membership.profile?.dateOfBirth,
+    gender: membership.profile?.gender,
+    nationality: membership.profile?.nationality,
+    maritalStatus: membership.profile?.maritalStatus,
+    personalEmail: membership.profile?.personalEmail,
+    bloodGroup: membership.profile?.bloodGroup,
+    emergencyContactName: membership.profile?.emergencyContactName,
+    emergencyContactPhone: membership.profile?.emergencyContactPhone,
+    emergencyContactRelation: membership.profile?.emergencyContactRelation,
+    addressLine1: membership.profile?.addressLine1,
+    addressLine2: membership.profile?.addressLine2,
+    city: membership.profile?.city,
+    state: membership.profile?.state,
+    postalCode: membership.profile?.postalCode,
+    country: membership.profile?.country,
+  };
+  res.json({
+    success: true,
+    data: {
+      firstName: membership.user.firstName,
+      lastName: membership.user.lastName,
+      email: membership.user.email,
+      employeeNumber: membership.employeeNumber,
+      roleSlug: membership.roleSlug,
+      profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
+      missingFields: missingEmployeeProfileFields({
+        phone: fields.phone,
+        dateOfBirth: fields.dateOfBirth,
+        gender: fields.gender,
+        addressLine1: fields.addressLine1,
+        city: fields.city,
+        country: fields.country,
+        emergencyContactName: fields.emergencyContactName,
+        emergencyContactPhone: fields.emergencyContactPhone,
+      }),
+      profile: {
+        ...fields,
+        dateOfBirth: fields.dateOfBirth ? fields.dateOfBirth.toISOString().slice(0, 10) : null,
+      },
+    },
+  });
+});
+
+const employeeSelfProfileSchema = z.object({
+  phone: z.string().trim().min(1).max(191),
+  dateOfBirth: z.string().trim().min(1),
+  gender: z.string().trim().min(1).max(64),
+  nationality: optionalText,
+  maritalStatus: optionalText,
+  personalEmail: optionalText,
+  bloodGroup: optionalText,
+  emergencyContactName: z.string().trim().min(1).max(191),
+  emergencyContactPhone: z.string().trim().min(1).max(191),
+  emergencyContactRelation: optionalText,
+  addressLine1: z.string().trim().min(1).max(191),
+  addressLine2: optionalText,
+  city: z.string().trim().min(1).max(191),
+  state: optionalText,
+  postalCode: optionalText,
+  country: z.string().trim().min(1).max(191),
+});
+
+workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  const parsed = employeeSelfProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: "Please complete all required personal details.",
+      fields: Object.fromEntries(
+        parsed.error.issues.map((issue) => [String(issue.path[0] || "form"), issue.message]),
+      ),
+    });
+    return;
+  }
+
+  const membership = await prisma.membership.findUnique({ where: { id: req.membershipId } });
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+
+  const values = parsed.data;
+  const dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
+  if (Number.isNaN(dateOfBirth.getTime())) {
+    res.status(400).json({ success: false, message: "Enter a valid date of birth." });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: membership.userId },
+      data: { phone: values.phone },
+    });
+    await tx.employeeProfile.upsert({
+      where: { membershipId: membership.id },
+      create: {
+        membershipId: membership.id,
+        dateOfBirth,
+        gender: values.gender,
+        nationality: values.nationality ?? null,
+        maritalStatus: values.maritalStatus ?? null,
+        personalEmail: values.personalEmail ?? null,
+        bloodGroup: values.bloodGroup ?? null,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+        emergencyContactRelation: values.emergencyContactRelation ?? null,
+        addressLine1: values.addressLine1,
+        addressLine2: values.addressLine2 ?? null,
+        city: values.city,
+        state: values.state ?? null,
+        postalCode: values.postalCode ?? null,
+        country: values.country,
+      },
+      update: {
+        dateOfBirth,
+        gender: values.gender,
+        nationality: values.nationality ?? null,
+        maritalStatus: values.maritalStatus ?? null,
+        personalEmail: values.personalEmail ?? null,
+        bloodGroup: values.bloodGroup ?? null,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+        emergencyContactRelation: values.emergencyContactRelation ?? null,
+        addressLine1: values.addressLine1,
+        addressLine2: values.addressLine2 ?? null,
+        city: values.city,
+        state: values.state ?? null,
+        postalCode: values.postalCode ?? null,
+        country: values.country,
+      },
+    });
+    const profileComplete =
+      membership.roleSlug === "org_admin" ||
+      isEmployeeProfileComplete({
+        phone: values.phone,
+        dateOfBirth,
+        gender: values.gender,
+        addressLine1: values.addressLine1,
+        city: values.city,
+        country: values.country,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+      });
+    await tx.membership.update({
+      where: { id: membership.id },
+      data: { profileComplete },
+    });
+  });
+
+  res.json({
+    success: true,
+    message: "Profile saved. You can use the rest of HRMS now.",
+    data: { profileComplete: true },
+  });
 });
 
 workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, res) => {

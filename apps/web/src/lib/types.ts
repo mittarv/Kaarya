@@ -70,6 +70,8 @@ export type Workspace = {
   catalog?: HrmsModule[];
   access?: MeAccess;
   stats: WorkspaceStats;
+  profileComplete?: boolean;
+  missingProfileFields?: string[];
 };
 
 export type AccessRole = {
@@ -208,6 +210,7 @@ export type PersonTool = {
   orgDefault: boolean;
   allowed: boolean;
   inherited: boolean;
+  source?: "admin" | "override" | "department" | "organization";
 };
 
 export type PersonRecord = {
@@ -249,6 +252,7 @@ export type PersonRecord = {
     country: string | null;
   };
   tools: PersonTool[];
+  profileComplete?: boolean;
 };
 
 export type PeopleOptions = {
@@ -274,6 +278,7 @@ export type Department = {
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
+  tools?: string[];
 };
 
 export type JobPosition = {

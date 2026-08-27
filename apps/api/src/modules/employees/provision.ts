@@ -1,6 +1,7 @@
 import { LOCKED_PERMISSION_IDS } from "../../lib/access-catalog.js";
 import { badRequest } from "../../lib/errors.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
+import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import {
   PERMISSIONS,
   ROLE_TEMPLATES,
@@ -231,6 +232,29 @@ export const provisionMembership = async (
           }),
         ),
     );
+  }
+
+  const profileRow = await db.employeeProfile.findUnique({
+    where: { membershipId: membership.id },
+  });
+  const userRow = await db.user.findUnique({ where: { id: input.userId } });
+  const profileComplete =
+    input.roleSlug === "org_admin" ||
+    isEmployeeProfileComplete({
+      phone: userRow?.phone,
+      dateOfBirth: profileRow?.dateOfBirth,
+      gender: profileRow?.gender,
+      addressLine1: profileRow?.addressLine1,
+      city: profileRow?.city,
+      country: profileRow?.country,
+      emergencyContactName: profileRow?.emergencyContactName,
+      emergencyContactPhone: profileRow?.emergencyContactPhone,
+    });
+  if (membership.profileComplete !== profileComplete) {
+    await db.membership.update({
+      where: { id: membership.id },
+      data: { profileComplete },
+    });
   }
 
   return membership;
