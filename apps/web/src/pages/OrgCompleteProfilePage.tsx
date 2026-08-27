@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type SelfProfile = {
   firstName: string;
@@ -84,7 +85,7 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
   }, onError);
 
   if (loading) {
-    return <p className="hint">Loading your profile…</p>;
+    return <LoadingMark label="Loading your profile" />;
   }
 
   return (

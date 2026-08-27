@@ -680,7 +680,7 @@ employeesRouter.patch(
 employeesRouter.patch(
   "/invites/:id/tools",
   requireAuth,
-  requirePermission("people.tools"),
+  requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
     const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
     if (!parsed.success) {
@@ -949,7 +949,7 @@ employeesRouter.patch(
 employeesRouter.patch(
   "/:id/tools",
   requireAuth,
-  requirePermission("people.tools"),
+  requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
     const parsed = z.object({ access: z.record(z.string(), z.boolean()) }).safeParse(req.body);
     if (!parsed.success) {

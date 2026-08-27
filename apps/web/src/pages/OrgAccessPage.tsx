@@ -8,6 +8,7 @@ import type {
   AccessRoleConfig,
 } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type Draft = {
   modules: string[];
@@ -15,6 +16,8 @@ type Draft = {
   permissions: string[];
   grants: AccessGrant[];
 };
+
+type Toast = { kind: "success" | "error"; message: string };
 
 const snapshot = (draft: Draft) =>
   JSON.stringify({
@@ -26,10 +29,13 @@ const snapshot = (draft: Draft) =>
   });
 
 const fromConfig = (config: AccessConfig): Draft => ({
-  modules: config.modules,
-  features: config.features,
-  permissions: config.permissions,
-  grants: config.grants,
+  modules: [...(config.modules || [])],
+  features: [...(config.features || [])],
+  permissions: [...(config.permissions || [])],
+  grants: (config.grants || []).map((row) => ({
+    permission: row.permission,
+    scope: row.scope || "ORGANIZATION",
+  })),
 });
 
 const grantFor = (
@@ -87,6 +93,7 @@ export default function OrgAccessPage({
   const [featureSearch, setFeatureSearch] = useState("");
   const [permissionSearch, setPermissionSearch] = useState("");
   const [notice, setNotice] = useState("");
+  const [toast, setToast] = useState<Toast | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
@@ -104,6 +111,14 @@ export default function OrgAccessPage({
   useEffect(() => {
     void load().catch((err) => onError(mapError(err, "Could not load access roles.")));
   }, [onError]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const dirty = Boolean(draft) && snapshot(draft!) !== baseline;
 
@@ -185,8 +200,8 @@ export default function OrgAccessPage({
         return current;
       }
       const selected = new Set(current[key]);
-      const on = selected.has(id);
-      if (on) {
+      const turningOff = selected.has(id);
+      if (turningOff) {
         selected.delete(id);
       } else {
         selected.add(id);
@@ -195,7 +210,8 @@ export default function OrgAccessPage({
       let features = key === "features" ? [...selected] : current.features;
       let permissionIds = key === "permissions" ? [...selected] : current.permissions;
 
-      if (key === "modules" && on) {
+      // Turning a module off clears its features and permissions.
+      if (key === "modules" && turningOff) {
         const removedFeatures = catalog.features.filter(
           (feature) => feature.moduleId === id && !feature.locked,
         );
@@ -207,19 +223,58 @@ export default function OrgAccessPage({
         });
       }
 
-      if (key === "features" && on) {
+      // Turning a module on selects all of its features (user can uncheck to keep one or more)
+      // and grants each feature's view permission by default.
+      if (key === "modules" && !turningOff) {
+        const moduleFeatures = catalog.features.filter(
+          (feature) => feature.moduleId === id && !feature.locked,
+        );
+        const featureIds = new Set(features);
+        for (const feature of moduleFeatures) {
+          featureIds.add(feature.id);
+        }
+        features = [...featureIds];
+        const nextPermissions = new Set(permissionIds);
+        for (const feature of moduleFeatures) {
+          const view = catalog.permissions.find(
+            (permission) => permission.featureId === feature.id && permission.action === "view",
+          );
+          if (view) {
+            nextPermissions.add(view.id);
+          } else {
+            const first = catalog.permissions.find(
+              (permission) => permission.featureId === feature.id,
+            );
+            if (first) {
+              nextPermissions.add(first.id);
+            }
+          }
+        }
+        permissionIds = [...nextPermissions];
+      }
+
+      if (key === "features" && turningOff) {
         permissionIds = permissionIds.filter((permissionId) => {
           const permission = catalog.permissions.find((row) => row.id === permissionId);
           return permission?.featureId !== id || Boolean(permission.locked);
         });
       }
 
-      if (key === "features" && !on) {
+      if (key === "features" && !turningOff) {
         const view = catalog.permissions.find(
           (permission) => permission.featureId === id && permission.action === "view",
         );
         if (view && !permissionIds.includes(view.id)) {
           permissionIds = [...permissionIds, view.id];
+        } else if (!view) {
+          const first = catalog.permissions.find((permission) => permission.featureId === id);
+          if (first && !permissionIds.includes(first.id)) {
+            permissionIds = [...permissionIds, first.id];
+          }
+        }
+        const feature = catalog.features.find((row) => row.id === id);
+        if (feature && !modules.includes(feature.moduleId)) {
+          modules = [...modules, feature.moduleId];
         }
       }
 
@@ -235,36 +290,89 @@ export default function OrgAccessPage({
   };
 
   const onSave = async () => {
-    if (!expandedId || !draft || saving) {
+    if (!expandedId || !draft || saving || !catalog) {
       return;
     }
     setSaving(true);
     setFields({});
+    setNotice("");
+    setToast(null);
     try {
+      // Keep modules only when they still have at least one feature selected.
+      // Features may be one or more — empty modules are dropped so save is not blocked.
+      const featureModuleIds = new Set(
+        draft.features
+          .map((featureId) => catalog.features.find((row) => row.id === featureId)?.moduleId)
+          .filter((moduleId): moduleId is string => Boolean(moduleId)),
+      );
+      const modules = draft.modules.filter(
+        (moduleId) =>
+          catalog.modules.find((row) => row.id === moduleId)?.locked ||
+          featureModuleIds.has(moduleId),
+      );
+
+      const features = draft.features.filter((featureId) => {
+        const feature = catalog.features.find((row) => row.id === featureId);
+        return feature && (feature.locked || modules.includes(feature.moduleId));
+      });
+
+      let grants = draft.grants.filter((row) => {
+        const permission = catalog.permissions.find((item) => item.id === row.permission);
+        return permission && (permission.locked || features.includes(permission.featureId));
+      });
+
+      for (const featureId of features) {
+        const feature = catalog.features.find((row) => row.id === featureId);
+        if (!feature || feature.locked) {
+          continue;
+        }
+        const hasPermission = grants.some((row) => {
+          const permission = catalog.permissions.find((item) => item.id === row.permission);
+          return permission?.featureId === featureId;
+        });
+        if (!hasPermission) {
+          const view =
+            catalog.permissions.find(
+              (permission) => permission.featureId === featureId && permission.action === "view",
+            ) || catalog.permissions.find((permission) => permission.featureId === featureId);
+          if (view) {
+            grants = [...grants, grantFor(view.id, draft.grants, catalog)];
+          }
+        }
+      }
+
       const body = await api<{ success: true; message: string; data: AccessRoleConfig }>(
         `/api/org/access-roles/${expandedId}/access`,
         {
           method: "PUT",
           body: JSON.stringify({
-            modules: draft.modules,
-            features: draft.features,
-            permissions: draft.grants.map((row) => ({
+            modules,
+            features,
+            permissions: grants.map((row) => ({
               id: row.permission,
               scope: row.scope,
             })),
           }),
         },
       );
+
+      const message = body.message || "Access configuration updated successfully.";
+      setSaving(false);
       const next = fromConfig(body.data);
+      const nextSnapshot = snapshot(next);
       setConfigs((current) => ({ ...current, [expandedId]: body.data }));
       setDraft(next);
-      setBaseline(snapshot(next));
-      setNotice(body.message || "Access configuration updated successfully.");
+      setBaseline(nextSnapshot);
+      setNotice(message);
+      setToast({ kind: "success", message });
     } catch (err) {
+      setSaving(false);
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
       }
-      onError(mapError(err, "Unable to update access configuration. Please try again."));
+      const message = mapError(err, "Unable to update access configuration. Please try again.");
+      onError(message);
+      setToast({ kind: "error", message });
     } finally {
       setSaving(false);
     }
@@ -301,19 +409,29 @@ export default function OrgAccessPage({
 
   return (
     <div className="org-stack">
+      {toast ? (
+        <div className={`app-snackbar is-${toast.kind}`} role="status" aria-live="polite">
+          <p>{toast.message}</p>
+          <button type="button" className="text-btn" onClick={() => setToast(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <header className="app-hero">
         <p className="eyebrow">User & Access Management</p>
-        <h1>Feature Access & Permissions</h1>
+        <h1>Access</h1>
         <p className="lede">
-          System access roles control what someone can open in HRMS. Job roles stay on the person
-          record and describe what they do at work.
+          Allocate modules and permissions on each system access role. People only see and open what
+          their role is granted here — job roles on the person record stay separate.
         </p>
       </header>
 
       <section className="card">
         <div className="god-section-head">
           <h2>Access roles</h2>
-          <p className="hint">Expand a role, choose modules and features, then save.</p>
+          <p className="hint">
+            Expand a role, choose modules (features start selected — keep one or more), then save.
+          </p>
         </div>
         <label>
           Search roles
@@ -324,7 +442,7 @@ export default function OrgAccessPage({
           />
         </label>
         {notice ? <p className="notice">{notice}</p> : null}
-        {!roles ? <p className="hint">Loading access roles…</p> : null}
+        {!roles ? <LoadingMark label="Loading access roles" /> : null}
         {roles && !visibleRoles.length ? (
           <p className="hint">{needle ? "No matching results found." : "No access roles found."}</p>
         ) : null}
@@ -480,6 +598,7 @@ export default function OrgAccessPage({
                       <div className="row-actions">
                         <Button
                           type="button"
+                          className={saving ? "is-busy" : ""}
                           disabled={saving || !dirty}
                           onClick={() => void onSave()}
                         >

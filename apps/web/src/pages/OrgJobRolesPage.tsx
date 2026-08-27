@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Designation } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type RoleOptions = {
   usesJobPositions: boolean;
@@ -246,7 +247,7 @@ export default function OrgJobRolesPage({
         </label>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      {!options || !roles ? <p className="hint">Loading job roles…</p> : null}
+      {!options || !roles ? <LoadingMark label="Loading job roles" /> : null}
       {options && options.departments.length === 0 ? (
         <div className="empty-state">
           <p>Please configure departments before creating job roles.</p>

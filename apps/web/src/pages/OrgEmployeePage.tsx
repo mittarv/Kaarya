@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { submitHandler } from "../lib/catalog";
-import type { PeopleOptions, PersonRecord, PersonTool } from "../lib/types";
+import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type Props = {
   personId?: string;
@@ -19,13 +20,11 @@ const personPath = (inviteId?: string, personId?: string) =>
 
 export default function OrgEmployeePage({ personId, inviteId, permissions, onError }: Props) {
   const canEdit = permissions.includes("people.edit");
-  const canTools = permissions.includes("people.tools");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
-  const [access, setAccess] = useState<Record<string, boolean>>({});
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
 
@@ -37,7 +36,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     setPerson(personBody.data);
     setOptions(optionsBody.data);
     setForm(formFrom(personBody.data));
-    setAccess(Object.fromEntries(personBody.data.tools.map((tool) => [tool.id, tool.allowed])));
   };
 
   useEffect(() => {
@@ -92,28 +90,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     }
   }, onError);
 
-  const onSaveTools = submitHandler(async () => {
-    setSaving(true);
-    try {
-      const body = await api<{ success: true; message: string; data: PersonRecord }>(
-        `${path}/tools`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ access }),
-        },
-      );
-      setPerson(body.data);
-      setNotice(body.message);
-    } finally {
-      setSaving(false);
-    }
-  }, onError);
-
   if (!person) {
-    return <p className="hint">{pending ? "Loading invite…" : "Loading person…"}</p>;
+    return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
 
-  const isAdmin = person.roleSlug === "org_admin";
   const displayName = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
   const roleChoices = [
     { slug: person.roleSlug, name: person.roleName },
@@ -148,8 +128,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Inviter-owned fields only. Tools inherit from the department — configure them under Structure → Departments."
-              : "Employee ID, name, department, job role, and system access role. Tools inherit from the department unless overridden."}
+              ? "Inviter sets name, employee ID, department, and system access role. What they can open comes from Access."
+              : "Employee ID, name, department, job role, and system access role. What they can open comes from Access."}
           </p>
         </div>
         <div className="grid-2">
@@ -334,30 +314,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
         ) : null}
       </form>
 
-      {pending ? (
-        <section className="card">
-          <div className="god-section-head">
-            <h2>Tools from department</h2>
-            <p className="hint">
-              Tool access is inherited from the department. Change it under Structure → Departments
-              instead of per invite.
-            </p>
-          </div>
-          <div className="tool-list">
-            {person.tools
-              .filter((tool) => !tool.locked)
-              .map((tool) => (
-                <div key={tool.id} className="tool-row">
-                  <strong>{tool.name}</strong>
-                  <span className="hint">
-                    {tool.allowed ? "Allowed" : "Not allowed"} · via {tool.source || "department"}
-                  </span>
-                </div>
-              ))}
-          </div>
-        </section>
-      ) : null}
-
       {!pending ? (
         <>
           <form className="card" onSubmit={onSave}>
@@ -518,79 +474,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               </Button>
             ) : null}
           </form>
-
-          <form className="card" onSubmit={onSaveTools}>
-            <div className="god-section-head">
-              <h2>Tools for this person</h2>
-              <p className="hint">
-                {isAdmin
-                  ? "Admins have every tool."
-                  : "Defaults come from the person's department. Use overrides here only for exceptions."}
-              </p>
-            </div>
-            {isAdmin ? (
-              <p className="notice">This person is an admin, so tool checkboxes do not apply.</p>
-            ) : (
-              <div className="tool-list">
-                {person.tools.map((tool) => (
-                  <ToolRow
-                    key={tool.id}
-                    tool={tool}
-                    checked={Boolean(access[tool.id])}
-                    disabled={!canTools || tool.locked}
-                    onChange={(checked) =>
-                      setAccess((current) => ({ ...current, [tool.id]: checked }))
-                    }
-                  />
-                ))}
-              </div>
-            )}
-            {canTools && !isAdmin ? (
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save tool access"}
-              </Button>
-            ) : null}
-          </form>
         </>
       ) : null}
 
       {notice ? <p className="notice">{notice}</p> : null}
     </div>
-  );
-}
-
-function ToolRow({
-  tool,
-  checked,
-  disabled,
-  onChange,
-}: {
-  tool: PersonTool;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className={`tool-row ${tool.locked ? "is-locked" : ""}`}>
-      <input
-        type="checkbox"
-        checked={tool.locked ? false : checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>
-        <strong>{tool.name}</strong>
-        <small>
-          {tool.locked
-            ? "Admin only"
-            : tool.orgDefault
-              ? "On by default for employees"
-              : "Off by default"}
-          {tool.inherited ? "" : " · Custom for this person"}
-        </small>
-        <em>{tool.description}</em>
-      </span>
-    </label>
   );
 }
 

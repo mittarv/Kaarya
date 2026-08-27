@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, getToken } from "../lib/api";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
@@ -224,7 +225,7 @@ export default function OrgAuditPage({
           ) : null}
         </div>
 
-        {loading && !list ? <p className="hint">Loading audit events…</p> : null}
+        {loading && !list ? <LoadingMark label="Loading audit events" /> : null}
         {list && !list.items.length ? <p className="hint">No recent activity.</p> : null}
         {list?.items.length ? (
           <div className="table-wrap">

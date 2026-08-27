@@ -25,7 +25,7 @@ export const ACCESS_MESSAGES = {
   moduleFeatureRequired: "Select at least one feature for each selected module.",
   featurePermissionRequired: "Select at least one permission for each selected feature.",
   scopeInvalid: "One or more selected permission scopes are invalid.",
-  orgAdminRoles: "Super Admin must keep permission to manage access settings.",
+  orgAdminRoles: "Admin must keep permission to manage access settings.",
   lockout:
     "This action cannot be completed because at least one authorized administrator must remain available to manage organization access.",
   notFound: "Access role not found.",

@@ -2,32 +2,29 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type DepartmentOptions = {
   companies: Array<{ id: string; name: string }>;
   heads: DepartmentHead[];
-  tools?: Array<{ id: string; name: string; description: string }>;
 };
 
 type DepartmentForm = {
   name: string;
   companyId: string;
   headEmployeeId: string;
-  tools: string[];
 };
 
 const emptyForm = (companyId = ""): DepartmentForm => ({
   name: "",
   companyId,
   headEmployeeId: "",
-  tools: [],
 });
 
 const formFromDepartment = (department: Department): DepartmentForm => ({
   name: department.name,
   companyId: department.companyId || department.company?.id || "",
   headEmployeeId: department.headEmployeeId || department.head?.id || "",
-  tools: department.tools || [],
 });
 
 const snapshot = (form: DepartmentForm) =>
@@ -35,7 +32,6 @@ const snapshot = (form: DepartmentForm) =>
     name: form.name.trim(),
     companyId: form.companyId,
     headEmployeeId: form.headEmployeeId,
-    tools: [...form.tools].sort(),
   });
 
 const headLabel = (head: DepartmentHead) =>
@@ -204,7 +200,7 @@ export default function OrgDepartmentsPage({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
           headEmployeeId: form.headEmployeeId || null,
-          tools: form.tools,
+          tools: [],
         }),
       });
       setNotice(body.message);
@@ -259,7 +255,7 @@ export default function OrgDepartmentsPage({
         {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      {departments === null ? <p className="hint">Loading departments…</p> : null}
+      {departments === null ? <LoadingMark label="Loading departments" /> : null}
       {departments && departments.length === 0 ? (
         <p className="empty-state">No departments have been configured yet.</p>
       ) : null}
@@ -369,37 +365,6 @@ export default function OrgDepartmentsPage({
                 error={fields.headEmployeeId}
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               />
-              <fieldset className="tool-list">
-                <legend>Department tools</legend>
-                <p className="hint">
-                  People in this department automatically get these tools. System access roles are
-                  still managed under Access.
-                </p>
-                {(options?.tools || []).map((tool) => {
-                  const checked = form.tools.includes(tool.id);
-                  return (
-                    <label key={tool.id} className="tool-row">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(event) => {
-                          const next = event.target.checked
-                            ? [...form.tools, tool.id]
-                            : form.tools.filter((id) => id !== tool.id);
-                          setForm({ ...form, tools: next });
-                        }}
-                      />
-                      <span>
-                        <strong>{tool.name}</strong>
-                        <span className="hint">{tool.description}</span>
-                      </span>
-                    </label>
-                  );
-                })}
-                {!options?.tools?.length ? (
-                  <p className="hint">Enable employee tools under Tools first.</p>
-                ) : null}
-              </fieldset>
               <div className="hero-actions">
                 <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
                   Cancel
