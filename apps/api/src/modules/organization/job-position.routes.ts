@@ -253,6 +253,7 @@ jobPositionRouter.delete("/:positionId", ...positionWrite, async (req: AuthedReq
       success: false,
       code: "job_position_in_use",
       message: JOB_POSITION_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }

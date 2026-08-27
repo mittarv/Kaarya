@@ -42,6 +42,7 @@ export default function OrgJobPositionsPage({
   const [confirmClose, setConfirmClose] = useState(false);
   const [removing, setRemoving] = useState<JobPosition | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
 
   const load = async () => {
     const [deptBody, positionBody] = await Promise.all([
@@ -52,10 +53,15 @@ export default function OrgJobPositionsPage({
     setPositions(positionBody.data);
     setExpanded((current) => {
       const many = deptBody.data.length > 5;
+      const counts = new Map<string, number>();
+      for (const row of positionBody.data) {
+        counts.set(row.departmentId, (counts.get(row.departmentId) || 0) + 1);
+      }
       const next = { ...current };
       for (const department of deptBody.data) {
         if (next[department.id] === undefined) {
-          next[department.id] = !many;
+          const empty = (counts.get(department.id) || 0) === 0;
+          next[department.id] = empty || !many;
         }
       }
       return next;
@@ -63,7 +69,11 @@ export default function OrgJobPositionsPage({
   };
 
   useEffect(() => {
-    void load().catch((err) => onError(mapError(err, "Could not load job positions.")));
+    void load().catch((err) => {
+      setDepartments([]);
+      setPositions([]);
+      onError(mapError(err, "Could not load job positions."));
+    });
   }, [onError]);
 
   const needle = search.trim().toLowerCase();
@@ -170,11 +180,17 @@ export default function OrgJobPositionsPage({
     }
   };
 
+  const openRemove = (position: JobPosition) => {
+    setRemoving(position);
+    setRemoveError("");
+  };
+
   const onRemove = async () => {
     if (!removing || removeBusy) {
       return;
     }
     setRemoveBusy(true);
+    setRemoveError("");
     onError("");
     try {
       const body = await api<{ success: true; message: string }>(
@@ -185,8 +201,7 @@ export default function OrgJobPositionsPage({
       setRemoving(null);
       await load();
     } catch (err) {
-      onError(mapError(err, "Could not remove job position."));
-      setRemoving(null);
+      setRemoveError(mapError(err, "Could not remove job position."));
     } finally {
       setRemoveBusy(false);
     }
@@ -227,19 +242,28 @@ export default function OrgJobPositionsPage({
             : departments
           ).map((department) => {
             const rows = grouped.filter((row) => row.departmentId === department.id);
-            const open = searching || expanded[department.id];
+            const open = searching || Boolean(expanded[department.id]);
             return (
               <section key={department.id} className="struct-accordion">
                 <button
                   type="button"
                   className="struct-accordion-head"
-                  onClick={() => setExpanded((current) => ({ ...current, [department.id]: !open }))}
+                  onClick={() => {
+                    if (searching) {
+                      return;
+                    }
+                    setExpanded((current) => ({
+                      ...current,
+                      [department.id]: !current[department.id],
+                    }));
+                  }}
                   aria-expanded={open}
+                  aria-disabled={searching || undefined}
                 >
                   <strong>
                     {department.name} ({rows.length})
                   </strong>
-                  <span>{open ? "Hide" : "Show"}</span>
+                  <span>{searching ? "Match" : open ? "Hide" : "Show"}</span>
                 </button>
                 {open ? (
                   <div className="struct-accordion-body">
@@ -262,7 +286,7 @@ export default function OrgJobPositionsPage({
                                 <button
                                   type="button"
                                   className="text-btn"
-                                  onClick={() => setRemoving(row)}
+                                  onClick={() => openRemove(row)}
                                 >
                                   Remove
                                 </button>
@@ -366,8 +390,20 @@ export default function OrgJobPositionsPage({
           <div className="guide-modal" role="dialog" aria-modal="true" aria-labelledby="remove-pos">
             <h2 id="remove-pos">Are you sure you want to remove this job position?</h2>
             <p className="hint">{removing.name}</p>
+            {removeError ? (
+              <p className="error" role="alert">
+                {removeError}
+              </p>
+            ) : null}
             <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setRemoving(null)} disabled={removeBusy}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setRemoving(null);
+                  setRemoveError("");
+                }}
+                disabled={removeBusy}
+              >
                 Cancel
               </Button>
               <Button onClick={() => void onRemove()} disabled={removeBusy}>
