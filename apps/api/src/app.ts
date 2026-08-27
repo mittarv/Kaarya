@@ -14,6 +14,7 @@ import eventsRouter from "./modules/identity/events.routes.js";
 import identityRouter from "./modules/identity/identity.routes.js";
 import inviteRouter from "./modules/identity/invite.routes.js";
 import instanceRouter from "./modules/instance/instance.routes.js";
+import accessRouter from "./modules/organization/access.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
 import departmentRouter from "./modules/organization/department.routes.js";
 import jobPositionRouter from "./modules/organization/job-position.routes.js";
@@ -24,6 +25,7 @@ import setupRouter from "./modules/setup/setup.routes.js";
 
 export function createApp(): Express {
   const app = express();
+  app.set("etag", false);
 
   app.disable("x-powered-by");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
@@ -58,6 +60,7 @@ export function createApp(): Express {
   app.use("/api/org/departments", departmentRouter);
   app.use("/api/org/job-positions", jobPositionRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
+  app.use("/api/org/access-roles", accessRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);

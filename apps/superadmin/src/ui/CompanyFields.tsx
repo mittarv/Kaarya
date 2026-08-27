@@ -68,7 +68,7 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
           <input
             value={value.phone}
             onChange={(e) => set({ phone: e.target.value })}
-            placeholder="+91"
+            placeholder="+…"
           />
         </label>
       </div>
