@@ -34,6 +34,7 @@ COPY . .
 RUN pnpm --filter @hrms/api build \
   && pnpm --filter=@hrms/api deploy --prod --legacy /out \
   && cp -R apps/api/dist /out/dist \
+  && cp -R apps/api/src/generated/. /out/dist/generated/ \
   && cp -R apps/api/prisma /out/prisma \
   && cp apps/api/prisma.config.ts /out/prisma.config.ts
 
