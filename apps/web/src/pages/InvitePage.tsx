@@ -92,9 +92,9 @@ export default function InvitePage() {
 
   if (!invite && !error) {
     return (
-      <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
-        <p>Loading invite…</p>
+      <div className="boot-screen is-loading">
+        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <p>Loading invite</p>
       </div>
     );
   }

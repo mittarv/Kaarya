@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
+import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { buildColorScheme } from "../../lib/colors.js";
 import { isIndiaCountry } from "../../lib/country-catalog.js";
-import { resolveMemberTools } from "../../lib/member-tools.js";
 import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFields,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
 import {
   requireAuth,
@@ -23,7 +24,8 @@ import { serializeJobRole } from "./serialize-job-role.js";
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const toolsAdmin = [requireAuth, requirePermission("tools.manage")] as const;
+const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
+const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
 const structureRead = [
   requireAuth,
@@ -80,7 +82,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     designationCount,
     peopleCount,
     membership,
-    overrides,
+    primaryCompany,
   ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
     prisma.organizationModule.findMany({ where: { organizationId } }),
@@ -94,32 +96,18 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
           include: { profile: true, user: { select: { phone: true } } },
         })
       : Promise.resolve(null),
-    req.membershipId
-      ? prisma.membershipModule.findMany({ where: { membershipId: req.membershipId } })
-      : Promise.resolve([]),
+    prisma.company.findFirst({
+      where: { organizationId },
+      orderBy: { createdAt: "asc" },
+      select: { name: true, logoUrl: true },
+    }),
   ]);
   if (!organization) {
     res.status(404).json({ success: false, message: "Organization not found." });
     return;
   }
 
-  const departmentTools = membership?.departmentId
-    ? await prisma.departmentModule.findMany({ where: { departmentId: membership.departmentId } })
-    : [];
   const catalog = withCatalog(modules);
-  const tools = resolveMemberTools({
-    roleSlug: req.membershipRole || "employee",
-    orgModules: modules,
-    membershipOverrides: overrides,
-    departmentTools: departmentTools.length ? departmentTools : null,
-  });
-  const canManageTools = (req.permissions || []).includes("tools.manage");
-  const visible = canManageTools
-    ? catalog
-    : catalog.filter((module) => {
-        const tool = tools.find((row) => row.id === module.id);
-        return Boolean(tool?.allowed);
-      });
   const access = await currentAccess(req);
   const profileComplete =
     req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
@@ -136,14 +124,19 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
           emergencyContactName: membership.profile?.emergencyContactName,
           emergencyContactPhone: membership.profile?.emergencyContactPhone,
         });
+  const safeOrg = publicOrg(organization);
   res.json({
     success: true,
     data: {
       role: req.membershipRole,
       permissions: req.permissions || [],
-      organization: publicOrg(organization),
-      modules: visible,
-      catalog: canManageTools ? catalog : visible,
+      organization: {
+        ...safeOrg,
+        name: organization.name || primaryCompany?.name || safeOrg.name,
+        logoUrl: organization.logoUrl || primaryCompany?.logoUrl || null,
+      },
+      modules: catalog,
+      catalog,
       access,
       profileComplete,
       missingProfileFields,
@@ -216,6 +209,8 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
 });
 
 const employeeSelfProfileSchema = z.object({
+  firstName: z.string().trim().min(1).max(191).optional(),
+  lastName: z.string().trim().min(1).max(191).optional(),
   phone: z.string().trim().min(1).max(191),
   dateOfBirth: z.string().trim().min(1),
   gender: z.string().trim().min(1).max(64),
@@ -263,7 +258,11 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: membership.userId },
-      data: { phone: values.phone },
+      data: {
+        phone: values.phone,
+        ...(values.firstName ? { firstName: values.firstName } : {}),
+        ...(values.lastName ? { lastName: values.lastName } : {}),
+      },
     });
     await tx.employeeProfile.upsert({
       where: { membershipId: membership.id },
@@ -321,10 +320,21 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
     });
   });
 
+  const fresh = await prisma.membership.findUnique({
+    where: { id: membership.id },
+    include: { profile: true, user: true },
+  });
+
   res.json({
     success: true,
-    message: "Profile saved. You can use the rest of HRMS now.",
-    data: { profileComplete: true },
+    message: "Profile saved.",
+    data: {
+      profileComplete: true,
+      firstName: fresh?.user.firstName,
+      lastName: fresh?.user.lastName,
+      email: fresh?.user.email,
+      phone: fresh?.user.phone,
+    },
   });
 });
 
@@ -402,7 +412,61 @@ workspaceRouter.post("/profile/logo", ...companyAdmin, async (req: AuthedRequest
   }
 });
 
-workspaceRouter.patch("/modules", ...toolsAdmin, async (req: AuthedRequest, res) => {
+workspaceRouter.patch("/branding", ...settingsAdmin, async (req: AuthedRequest, res) => {
+  const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Pick organization colors." });
+    return;
+  }
+
+  let colorScheme;
+  try {
+    colorScheme = buildColorScheme(parsed.data.colors);
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Invalid color scheme.",
+    });
+    return;
+  }
+
+  const existing = await prisma.organization.findUnique({ where: { id: req.organizationId } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Organization not found." });
+    return;
+  }
+
+  const organization = await prisma.$transaction(async (tx) => {
+    const updated = await tx.organization.update({
+      where: { id: req.organizationId },
+      data: { colorScheme: colorScheme as Prisma.InputJsonValue },
+    });
+    const before = { colorScheme: existing.colorScheme };
+    const after = { colorScheme: updated.colorScheme };
+    const diff = snapshotDiff(before, after);
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "CONFIGURATION_CHANGE",
+      entityType: "organization",
+      entityId: updated.id,
+      module: "administration",
+      feature: "org_settings",
+      description: "Updated organization color scheme.",
+      ...diff,
+    });
+    return updated;
+  });
+
+  res.json({
+    success: true,
+    message: "Organization colors saved.",
+    data: publicOrg(organization),
+  });
+});
+
+workspaceRouter.patch("/modules", ...modulesAdmin, async (req: AuthedRequest, res) => {
   const parsed = z
     .object({ employeeAccess: z.record(z.string(), z.boolean()) })
     .safeParse(req.body);

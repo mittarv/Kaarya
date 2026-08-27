@@ -3,6 +3,7 @@ import { api, ApiError } from "../lib/api";
 import { FALLBACK_COUNTRIES } from "../lib/country-options";
 import type { CompanyAddress, CompanyEntity, CountryOption } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
 
 const catalogFallback = (): CountryOption[] =>
@@ -180,9 +181,12 @@ const focusableSelector =
 
 export default function OrgCompanyPage({
   permissions,
+  onError,
+  onBrandChange,
 }: {
   permissions: string[];
   onError?: (value: string) => void;
+  onBrandChange?: (brand: { name: string; logoUrl: string | null }) => void;
 }) {
   const canEdit = permissions.includes("company.manage");
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
@@ -356,6 +360,10 @@ export default function OrgCompanyPage({
         },
       );
       setNotice(body.message || "Company information saved.");
+      onBrandChange?.({
+        name: body.data.name,
+        logoUrl: body.data.logoUrl,
+      });
       forceClose();
       await load();
     } catch (err) {
@@ -416,7 +424,7 @@ export default function OrgCompanyPage({
           </Button>
         </div>
       ) : null}
-      {companies === null ? <p className="hint">Loading companies…</p> : null}
+      {companies === null ? <LoadingMark label="Loading companies" /> : null}
       {companies && companies.length === 0 ? (
         <p className="empty-state">No companies/entities have been configured yet.</p>
       ) : null}
