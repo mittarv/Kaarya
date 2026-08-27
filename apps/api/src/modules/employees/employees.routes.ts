@@ -2,7 +2,9 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
-import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { resolveMemberTools } from "../../lib/member-tools.js";
+import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
@@ -16,6 +18,11 @@ import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./p
 const employeesRouter = Router();
 const optionalText = z.string().trim().max(191).optional().nullable();
 
+const loadDepartmentTools = async (departmentId: string | null | undefined) => {
+  if (!departmentId) return null;
+  const rows = await prisma.departmentModule.findMany({ where: { departmentId } });
+  return rows.length ? rows : null;
+};
 const resolveAssignableRole = async (
   req: AuthedRequest,
   res: Response,
@@ -114,6 +121,7 @@ const serializeMember = (
     employmentStatus: string;
     joinedOn: Date | null;
     workLocation: string | null;
+    profileComplete: boolean;
     user: { id: string; email: string; firstName: string; lastName: string; phone: string | null };
     department: { id: string; name: string } | null;
     designation: { id: string; name: string } | null;
@@ -138,30 +146,14 @@ const serializeMember = (
     moduleAccess: Array<{ moduleId: string; allowed: boolean }>;
   },
   orgModules: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
+  departmentTools?: Array<{ moduleId: string; allowed: boolean }> | null,
 ) => {
-  const enabled = new Map(orgModules.map((row) => [row.moduleId, row]));
-  const overrides = new Map(membership.moduleAccess.map((row) => [row.moduleId, row.allowed]));
-  const isAdmin = membership.roleSlug === "org_admin";
-  const tools = getModuleCatalog()
-    .filter((module) => enabled.get(module.id)?.enabled)
-    .map((module) => {
-      const locked = EMPLOYEE_LOCKED_MODULE_IDS.has(module.id);
-      const orgDefault = enabled.get(module.id)?.employeeAccess ?? module.employeeDefault;
-      const allowed = isAdmin
-        ? true
-        : overrides.has(module.id)
-          ? Boolean(overrides.get(module.id))
-          : orgDefault;
-      return {
-        id: module.id,
-        name: module.name,
-        description: module.description,
-        locked,
-        orgDefault,
-        allowed: locked ? false : allowed,
-        inherited: isAdmin || !overrides.has(module.id),
-      };
-    });
+  const tools = resolveMemberTools({
+    roleSlug: membership.roleSlug,
+    orgModules,
+    membershipOverrides: membership.moduleAccess,
+    departmentTools,
+  });
 
   const profile = membership.profile;
   return {
@@ -184,6 +176,7 @@ const serializeMember = (
     employmentStatus: membership.employmentStatus,
     joinedOn: fromDate(membership.joinedOn),
     workLocation: membership.workLocation,
+    profileComplete: membership.profileComplete,
     profile: {
       dateOfBirth: fromDate(profile?.dateOfBirth),
       gender: profile?.gender ?? null,
@@ -240,24 +233,15 @@ const serializeInvite = async (
       ? prisma.salaryGrade.findFirst({ where: { id: draft.salaryGradeId, organizationId } })
       : null,
   ]);
-  const enabled = new Map(orgModules.map((row) => [row.moduleId, row]));
-  const overrides = draft.tools || {};
-  const tools = getModuleCatalog()
-    .filter((module) => enabled.get(module.id)?.enabled)
-    .map((module) => {
-      const locked = EMPLOYEE_LOCKED_MODULE_IDS.has(module.id);
-      const orgDefault = enabled.get(module.id)?.employeeAccess ?? module.employeeDefault;
-      const custom = Object.hasOwn(overrides, module.id);
-      return {
-        id: module.id,
-        name: module.name,
-        description: module.description,
-        locked,
-        orgDefault,
-        allowed: locked ? false : custom ? Boolean(overrides[module.id]) : orgDefault,
-        inherited: locked || !custom,
-      };
-    });
+  const departmentTools = await loadDepartmentTools(draft.departmentId);
+  const tools = resolveMemberTools({
+    roleSlug: invite.roleSlug,
+    orgModules,
+    membershipOverrides: draft.tools
+      ? Object.entries(draft.tools).map(([moduleId, allowed]) => ({ moduleId, allowed }))
+      : [],
+    departmentTools,
+  });
   return {
     id: invite.id,
     membershipId: invite.id,
@@ -279,6 +263,7 @@ const serializeInvite = async (
     employmentStatus: draft.employmentStatus || "active",
     joinedOn: draft.joinedOn || null,
     workLocation: draft.workLocation || null,
+    profileComplete: false,
     profile: { ...emptyProfile, ...draft.profile },
     tools,
     expiresAt: invite.expiresAt,
@@ -414,12 +399,20 @@ employeesRouter.post(
     const parsed = z
       .object({
         email: z.string().email(),
+        firstName: z.string().trim().min(1).max(191),
+        lastName: z.string().trim().min(1).max(191),
+        employeeNumber: z.string().trim().min(1).max(64),
         roleSlug: z.string().default("employee"),
+        departmentId: z.string().trim().min(1),
       })
       .safeParse(req.body);
 
     if (!parsed.success) {
-      res.status(400).json({ success: false, message: "A valid employee email is required." });
+      res.status(400).json({
+        success: false,
+        message:
+          "Email, first name, last name, employee ID, system access role, and department are required.",
+      });
       return;
     }
 
@@ -433,11 +426,21 @@ employeesRouter.post(
     }
 
     const email = parsed.data.email.toLowerCase().trim();
+    const employeeNumber = parsed.data.employeeNumber.trim();
+    const departmentId = parsed.data.departmentId.trim();
     const organization = await prisma.organization.findUnique({
       where: { id: req.organizationId },
     });
     if (!organization) {
       res.status(404).json({ success: false, message: "Organization not found." });
+      return;
+    }
+
+    const department = await prisma.department.findFirst({
+      where: { id: departmentId, organizationId: req.organizationId },
+    });
+    if (!department) {
+      res.status(400).json({ success: false, message: "Select a valid department." });
       return;
     }
 
@@ -451,6 +454,32 @@ employeesRouter.post(
       return;
     }
 
+    const numberClash = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, employeeNumber },
+    });
+    if (numberClash) {
+      res.status(409).json({ success: false, message: "That employee ID is already in use." });
+      return;
+    }
+
+    const openInvite = await prisma.invite.findFirst({
+      where: { organizationId: req.organizationId, email, acceptedAt: null, kind: "EMPLOYEE" },
+    });
+    if (openInvite) {
+      res.status(409).json({
+        success: false,
+        message: "An open invite already exists for that email.",
+      });
+      return;
+    }
+
+    const draft: InviteDraft = {
+      firstName: parsed.data.firstName.trim(),
+      lastName: parsed.data.lastName.trim(),
+      employeeNumber,
+      departmentId,
+    };
+
     const token = createInviteToken();
     const created = await prisma.invite.create({
       data: {
@@ -461,7 +490,7 @@ employeesRouter.post(
         tokenHash: hashInviteToken(token),
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         invitedById: req.user!.id,
-        draft: {},
+        draft: JSON.parse(JSON.stringify(draft)),
       },
     });
 
@@ -474,7 +503,7 @@ employeesRouter.post(
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email} as ${roleLabel(roleSlug)}. You can edit their details while the invite is pending.`,
+      message: `Invite sent to ${email}. They will complete personal details after joining. Tools come from the ${department.name} department.`,
       data: { inviteUrl, id: created.id },
     });
   },
@@ -695,7 +724,8 @@ employeesRouter.get(
     const modules = await prisma.organizationModule.findMany({
       where: { organizationId: req.organizationId },
     });
-    res.json({ success: true, data: serializeMember(membership, modules) });
+    const departmentTools = await loadDepartmentTools(membership.departmentId);
+    res.json({ success: true, data: serializeMember(membership, modules, departmentTools) });
   },
 );
 
@@ -839,6 +869,26 @@ employeesRouter.patch(
             country: parsed.data.country === undefined ? undefined : parsed.data.country,
           },
         });
+        const profileRow = await tx.employeeProfile.findUnique({
+          where: { membershipId: membership.id },
+        });
+        const userRow = await tx.user.findUnique({ where: { id: membership.userId } });
+        const profileComplete =
+          nextRole === "org_admin" ||
+          isEmployeeProfileComplete({
+            phone: userRow?.phone,
+            dateOfBirth: profileRow?.dateOfBirth,
+            gender: profileRow?.gender,
+            addressLine1: profileRow?.addressLine1,
+            city: profileRow?.city,
+            country: profileRow?.country,
+            emergencyContactName: profileRow?.emergencyContactName,
+            emergencyContactPhone: profileRow?.emergencyContactPhone,
+          });
+        await tx.membership.update({
+          where: { id: membership.id },
+          data: { profileComplete },
+        });
         const after = {
           roleSlug: nextRole,
           employeeNumber,
@@ -887,10 +937,11 @@ employeesRouter.patch(
     const modules = await prisma.organizationModule.findMany({
       where: { organizationId: req.organizationId },
     });
+    const departmentTools = await loadDepartmentTools(refreshed.departmentId);
     res.json({
       success: true,
       message: "Employee saved.",
-      data: serializeMember(refreshed, modules),
+      data: serializeMember(refreshed, modules, departmentTools),
     });
   },
 );
@@ -937,10 +988,11 @@ employeesRouter.patch(
       where: { id: membership.id },
       include: memberInclude,
     });
+    const departmentTools = await loadDepartmentTools(refreshed.departmentId);
     res.json({
       success: true,
       message: "Tool access updated.",
-      data: serializeMember(refreshed, orgModules),
+      data: serializeMember(refreshed, orgModules, departmentTools),
     });
   },
 );

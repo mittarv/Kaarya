@@ -1,0 +1,224 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
+import { submitHandler } from "../lib/catalog";
+import Button from "../ui/Button";
+
+type SelfProfile = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  employeeNumber: string | null;
+  profileComplete: boolean;
+  missingFields: string[];
+  profile: Record<string, string | null>;
+};
+
+const required = [
+  "phone",
+  "dateOfBirth",
+  "gender",
+  "addressLine1",
+  "city",
+  "country",
+  "emergencyContactName",
+  "emergencyContactPhone",
+] as const;
+
+export default function OrgCompleteProfilePage({ onError }: { onError: (value: string) => void }) {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [meta, setMeta] = useState<SelfProfile | null>(null);
+
+  useEffect(() => {
+    void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
+      .then((body) => {
+        setMeta(body.data);
+        if (body.data.profileComplete) {
+          navigate("/app", { replace: true });
+          return;
+        }
+        setForm(
+          Object.fromEntries(
+            Object.entries(body.data.profile).map(([key, value]) => [key, value || ""]),
+          ),
+        );
+      })
+      .catch((err) => onError(err instanceof Error ? err.message : "Could not load profile."))
+      .finally(() => setLoading(false));
+  }, [navigate, onError]);
+
+  const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+
+  const onSave = submitHandler(async () => {
+    setSaving(true);
+    try {
+      await api("/api/org/me/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          phone: form.phone,
+          dateOfBirth: form.dateOfBirth,
+          gender: form.gender,
+          nationality: form.nationality || null,
+          maritalStatus: form.maritalStatus || null,
+          personalEmail: form.personalEmail || null,
+          bloodGroup: form.bloodGroup || null,
+          emergencyContactName: form.emergencyContactName,
+          emergencyContactPhone: form.emergencyContactPhone,
+          emergencyContactRelation: form.emergencyContactRelation || null,
+          addressLine1: form.addressLine1,
+          addressLine2: form.addressLine2 || null,
+          city: form.city,
+          state: form.state || null,
+          postalCode: form.postalCode || null,
+          country: form.country,
+        }),
+      });
+      navigate("/app", { replace: true });
+      window.location.assign("/app");
+    } finally {
+      setSaving(false);
+    }
+  }, onError);
+
+  if (loading) {
+    return <p className="hint">Loading your profile…</p>;
+  }
+
+  return (
+    <div className="org-stack">
+      <header className="app-hero">
+        <p className="eyebrow">Welcome</p>
+        <h1>Complete your profile</h1>
+        <p className="lede">
+          {meta
+            ? `${meta.firstName} ${meta.lastName} · ${meta.email}${
+                meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""
+              }`
+            : "Fill the required details before using HRMS."}
+        </p>
+      </header>
+      <form className="card" onSubmit={onSave}>
+        <p className="hint">
+          Required fields must be filled. You will see this screen every time until they are
+          complete.
+        </p>
+        <div className="grid-2">
+          <label>
+            Phone *
+            <input
+              value={form.phone || ""}
+              onChange={(e) => set("phone", e.target.value)}
+              required={required.includes("phone")}
+            />
+          </label>
+          <label>
+            Date of birth *
+            <input
+              type="date"
+              value={form.dateOfBirth || ""}
+              onChange={(e) => set("dateOfBirth", e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Gender *
+            <select
+              value={form.gender || ""}
+              onChange={(e) => set("gender", e.target.value)}
+              required
+            >
+              <option value="">Select</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+              <option value="non_binary">Non-binary</option>
+              <option value="unspecified">Prefer not to say</option>
+            </select>
+          </label>
+          <label>
+            Personal email
+            <input
+              type="email"
+              value={form.personalEmail || ""}
+              onChange={(e) => set("personalEmail", e.target.value)}
+            />
+          </label>
+        </div>
+        <label>
+          Address *
+          <input
+            value={form.addressLine1 || ""}
+            onChange={(e) => set("addressLine1", e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Address line 2
+          <input
+            value={form.addressLine2 || ""}
+            onChange={(e) => set("addressLine2", e.target.value)}
+          />
+        </label>
+        <div className="grid-2">
+          <label>
+            City *
+            <input value={form.city || ""} onChange={(e) => set("city", e.target.value)} required />
+          </label>
+          <label>
+            State
+            <input value={form.state || ""} onChange={(e) => set("state", e.target.value)} />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Postal code
+            <input
+              value={form.postalCode || ""}
+              onChange={(e) => set("postalCode", e.target.value)}
+            />
+          </label>
+          <label>
+            Country *
+            <input
+              value={form.country || ""}
+              onChange={(e) => set("country", e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Emergency contact *
+            <input
+              value={form.emergencyContactName || ""}
+              onChange={(e) => set("emergencyContactName", e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Emergency phone *
+            <input
+              value={form.emergencyContactPhone || ""}
+              onChange={(e) => set("emergencyContactPhone", e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <label>
+          Relationship
+          <input
+            value={form.emergencyContactRelation || ""}
+            onChange={(e) => set("emergencyContactRelation", e.target.value)}
+          />
+        </label>
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving…" : "Save and continue"}
+        </Button>
+      </form>
+    </div>
+  );
+}

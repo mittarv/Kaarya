@@ -173,6 +173,7 @@ model Membership {
   employmentStatus String    @default("active")
   joinedOn         DateTime? @db.Date
   workLocation     String?
+  profileComplete  Boolean   @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -284,12 +285,26 @@ model Department {
   designations Designation[]
   memberships  Membership[]
   jobPositions JobPosition[]
+  toolAccess   DepartmentModule[]
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@index([companyId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
+}
+
+model DepartmentModule {
+  id           String  @id @default(uuid())
+  departmentId String
+  moduleId     String
+  allowed      Boolean @default(true)
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([departmentId, moduleId])
+  @@index([departmentId])
+  @@map("hrms_ce_department_modules")
 }
 
 model JobPosition {

@@ -135,7 +135,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
         </p>
         <h1>{displayName}</h1>
         <p className="lede">
-          {pending ? "Pending invite · these details apply when they join · " : ""}
+          {pending
+            ? "Pending invite · inviter sets name, employee ID, role, and department. Personal details are filled after login · "
+            : ""}
           {person.employeeNumber || "No employee ID yet"} · {person.roleName}
           {person.department ? ` · ${person.department.name}` : ""}
         </p>
@@ -146,8 +148,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Fill this in now even though they have not joined yet. Job role, department, and tools are saved on the invite."
-              : "Employee ID, name, department, job role, and system access role. These stay separate — a job role never grants HRMS permissions."}
+              ? "Inviter-owned fields only. Tools inherit from the department — configure them under Structure → Departments."
+              : "Employee ID, name, department, job role, and system access role. Tools inherit from the department unless overridden."}
           </p>
         </div>
         <div className="grid-2">
@@ -157,7 +159,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               value={form.firstName}
               onChange={(e) => set("firstName", e.target.value)}
               disabled={!canEdit}
-              required={!pending}
+              required
             />
           </label>
           <label>
@@ -166,7 +168,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               value={form.lastName}
               onChange={(e) => set("lastName", e.target.value)}
               disabled={!canEdit}
-              required={!pending}
+              required
             />
           </label>
         </div>
@@ -178,6 +180,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               onChange={(e) => set("employeeNumber", e.target.value)}
               disabled={!canEdit}
               placeholder="EMP-0001"
+              required
             />
           </label>
           <label>
@@ -193,19 +196,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
         </div>
         <div className="grid-2">
           <label>
-            Phone
-            <input
-              value={form.phone}
-              onChange={(e) => set("phone", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
             System access role
             <select
               value={form.roleSlug}
               onChange={(e) => set("roleSlug", e.target.value)}
               disabled={!canEdit}
+              required
             >
               {roleChoices.map((role) => (
                 <option key={role.slug} value={role.slug}>
@@ -214,8 +210,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               ))}
             </select>
           </label>
-        </div>
-        <div className="grid-2">
           <label>
             Department
             <select
@@ -231,8 +225,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
                 }));
               }}
               disabled={!canEdit}
+              required={pending}
             >
-              <option value="">Unassigned</option>
+              <option value="">{pending ? "Select department" : "Unassigned"}</option>
               {options?.departments.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.name}
@@ -240,280 +235,325 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               ))}
             </select>
           </label>
-          <label>
-            Job role
-            <select
-              value={form.designationId}
-              onChange={(e) => set("designationId", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="">Unassigned</option>
-              {titleOptions.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
-        <div className="grid-2">
-          <label>
-            Salary level
-            <select
-              value={form.salaryGradeId}
-              onChange={(e) => set("salaryGradeId", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="">Unassigned</option>
-              {options?.salaryGrades.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Employment type
-            <select
-              value={form.employmentType}
-              onChange={(e) => set("employmentType", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="">Not set</option>
-              <option value="full_time">Full time</option>
-              <option value="part_time">Part time</option>
-              <option value="intern">Intern</option>
-              <option value="contract">Contract</option>
-            </select>
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Status
-            <select
-              value={form.employmentStatus}
-              onChange={(e) => set("employmentStatus", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="active">Active</option>
-              <option value="on_leave">On leave</option>
-              <option value="exited">Exited</option>
-            </select>
-          </label>
-          <label>
-            Join date
-            <input
-              type="date"
-              value={form.joinedOn}
-              onChange={(e) => set("joinedOn", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-        </div>
-        <label>
-          Work location
-          <input
-            value={form.workLocation}
-            onChange={(e) => set("workLocation", e.target.value)}
-            disabled={!canEdit}
-          />
-        </label>
-        {canEdit ? (
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save job details"}
-          </Button>
-        ) : null}
-      </form>
-
-      <form className="card" onSubmit={onSave}>
-        <div className="god-section-head">
-          <h2>Personal details</h2>
-          <p className="hint">
-            Optional. Used by HR for records — not required to create the person.
-          </p>
-        </div>
-        <div className="grid-2">
-          <label>
-            Date of birth
-            <input
-              type="date"
-              value={form.dateOfBirth}
-              onChange={(e) => set("dateOfBirth", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            Gender
-            <select
-              value={form.gender}
-              onChange={(e) => set("gender", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="">Not set</option>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-              <option value="non_binary">Non-binary</option>
-              <option value="unspecified">Prefer not to say</option>
-            </select>
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Nationality
-            <input
-              value={form.nationality}
-              onChange={(e) => set("nationality", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            Marital status
-            <select
-              value={form.maritalStatus}
-              onChange={(e) => set("maritalStatus", e.target.value)}
-              disabled={!canEdit}
-            >
-              <option value="">Not set</option>
-              <option value="single">Single</option>
-              <option value="married">Married</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Personal email
-            <input
-              type="email"
-              value={form.personalEmail}
-              onChange={(e) => set("personalEmail", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            Blood group
-            <input
-              value={form.bloodGroup}
-              onChange={(e) => set("bloodGroup", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Emergency contact
-            <input
-              value={form.emergencyContactName}
-              onChange={(e) => set("emergencyContactName", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            Emergency phone
-            <input
-              value={form.emergencyContactPhone}
-              onChange={(e) => set("emergencyContactPhone", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-        </div>
-        <label>
-          Relationship
-          <input
-            value={form.emergencyContactRelation}
-            onChange={(e) => set("emergencyContactRelation", e.target.value)}
-            disabled={!canEdit}
-          />
-        </label>
-        <label>
-          Address
-          <input
-            value={form.addressLine1}
-            onChange={(e) => set("addressLine1", e.target.value)}
-            disabled={!canEdit}
-          />
-        </label>
-        <label>
-          Address line 2
-          <input
-            value={form.addressLine2}
-            onChange={(e) => set("addressLine2", e.target.value)}
-            disabled={!canEdit}
-          />
-        </label>
-        <div className="grid-2">
-          <label>
-            City
-            <input
-              value={form.city}
-              onChange={(e) => set("city", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            State
-            <input
-              value={form.state}
-              onChange={(e) => set("state", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Postal code
-            <input
-              value={form.postalCode}
-              onChange={(e) => set("postalCode", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-          <label>
-            Country
-            <input
-              value={form.country}
-              onChange={(e) => set("country", e.target.value)}
-              disabled={!canEdit}
-            />
-          </label>
-        </div>
-        {canEdit ? (
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save personal details"}
-          </Button>
-        ) : null}
-      </form>
-
-      <form className="card" onSubmit={onSaveTools}>
-        <div className="god-section-head">
-          <h2>Tools for this person</h2>
-          <p className="hint">
-            {isAdmin
-              ? "Admins have every tool. Defaults for other people come from Tools; you can add or remove extras here."
-              : "Checked tools are open for this person. Unchecked means they cannot open it, even if the org default is on."}
-          </p>
-        </div>
-        {isAdmin ? (
-          <p className="notice">This person is an admin, so tool checkboxes do not apply.</p>
-        ) : (
-          <div className="tool-list">
-            {person.tools.map((tool) => (
-              <ToolRow
-                key={tool.id}
-                tool={tool}
-                checked={Boolean(access[tool.id])}
-                disabled={!canTools || tool.locked}
-                onChange={(checked) => setAccess((current) => ({ ...current, [tool.id]: checked }))}
+        {pending ? null : (
+          <>
+            <div className="grid-2">
+              <label>
+                Phone
+                <input
+                  value={form.phone}
+                  onChange={(e) => set("phone", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Job role
+                <select
+                  value={form.designationId}
+                  onChange={(e) => set("designationId", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">Unassigned</option>
+                  {titleOptions.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Salary level
+                <select
+                  value={form.salaryGradeId}
+                  onChange={(e) => set("salaryGradeId", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">Unassigned</option>
+                  {options?.salaryGrades.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Employment type
+                <select
+                  value={form.employmentType}
+                  onChange={(e) => set("employmentType", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">Not set</option>
+                  <option value="full_time">Full time</option>
+                  <option value="part_time">Part time</option>
+                  <option value="intern">Intern</option>
+                  <option value="contract">Contract</option>
+                </select>
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Status
+                <select
+                  value={form.employmentStatus}
+                  onChange={(e) => set("employmentStatus", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="active">Active</option>
+                  <option value="on_leave">On leave</option>
+                  <option value="exited">Exited</option>
+                </select>
+              </label>
+              <label>
+                Join date
+                <input
+                  type="date"
+                  value={form.joinedOn}
+                  onChange={(e) => set("joinedOn", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            <label>
+              Work location
+              <input
+                value={form.workLocation}
+                onChange={(e) => set("workLocation", e.target.value)}
+                disabled={!canEdit}
               />
-            ))}
-          </div>
+            </label>
+          </>
         )}
-        {canTools && !isAdmin ? (
+        {canEdit ? (
           <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save tool access"}
+            {saving ? "Saving…" : pending ? "Save invite details" : "Save job details"}
           </Button>
         ) : null}
       </form>
+
+      {pending ? (
+        <section className="card">
+          <div className="god-section-head">
+            <h2>Tools from department</h2>
+            <p className="hint">
+              Tool access is inherited from the department. Change it under Structure → Departments
+              instead of per invite.
+            </p>
+          </div>
+          <div className="tool-list">
+            {person.tools
+              .filter((tool) => !tool.locked)
+              .map((tool) => (
+                <div key={tool.id} className="tool-row">
+                  <strong>{tool.name}</strong>
+                  <span className="hint">
+                    {tool.allowed ? "Allowed" : "Not allowed"} · via {tool.source || "department"}
+                  </span>
+                </div>
+              ))}
+          </div>
+        </section>
+      ) : null}
+
+      {!pending ? (
+        <>
+          <form className="card" onSubmit={onSave}>
+            <div className="god-section-head">
+              <h2>Personal details</h2>
+              <p className="hint">
+                Optional for HR edits. Invitees complete required fields themselves after joining.
+              </p>
+            </div>
+            <div className="grid-2">
+              <label>
+                Date of birth
+                <input
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={(e) => set("dateOfBirth", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Gender
+                <select
+                  value={form.gender}
+                  onChange={(e) => set("gender", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">Not set</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="non_binary">Non-binary</option>
+                  <option value="unspecified">Prefer not to say</option>
+                </select>
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Nationality
+                <input
+                  value={form.nationality}
+                  onChange={(e) => set("nationality", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Marital status
+                <select
+                  value={form.maritalStatus}
+                  onChange={(e) => set("maritalStatus", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">Not set</option>
+                  <option value="single">Single</option>
+                  <option value="married">Married</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Personal email
+                <input
+                  type="email"
+                  value={form.personalEmail}
+                  onChange={(e) => set("personalEmail", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Blood group
+                <input
+                  value={form.bloodGroup}
+                  onChange={(e) => set("bloodGroup", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Emergency contact
+                <input
+                  value={form.emergencyContactName}
+                  onChange={(e) => set("emergencyContactName", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Emergency phone
+                <input
+                  value={form.emergencyContactPhone}
+                  onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            <label>
+              Relationship
+              <input
+                value={form.emergencyContactRelation}
+                onChange={(e) => set("emergencyContactRelation", e.target.value)}
+                disabled={!canEdit}
+              />
+            </label>
+            <label>
+              Address
+              <input
+                value={form.addressLine1}
+                onChange={(e) => set("addressLine1", e.target.value)}
+                disabled={!canEdit}
+              />
+            </label>
+            <label>
+              Address line 2
+              <input
+                value={form.addressLine2}
+                onChange={(e) => set("addressLine2", e.target.value)}
+                disabled={!canEdit}
+              />
+            </label>
+            <div className="grid-2">
+              <label>
+                City
+                <input
+                  value={form.city}
+                  onChange={(e) => set("city", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                State
+                <input
+                  value={form.state}
+                  onChange={(e) => set("state", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                Postal code
+                <input
+                  value={form.postalCode}
+                  onChange={(e) => set("postalCode", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label>
+                Country
+                <input
+                  value={form.country}
+                  onChange={(e) => set("country", e.target.value)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            {canEdit ? (
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : "Save personal details"}
+              </Button>
+            ) : null}
+          </form>
+
+          <form className="card" onSubmit={onSaveTools}>
+            <div className="god-section-head">
+              <h2>Tools for this person</h2>
+              <p className="hint">
+                {isAdmin
+                  ? "Admins have every tool."
+                  : "Defaults come from the person's department. Use overrides here only for exceptions."}
+              </p>
+            </div>
+            {isAdmin ? (
+              <p className="notice">This person is an admin, so tool checkboxes do not apply.</p>
+            ) : (
+              <div className="tool-list">
+                {person.tools.map((tool) => (
+                  <ToolRow
+                    key={tool.id}
+                    tool={tool}
+                    checked={Boolean(access[tool.id])}
+                    disabled={!canTools || tool.locked}
+                    onChange={(checked) =>
+                      setAccess((current) => ({ ...current, [tool.id]: checked }))
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {canTools && !isAdmin ? (
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : "Save tool access"}
+              </Button>
+            ) : null}
+          </form>
+        </>
+      ) : null}
+
       {notice ? <p className="notice">{notice}</p> : null}
     </div>
   );
