@@ -331,6 +331,7 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
       success: false,
       code: "job_role_in_use",
       message: JOB_ROLE_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
