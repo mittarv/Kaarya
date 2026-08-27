@@ -16,7 +16,9 @@ export const readThemePreference = (): ThemePreference => {
   return "system";
 };
 
-export const resolvedTheme = (preference: ThemePreference = readThemePreference()): "light" | "dark" => {
+export const resolvedTheme = (
+  preference: ThemePreference = readThemePreference(),
+): "light" | "dark" => {
   if (preference === "light" || preference === "dark") {
     return preference;
   }
@@ -28,9 +30,7 @@ export const applyThemePreference = (preference: ThemePreference) => {
   const resolved = resolvedTheme(preference);
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themePref = preference;
-  window.dispatchEvent(
-    new CustomEvent("hrms-theme-change", { detail: { preference, resolved } }),
-  );
+  window.dispatchEvent(new CustomEvent("hrms-theme-change", { detail: { preference, resolved } }));
   return resolved;
 };
 

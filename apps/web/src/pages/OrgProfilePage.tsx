@@ -91,9 +91,7 @@ export default function OrgProfilePage({
           phone: body.data.phone ?? form.phone,
         };
         saveSession(token, next);
-        onUserNameChange?.(
-          [next.firstName, next.lastName].filter(Boolean).join(" ") || next.email,
-        );
+        onUserNameChange?.([next.firstName, next.lastName].filter(Boolean).join(" ") || next.email);
       }
       setMeta((current) =>
         current
