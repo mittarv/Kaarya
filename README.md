@@ -67,6 +67,33 @@ WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev
 
 `PORT` in `apps/api/.env` is the API’s own port. `API_PORT` tells both frontends where to proxy. macOS binds port 5000 to AirPlay Receiver, which is why the API defaults to 4000.
 
+## Docker images
+
+Build from the repository root. The organization and superadmin apps call `/api` and `/uploads` on the **same host** as the page — put those paths on the API in your reverse proxy. Do not bake an API hostname into the frontend.
+
+```bash
+docker build -f docker/api.Dockerfile -t hrms-api .
+docker build -f docker/api.Dockerfile --target migrate -t hrms-api-migrate .
+
+docker build -f docker/frontend.Dockerfile \
+  --build-arg HRMS_APP=web \
+  --build-arg VITE_SUPERADMIN_APP_URL=https://hrms-admin.example.com \
+  -t hrms-web .
+
+docker build -f docker/frontend.Dockerfile \
+  --build-arg HRMS_APP=superadmin \
+  --build-arg VITE_ORG_APP_URL=https://hrms.example.com \
+  -t hrms-superadmin .
+```
+
+The API needs `DATABASE_URL`, `JWT_SECRET`, `WEB_APP_URL`, and `SUPERADMIN_APP_URL` at runtime. Logos are written under `/app/uploads` — mount a volume there until you use object storage. Run one API replica if you use that disk.
+
+Apply migrations before the first API start:
+
+```bash
+docker run --rm -e DATABASE_URL="$DATABASE_URL" hrms-api-migrate
+```
+
 ## Commands
 
 ```bash
