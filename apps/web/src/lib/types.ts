@@ -300,3 +300,59 @@ export type CountryOption = {
   postalHint: string | null;
   postalPattern: string | null;
 };
+
+export type AdminOverview = {
+  greetingName: string;
+  cards: {
+    totalUsers:
+      | { available: false }
+      | {
+          available: true;
+          total: number;
+          active: number;
+          inactive: number;
+          addedThisMonth: number;
+          href: string;
+        };
+    activityLogs:
+      | { available: false }
+      | {
+          available: true;
+          todayCount: number;
+          latest: {
+            summary: string;
+            performedBy: string;
+            action: string;
+            timestamp: string;
+          } | null;
+          href: string;
+        };
+    systemUpdates: {
+      available: true;
+      latest: { title: string; publishedAt: string } | null;
+      href: string;
+    };
+    pendingActions: {
+      available: true;
+      count: number;
+      breakdown: Array<{ label: string; count: number }>;
+      href: string;
+    };
+    pendingAccessRequests: { available: false } | { available: true; count: number; href: string };
+    integrations:
+      | { available: false }
+      | {
+          available: true;
+          connected: number;
+          actionRequired: number;
+          disconnected: number;
+          items: Array<{
+            id: string;
+            name: string;
+            status: "CONNECTED" | "ACTION_REQUIRED" | "DISCONNECTED";
+            href: string;
+          }>;
+          href: string;
+        };
+  };
+};
