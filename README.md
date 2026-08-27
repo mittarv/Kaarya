@@ -72,7 +72,7 @@ WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev
 Build from the repository root. The organization and superadmin apps call `/api` and `/uploads` on the **same host** as the page — put those paths on the API in your reverse proxy. Do not bake an API hostname into the frontend.
 
 ```bash
-docker build -f docker/api.Dockerfile -t hrms-api .
+docker build -f docker/api.Dockerfile --target api -t hrms-api .
 docker build -f docker/api.Dockerfile --target migrate -t hrms-api-migrate .
 
 docker build -f docker/frontend.Dockerfile \
