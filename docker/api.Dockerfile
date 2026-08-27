@@ -37,6 +37,14 @@ RUN pnpm --filter @hrms/api build \
   && cp -R apps/api/prisma /out/prisma \
   && cp apps/api/prisma.config.ts /out/prisma.config.ts
 
+FROM deps AS migrate
+ENV NODE_ENV=production
+WORKDIR /app/apps/api
+COPY --from=build /app/apps/api/prisma ./prisma
+COPY --from=build /app/apps/api/prisma.config.ts ./prisma.config.ts
+CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+
+# Last stage is the default `docker build` target — keep this as the API.
 FROM node:22-bookworm-slim AS api
 ENV NODE_ENV=production
 ENV PORT=4000
@@ -50,10 +58,3 @@ COPY --from=build --chown=node:node /out/ ./
 USER node
 EXPOSE 4000
 CMD ["node", "dist/main.js"]
-
-FROM deps AS migrate
-ENV NODE_ENV=production
-WORKDIR /app/apps/api
-COPY --from=build /app/apps/api/prisma ./prisma
-COPY --from=build /app/apps/api/prisma.config.ts ./prisma.config.ts
-CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
