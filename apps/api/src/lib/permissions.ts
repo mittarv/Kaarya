@@ -34,6 +34,8 @@ const hrPermissions: Permission[] = [
   "leave.export",
   "attendance.view",
   "knowledge.view",
+  "audit.view",
+  "audit.export",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [

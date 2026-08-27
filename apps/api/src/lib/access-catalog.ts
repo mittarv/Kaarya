@@ -181,6 +181,16 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     productModuleId: "access",
     defaultScope: "ORGANIZATION",
   },
+  {
+    id: "audit_trail",
+    moduleId: "administration",
+    name: "Audit Trail",
+    description: "Searchable history of who changed what and when.",
+    locked: false,
+    route: "/app/audit",
+    productModuleId: "organization",
+    defaultScope: "ORGANIZATION",
+  },
 ];
 
 export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
@@ -316,6 +326,21 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     id: "roles.manage",
     featureId: "access_permissions",
     name: "Edit",
+    action: "edit",
+    locked: false,
+  },
+  { id: "audit.view", featureId: "audit_trail", name: "View", action: "view", locked: false },
+  {
+    id: "audit.export",
+    featureId: "audit_trail",
+    name: "Export",
+    action: "export",
+    locked: false,
+  },
+  {
+    id: "audit.manage",
+    featureId: "audit_trail",
+    name: "Configure",
     action: "edit",
     locked: false,
   },

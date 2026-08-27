@@ -15,6 +15,7 @@ import identityRouter from "./modules/identity/identity.routes.js";
 import inviteRouter from "./modules/identity/invite.routes.js";
 import instanceRouter from "./modules/instance/instance.routes.js";
 import accessRouter from "./modules/organization/access.routes.js";
+import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
 import departmentRouter from "./modules/organization/department.routes.js";
 import jobPositionRouter from "./modules/organization/job-position.routes.js";
@@ -61,6 +62,7 @@ export function createApp(): Express {
   app.use("/api/org/job-positions", jobPositionRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
+  app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);
