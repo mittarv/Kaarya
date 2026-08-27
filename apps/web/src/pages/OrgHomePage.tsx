@@ -91,7 +91,13 @@ export default function OrgHomePage() {
   if (workspace && section === "company" && !canOpenCompany) {
     return <Navigate to="/app" replace />;
   }
-  if (workspace && section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
+  if (
+    workspace &&
+    section !== "company" &&
+    section !== "profile" &&
+    needed &&
+    !can(permissions, needed)
+  ) {
     return <Navigate to="/app" replace />;
   }
   if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
@@ -141,8 +147,7 @@ export default function OrgHomePage() {
     (user
       ? [
           user.firstName,
-          user.lastName &&
-          user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
+          user.lastName && user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
             ? user.lastName
             : "",
         ]

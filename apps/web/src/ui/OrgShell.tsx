@@ -82,12 +82,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   payroll_admin: Wallet,
 };
 
-const ADMIN_IDS = new Set([
-  "company_profile",
-  "access_permissions",
-  "audit_trail",
-  "org_settings",
-]);
+const ADMIN_IDS = new Set(["company_profile", "access_permissions", "audit_trail", "org_settings"]);
 
 const iconFor = (id: string, to: string): LucideIcon => {
   if (ICON_BY_ID[id]) return ICON_BY_ID[id];

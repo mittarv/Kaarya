@@ -123,7 +123,9 @@ export default function OrgSettingsPage({
 
       <section className="card">
         <h2>Theme</h2>
-        <p className="hint">Applies on this browser only. Choose light, dark, or match the device.</p>
+        <p className="hint">
+          Applies on this browser only. Choose light, dark, or match the device.
+        </p>
         <div className="theme-choice-row" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map((option) => (
             <label
@@ -149,7 +151,8 @@ export default function OrgSettingsPage({
           <div>
             <h2>Organization colors</h2>
             <p className="hint">
-              Brand palette for {organization.name}. Changes apply for everyone in this organization.
+              Brand palette for {organization.name}. Changes apply for everyone in this
+              organization.
             </p>
           </div>
           <div className="page-header-actions">
