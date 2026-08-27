@@ -197,10 +197,17 @@ export default function OrgCompanyPage({
   const [baseline, setBaseline] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
+
+  const setError = (value: string) => {
+    setErrorState(value);
+    if (value) {
+      onError?.(value);
+    }
+  };
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
