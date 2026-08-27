@@ -5,6 +5,7 @@ import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
+import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { assignableRoleSlugs, seedOrgRoles } from "../../lib/permissions.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma } from "../../lib/prisma.js";
@@ -750,6 +751,16 @@ employeesRouter.patch(
     }
 
     try {
+      const before = {
+        roleSlug: membership.roleSlug,
+        employeeNumber: membership.employeeNumber,
+        departmentId: membership.departmentId,
+        designationId: membership.designationId,
+        salaryGradeId: membership.salaryGradeId,
+        employmentType: membership.employmentType,
+        employmentStatus: membership.employmentStatus,
+        workLocation: membership.workLocation,
+      };
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: membership.userId },
@@ -827,6 +838,34 @@ employeesRouter.patch(
             postalCode: parsed.data.postalCode === undefined ? undefined : parsed.data.postalCode,
             country: parsed.data.country === undefined ? undefined : parsed.data.country,
           },
+        });
+        const after = {
+          roleSlug: nextRole,
+          employeeNumber,
+          departmentId: structure.departmentId ?? membership.departmentId,
+          designationId: structure.designationId ?? membership.designationId,
+          salaryGradeId: structure.salaryGradeId ?? membership.salaryGradeId,
+          employmentType:
+            parsed.data.employmentType === undefined
+              ? membership.employmentType
+              : parsed.data.employmentType,
+          employmentStatus: parsed.data.employmentStatus ?? membership.employmentStatus,
+          workLocation:
+            parsed.data.workLocation === undefined
+              ? membership.workLocation
+              : parsed.data.workLocation,
+        };
+        await writeAuditLog(tx, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user),
+          action: "UPDATE",
+          entityType: "membership",
+          entityId: membership.id,
+          module: "operations",
+          feature: "employee_records",
+          description: "Employee record updated",
+          ...snapshotDiff(before, after),
         });
       });
     } catch (error) {

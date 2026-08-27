@@ -131,6 +131,44 @@ export type MeAccess = AccessConfig & {
   navigation: NavigationItem[];
 };
 
+export type AuditEvent = {
+  id: string;
+  organizationId: string;
+  actorUserId: string | null;
+  actorName: string;
+  actorType: string;
+  action: string;
+  module: string;
+  feature: string;
+  description: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  source: string;
+  changedFields: string[];
+  previousValues: Record<string, unknown>;
+  updatedValues: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
+export type AuditListResponse = {
+  items: AuditEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  retentionYears: number;
+};
+
+export type AuditOptions = {
+  modules: string[];
+  features: string[];
+  actions: string[];
+  actors: Array<{ id: string; name: string }>;
+  statuses: string[];
+  retentionYears: number[];
+};
+
 export type PersonSummary = {
   id: string;
   email: string;
