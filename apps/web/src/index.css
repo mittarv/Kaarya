@@ -2284,3 +2284,155 @@ textarea[aria-invalid="true"] {
   color: inherit;
   display: grid;
 }
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr));
+  gap: var(--gap);
+}
+
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  text-decoration: none;
+  color: inherit;
+  min-height: 12.5rem;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+a.overview-card:hover {
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--navy) 8%, transparent);
+}
+
+.overview-card.is-attention {
+  border-color: color-mix(in srgb, var(--magenta) 40%, var(--line));
+}
+
+.overview-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.overview-card-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.overview-card-body {
+  flex: 1;
+}
+
+.overview-metric {
+  margin: 0;
+  font-size: clamp(1.8rem, 3vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--navy);
+}
+
+.overview-metric-suffix {
+  margin-left: 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.overview-metric-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.overview-support {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.overview-breakdown {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.overview-breakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.overview-status.is-connected {
+  color: var(--teal-deep);
+}
+
+.overview-status.is-action_required {
+  color: var(--magenta);
+}
+
+.overview-status.is-disconnected {
+  color: var(--muted);
+}
+
+.overview-card-action {
+  margin: 0;
+  color: var(--teal-deep);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.overview-skeleton {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.overview-skeleton span {
+  display: block;
+  height: 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--line) 70%, white),
+    color-mix(in srgb, var(--cream) 80%, white),
+    color-mix(in srgb, var(--line) 70%, white)
+  );
+  background-size: 200% 100%;
+  animation: overview-shimmer 1.2s ease-in-out infinite;
+}
+
+.overview-skeleton span:first-child {
+  width: 42%;
+  height: 1.6rem;
+}
+
+.status-pill.is-attention {
+  background: color-mix(in srgb, var(--magenta) 14%, white);
+  color: var(--magenta);
+}
+
+.overview-global-error {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: var(--gap);
+}
+
+@keyframes overview-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
