@@ -148,15 +148,13 @@ function MySpaceNav({
       onMouseLeave={scheduleClose}
     >
       <NavLink
-        to={activeItem?.to || item.to}
-        end={!(activeItem && activeItem.id !== item.id)}
+        to={item.to}
+        end
         className={() => (sectionActive ? "is-on" : "")}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-current={sectionActive ? "page" : undefined}
         onClick={(event) => {
-          const target = activeItem?.to || item.to;
-          if (onNavigate && !onNavigate(target)) {
+          if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
           }
         }}

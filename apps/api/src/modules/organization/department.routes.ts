@@ -83,9 +83,12 @@ const resolveCompanyId = async (organizationId: string, requestedId: string | nu
 
 const resolveHead = async (
   organizationId: string,
-  headEmployeeId: string,
+  headEmployeeId: string | null,
   currentHeadId?: string | null,
 ) => {
+  if (!headEmployeeId) {
+    return { ok: true as const, id: null };
+  }
   const keepCurrent = Boolean(currentHeadId && currentHeadId === headEmployeeId);
   const membership = await prisma.membership.findFirst({
     where: {
@@ -253,12 +256,12 @@ const saveDepartment = async (
           });
 
       const serialized = serializeDepartment(row);
-      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : {};
+      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : null;
       const after = departmentSnapshot(serialized);
-      const diff = snapshotDiff(before, after);
-      const headChanged =
-        Boolean(existing) &&
-        (before as { headEmployeeId?: string | null }).headEmployeeId !== after.headEmployeeId;
+      const diff = snapshotDiff(before ?? {}, after);
+      const headChanged = Boolean(
+        existing && before && before.headEmployeeId !== after.headEmployeeId,
+      );
       await writeAuditLog(tx, {
         ...actor,
         action: existing ? "DEPARTMENT_UPDATED" : "DEPARTMENT_CREATED",
@@ -266,16 +269,14 @@ const saveDepartment = async (
         entityId: row.id,
         ...diff,
       });
-      if (headChanged) {
+      if (headChanged && before) {
         await writeAuditLog(tx, {
           ...actor,
           action: "DEPARTMENT_HEAD_CHANGED",
           entityType: "department",
           entityId: row.id,
           changedFields: ["headEmployeeId"],
-          previousValues: {
-            headEmployeeId: (before as { headEmployeeId?: string | null }).headEmployeeId ?? null,
-          },
+          previousValues: { headEmployeeId: before.headEmployeeId },
           updatedValues: { headEmployeeId: after.headEmployeeId },
         });
       }
@@ -353,10 +354,16 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
     res.json({ success: true, message: "Department removed successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      const fallbackDependencies = await countDepartmentDependencies(
+        prisma,
+        req.organizationId!,
+        department.id,
+      );
       res.status(409).json({
         success: false,
         code: "department_in_use",
         message: DEPARTMENT_MESSAGES.dependency,
+        dependencies: fallbackDependencies,
       });
       return;
     }
