@@ -294,7 +294,7 @@ const saveDepartment = async (
         include: departmentInclude,
       });
       const serialized = serializeDepartment(refreshed);
-      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : {};
+      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : null;
       const after = departmentSnapshot(serialized);
       const diff = snapshotDiff(before ?? {}, after);
       const headChanged = Boolean(
