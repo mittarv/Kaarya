@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
@@ -6,18 +6,14 @@ import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
-import type {
-  HrmsModule,
-  PeopleDirectory,
-  PeopleOptions,
-  SalaryGrade,
-  Workspace,
-} from "../lib/types";
+import type { PeopleDirectory, PeopleOptions, SalaryGrade, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
+import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
+import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
 import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
 import OrgJobPositionsPage from "./OrgJobPositionsPage";
@@ -25,13 +21,17 @@ import OrgJobRolesPage from "./OrgJobRolesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgPlaceholderPage from "./OrgPlaceholderPage";
+import OrgProfilePage from "./OrgProfilePage";
+import OrgSettingsPage from "./OrgSettingsPage";
+import LoadingMark from "../ui/LoadingMark";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
-  tools: "tools.manage",
   structure: "structure.manage",
   people: "people.read",
   access: "roles.manage",
+  audit: "audit.view",
+  settings: "settings.manage",
   overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
@@ -55,6 +55,7 @@ export default function OrgHomePage() {
   const [error, setError] = useState("");
   const [accessDirty, setAccessDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | undefined>(undefined);
 
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
@@ -89,24 +90,55 @@ export default function OrgHomePage() {
   const permissions = workspace?.permissions || [];
   const needed = SECTION_PERMISSION[section];
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
+  if (workspace && section === "tools") {
+    return <Navigate to="/app/access" replace />;
+  }
   if (workspace && section === "company" && !canOpenCompany) {
     return <Navigate to="/app" replace />;
   }
-  if (workspace && section !== "company" && needed && !can(permissions, needed)) {
+  if (
+    workspace &&
+    section !== "company" &&
+    section !== "profile" &&
+    needed &&
+    !can(permissions, needed)
+  ) {
     return <Navigate to="/app" replace />;
   }
   if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
     return <Navigate to="/app/onboard" replace />;
   }
+  if (workspace && workspace.role !== "org_admin" && workspace.profileComplete === false) {
+    if (section !== "complete-profile") {
+      return <Navigate to="/app/complete-profile" replace />;
+    }
+  }
+  if (
+    workspace &&
+    section === "complete-profile" &&
+    (workspace.role === "org_admin" || workspace.profileComplete !== false)
+  ) {
+    return <Navigate to="/app" replace />;
+  }
 
   const org = workspace?.organization;
-  const extraNav = (workspace?.access?.navigation || [])
-    .filter((item) => item.id !== "my_space")
-    .flatMap((item) =>
-      item.children?.length
-        ? item.children.map((child) => ({ id: child.id, to: child.to, name: child.name }))
-        : [{ id: item.id, to: item.to, name: item.name }],
-    );
+  const navRoot = workspace?.access?.navigation || [];
+  const mySpaceNode = navRoot.find((item) => item.id === "my_space");
+  const extraNav = [
+    ...(mySpaceNode?.children ?? []),
+    ...navRoot
+      .filter((item) => item.id !== "my_space")
+      .flatMap((item) =>
+        item.children?.length
+          ? item.children.map((child) => ({ id: child.id, to: child.to, name: child.name }))
+          : [{ id: item.id, to: item.to, name: item.name }],
+      ),
+  ].filter(
+    (item, index, all) =>
+      item.id !== "tools_config" &&
+      !item.to.endsWith("/tools") &&
+      all.findIndex((row) => row.to === item.to) === index,
+  );
   const mySpace = {
     id: "my_space",
     name: "My Space",
@@ -115,42 +147,50 @@ export default function OrgHomePage() {
     children: extraNav,
   };
 
+  const resolvedUserName =
+    displayName ||
+    (user
+      ? [
+          user.firstName,
+          user.lastName && user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
+            ? user.lastName
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ") || user.email
+      : undefined);
+
   return (
     <OrgShell
       orgName={org?.name || user?.memberships?.[0]?.organization.name || "Organization"}
       logoUrl={org?.logoUrl}
-      userName={
-        user
-          ? [
-              user.firstName,
-              user.lastName &&
-              user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
-                ? user.lastName
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" ") || user.email
-          : undefined
-      }
+      userName={resolvedUserName}
       mySpace={mySpace}
       onNavigate={allowNav}
     >
       {error ? <p className="error">{error}</p> : null}
-      {!workspace ? <p className="hint">Loading workspace…</p> : null}
+      {!workspace ? <LoadingMark label="Loading workspace" /> : null}
       {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
-      {workspace && section === "overview" ? <OrgOverviewPage onError={setError} /> : null}
-      {workspace && section === "audit" ? (
-        <OrgPlaceholderPage
-          title="Activity / Audit Logs"
-          description="Detailed searchable audit history will live here. Recent activity is summarized on Admin Overview."
+      {workspace && section === "profile" ? (
+        <OrgProfilePage
+          roleName={workspace.access?.roleDetail.name || workspace.role}
+          onError={setError}
+          onUserNameChange={setDisplayName}
         />
       ) : null}
+      {workspace && section === "complete-profile" ? (
+        <OrgCompleteProfilePage onError={setError} />
+      ) : null}
+      {workspace && section === "overview" ? <OrgOverviewPage onError={setError} /> : null}
       {workspace && section === "access" ? (
         <OrgAccessPage
           permissions={permissions}
           onError={setError}
           onDirtyChange={setAccessDirty}
         />
+      ) : null}
+      {workspace && section === "audit" ? (
+        <OrgAuditPage permissions={permissions} onError={setError} />
       ) : null}
       {workspace && section === "leave" ? (
         <OrgPlaceholderPage
@@ -186,13 +226,33 @@ export default function OrgHomePage() {
               onError={setError}
             />
           ) : null}
-          <OrgCompanyPage permissions={permissions} onError={setError} />
+          <OrgCompanyPage
+            permissions={permissions}
+            onError={setError}
+            onBrandChange={(brand) => {
+              patchStoredOrg({ name: brand.name, logoUrl: brand.logoUrl });
+              setWorkspace((current) =>
+                current
+                  ? {
+                      ...current,
+                      organization: {
+                        ...current.organization,
+                        name: brand.name,
+                        logoUrl: brand.logoUrl,
+                      },
+                    }
+                  : current,
+              );
+            }}
+          />
         </>
       ) : null}
-      {workspace && section === "tools" ? (
-        <ToolsTab
-          modules={workspace.catalog || workspace.modules}
-          onSaved={setWorkspace}
+      {workspace && section === "settings" ? (
+        <OrgSettingsPage
+          organization={workspace.organization}
+          onOrganizationChange={(organization) =>
+            setWorkspace((current) => (current ? { ...current, organization } : current))
+          }
           onError={setError}
         />
       ) : null}
@@ -390,93 +450,6 @@ function CompanyTab({
           </Button>
         </div>
       ) : null}
-    </form>
-  );
-}
-
-function ToolsTab({
-  modules,
-  onSaved,
-  onError,
-}: {
-  modules: HrmsModule[];
-  onSaved: (workspace: Workspace) => void;
-  onError: (value: string) => void;
-}) {
-  const initial = useMemo(
-    () =>
-      Object.fromEntries(
-        modules.map((module) => [
-          module.id,
-          Boolean(module.employeeAccess && !module.employeeLocked),
-        ]),
-      ),
-    [modules],
-  );
-  const [access, setAccess] = useState<Record<string, boolean>>(initial);
-  const [notice, setNotice] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setAccess(initial);
-  }, [initial]);
-
-  const onSubmit = submitHandler(async () => {
-    setSaving(true);
-    try {
-      await api("/api/org/modules", {
-        method: "PATCH",
-        body: JSON.stringify({ employeeAccess: access }),
-      });
-      const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
-      onSaved(body.data);
-      setNotice("Employee tool access updated.");
-    } finally {
-      setSaving(false);
-    }
-  }, onError);
-
-  return (
-    <form className="card" onSubmit={onSubmit}>
-      <div className="god-section-head">
-        <h2>Employee tools</h2>
-        <p className="hint">
-          Defaults match employee-safe tools. Identity, company, and access stay admin-only. Check
-          extra tools if people should open them.
-        </p>
-      </div>
-      <div className="tool-list">
-        {modules.map((module) => {
-          const locked = Boolean(module.employeeLocked);
-          return (
-            <label key={module.id} className={`tool-row ${locked ? "is-locked" : ""}`}>
-              <input
-                type="checkbox"
-                checked={locked ? false : Boolean(access[module.id])}
-                disabled={locked}
-                onChange={(event) =>
-                  setAccess((current) => ({ ...current, [module.id]: event.target.checked }))
-                }
-              />
-              <span>
-                <strong>{module.name}</strong>
-                <small>
-                  {locked
-                    ? "Admin only"
-                    : module.employeeDefault
-                      ? "Usually for employees"
-                      : "Off for employees unless you check it"}
-                </small>
-                <em>{module.description}</em>
-              </span>
-            </label>
-          );
-        })}
-      </div>
-      {notice ? <p className="notice">{notice}</p> : null}
-      <Button type="submit" disabled={saving}>
-        {saving ? "Saving…" : "Save employee access"}
-      </Button>
     </form>
   );
 }
@@ -711,10 +684,13 @@ function PeopleTab({
   permissions: string[];
   onError: (value: string) => void;
 }) {
-  const navigate = useNavigate();
   const canInvite = permissions.includes("people.invite");
   const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [employeeNumber, setEmployeeNumber] = useState("");
   const [roleSlug, setRoleSlug] = useState("employee");
+  const [departmentId, setDepartmentId] = useState("");
   const [notice, setNotice] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory>({ members: [], pendingInvites: [] });
@@ -732,6 +708,9 @@ function PeopleTab({
     ) {
       setRoleSlug(optionsBody.data.roles[0].slug);
     }
+    if (!departmentId && optionsBody.data.departments[0]) {
+      setDepartmentId(optionsBody.data.departments[0].id);
+    }
   };
 
   useEffect(() => {
@@ -745,15 +724,21 @@ function PeopleTab({
       "/api/org/employees/invite",
       {
         method: "POST",
-        body: JSON.stringify({ email, roleSlug }),
+        body: JSON.stringify({
+          email,
+          firstName,
+          lastName,
+          employeeNumber,
+          roleSlug,
+          departmentId,
+        }),
       },
     );
     setNotice(body.message);
     setEmail("");
-    if (body.data?.id) {
-      navigate(`/app/people/invite/${body.data.id}`);
-      return;
-    }
+    setFirstName("");
+    setLastName("");
+    setEmployeeNumber("");
     await load();
   }, onError);
 
@@ -764,28 +749,71 @@ function PeopleTab({
           <div className="god-section-head">
             <h2>Onboard someone</h2>
             <p className="hint">
-              Admin can invite Super Admin, HR, finance, managers, or employees. Super Admin is
-              protected: the last person who can manage access cannot be removed. HR can invite
-              employees. System access role is what they can do in HRMS — not their job role.
+              Invite with first name, last name, employee ID, system access role, and department.
+              Personal details are completed by the person after they join. Tool access comes from
+              their department — configure it under Structure → Departments.
             </p>
           </div>
-          <label>
-            Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label>
-            System access role
-            <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)}>
-              {(options?.roles.length
-                ? options.roles
-                : [{ slug: "employee", name: "Employee", description: "" }]
-              ).map((role) => (
-                <option key={role.slug} value={role.slug}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid-2">
+            <label>
+              First name
+              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+            </label>
+            <label>
+              Last name
+              <input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label>
+              Employee ID
+              <input
+                value={employeeNumber}
+                onChange={(e) => setEmployeeNumber(e.target.value)}
+                placeholder="EMP-0001"
+                required
+              />
+            </label>
+            <label>
+              Work email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label>
+              System access role
+              <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)} required>
+                {(options?.roles.length
+                  ? options.roles
+                  : [{ slug: "employee", name: "Employee", description: "" }]
+                ).map((role) => (
+                  <option key={role.slug} value={role.slug}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Department
+              <select
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                required
+              >
+                <option value="">Select department</option>
+                {(options?.departments || []).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {notice ? <p className="notice">{notice}</p> : null}
           <Button type="submit">Send invite</Button>
         </form>
@@ -793,8 +821,8 @@ function PeopleTab({
       <section className="card">
         <h2>People</h2>
         <p className="hint">
-          Open a person or a pending invite to edit employee ID, job role, system access role, and
-          tools.
+          Open a person to review job details. Pending invites only keep inviter-owned fields;
+          invitees finish personal details after login.
         </p>
         <ul className="org-list">
           {people.members.map((member) => (

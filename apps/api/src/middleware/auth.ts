@@ -63,7 +63,9 @@ const isOnboardingRoute = (req: Request) => {
   return (
     key === "GET /api/org/workspace" ||
     key === "PATCH /api/org/profile" ||
-    key === "POST /api/org/profile/logo"
+    key === "POST /api/org/profile/logo" ||
+    key === "GET /api/org/me/profile" ||
+    key === "PATCH /api/org/me/profile"
   );
 };
 
@@ -113,6 +115,19 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
       success: false,
       code: "onboarding_required",
       message: "Complete company details before using the dashboard.",
+    });
+    return null;
+  }
+
+  if (
+    membership.roleSlug !== "org_admin" &&
+    !membership.profileComplete &&
+    !isOnboardingRoute(req)
+  ) {
+    res.status(403).json({
+      success: false,
+      code: "profile_required",
+      message: "Complete your personal details before using HRMS.",
     });
     return null;
   }

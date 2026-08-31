@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 type DepartmentOptions = {
   companies: Array<{ id: string; name: string }>;
@@ -199,6 +200,7 @@ export default function OrgDepartmentsPage({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
           headEmployeeId: form.headEmployeeId || null,
+          tools: [],
         }),
       });
       setNotice(body.message);
@@ -253,7 +255,7 @@ export default function OrgDepartmentsPage({
         {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      {departments === null ? <p className="hint">Loading departments…</p> : null}
+      {departments === null ? <LoadingMark label="Loading departments" /> : null}
       {departments && departments.length === 0 ? (
         <p className="empty-state">No departments have been configured yet.</p>
       ) : null}

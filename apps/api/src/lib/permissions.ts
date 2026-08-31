@@ -26,7 +26,6 @@ const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
   "people.edit",
-  "people.tools",
   "structure.manage",
   "leave.view",
   "leave.create",
@@ -35,26 +34,28 @@ const hrPermissions: Permission[] = [
   "leave.export",
   "attendance.view",
   "knowledge.view",
+  "audit.view",
+  "audit.export",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     slug: "org_admin",
-    name: "Super Admin",
+    name: "Admin",
     description: "Organization owner. Can configure access and every enabled module.",
     isSystem: true,
     permissions: ALL_PERMISSIONS,
   },
   {
     slug: "hr",
-    name: "HR Admin",
+    name: "HR",
     description: "Onboard people, manage structure, and operate leave for the organization.",
     isSystem: true,
     permissions: hrPermissions,
   },
   {
     slug: "finance",
-    name: "Finance Admin",
+    name: "Finance",
     description: "Payroll and company financial records.",
     isSystem: true,
     permissions: [
@@ -81,7 +82,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     slug: "employee",
     name: "Employee",
-    description: "Uses My Space and the tools granted to them.",
+    description: "Uses My Space and features granted under Access.",
     isSystem: true,
     permissions: [],
   },
@@ -139,6 +140,22 @@ export const seedOrgRoles = async (
           scope: seedScope(template, permission),
         })),
       });
+      continue;
+    }
+
+    if (existing && template.isSystem && template.permissions.length) {
+      const current = await tx.orgRolePermission.findMany({ where: { roleId: role.id } });
+      const have = new Set(current.map((row) => row.permission));
+      const missing = template.permissions.filter((permission) => !have.has(permission));
+      if (missing.length) {
+        await tx.orgRolePermission.createMany({
+          data: missing.map((permission) => ({
+            roleId: role.id,
+            permission,
+            scope: seedScope(template, permission),
+          })),
+        });
+      }
     }
   }
 };
