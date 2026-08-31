@@ -8,12 +8,7 @@ import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import {
-  assignableRoleSlugs,
-  DEFAULT_ACCESS_ROLE_SLUG,
-  seedOrgRoles,
-  sortAccessRoles,
-} from "../../lib/permissions.js";
+import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
 import {
   loadOrgSetupSignals,
   setupPriorInviteStepsComplete,

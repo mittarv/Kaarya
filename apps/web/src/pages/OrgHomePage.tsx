@@ -886,7 +886,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               onClick={(event) => event.stopPropagation()}
             >
               <div className="people-invite-success">
-                <CheckCircle2 size={44} strokeWidth={2} aria-hidden className="people-invite-success-icon" />
+                <CheckCircle2
+                  size={44}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="people-invite-success-icon"
+                />
                 <h2 id="people-invite-success-title">Invite sent</h2>
                 <p className="people-invite-success-name">
                   {[inviteSuccess.firstName, inviteSuccess.lastName].filter(Boolean).join(" ")}
@@ -946,11 +951,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <div className="grid-2">
                   <label>
                     First name
-                    <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+                    <input
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
                   </label>
                   <label>
                     Last name
-                    <input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+                    <input
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                    />
                   </label>
                 </div>
                 <div className="grid-2">
@@ -1015,7 +1028,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 </div>
               </fieldset>
               <div className="row-actions">
-                <Button type="button" variant="ghost" disabled={inviting} onClick={closeInviteModal}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviting}
+                  onClick={closeInviteModal}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
