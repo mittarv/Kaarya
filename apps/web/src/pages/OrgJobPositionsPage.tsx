@@ -16,6 +16,26 @@ const mapError = (err: unknown, fallback: string) => {
   return fallback;
 };
 
+const mapRemoveError = (err: unknown) => {
+  if (err instanceof ApiError) {
+    const deps = err.dependencies;
+    if (err.code === "job_position_in_use" && deps) {
+      const parts: string[] = [];
+      if (deps.jobRoles) {
+        parts.push(`${deps.jobRoles} job role${deps.jobRoles === 1 ? "" : "s"}`);
+      }
+      if (deps.employees) {
+        parts.push(`${deps.employees} employee${deps.employees === 1 ? "" : "s"}`);
+      }
+      if (parts.length) {
+        return `${err.message} (${parts.join(", ")}).`;
+      }
+    }
+    return mapError(err, "Could not remove job position.");
+  }
+  return "Could not remove job position.";
+};
+
 export default function OrgJobPositionsPage({
   permissions,
   onError,
@@ -28,6 +48,7 @@ export default function OrgJobPositionsPage({
   const canManage = permissions.includes("structure.manage");
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [positions, setPositions] = useState<JobPosition[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -49,19 +70,17 @@ export default function OrgJobPositionsPage({
       api<{ success: true; data: Department[] }>("/api/org/departments"),
       api<{ success: true; data: JobPosition[] }>("/api/org/job-positions"),
     ]);
+    setLoadFailed(false);
     setDepartments(deptBody.data);
     setPositions(positionBody.data);
     setExpanded((current) => {
       const many = deptBody.data.length > 5;
-      const counts = new Map<string, number>();
-      for (const row of positionBody.data) {
-        counts.set(row.departmentId, (counts.get(row.departmentId) || 0) + 1);
-      }
       const next = { ...current };
       for (const department of deptBody.data) {
         if (next[department.id] === undefined) {
-          const empty = (counts.get(department.id) || 0) === 0;
-          next[department.id] = empty || !many;
+          // Expand by default only when the list is short; avoid opening every empty
+          // department when there are many.
+          next[department.id] = !many;
         }
       }
       return next;
@@ -70,8 +89,7 @@ export default function OrgJobPositionsPage({
 
   useEffect(() => {
     void load().catch((err) => {
-      setDepartments([]);
-      setPositions([]);
+      setLoadFailed(true);
       onError(mapError(err, "Could not load job positions."));
     });
   }, [onError]);
@@ -201,7 +219,7 @@ export default function OrgJobPositionsPage({
       setRemoving(null);
       await load();
     } catch (err) {
-      setRemoveError(mapError(err, "Could not remove job position."));
+      setRemoveError(mapRemoveError(err));
     } finally {
       setRemoveBusy(false);
     }
@@ -222,8 +240,26 @@ export default function OrgJobPositionsPage({
         </label>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      {departments === null || positions === null ? (
+      {!loadFailed && (departments === null || positions === null) ? (
         <p className="hint">Loading job positions…</p>
+      ) : null}
+      {loadFailed ? (
+        <div className="empty-state">
+          <p>Could not load job positions.</p>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setLoadFailed(false);
+              onError("");
+              void load().catch((err) => {
+                setLoadFailed(true);
+                onError(mapError(err, "Could not load job positions."));
+              });
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       ) : null}
       {departments && departments.length === 0 ? (
         <div className="empty-state">
@@ -248,17 +284,14 @@ export default function OrgJobPositionsPage({
                 <button
                   type="button"
                   className="struct-accordion-head"
+                  disabled={searching}
                   onClick={() => {
-                    if (searching) {
-                      return;
-                    }
                     setExpanded((current) => ({
                       ...current,
                       [department.id]: !current[department.id],
                     }));
                   }}
                   aria-expanded={open}
-                  aria-disabled={searching || undefined}
                 >
                   <strong>
                     {department.name} ({rows.length})

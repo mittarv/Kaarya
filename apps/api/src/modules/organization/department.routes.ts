@@ -317,6 +317,7 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
       success: false,
       code: "department_in_use",
       message: DEPARTMENT_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
@@ -339,10 +340,16 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
     res.json({ success: true, message: "Department removed successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      const fallbackDependencies = await countDepartmentDependencies(
+        prisma,
+        req.organizationId!,
+        department.id,
+      );
       res.status(409).json({
         success: false,
         code: "department_in_use",
         message: DEPARTMENT_MESSAGES.dependency,
+        dependencies: fallbackDependencies,
       });
       return;
     }
