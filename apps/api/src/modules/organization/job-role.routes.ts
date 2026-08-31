@@ -331,6 +331,7 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
       success: false,
       code: "job_role_in_use",
       message: JOB_ROLE_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
@@ -353,10 +354,16 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
     res.json({ success: true, message: "Job role removed successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      const fallbackDependencies = await countJobRoleDependencies(
+        prisma,
+        req.organizationId!,
+        role.id,
+      );
       res.status(409).json({
         success: false,
         code: "job_role_in_use",
         message: JOB_ROLE_MESSAGES.dependency,
+        dependencies: fallbackDependencies,
       });
       return;
     }
