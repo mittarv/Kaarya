@@ -211,8 +211,7 @@ export default function OrgShell({
   };
 
   const cycleTheme = () => {
-    const order: ThemePreference[] = ["light", "dark", "system"];
-    const next = order[(order.indexOf(themePref) + 1) % order.length] || "system";
+    const next: ThemePreference = themePref === "dark" ? "light" : "dark";
     setThemePref(next);
     applyThemePreference(next);
     const user = readUser();
@@ -300,9 +299,7 @@ export default function OrgShell({
         <div className="workspace-sidebar-foot">
           <button type="button" className="workspace-theme-chip" onClick={cycleTheme}>
             {themeResolved === "dark" ? <Moon size={15} /> : <Sun size={15} />}
-            <span>
-              {themePref === "system" ? "System" : themePref === "dark" ? "Dark" : "Light"}
-            </span>
+            <span>{themePref === "dark" ? "Dark" : "Light"}</span>
           </button>
         </div>
       </aside>

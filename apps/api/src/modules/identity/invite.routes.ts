@@ -9,6 +9,7 @@ import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
+import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
 import { serializeUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
@@ -17,7 +18,7 @@ const acceptSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().optional(),
-  password: z.string().min(8).optional(),
+  password: z.string().min(1),
   colors: z.record(z.string(), z.string()),
 });
 
@@ -73,10 +74,8 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   }
 
   const email = invite.email.toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email } });
-  const needsPassword = !existing?.passwordHash;
-  if (needsPassword && !parsed.data.password) {
-    res.status(400).json({ success: false, message: "Password must be at least 8 characters." });
+  if (!passwordMeetsRules(parsed.data.password)) {
+    res.status(400).json({ success: false, message: SIGNUP_MESSAGES.passwordShort });
     return;
   }
 
@@ -97,7 +96,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       (await tx.user.create({
         data: {
           email,
-          passwordHash: await hashPassword(parsed.data.password!),
+          passwordHash: await hashPassword(parsed.data.password),
           firstName,
           lastName,
           phone: parsed.data.phone?.trim() || draft.phone || null,
@@ -105,10 +104,15 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         },
       }));
 
-    if (current && !current.passwordHash && parsed.data.password) {
+    if (current) {
       await tx.user.update({
         where: { id: current.id },
-        data: { passwordHash: await hashPassword(parsed.data.password) },
+        data: {
+          passwordHash: await hashPassword(parsed.data.password),
+          firstName,
+          lastName,
+          phone: parsed.data.phone?.trim() || draft.phone || current.phone,
+        },
       });
     }
 

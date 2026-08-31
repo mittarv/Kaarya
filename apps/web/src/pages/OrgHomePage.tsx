@@ -8,7 +8,7 @@ import { isIndiaCountry } from "../lib/country-options";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import { orgPath } from "../lib/paths";
 import { rewriteNavRoute } from "../lib/org-routes";
-import type { PeopleDirectory, PeopleOptions, SalaryGrade, Workspace } from "../lib/types";
+import type { PeopleDirectory, PeopleOptions, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
@@ -278,11 +278,7 @@ export default function OrgHomePage() {
         />
       ) : null}
       {workspace && section === "structure" ? (
-        <StructureTab
-          currency={org?.currency || "INR"}
-          permissions={permissions}
-          onError={setError}
-        />
+        <StructureTab permissions={permissions} onError={setError} />
       ) : null}
       {workspace && section === "people" && inviteId ? (
         <OrgEmployeePage inviteId={inviteId} permissions={permissions} onError={setError} />
@@ -476,78 +472,26 @@ function CompanyTab({
 }
 
 function StructureTab({
-  currency,
   permissions,
   onError,
 }: {
-  currency: string;
   permissions: string[];
   onError: (value: string) => void;
 }) {
-  const [pane, setPane] = useState<"departments" | "positions" | "roles" | "grades">("departments");
-  const [grades, setGrades] = useState<SalaryGrade[]>([]);
+  const [pane, setPane] = useState<"departments" | "positions" | "roles">("departments");
   const [notice, setNotice] = useState("");
-  const [grade, setGrade] = useState({
-    name: "",
-    code: "",
-    minAmount: "",
-    maxAmount: "",
-    description: "",
-  });
 
-  const load = async () => {
-    const gradeBody = await api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades");
-    setGrades(gradeBody.data);
-  };
-
-  useEffect(() => {
-    void load().catch((err) =>
-      onError(err instanceof Error ? err.message : "Could not load structure."),
-    );
-  }, [onError]);
-
-  const after = async (message: string) => {
-    setNotice(message);
-    await load();
-  };
-
-  const switchPane = (next: "departments" | "positions" | "roles" | "grades") => {
+  const switchPane = (next: "departments" | "positions" | "roles") => {
     setPane(next);
     setNotice("");
   };
-
-  const addGrade = submitHandler(async () => {
-    const body = await api<{ success: true; message: string; data: SalaryGrade }>(
-      "/api/org/salary-grades",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          name: grade.name,
-          code: grade.code || null,
-          minAmount: grade.minAmount ? Number(grade.minAmount) : null,
-          maxAmount: grade.maxAmount ? Number(grade.maxAmount) : null,
-          currency,
-          description: grade.description || null,
-        }),
-      },
-    );
-    setGrade({ name: "", code: "", minAmount: "", maxAmount: "", description: "" });
-    // Keep salary levels local to this pane — do not wait on a full reload to show the row.
-    setGrades((current) =>
-      current.some((row) => row.id === body.data.id) ? current : [...current, body.data],
-    );
-    setNotice(body.message);
-    setPane("grades");
-    await load();
-  }, onError);
 
   return (
     <section className="card">
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Configure departments, optional job positions, job roles, and salary levels so people and
-          payroll can plug in later.
+          Configure departments, optional job positions, and job roles so people can plug in later.
         </p>
       </div>
       <div className="struct-tabs" role="tablist">
@@ -572,26 +516,11 @@ function StructureTab({
         >
           Job roles
         </button>
-        <button
-          type="button"
-          className={pane === "grades" ? "is-on" : ""}
-          onClick={() => switchPane("grades")}
-        >
-          Salary levels
-        </button>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
 
       {pane === "departments" ? (
-        <OrgDepartmentsPage
-          permissions={permissions}
-          onError={onError}
-          onChanged={() => {
-            void load().catch((err) =>
-              onError(err instanceof Error ? err.message : "Could not load structure."),
-            );
-          }}
-        />
+        <OrgDepartmentsPage permissions={permissions} onError={onError} onChanged={() => {}} />
       ) : null}
       {pane === "positions" ? (
         <OrgJobPositionsPage
@@ -607,92 +536,6 @@ function StructureTab({
           onConfigureDepartments={() => switchPane("departments")}
           onConfigurePositions={() => switchPane("positions")}
         />
-      ) : null}
-
-      {pane === "grades" ? (
-        <>
-          <form className="inline-add" onSubmit={addGrade}>
-            <div className="grid-2">
-              <label>
-                Level name
-                <input
-                  value={grade.name}
-                  onChange={(e) => setGrade({ ...grade, name: e.target.value })}
-                  placeholder="Level A"
-                  required
-                />
-              </label>
-              <label>
-                Code
-                <input
-                  value={grade.code}
-                  onChange={(e) => setGrade({ ...grade, code: e.target.value })}
-                  placeholder="L1"
-                />
-              </label>
-            </div>
-            <div className="grid-2">
-              <label>
-                Min ({currency})
-                <input
-                  inputMode="numeric"
-                  value={grade.minAmount}
-                  onChange={(e) => setGrade({ ...grade, minAmount: e.target.value })}
-                  placeholder="500000"
-                />
-              </label>
-              <label>
-                Max ({currency})
-                <input
-                  inputMode="numeric"
-                  value={grade.maxAmount}
-                  onChange={(e) => setGrade({ ...grade, maxAmount: e.target.value })}
-                  placeholder="800000"
-                />
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={grade.description}
-                onChange={(e) => setGrade({ ...grade, description: e.target.value })}
-                placeholder="Optional notes"
-              />
-            </label>
-            <Button type="submit">Add salary level</Button>
-          </form>
-          <ul className="org-list">
-            {grades.length === 0 ? <li>No salary levels yet.</li> : null}
-            {grades.map((row) => (
-              <li key={`grade-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>
-                  {[
-                    row.code || null,
-                    typeof row.minAmount === "number" || typeof row.maxAmount === "number"
-                      ? `${row.currency || currency} ${row.minAmount ?? "—"} – ${row.maxAmount ?? "—"}`
-                      : "Range not set",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    void api(`/api/org/salary-grades/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Salary level removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
       ) : null}
     </section>
   );

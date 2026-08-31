@@ -123,9 +123,7 @@ export default function OrgSettingsPage({
 
       <section className="card">
         <h2>Theme</h2>
-        <p className="hint">
-          Applies on this browser only. Choose light, dark, or match the device.
-        </p>
+        <p className="hint">Applies on this browser only. Light is the default appearance.</p>
         <div className="theme-choice-row" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map((option) => (
             <label

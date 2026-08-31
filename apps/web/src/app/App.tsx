@@ -11,7 +11,6 @@ import {
 } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
-import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
@@ -23,7 +22,6 @@ export default function App() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    initTheme();
     const onThemeChange = () => {
       const user = readUser();
       const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
