@@ -783,11 +783,13 @@ function PeopleTab({
         </form>
       ) : null}
       <section className="card">
-        <h2>People</h2>
-        <p className="hint">
-          Open a person or a pending invite to edit employee ID, job role, system access role, and
-          tools.
-        </p>
+        <div className="god-section-head">
+          <h2>People directory</h2>
+          <p className="hint">
+            Open a person or a pending invite to edit employee ID, job role, system access role, and
+            tools.
+          </p>
+        </div>
         <ul className="org-list">
           {people.members.map((member) => (
             <li key={member.id}>

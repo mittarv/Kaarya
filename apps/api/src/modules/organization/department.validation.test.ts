@@ -27,9 +27,10 @@ describe("validateDepartment", () => {
     );
   });
 
-  it("allows creating a department with no head", () => {
+  it("allows creating a department without a head", () => {
     const result = validateDepartment({ name: "Finance", headEmployeeId: "" });
     expect(result.fields).toEqual({});
+    expect(result.values?.name).toBe("Finance");
     expect(result.values?.headEmployeeId).toBeNull();
   });
 
