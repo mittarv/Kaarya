@@ -82,6 +82,10 @@ export const resetInstanceTheme = () => {
     "accent",
     "primary",
     "on-primary",
+    "link",
+    "eyebrow",
+    "heading-accent",
+    "focus",
     "color-primary",
     "color-secondary",
     "color-accent",
@@ -89,9 +93,19 @@ export const resetInstanceTheme = () => {
   ].forEach((key) => root.style.removeProperty(`--${key}`));
 };
 
+const applySemanticTokens = (primary: string, accent: string) => {
+  const root = document.documentElement;
+  const link = luminance(accent) > 0.42 ? accent : mix(accent, primary, 0.35);
+  root.style.setProperty("--link", link);
+  root.style.setProperty("--eyebrow", accent);
+  root.style.setProperty("--heading-accent", primary);
+  root.style.setProperty("--focus", accent);
+};
+
 export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
   const root = document.documentElement;
   if (!scheme?.tokens?.length) {
+    resetInstanceTheme();
     return;
   }
   for (const token of scheme.tokens) {
@@ -107,19 +121,21 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
     const bg = mix("#020617", primary, 0.1);
     root.style.setProperty("--bg", bg);
     root.style.setProperty("--surface", surface);
-    root.style.setProperty("--text", "#f1f5f9");
-    root.style.setProperty("--muted", mix("#94a3b8", primary, 0.12));
+    root.style.setProperty("--text", inkFor(bg));
+    root.style.setProperty("--muted", mix(inkFor(bg), bg, 0.42));
     root.style.setProperty("--line", mix("#1e293b", primary, 0.2));
   } else {
     const surface =
       scheme.tokens.find((token) => token.key === "surface")?.value || deriveSurface(primary);
-    root.style.setProperty("--bg", mix(surface, primary, 0.06));
+    const bg = mix(surface, primary, 0.06);
+    root.style.setProperty("--bg", bg);
     root.style.setProperty("--surface", "#ffffff");
-    root.style.setProperty("--text", inkFor("#ffffff"));
-    root.style.setProperty("--muted", mix(inkFor(surface), surface, 0.42));
+    root.style.setProperty("--text", inkFor(bg));
+    root.style.setProperty("--muted", mix(inkFor(bg), bg, 0.42));
     root.style.setProperty("--line", mix(surface, "#0f172a", 0.14));
   }
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--primary", primary);
   root.style.setProperty("--on-primary", inkFor(primary));
+  applySemanticTokens(primary, accent);
 };

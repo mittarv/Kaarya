@@ -8,11 +8,35 @@ describe("audit service helpers", () => {
         department: "Engineering",
         passwordHash: "secret",
         googleClientSecret: "x",
+        jwt: "eyJ",
+        DATABASE_URL: "mysql://user:pass@host/db",
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        department: "Engineering",
+        passwordHash: "[redacted]",
+        googleClientSecret: "[redacted]",
+        jwt: "[redacted]",
+        DATABASE_URL: "[redacted]",
+      }),
+    );
+  });
+
+  it("redacts nested secrets recursively", () => {
+    expect(
+      sanitizeAuditValues({
+        registeredOffice: {
+          city: "Bengaluru",
+          apiKey: "abc",
+          nested: { authorization: "Bearer x" },
+        },
       }),
     ).toEqual({
-      department: "Engineering",
-      passwordHash: "[redacted]",
-      googleClientSecret: "[redacted]",
+      registeredOffice: {
+        city: "Bengaluru",
+        apiKey: "[redacted]",
+        nested: { authorization: "[redacted]" },
+      },
     });
   });
 
@@ -28,6 +52,14 @@ describe("audit service helpers", () => {
       changedFields: ["name"],
       previousValues: { name: "A" },
       updatedValues: { name: "B" },
+    });
+  });
+
+  it("records redacted sensitive field changes in snapshot diff", () => {
+    expect(snapshotDiff({ token: "a" }, { token: "b" })).toEqual({
+      changedFields: ["token"],
+      previousValues: { token: "[redacted]" },
+      updatedValues: { token: "[redacted]" },
     });
   });
 });

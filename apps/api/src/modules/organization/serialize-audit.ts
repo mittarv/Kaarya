@@ -74,7 +74,18 @@ export const auditCsvHeader = [
   "status",
 ] as const;
 
-export const auditCsvRow = (row: ReturnType<typeof serializeAuditLog>) =>
+export const auditCsvRow = (row: {
+  id: string;
+  createdAt: string;
+  actorName: string;
+  module: string;
+  feature: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  description: string;
+  status: string;
+}) =>
   [
     row.id,
     row.createdAt,
@@ -88,7 +99,10 @@ export const auditCsvRow = (row: ReturnType<typeof serializeAuditLog>) =>
     row.status,
   ]
     .map((value) => {
-      const text = String(value ?? "");
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) {
+        text = `'${text}`;
+      }
       return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
     })
     .join(",");

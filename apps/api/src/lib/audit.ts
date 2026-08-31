@@ -28,30 +28,52 @@ export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 
 export const SENSITIVE_AUDIT_KEYS = new Set([
   "password",
-  "passwordHash",
+  "passwordhash",
   "token",
-  "accessToken",
-  "refreshToken",
+  "accesstoken",
+  "refreshtoken",
   "secret",
-  "clientSecret",
-  "googleClientSecret",
-  "smtpPassword",
+  "clientsecret",
+  "googleclientsecret",
+  "smtppassword",
   "authorization",
+  "jwt",
+  "apikey",
+  "databaseurl",
+  "cookie",
 ]);
+
+const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;
+
+const normalizeAuditKey = (key: string) => key.trim().toLowerCase().replaceAll("_", "");
+
+export const isSensitiveAuditKey = (key: string) => {
+  const normalized = normalizeAuditKey(key);
+  return SENSITIVE_AUDIT_KEYS.has(normalized) || SENSITIVE_KEY_PATTERN.test(normalized);
+};
+
+export const sanitizeAuditValue = (value: unknown): unknown => {
+  if (value === null || value === undefined) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => sanitizeAuditValue(entry));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = isSensitiveAuditKey(key) ? "[redacted]" : sanitizeAuditValue(entry);
+    }
+    return out;
+  }
+  return value;
+};
 
 export const sanitizeAuditValues = (value: Record<string, unknown> | null | undefined) => {
   if (!value) {
     return {};
   }
-  const out: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (SENSITIVE_AUDIT_KEYS.has(key) || /password|secret|token/i.test(key)) {
-      out[key] = "[redacted]";
-      continue;
-    }
-    out[key] = entry;
-  }
-  return out;
+  return sanitizeAuditValue(value) as Record<string, unknown>;
 };
 
 type AuditInput = {
@@ -172,15 +194,20 @@ export const snapshotDiff = (before: Record<string, unknown>, after: Record<stri
   const updatedValues: Record<string, unknown> = {};
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const key of keys) {
-    if (SENSITIVE_AUDIT_KEYS.has(key) || /password|secret|token/i.test(key)) {
+    if (isSensitiveAuditKey(key)) {
+      if (JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) {
+        changedFields.push(key);
+        previousValues[key] = "[redacted]";
+        updatedValues[key] = "[redacted]";
+      }
       continue;
     }
     if (JSON.stringify(before[key] ?? null) === JSON.stringify(after[key] ?? null)) {
       continue;
     }
     changedFields.push(key);
-    previousValues[key] = before[key] ?? null;
-    updatedValues[key] = after[key] ?? null;
+    previousValues[key] = sanitizeAuditValue(before[key] ?? null);
+    updatedValues[key] = sanitizeAuditValue(after[key] ?? null);
   }
   return { changedFields, previousValues, updatedValues };
 };
