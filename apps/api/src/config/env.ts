@@ -15,7 +15,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
 
   WEB_APP_URL: z.url().default("http://localhost:3000"),
-  SUPERADMIN_APP_URL: z.url().default("http://localhost:3001"),
+  SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/god"),
   APP_URL: z.string().optional(),
 
   SMTP_HOST: z.string().optional(),

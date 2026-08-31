@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { acceptSession, loginRequest, lookupAuthMethods } from "../lib/auth";
+import { acceptSession, loginRequest, lookupAuthMethods, orgSlugFromUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import BrandMark from "../ui/BrandMark";
 import HeroArt from "../ui/HeroArt";
-
-const ORG_APP_URL = import.meta.env.VITE_ORG_APP_URL || "http://localhost:3000";
 
 type Methods = {
   role: "instance" | "member";
@@ -26,7 +25,7 @@ export default function LoginPage() {
   const onLookup = submitHandler(async () => {
     const result = await lookupAuthMethods(email);
     if (result.data.role === "member") {
-      window.location.href = ORG_APP_URL;
+      window.location.href = "/";
       return;
     }
     setMethods(result.data);
@@ -35,7 +34,8 @@ export default function LoginPage() {
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (!result.data.user.isPlatformSuperadmin) {
-      window.location.href = ORG_APP_URL;
+      const slug = orgSlugFromUser(result.data.user);
+      window.location.href = slug ? orgPath(slug) : "/";
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -59,7 +59,7 @@ export default function LoginPage() {
       </section>
       <section className="auth-panel">
         <form className="card" onSubmit={!methods ? onLookup : onPassword}>
-          <p className="eyebrow">Instance control</p>
+          <p className="eyebrow">God mode</p>
           <h2>Sign in</h2>
           <label>
             Email
@@ -101,13 +101,11 @@ export default function LoginPage() {
           </button>
         </p>
         <p className="setup-alt">
-          Organization login lives on{" "}
-          <a className="text-btn" href={ORG_APP_URL}>
-            the org app
+          Organization login?{" "}
+          <a className="text-btn" href="/">
+            Sign in to your workspace
           </a>
-          .
         </p>
-        <p className="brand-foot-inline">A Mitt Arv product · AGPL-3.0-or-later</p>
       </section>
     </div>
   );

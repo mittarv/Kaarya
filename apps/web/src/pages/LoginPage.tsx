@@ -1,13 +1,11 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import BrandMark from "../ui/BrandMark";
 import HeroArt from "../ui/HeroArt";
 import { GoogleButton } from "../ui/AuthMethodFields";
-
-const SUPERADMIN_APP_URL = import.meta.env.VITE_SUPERADMIN_APP_URL || "http://localhost:3001";
 
 type Methods = {
   role: "instance" | "member";
@@ -22,13 +20,23 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [methods, setMethods] = useState<Methods | null>(null);
+  const [setupDone, setSetupDone] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/setup/status")
+      .then((res) => res.json())
+      .then((body: { data?: { completed?: boolean } }) => {
+        setSetupDone(Boolean(body.data?.completed));
+      })
+      .catch(() => setSetupDone(true));
+  }, []);
 
   const onLookup = submitHandler(async () => {
     const result = await lookupAuthMethods(email);
     if (result.data.role === "instance") {
-      window.location.href = SUPERADMIN_APP_URL;
+      setError("Instance superadmin accounts sign in from god mode.");
       return;
     }
     setMethods(result.data);
@@ -37,7 +45,16 @@ export default function LoginPage() {
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      window.location.href = SUPERADMIN_APP_URL;
+      setError("Instance superadmin accounts sign in from god mode.");
+      return;
+    }
+    navigate(acceptSession(result.data.token, result.data.user));
+  }, setError);
+
+  const onDirectPassword = submitHandler(async () => {
+    const result = await loginRequest(email, password);
+    if (result.data.user.isPlatformSuperadmin) {
+      setError("Instance superadmin accounts sign in from god mode.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -58,6 +75,7 @@ export default function LoginPage() {
 
   const passwordOnly = Boolean(methods?.password) && !methods?.google;
   const both = Boolean(methods?.password && methods?.google);
+  const directLogin = setupDone === false;
 
   return (
     <div className="product-frame product-frame-split">
@@ -77,7 +95,13 @@ export default function LoginPage() {
         <form
           className="card"
           onSubmit={
-            !methods ? onLookup : methods.password ? onPassword : (event) => event.preventDefault()
+            directLogin
+              ? onDirectPassword
+              : !methods
+                ? onLookup
+                : methods.password
+                  ? onPassword
+                  : (event) => event.preventDefault()
           }
         >
           <p className="eyebrow">Welcome back</p>
@@ -101,14 +125,14 @@ export default function LoginPage() {
               autoComplete="username"
             />
           </label>
-          {methods?.password ? (
+          {directLogin || methods?.password ? (
             <label>
               Password
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required={passwordOnly || both}
+                required={directLogin || passwordOnly || both}
                 autoComplete="current-password"
               />
             </label>
@@ -120,30 +144,18 @@ export default function LoginPage() {
             <p className="hint">You can use Google or email and password.</p>
           ) : null}
           {error ? <p className="error">{error}</p> : null}
-          {!methods ? <Button type="submit">Continue</Button> : null}
-          {methods?.password ? (
+          {directLogin ? <Button type="submit">Sign in</Button> : null}
+          {!directLogin && !methods ? <Button type="submit">Continue</Button> : null}
+          {!directLogin && methods?.password ? (
             <Button type="submit">{passwordOnly || both ? "Sign in" : "Continue"}</Button>
           ) : null}
-          {methods?.google ? (
+          {!directLogin && methods?.google ? (
             <>
               {both ? <p className="setup-alt">or</p> : null}
               <GoogleButton onClick={() => void onGoogle()} busy={busy} />
             </>
           ) : null}
         </form>
-        <p className="setup-alt">
-          New organization?{" "}
-          <Link className="text-btn" to="/signup">
-            Create an admin account
-          </Link>
-        </p>
-        <p className="setup-alt">
-          Instance superadmin?{" "}
-          <a className="text-btn" href={SUPERADMIN_APP_URL}>
-            Open superadmin
-          </a>
-        </p>
-        <p className="brand-foot-inline">A Mitt Arv product · AGPL-3.0-or-later</p>
       </section>
     </div>
   );

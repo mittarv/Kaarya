@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import { logout, orgSlugFromUser, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
+import { orgPath } from "../lib/paths";
+import { rewriteNavRoute } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, SalaryGrade, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
@@ -45,8 +47,10 @@ const can = (permissions: string[] | undefined, permission: string) =>
 export default function OrgHomePage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
   const user = readUser();
-  const rest = location.pathname.replace(/^\/app\/?/, "");
+  const slug = urlSlug || orgSlugFromUser(user);
+  const rest = location.pathname.replace(new RegExp(`^/${slug}/?`), "");
   const parts = rest ? rest.split("/").filter(Boolean) : [];
   const section = parts[0] || "home";
   const inviteId = section === "people" && parts[1] === "invite" ? parts[2] : undefined;
@@ -89,12 +93,19 @@ export default function OrgHomePage() {
 
   const permissions = workspace?.permissions || [];
   const needed = SECTION_PERMISSION[section];
+  const userSlug = orgSlugFromUser(user);
+  const navTo = (path: string) => orgPath(slug, path);
+
+  if (userSlug && slug && userSlug !== slug) {
+    return <Navigate to={orgPath(userSlug, rest)} replace />;
+  }
+
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
   if (workspace && section === "tools") {
-    return <Navigate to="/app/access" replace />;
+    return <Navigate to={navTo("access")} replace />;
   }
   if (workspace && section === "company" && !canOpenCompany) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={navTo("")} replace />;
   }
   if (
     workspace &&
@@ -103,14 +114,14 @@ export default function OrgHomePage() {
     needed &&
     !can(permissions, needed)
   ) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={navTo("")} replace />;
   }
   if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
-    return <Navigate to="/app/onboard" replace />;
+    return <Navigate to={navTo("onboard")} replace />;
   }
   if (workspace && workspace.role !== "org_admin" && workspace.profileComplete === false) {
     if (section !== "complete-profile") {
-      return <Navigate to="/app/complete-profile" replace />;
+      return <Navigate to={navTo("complete-profile")} replace />;
     }
   }
   if (
@@ -118,20 +129,28 @@ export default function OrgHomePage() {
     section === "complete-profile" &&
     (workspace.role === "org_admin" || workspace.profileComplete !== false)
   ) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={navTo("")} replace />;
   }
 
   const org = workspace?.organization;
   const navRoot = workspace?.access?.navigation || [];
   const mySpaceNode = navRoot.find((item) => item.id === "my_space");
   const extraNav = [
-    ...(mySpaceNode?.children ?? []),
+    ...(mySpaceNode?.children ?? []).map((child) => ({
+      id: child.id,
+      to: rewriteNavRoute(slug, child.to),
+      name: child.name,
+    })),
     ...navRoot
       .filter((item) => item.id !== "my_space")
       .flatMap((item) =>
         item.children?.length
-          ? item.children.map((child) => ({ id: child.id, to: child.to, name: child.name }))
-          : [{ id: item.id, to: item.to, name: item.name }],
+          ? item.children.map((child) => ({
+              id: child.id,
+              to: rewriteNavRoute(slug, child.to),
+              name: child.name,
+            }))
+          : [{ id: item.id, to: rewriteNavRoute(slug, item.to), name: item.name }],
       ),
   ].filter(
     (item, index, all) =>
@@ -142,7 +161,7 @@ export default function OrgHomePage() {
   const mySpace = {
     id: "my_space",
     name: "My Space",
-    to: "/app",
+    to: navTo(""),
     locked: true as const,
     children: extraNav,
   };
@@ -166,6 +185,8 @@ export default function OrgHomePage() {
       logoUrl={org?.logoUrl}
       userName={resolvedUserName}
       mySpace={mySpace}
+      orgBase={navTo("")}
+      profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
       {error ? <p className="error">{error}</p> : null}
@@ -270,7 +291,7 @@ export default function OrgHomePage() {
         <OrgEmployeePage personId={personId} permissions={permissions} onError={setError} />
       ) : null}
       {workspace && section === "people" && !personId && !inviteId ? (
-        <PeopleTab permissions={permissions} onError={setError} />
+        <PeopleTab orgSlug={slug} permissions={permissions} onError={setError} />
       ) : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
@@ -678,9 +699,11 @@ function StructureTab({
 }
 
 function PeopleTab({
+  orgSlug,
   permissions,
   onError,
 }: {
+  orgSlug: string;
   permissions: string[];
   onError: (value: string) => void;
 }) {
@@ -827,7 +850,7 @@ function PeopleTab({
         <ul className="org-list">
           {people.members.map((member) => (
             <li key={member.id}>
-              <Link className="person-link" to={`/app/people/${member.id}`}>
+              <Link className="person-link" to={orgPath(orgSlug, `people/${member.id}`)}>
                 <strong>
                   {member.firstName} {member.lastName}
                 </strong>
@@ -845,7 +868,7 @@ function PeopleTab({
             const name = [invite.firstName, invite.lastName].filter(Boolean).join(" ");
             return (
               <li key={invite.id}>
-                <Link className="person-link" to={`/app/people/invite/${invite.id}`}>
+                <Link className="person-link" to={orgPath(orgSlug, `people/invite/${invite.id}`)}>
                   <strong>{name || invite.email}</strong>
                   <span>
                     {invite.employeeNumber || "No ID"} · Pending invite · {invite.email}

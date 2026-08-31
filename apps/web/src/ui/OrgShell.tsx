@@ -38,6 +38,8 @@ type Props = {
   userName?: string;
   nav?: OrgNavItem[];
   mySpace?: NavigationItem | null;
+  orgBase?: string;
+  profilePath?: string;
   onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
@@ -102,17 +104,22 @@ const iconFor = (id: string, to: string): LucideIcon => {
 
 const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
 
-const groupFor = (id: string, to: string): SidebarLink["group"] => {
+const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
+  const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
   if (
     id === "my_space" ||
     id === "my_space_home" ||
     id === "my_profile" ||
-    to === "/app" ||
-    to.startsWith("/app/profile")
+    to === orgBase ||
+    to.startsWith(profilePrefix)
   ) {
     return "space";
   }
-  if (ADMIN_IDS.has(id) || to.startsWith("/app/settings") || to.startsWith("/app/access")) {
+  if (
+    ADMIN_IDS.has(id) ||
+    to.startsWith(`${orgBase}/settings`) ||
+    to.startsWith(`${orgBase}/access`)
+  ) {
     return "admin";
   }
   return "work";
@@ -124,6 +131,8 @@ export default function OrgShell({
   userName,
   nav = [],
   mySpace,
+  orgBase = "",
+  profilePath = "/profile",
   onNavigate,
   children,
 }: Props) {
@@ -147,7 +156,7 @@ export default function OrgShell({
             id: child.id,
             to: child.to,
             name: displayName(child.id, child.name),
-            group: groupFor(child.id, child.to),
+            group: groupFor(child.id, child.to, orgBase),
           })),
         ]
       : [];
@@ -156,7 +165,7 @@ export default function OrgShell({
       to: item.to,
       name: item.label,
       end: item.end,
-      group: groupFor(item.to, item.to),
+      group: groupFor(item.to, item.to, orgBase),
     }));
     const seen = new Set<string>();
     return [...fromMySpace, ...fromNav].filter((item) => {
@@ -338,11 +347,11 @@ export default function OrgShell({
               {themeResolved === "dark" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
             <NavLink
-              to="/app/profile"
+              to={profilePath}
               className="workspace-user"
               title={userName ? `${userName} · Profile` : "Profile"}
               onClick={(event) => {
-                if (onNavigate && !onNavigate("/app/profile")) {
+                if (onNavigate && !onNavigate(profilePath)) {
                   event.preventDefault();
                 }
               }}
@@ -356,9 +365,9 @@ export default function OrgShell({
               type="button"
               className="workspace-signout"
               onClick={() =>
-                go("/login", () => {
+                go("/", () => {
                   logout();
-                  navigate("/login");
+                  navigate("/");
                 })
               }
             >
