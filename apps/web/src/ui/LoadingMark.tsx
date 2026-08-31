@@ -12,7 +12,7 @@ export default function LoadingMark({ label = "Loading", fullPage = false }: Pro
       aria-live="polite"
       aria-label={label}
     >
-      <img src="/brand/mittarv-logo.svg" alt="" width={40} height={40} />
+      <img src="/brand/mittarv-logo.svg" alt="" width={46} height={46} />
       <span className="sr-only">{label}</span>
     </div>
   );

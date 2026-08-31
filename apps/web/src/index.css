@@ -872,8 +872,8 @@ textarea[aria-invalid="true"] {
 }
 
 .boot-screen img {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.875rem;
+  height: 2.875rem;
 }
 
 .boot-screen.is-loading img {
@@ -2117,8 +2117,8 @@ a.workspace-user:hover {
 }
 
 .loading-mark img {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.875rem;
+  height: 2.875rem;
   animation: logo-pulse 1.15s ease-in-out infinite;
 }
 
