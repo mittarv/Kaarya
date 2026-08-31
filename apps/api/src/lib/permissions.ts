@@ -22,6 +22,7 @@ export type RoleTemplate = {
 };
 
 const hrPermissions: Permission[] = [
+  "dashboard.view",
   "people.read",
   "people.invite",
   "people.edit",
