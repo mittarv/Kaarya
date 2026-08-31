@@ -63,10 +63,7 @@ export default function OrgOverviewPage({ onError }: Props) {
         <p className="eyebrow">Admin Overview</p>
         <h1>
           {greetingFor()},{" "}
-          {shortDisplayName(
-            data?.greetingName,
-            readUser()?.memberships?.[0]?.organization.name,
-          )}
+          {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
         </h1>
         <p className="lede">
           A quick snapshot of people, recent activity, pending work, and integration health for this

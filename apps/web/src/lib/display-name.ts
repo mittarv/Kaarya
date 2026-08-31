@@ -1,7 +1,8 @@
 const foldName = (value?: string | null) => (value || "").trim().replace(/\s+/g, " ").toLowerCase();
 
 const restIsOrgStyle = (parts: string[]) =>
-  parts.length >= 2 && parts.slice(1).every((part) => part === part.toUpperCase() && part.length > 1);
+  parts.length >= 2 &&
+  parts.slice(1).every((part) => part === part.toUpperCase() && part.length > 1);
 
 export const personDisplayName = (
   first?: string | null,

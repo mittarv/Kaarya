@@ -104,9 +104,7 @@ export default function OrgProfilePage({
           phone: body.data.phone ?? form.phone,
         };
         saveSession(token, next);
-        onUserNameChange?.(
-          personDisplayName(next.firstName, next.lastName, orgName, next.email),
-        );
+        onUserNameChange?.(personDisplayName(next.firstName, next.lastName, orgName, next.email));
       }
       setMeta((current) =>
         current

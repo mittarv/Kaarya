@@ -223,7 +223,11 @@ export default function OrgJobRolesPage({
       <strong>{role.name}</strong>
       {canManage ? (
         <div className="row-actions">
-          <button type="button" className="text-btn is-edit" onClick={() => void openEdit(role, parent)}>
+          <button
+            type="button"
+            className="text-btn is-edit"
+            onClick={() => void openEdit(role, parent)}
+          >
             Edit
           </button>
           <button type="button" className="text-btn is-danger" onClick={() => setRemoving(role)}>

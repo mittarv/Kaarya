@@ -137,7 +137,9 @@ export default function OrgSettingsPage({
 
       <section className="card">
         <h2>Organization colors</h2>
-        <p className="hint">Brand palette for this organization. Changes apply for everyone here.</p>
+        <p className="hint">
+          Brand palette for this organization. Changes apply for everyone here.
+        </p>
         {catalogError ? <p className="error">{catalogError}</p> : null}
         {catalog.length ? (
           <ColorPalette

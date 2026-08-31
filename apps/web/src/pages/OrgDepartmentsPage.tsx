@@ -387,7 +387,11 @@ export default function OrgDepartmentsPage({
                         >
                           Edit
                         </button>
-                        <button type="button" className="text-btn is-danger" onClick={() => openRemove(row)}>
+                        <button
+                          type="button"
+                          className="text-btn is-danger"
+                          onClick={() => openRemove(row)}
+                        >
                           Remove
                         </button>
                       </div>
