@@ -109,6 +109,7 @@ model Organization {
   cin                   String?
   fiscalYearStartMonth  Int?
   onboardingComplete    Boolean   @default(false)
+  auditRetentionYears   Int       @default(1)
   createdByUserId       String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
@@ -172,6 +173,7 @@ model Membership {
   employmentStatus String    @default("active")
   joinedOn         DateTime? @db.Date
   workLocation     String?
+  profileComplete  Boolean   @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -283,12 +285,26 @@ model Department {
   designations Designation[]
   memberships  Membership[]
   jobPositions JobPosition[]
+  toolAccess   DepartmentModule[]
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@index([companyId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
+}
+
+model DepartmentModule {
+  id           String  @id @default(uuid())
+  departmentId String
+  moduleId     String
+  allowed      Boolean @default(true)
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([departmentId, moduleId])
+  @@index([departmentId])
+  @@map("hrms_ce_department_modules")
 }
 
 model JobPosition {
@@ -413,17 +429,27 @@ model AuditLog {
   organizationId String
   actorUserId    String?
   actorName      String
+  actorType      String   @default("USER")
   action         String
+  module         String   @default("operations")
+  feature        String   @default("general")
+  description    String?  @db.Text
   resourceType   String
   resourceId     String
+  status         String   @default("SUCCESS")
+  source         String   @default("WEB")
   changedFields  Json
   previousValues Json
   updatedValues  Json
+  metadata       Json?
   createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt])
+  @@index([organizationId, module, feature])
+  @@index([organizationId, action])
+  @@index([organizationId, actorUserId])
   @@index([resourceType, resourceId])
   @@map("hrms_ce_audit_logs")
 }

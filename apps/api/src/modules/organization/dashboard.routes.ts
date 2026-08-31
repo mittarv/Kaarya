@@ -1,0 +1,228 @@
+import { Router } from "express";
+import { env } from "../../config/env.js";
+import { prisma } from "../../lib/prisma.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+
+const dashboardRouter = Router();
+const dashboardView = [requireAuth, requirePermission("dashboard.view")] as const;
+
+const startOfUtcDay = (now = new Date()) => {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  return start;
+};
+
+const has = (granted: Set<string>, permission: string) => granted.has(permission);
+
+const activitySummary = (row: {
+  actorName: string;
+  action: string;
+  resourceType: string;
+}): string => {
+  const action = row.action.replace(/[._]/g, " ").trim();
+  return `${row.actorName} ${action} (${row.resourceType})`.replace(/\s+/g, " ").trim();
+};
+
+dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, res) => {
+  const organizationId = req.organizationId!;
+  const granted = new Set(req.permissions ?? []);
+  const todayStart = startOfUtcDay();
+
+  const canUsers = has(granted, "people.read");
+  const canActivity =
+    has(granted, "company.manage") ||
+    has(granted, "roles.manage") ||
+    has(granted, "structure.manage") ||
+    has(granted, "people.edit");
+  const canAccessRequests = has(granted, "roles.manage");
+  const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
+
+  const [
+    org,
+    membershipCounts,
+    addedThisMonth,
+    todayActivityCount,
+    latestActivity,
+    googleSecretReady,
+    smtpReady,
+  ] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: {
+        onboardingComplete: true,
+        googleLoginEnabled: true,
+        googleClientId: true,
+      },
+    }),
+    canUsers
+      ? prisma.membership.groupBy({
+          by: ["employmentStatus"],
+          where: { organizationId },
+          _count: { _all: true },
+        })
+      : Promise.resolve([] as Array<{ employmentStatus: string; _count: { _all: number } }>),
+    canUsers
+      ? prisma.membership.count({
+          where: {
+            organizationId,
+            createdAt: {
+              gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+            },
+          },
+        })
+      : Promise.resolve(0),
+    canActivity
+      ? prisma.auditLog.count({
+          where: { organizationId, createdAt: { gte: todayStart } },
+        })
+      : Promise.resolve(0),
+    canActivity
+      ? prisma.auditLog.findFirst({
+          where: { organizationId },
+          orderBy: { createdAt: "desc" },
+          select: {
+            action: true,
+            actorName: true,
+            resourceType: true,
+            createdAt: true,
+          },
+        })
+      : Promise.resolve(null),
+    canIntegrations
+      ? prisma.organization.count({
+          where: { id: organizationId, googleClientSecret: { not: null } },
+        })
+      : Promise.resolve(0),
+    canIntegrations
+      ? prisma.smtpSettings.count({
+          where: {
+            id: 1,
+            host: { not: "" },
+            username: { not: "" },
+            password: { not: "" },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  let active = 0;
+  let inactive = 0;
+  for (const row of membershipCounts) {
+    const count = row._count._all;
+    if (String(row.employmentStatus).toLowerCase() === "active") {
+      active += count;
+    } else {
+      inactive += count;
+    }
+  }
+  const totalUsers = active + inactive;
+
+  const pendingSetup = org && !org.onboardingComplete ? 1 : 0;
+
+  const integrationItems: Array<{
+    id: string;
+    name: string;
+    status: "CONNECTED" | "ACTION_REQUIRED" | "DISCONNECTED";
+    href: string;
+  }> = [];
+
+  if (canIntegrations) {
+    if (org?.googleLoginEnabled) {
+      integrationItems.push({
+        id: "google",
+        name: "Google Workspace",
+        status: org.googleClientId && googleSecretReady > 0 ? "CONNECTED" : "ACTION_REQUIRED",
+        href: "/app/company",
+      });
+    } else {
+      integrationItems.push({
+        id: "google",
+        name: "Google Workspace",
+        status: "DISCONNECTED",
+        href: "/app/company",
+      });
+    }
+
+    const envSmtpReady = Boolean(env.smtp.user && env.smtp.pass && env.smtp.host);
+    const dbSmtpReady = smtpReady > 0;
+    integrationItems.push({
+      id: "smtp",
+      name: "Email (SMTP)",
+      status: envSmtpReady || dbSmtpReady ? "CONNECTED" : "DISCONNECTED",
+      href: "/app/tools",
+    });
+  }
+
+  const connected = integrationItems.filter((item) => item.status === "CONNECTED").length;
+  const actionRequired = integrationItems.filter(
+    (item) => item.status === "ACTION_REQUIRED",
+  ).length;
+  const disconnected = integrationItems.filter((item) => item.status === "DISCONNECTED").length;
+
+  res.json({
+    success: true,
+    data: {
+      greetingName:
+        `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+        req.user?.email ||
+        "Admin",
+      cards: {
+        totalUsers: canUsers
+          ? {
+              available: true,
+              total: totalUsers,
+              active,
+              inactive,
+              addedThisMonth,
+              href: "/app/people",
+            }
+          : { available: false },
+        activityLogs: canActivity
+          ? {
+              available: true,
+              todayCount: todayActivityCount,
+              latest: latestActivity
+                ? {
+                    summary: activitySummary(latestActivity),
+                    performedBy: latestActivity.actorName,
+                    action: latestActivity.action,
+                    timestamp: latestActivity.createdAt.toISOString(),
+                  }
+                : null,
+              href: "/app/audit",
+            }
+          : { available: false },
+        systemUpdates: {
+          available: true,
+          latest: null,
+          href: "/app/overview",
+        },
+        pendingActions: {
+          available: true,
+          count: pendingSetup,
+          breakdown: pendingSetup ? [{ label: "Configuration", count: pendingSetup }] : [],
+          href: org?.onboardingComplete ? "/app/overview" : "/app/onboard",
+        },
+        pendingAccessRequests: canAccessRequests
+          ? {
+              available: true,
+              count: 0,
+              href: "/app/access",
+            }
+          : { available: false },
+        integrations: canIntegrations
+          ? {
+              available: true,
+              connected,
+              actionRequired,
+              disconnected,
+              items: integrationItems,
+              href: "/app/tools",
+            }
+          : { available: false },
+      },
+    },
+  });
+});
+
+export default dashboardRouter;
