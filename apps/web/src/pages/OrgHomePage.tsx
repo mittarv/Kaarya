@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { readUser, logout } from "../lib/auth";
+import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
+import { isIndiaCountry } from "../lib/country-options";
+import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import type {
   HrmsModule,
   PeopleDirectory,
@@ -12,6 +14,7 @@ import type {
   Workspace,
 } from "../lib/types";
 import Button from "../ui/Button";
+import CompanyFields from "../ui/CompanyFields";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgCompanyPage from "./OrgCompanyPage";
@@ -174,7 +177,17 @@ export default function OrgHomePage() {
         />
       ) : null}
       {workspace && section === "company" ? (
-        <OrgCompanyPage permissions={permissions} onError={setError} />
+        <>
+          {can(permissions, "company.manage") || can(permissions, "company.read") ? (
+            <CompanyTab
+              workspace={workspace}
+              canEdit={can(permissions, "company.manage")}
+              onSaved={setWorkspace}
+              onError={setError}
+            />
+          ) : null}
+          <OrgCompanyPage permissions={permissions} onError={setError} />
+        </>
       ) : null}
       {workspace && section === "tools" ? (
         <ToolsTab
@@ -239,6 +252,145 @@ export default function OrgHomePage() {
         </div>
       ) : null}
     </OrgShell>
+  );
+}
+
+function CompanyTab({
+  workspace,
+  canEdit,
+  onSaved,
+  onError,
+}: {
+  workspace: Workspace;
+  canEdit: boolean;
+  onSaved: (workspace: Workspace) => void;
+  onError: (value: string) => void;
+}) {
+  const [form, setForm] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
+  const [saved, setSaved] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+
+  useEffect(() => {
+    if (editingRef.current) {
+      return;
+    }
+    const next = companyFormFromOrg(workspace.organization);
+    setForm(next);
+    setSaved(next);
+  }, [workspace.organization]);
+
+  const dirty =
+    JSON.stringify(companyPayload(form)) !== JSON.stringify(companyPayload(saved)) ||
+    Boolean(form.logoDataUrl);
+
+  const startEdit = () => {
+    if (!canEdit) {
+      return;
+    }
+    setNotice("");
+    onError("");
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setForm(saved);
+    setEditing(false);
+    setNotice("");
+    onError("");
+  };
+
+  const onSubmit = submitHandler(async () => {
+    if (!editing || !canEdit) {
+      return;
+    }
+    if (!form.legalName.trim()) {
+      onError("Legal name is required.");
+      return;
+    }
+    if (isIndiaCountry(form.country) && !form.cin.trim()) {
+      onError("CIN is required for Indian organizations.");
+      return;
+    }
+    setSaving(true);
+    try {
+      let nextForm = form;
+      if (form.logoDataUrl) {
+        const logo = await api<{ success: true; data: { logoUrl: string } }>(
+          "/api/org/profile/logo",
+          {
+            method: "POST",
+            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
+          },
+        );
+        nextForm = { ...form, logoUrl: logo.data.logoUrl, logoDataUrl: null };
+        setForm(nextForm);
+        patchStoredOrg({ logoUrl: logo.data.logoUrl });
+      }
+      await api("/api/org/profile", {
+        method: "PATCH",
+        body: JSON.stringify(companyPayload(nextForm)),
+      });
+      patchStoredOrg({
+        onboardingComplete: true,
+        cin: nextForm.cin.trim(),
+        legalName: nextForm.legalName.trim(),
+      });
+      await refreshSession();
+      const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
+      onSaved(body.data);
+      const refreshed = companyFormFromOrg(body.data.organization);
+      setForm(refreshed);
+      setSaved(refreshed);
+      setEditing(false);
+      setNotice("Organization profile saved.");
+    } finally {
+      setSaving(false);
+    }
+  }, onError);
+
+  return (
+    <form className="card" onSubmit={onSubmit} noValidate>
+      <div className="god-section-head company-profile-head">
+        <div>
+          <h2>Organization profile</h2>
+          <p className="hint">
+            Workspace-level settings (legal name
+            {isIndiaCountry(form.country) ? ", CIN" : ""}, country, currency). Legal entities below
+            have their own names and addresses.
+          </p>
+        </div>
+        {canEdit && !editing ? (
+          <Button type="button" variant="ghost" onClick={startEdit}>
+            Edit
+          </Button>
+        ) : null}
+      </div>
+      <CompanyFields
+        value={form}
+        readOnly={!editing}
+        onChange={(next) => {
+          setForm(next);
+          setNotice("");
+        }}
+        onError={onError}
+        required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
+      />
+      {notice ? <p className="notice">{notice}</p> : null}
+      {editing ? (
+        <div className="hero-actions">
+          <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving || !dirty}>
+            {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+          </Button>
+        </div>
+      ) : null}
+    </form>
   );
 }
 

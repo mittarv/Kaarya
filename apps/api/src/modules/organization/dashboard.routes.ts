@@ -37,55 +37,73 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const canAccessRequests = has(granted, "roles.manage");
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
 
-  const [org, membershipCounts, addedThisMonth, todayActivityCount, latestActivity, smtp] =
-    await Promise.all([
-      prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: {
-          onboardingComplete: true,
-          googleLoginEnabled: true,
-          googleClientId: true,
-          googleClientSecret: true,
-        },
-      }),
-      canUsers
-        ? prisma.membership.groupBy({
-            by: ["employmentStatus"],
-            where: { organizationId },
-            _count: { _all: true },
-          })
-        : Promise.resolve([] as Array<{ employmentStatus: string; _count: { _all: number } }>),
-      canUsers
-        ? prisma.membership.count({
-            where: {
-              organizationId,
-              createdAt: {
-                gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-              },
+  const [
+    org,
+    membershipCounts,
+    addedThisMonth,
+    todayActivityCount,
+    latestActivity,
+    googleSecretReady,
+    smtpReady,
+  ] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: {
+        onboardingComplete: true,
+        googleLoginEnabled: true,
+        googleClientId: true,
+      },
+    }),
+    canUsers
+      ? prisma.membership.groupBy({
+          by: ["employmentStatus"],
+          where: { organizationId },
+          _count: { _all: true },
+        })
+      : Promise.resolve([] as Array<{ employmentStatus: string; _count: { _all: number } }>),
+    canUsers
+      ? prisma.membership.count({
+          where: {
+            organizationId,
+            createdAt: {
+              gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
             },
-          })
-        : Promise.resolve(0),
-      canActivity
-        ? prisma.auditLog.count({
-            where: { organizationId, createdAt: { gte: todayStart } },
-          })
-        : Promise.resolve(0),
-      canActivity
-        ? prisma.auditLog.findFirst({
-            where: { organizationId },
-            orderBy: { createdAt: "desc" },
-            select: {
-              action: true,
-              actorName: true,
-              resourceType: true,
-              createdAt: true,
-            },
-          })
-        : Promise.resolve(null),
-      canIntegrations
-        ? prisma.smtpSettings.findUnique({ where: { id: 1 } })
-        : Promise.resolve(null),
-    ]);
+          },
+        })
+      : Promise.resolve(0),
+    canActivity
+      ? prisma.auditLog.count({
+          where: { organizationId, createdAt: { gte: todayStart } },
+        })
+      : Promise.resolve(0),
+    canActivity
+      ? prisma.auditLog.findFirst({
+          where: { organizationId },
+          orderBy: { createdAt: "desc" },
+          select: {
+            action: true,
+            actorName: true,
+            resourceType: true,
+            createdAt: true,
+          },
+        })
+      : Promise.resolve(null),
+    canIntegrations
+      ? prisma.organization.count({
+          where: { id: organizationId, googleClientSecret: { not: null } },
+        })
+      : Promise.resolve(0),
+    canIntegrations
+      ? prisma.smtpSettings.count({
+          where: {
+            id: 1,
+            host: { not: "" },
+            username: { not: "" },
+            password: { not: "" },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
 
   let active = 0;
   let inactive = 0;
@@ -113,7 +131,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       integrationItems.push({
         id: "google",
         name: "Google Workspace",
-        status: org.googleClientId && org.googleClientSecret ? "CONNECTED" : "ACTION_REQUIRED",
+        status: org.googleClientId && googleSecretReady > 0 ? "CONNECTED" : "ACTION_REQUIRED",
         href: "/app/company",
       });
     } else {
@@ -126,7 +144,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     }
 
     const envSmtpReady = Boolean(env.smtp.user && env.smtp.pass && env.smtp.host);
-    const dbSmtpReady = Boolean(smtp?.host && smtp.username && smtp.password);
+    const dbSmtpReady = smtpReady > 0;
     integrationItems.push({
       id: "smtp",
       name: "Email (SMTP)",
