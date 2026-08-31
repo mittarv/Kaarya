@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { patchStoredOrg, readUser, refreshSession } from "../lib/auth";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
-import { readUser, logout } from "../lib/auth";
+import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
@@ -27,6 +23,7 @@ import OrgEmployeePage from "./OrgEmployeePage";
 import OrgJobPositionsPage from "./OrgJobPositionsPage";
 import OrgJobRolesPage from "./OrgJobRolesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
+import OrgOverviewPage from "./OrgOverviewPage";
 import OrgPlaceholderPage from "./OrgPlaceholderPage";
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -35,6 +32,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   structure: "structure.manage",
   people: "people.read",
   access: "roles.manage",
+  overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
   payroll: "payroll.view",
@@ -140,6 +138,13 @@ export default function OrgHomePage() {
       {error ? <p className="error">{error}</p> : null}
       {!workspace ? <p className="hint">Loading workspace…</p> : null}
       {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {workspace && section === "overview" ? <OrgOverviewPage onError={setError} /> : null}
+      {workspace && section === "audit" ? (
+        <OrgPlaceholderPage
+          title="Activity / Audit Logs"
+          description="Detailed searchable audit history will live here. Recent activity is summarized on Admin Overview."
+        />
+      ) : null}
       {workspace && section === "access" ? (
         <OrgAccessPage
           permissions={permissions}
@@ -269,7 +274,6 @@ function CompanyTab({
   const editingRef = useRef(editing);
   editingRef.current = editing;
 
-  // Sync from workspace only while viewing. Never auto-exit edit mode on parent re-renders.
   useEffect(() => {
     if (editingRef.current) {
       return;
