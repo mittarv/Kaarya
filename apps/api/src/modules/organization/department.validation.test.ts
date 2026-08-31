@@ -27,10 +27,11 @@ describe("validateDepartment", () => {
     );
   });
 
-  it("requires a head / manager", () => {
+  it("allows creating a department without a head", () => {
     const result = validateDepartment({ name: "Finance", headEmployeeId: "" });
-    expect(result.values).toBeNull();
-    expect(result.fields.headEmployeeId).toBe(DEPARTMENT_MESSAGES.headRequired);
+    expect(result.fields).toEqual({});
+    expect(result.values?.name).toBe("Finance");
+    expect(result.values?.headEmployeeId).toBeNull();
   });
 
   it("accepts headMembershipId as an alias", () => {

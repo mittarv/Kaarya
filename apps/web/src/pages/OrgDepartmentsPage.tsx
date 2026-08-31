@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
@@ -72,7 +72,7 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
       `${dependencies.jobPositions} job position${dependencies.jobPositions === 1 ? "" : "s"}`,
     );
   }
-  return parts.length ? parts.join(" and ") : null;
+  return parts.length ? parts.join(", ") : null;
 };
 
 export default function OrgDepartmentsPage({
@@ -101,6 +101,8 @@ export default function OrgDepartmentsPage({
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
+  const searchRequestId = useRef(0);
+  const searchBootstrapped = useRef(false);
 
   const loadOptions = async () => {
     const optionBody = await api<{ success: true; data: DepartmentOptions }>(
@@ -110,14 +112,23 @@ export default function OrgDepartmentsPage({
     return optionBody.data;
   };
 
-  const loadDepartments = async (query = search) => {
+  const fetchDepartments = async (query = search) => {
     const needle = query.trim();
     const path = needle
       ? `/api/org/departments?search=${encodeURIComponent(needle)}`
       : "/api/org/departments";
     const deptBody = await api<{ success: true; data: Department[] }>(path);
-    setDepartments(deptBody.data);
     return deptBody.data;
+  };
+
+  const loadDepartments = async (query = search) => {
+    const requestId = ++searchRequestId.current;
+    const rows = await fetchDepartments(query);
+    if (requestId !== searchRequestId.current) {
+      return null;
+    }
+    setDepartments(rows);
+    return rows;
   };
 
   const load = async (query = search) => {
@@ -130,12 +141,30 @@ export default function OrgDepartmentsPage({
   }, [onError]);
 
   useEffect(() => {
+    const requestId = ++searchRequestId.current;
+    const delay = searchBootstrapped.current ? 250 : 0;
+    searchBootstrapped.current = true;
     const handle = window.setTimeout(() => {
       setSearching(true);
-      void loadDepartments(search)
-        .catch((err) => onError(mapError(err, "Could not search departments.")))
-        .finally(() => setSearching(false));
-    }, 250);
+      void fetchDepartments(search)
+        .then((rows) => {
+          if (requestId !== searchRequestId.current) {
+            return;
+          }
+          setDepartments(rows);
+        })
+        .catch((err) => {
+          if (requestId !== searchRequestId.current) {
+            return;
+          }
+          onError(mapError(err, "Could not search departments."));
+        })
+        .finally(() => {
+          if (requestId === searchRequestId.current) {
+            setSearching(false);
+          }
+        });
+    }, delay);
     return () => window.clearTimeout(handle);
   }, [search, onError]);
 
@@ -214,9 +243,6 @@ export default function OrgDepartmentsPage({
     if (!value.name.trim()) {
       next.name = "Department name is required.";
     }
-    if (!value.headEmployeeId.trim()) {
-      next.headEmployeeId = "Please select a valid employee as the department Head/Manager.";
-    }
     if (showCompany && !value.companyId) {
       next.companyId = "Company/entity was not found in this organization.";
     }
@@ -243,7 +269,7 @@ export default function OrgDepartmentsPage({
         body: JSON.stringify({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
-          headEmployeeId: form.headEmployeeId,
+          headEmployeeId: form.headEmployeeId.trim() || null,
         }),
       });
       setNotice(body.message);
@@ -418,7 +444,6 @@ export default function OrgDepartmentsPage({
                 currentHead={editing?.head ?? null}
                 value={form.headEmployeeId}
                 error={fields.headEmployeeId}
-                required
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               />
               <div className="hero-actions">
@@ -503,14 +528,12 @@ function HeadPicker({
   currentHead,
   value,
   error,
-  required,
   onChange,
 }: {
   heads: DepartmentHead[];
   currentHead: DepartmentHead | null;
   value: string;
   error?: string;
-  required?: boolean;
   onChange: (value: string) => void;
 }) {
   const roster = useMemo(() => {
@@ -543,11 +566,6 @@ function HeadPicker({
   return (
     <label className="head-picker">
       Head / Manager
-      {required ? (
-        <span className="req" aria-hidden="true">
-          *
-        </span>
-      ) : null}
       <input
         value={query}
         onChange={(event) => {
@@ -563,11 +581,24 @@ function HeadPicker({
         }}
         placeholder="Search employee…"
         aria-invalid={Boolean(error)}
-        aria-required={required}
         autoComplete="off"
       />
       {open ? (
         <ul className="head-picker-list" role="listbox">
+          <li>
+            <button
+              type="button"
+              className={!value ? "is-on" : ""}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange("");
+                setQuery("");
+                setOpen(false);
+              }}
+            >
+              Not assigned
+            </button>
+          </li>
           {matches.length === 0 ? <li className="is-empty">No employees found.</li> : null}
           {matches.map((row) => (
             <li key={row.id}>
