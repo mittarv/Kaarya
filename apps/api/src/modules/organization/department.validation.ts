@@ -8,7 +8,7 @@ export const DEPARTMENT_MESSAGES = {
   companyInvalid: "Company/entity was not found in this organization.",
   notFound: "Department not found.",
   dependency:
-    "This department cannot be removed because it is associated with employees or other organizational records.",
+    "This department cannot be removed because it is associated with employees or other organizational records. Please reassign or remove the associated records before deleting the department.",
   fieldsInvalid: "Please correct the highlighted fields.",
   serverError: "Something went wrong. Please try again.",
 } as const;
