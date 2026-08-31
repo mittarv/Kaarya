@@ -70,6 +70,8 @@ export type Workspace = {
   catalog?: HrmsModule[];
   access?: MeAccess;
   stats: WorkspaceStats;
+  profileComplete?: boolean;
+  missingProfileFields?: string[];
 };
 
 export type AccessRole = {
@@ -131,6 +133,44 @@ export type MeAccess = AccessConfig & {
   navigation: NavigationItem[];
 };
 
+export type AuditEvent = {
+  id: string;
+  organizationId: string;
+  actorUserId: string | null;
+  actorName: string;
+  actorType: string;
+  action: string;
+  module: string;
+  feature: string;
+  description: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  source: string;
+  changedFields: string[];
+  previousValues: Record<string, unknown>;
+  updatedValues: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
+export type AuditListResponse = {
+  items: AuditEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  retentionYears: number;
+};
+
+export type AuditOptions = {
+  modules: string[];
+  features: string[];
+  actions: string[];
+  actors: Array<{ id: string; name: string }>;
+  statuses: string[];
+  retentionYears: number[];
+};
+
 export type PersonSummary = {
   id: string;
   email: string;
@@ -170,6 +210,7 @@ export type PersonTool = {
   orgDefault: boolean;
   allowed: boolean;
   inherited: boolean;
+  source?: "admin" | "override" | "department" | "organization";
 };
 
 export type PersonRecord = {
@@ -211,6 +252,7 @@ export type PersonRecord = {
     country: string | null;
   };
   tools: PersonTool[];
+  profileComplete?: boolean;
 };
 
 export type PeopleOptions = {
@@ -236,6 +278,7 @@ export type Department = {
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
+  tools?: string[];
 };
 
 export type JobPosition = {
@@ -299,4 +342,60 @@ export type CountryOption = {
   postalLabel: string;
   postalHint: string | null;
   postalPattern: string | null;
+};
+
+export type AdminOverview = {
+  greetingName: string;
+  cards: {
+    totalUsers:
+      | { available: false }
+      | {
+          available: true;
+          total: number;
+          active: number;
+          inactive: number;
+          addedThisMonth: number;
+          href: string;
+        };
+    activityLogs:
+      | { available: false }
+      | {
+          available: true;
+          todayCount: number;
+          latest: {
+            summary: string;
+            performedBy: string;
+            action: string;
+            timestamp: string;
+          } | null;
+          href: string;
+        };
+    systemUpdates: {
+      available: true;
+      latest: { title: string; publishedAt: string } | null;
+      href: string;
+    };
+    pendingActions: {
+      available: true;
+      count: number;
+      breakdown: Array<{ label: string; count: number }>;
+      href: string;
+    };
+    pendingAccessRequests: { available: false } | { available: true; count: number; href: string };
+    integrations:
+      | { available: false }
+      | {
+          available: true;
+          connected: number;
+          actionRequired: number;
+          disconnected: number;
+          items: Array<{
+            id: string;
+            name: string;
+            status: "CONNECTED" | "ACTION_REQUIRED" | "DISCONNECTED";
+            href: string;
+          }>;
+          href: string;
+        };
+  };
 };

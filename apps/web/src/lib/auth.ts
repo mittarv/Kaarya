@@ -1,6 +1,6 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
-import { applyColorScheme } from "./colors";
+import { applyColorScheme, resetInstanceTheme } from "./colors";
 
 export { getToken, clearToken };
 
@@ -42,6 +42,7 @@ export const logout = () => {
   clearToken();
   localStorage.removeItem("hrms_user");
   localStorage.removeItem("hrms_org");
+  resetInstanceTheme();
 };
 
 export const loginRequest = (email: string, password: string) =>

@@ -1,8 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
+import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { buildColorScheme } from "../../lib/colors.js";
 import { isIndiaCountry } from "../../lib/country-catalog.js";
+import {
+  isEmployeeProfileComplete,
+  missingEmployeeProfileFields,
+} from "../../lib/profile-completion.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { saveOrgLogo } from "../../lib/uploads.js";
 import {
   requireAuth,
@@ -18,7 +24,8 @@ import { serializeJobRole } from "./serialize-job-role.js";
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const toolsAdmin = [requireAuth, requirePermission("tools.manage")] as const;
+const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
+const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
 const structureRead = [
   requireAuth,
@@ -74,7 +81,8 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     gradeCount,
     designationCount,
     peopleCount,
-    overrides,
+    membership,
+    primaryCompany,
   ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
     prisma.organizationModule.findMany({ where: { organizationId } }),
@@ -83,8 +91,16 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     prisma.designation.count({ where: { organizationId } }),
     prisma.membership.count({ where: { organizationId } }),
     req.membershipId
-      ? prisma.membershipModule.findMany({ where: { membershipId: req.membershipId } })
-      : Promise.resolve([]),
+      ? prisma.membership.findUnique({
+          where: { id: req.membershipId },
+          include: { profile: true, user: { select: { phone: true } } },
+        })
+      : Promise.resolve(null),
+    prisma.company.findFirst({
+      where: { organizationId },
+      orderBy: { createdAt: "asc" },
+      select: { name: true, logoUrl: true },
+    }),
   ]);
   if (!organization) {
     res.status(404).json({ success: false, message: "Organization not found." });
@@ -92,25 +108,38 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
   }
 
   const catalog = withCatalog(modules);
-  const overrideMap = new Map(overrides.map((row) => [row.moduleId, row.allowed]));
-  const canManageTools = (req.permissions || []).includes("tools.manage");
-  const visible = canManageTools
-    ? catalog
-    : catalog.filter((module) => {
-        if (module.employeeLocked) return false;
-        if (overrideMap.has(module.id)) return Boolean(overrideMap.get(module.id));
-        return module.employeeAccess;
-      });
   const access = await currentAccess(req);
+  const profileComplete =
+    req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
+  const missingProfileFields =
+    profileComplete || !membership
+      ? []
+      : missingEmployeeProfileFields({
+          phone: membership.user.phone,
+          dateOfBirth: membership.profile?.dateOfBirth,
+          gender: membership.profile?.gender,
+          addressLine1: membership.profile?.addressLine1,
+          city: membership.profile?.city,
+          country: membership.profile?.country,
+          emergencyContactName: membership.profile?.emergencyContactName,
+          emergencyContactPhone: membership.profile?.emergencyContactPhone,
+        });
+  const safeOrg = publicOrg(organization);
   res.json({
     success: true,
     data: {
       role: req.membershipRole,
       permissions: req.permissions || [],
-      organization: publicOrg(organization),
-      modules: visible,
-      catalog: canManageTools ? catalog : visible,
+      organization: {
+        ...safeOrg,
+        name: organization.name || primaryCompany?.name || safeOrg.name,
+        logoUrl: organization.logoUrl || primaryCompany?.logoUrl || null,
+      },
+      modules: catalog,
+      catalog,
       access,
+      profileComplete,
+      missingProfileFields,
       stats: {
         departments: departmentCount,
         salaryGrades: gradeCount,
@@ -123,6 +152,190 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
 workspaceRouter.get("/me/access", ...member, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: await currentAccess(req) });
+});
+
+workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    include: { profile: true, user: true },
+  });
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+  const fields = {
+    phone: membership.user.phone,
+    dateOfBirth: membership.profile?.dateOfBirth,
+    gender: membership.profile?.gender,
+    nationality: membership.profile?.nationality,
+    maritalStatus: membership.profile?.maritalStatus,
+    personalEmail: membership.profile?.personalEmail,
+    bloodGroup: membership.profile?.bloodGroup,
+    emergencyContactName: membership.profile?.emergencyContactName,
+    emergencyContactPhone: membership.profile?.emergencyContactPhone,
+    emergencyContactRelation: membership.profile?.emergencyContactRelation,
+    addressLine1: membership.profile?.addressLine1,
+    addressLine2: membership.profile?.addressLine2,
+    city: membership.profile?.city,
+    state: membership.profile?.state,
+    postalCode: membership.profile?.postalCode,
+    country: membership.profile?.country,
+  };
+  res.json({
+    success: true,
+    data: {
+      firstName: membership.user.firstName,
+      lastName: membership.user.lastName,
+      email: membership.user.email,
+      employeeNumber: membership.employeeNumber,
+      roleSlug: membership.roleSlug,
+      profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
+      missingFields: missingEmployeeProfileFields({
+        phone: fields.phone,
+        dateOfBirth: fields.dateOfBirth,
+        gender: fields.gender,
+        addressLine1: fields.addressLine1,
+        city: fields.city,
+        country: fields.country,
+        emergencyContactName: fields.emergencyContactName,
+        emergencyContactPhone: fields.emergencyContactPhone,
+      }),
+      profile: {
+        ...fields,
+        dateOfBirth: fields.dateOfBirth ? fields.dateOfBirth.toISOString().slice(0, 10) : null,
+      },
+    },
+  });
+});
+
+const employeeSelfProfileSchema = z.object({
+  firstName: z.string().trim().min(1).max(191).optional(),
+  lastName: z.string().trim().min(1).max(191).optional(),
+  phone: z.string().trim().min(1).max(191),
+  dateOfBirth: z.string().trim().min(1),
+  gender: z.string().trim().min(1).max(64),
+  nationality: optionalText,
+  maritalStatus: optionalText,
+  personalEmail: optionalText,
+  bloodGroup: optionalText,
+  emergencyContactName: z.string().trim().min(1).max(191),
+  emergencyContactPhone: z.string().trim().min(1).max(191),
+  emergencyContactRelation: optionalText,
+  addressLine1: z.string().trim().min(1).max(191),
+  addressLine2: optionalText,
+  city: z.string().trim().min(1).max(191),
+  state: optionalText,
+  postalCode: optionalText,
+  country: z.string().trim().min(1).max(191),
+});
+
+workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  const parsed = employeeSelfProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: "Please complete all required personal details.",
+      fields: Object.fromEntries(
+        parsed.error.issues.map((issue) => [String(issue.path[0] || "form"), issue.message]),
+      ),
+    });
+    return;
+  }
+
+  const membership = await prisma.membership.findUnique({ where: { id: req.membershipId } });
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+
+  const values = parsed.data;
+  const dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
+  if (Number.isNaN(dateOfBirth.getTime())) {
+    res.status(400).json({ success: false, message: "Enter a valid date of birth." });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: membership.userId },
+      data: {
+        phone: values.phone,
+        ...(values.firstName ? { firstName: values.firstName } : {}),
+        ...(values.lastName ? { lastName: values.lastName } : {}),
+      },
+    });
+    await tx.employeeProfile.upsert({
+      where: { membershipId: membership.id },
+      create: {
+        membershipId: membership.id,
+        dateOfBirth,
+        gender: values.gender,
+        nationality: values.nationality ?? null,
+        maritalStatus: values.maritalStatus ?? null,
+        personalEmail: values.personalEmail ?? null,
+        bloodGroup: values.bloodGroup ?? null,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+        emergencyContactRelation: values.emergencyContactRelation ?? null,
+        addressLine1: values.addressLine1,
+        addressLine2: values.addressLine2 ?? null,
+        city: values.city,
+        state: values.state ?? null,
+        postalCode: values.postalCode ?? null,
+        country: values.country,
+      },
+      update: {
+        dateOfBirth,
+        gender: values.gender,
+        nationality: values.nationality ?? null,
+        maritalStatus: values.maritalStatus ?? null,
+        personalEmail: values.personalEmail ?? null,
+        bloodGroup: values.bloodGroup ?? null,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+        emergencyContactRelation: values.emergencyContactRelation ?? null,
+        addressLine1: values.addressLine1,
+        addressLine2: values.addressLine2 ?? null,
+        city: values.city,
+        state: values.state ?? null,
+        postalCode: values.postalCode ?? null,
+        country: values.country,
+      },
+    });
+    const profileComplete =
+      membership.roleSlug === "org_admin" ||
+      isEmployeeProfileComplete({
+        phone: values.phone,
+        dateOfBirth,
+        gender: values.gender,
+        addressLine1: values.addressLine1,
+        city: values.city,
+        country: values.country,
+        emergencyContactName: values.emergencyContactName,
+        emergencyContactPhone: values.emergencyContactPhone,
+      });
+    await tx.membership.update({
+      where: { id: membership.id },
+      data: { profileComplete },
+    });
+  });
+
+  const fresh = await prisma.membership.findUnique({
+    where: { id: membership.id },
+    include: { profile: true, user: true },
+  });
+
+  res.json({
+    success: true,
+    message: "Profile saved.",
+    data: {
+      profileComplete: true,
+      firstName: fresh?.user.firstName,
+      lastName: fresh?.user.lastName,
+      email: fresh?.user.email,
+      phone: fresh?.user.phone,
+    },
+  });
 });
 
 workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, res) => {
@@ -199,7 +412,61 @@ workspaceRouter.post("/profile/logo", ...companyAdmin, async (req: AuthedRequest
   }
 });
 
-workspaceRouter.patch("/modules", ...toolsAdmin, async (req: AuthedRequest, res) => {
+workspaceRouter.patch("/branding", ...settingsAdmin, async (req: AuthedRequest, res) => {
+  const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Pick organization colors." });
+    return;
+  }
+
+  let colorScheme;
+  try {
+    colorScheme = buildColorScheme(parsed.data.colors);
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Invalid color scheme.",
+    });
+    return;
+  }
+
+  const existing = await prisma.organization.findUnique({ where: { id: req.organizationId } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Organization not found." });
+    return;
+  }
+
+  const organization = await prisma.$transaction(async (tx) => {
+    const updated = await tx.organization.update({
+      where: { id: req.organizationId },
+      data: { colorScheme: colorScheme as Prisma.InputJsonValue },
+    });
+    const before = { colorScheme: existing.colorScheme };
+    const after = { colorScheme: updated.colorScheme };
+    const diff = snapshotDiff(before, after);
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "CONFIGURATION_CHANGE",
+      entityType: "organization",
+      entityId: updated.id,
+      module: "administration",
+      feature: "org_settings",
+      description: "Updated organization color scheme.",
+      ...diff,
+    });
+    return updated;
+  });
+
+  res.json({
+    success: true,
+    message: "Organization colors saved.",
+    data: publicOrg(organization),
+  });
+});
+
+workspaceRouter.patch("/modules", ...modulesAdmin, async (req: AuthedRequest, res) => {
   const parsed = z
     .object({ employeeAccess: z.record(z.string(), z.boolean()) })
     .safeParse(req.body);

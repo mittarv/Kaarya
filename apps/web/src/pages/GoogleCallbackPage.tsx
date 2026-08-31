@@ -35,9 +35,9 @@ export default function GoogleCallbackPage() {
   }, [navigate, params]);
 
   return (
-    <div className="boot-screen">
-      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
-      <p>{error || "Finishing Google sign-in…"}</p>
+    <div className={`boot-screen ${error ? "" : "is-loading"}`.trim()}>
+      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <p>{error || "Finishing Google sign-in"}</p>
       {error ? (
         <button type="button" className="text-btn" onClick={() => navigate("/login")}>
           Back to sign in
