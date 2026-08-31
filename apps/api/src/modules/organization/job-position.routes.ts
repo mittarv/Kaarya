@@ -253,6 +253,7 @@ jobPositionRouter.delete("/:positionId", ...positionWrite, async (req: AuthedReq
       success: false,
       code: "job_position_in_use",
       message: JOB_POSITION_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
@@ -275,10 +276,16 @@ jobPositionRouter.delete("/:positionId", ...positionWrite, async (req: AuthedReq
     res.json({ success: true, message: "Job position removed successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      const fallbackDependencies = await countJobPositionDependencies(
+        prisma,
+        req.organizationId!,
+        position.id,
+      );
       res.status(409).json({
         success: false,
         code: "job_position_in_use",
         message: JOB_POSITION_MESSAGES.dependency,
+        dependencies: fallbackDependencies,
       });
       return;
     }

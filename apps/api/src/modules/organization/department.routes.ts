@@ -294,9 +294,12 @@ const saveDepartment = async (
         include: departmentInclude,
       });
       const serialized = serializeDepartment(refreshed);
-      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : {};
+      const before = existing ? departmentSnapshot(serializeDepartment(existing)) : null;
       const after = departmentSnapshot(serialized);
-      const diff = snapshotDiff(before, after);
+      const diff = snapshotDiff(before ?? {}, after);
+      const headChanged = Boolean(
+        existing && before && before.headEmployeeId !== after.headEmployeeId,
+      );
       await writeAuditLog(tx, {
         ...actor,
         action: existing ? "DEPARTMENT_UPDATED" : "DEPARTMENT_CREATED",
@@ -304,6 +307,17 @@ const saveDepartment = async (
         entityId: row.id,
         ...diff,
       });
+      if (headChanged && before) {
+        await writeAuditLog(tx, {
+          ...actor,
+          action: "DEPARTMENT_HEAD_CHANGED",
+          entityType: "department",
+          entityId: row.id,
+          changedFields: ["headEmployeeId"],
+          previousValues: { headEmployeeId: before.headEmployeeId },
+          updatedValues: { headEmployeeId: after.headEmployeeId },
+        });
+      }
       return serialized;
     });
 
@@ -355,6 +369,7 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
       success: false,
       code: "department_in_use",
       message: DEPARTMENT_MESSAGES.dependency,
+      dependencies,
     });
     return;
   }
@@ -377,10 +392,16 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
     res.json({ success: true, message: "Department removed successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      const fallbackDependencies = await countDepartmentDependencies(
+        prisma,
+        req.organizationId!,
+        department.id,
+      );
       res.status(409).json({
         success: false,
         code: "department_in_use",
         message: DEPARTMENT_MESSAGES.dependency,
+        dependencies: fallbackDependencies,
       });
       return;
     }

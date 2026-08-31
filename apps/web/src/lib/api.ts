@@ -12,6 +12,12 @@ type ApiErrorBody = {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
+  dependencies?: {
+    employees?: number;
+    jobRoles?: number;
+    jobPositions?: number;
+    total?: number;
+  };
 };
 
 export class ApiError extends Error {
@@ -19,6 +25,12 @@ export class ApiError extends Error {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
+  dependencies?: {
+    employees: number;
+    jobRoles: number;
+    jobPositions: number;
+    total: number;
+  };
 
   constructor(
     message: string,
@@ -26,6 +38,12 @@ export class ApiError extends Error {
     code?: string,
     field?: string,
     fields?: Record<string, string>,
+    dependencies?: {
+      employees: number;
+      jobRoles: number;
+      jobPositions: number;
+      total: number;
+    },
   ) {
     super(message);
     this.name = "ApiError";
@@ -33,6 +51,7 @@ export class ApiError extends Error {
     this.code = code;
     this.field = field;
     this.fields = fields;
+    this.dependencies = dependencies;
   }
 }
 
@@ -97,6 +116,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       errorBody.code || nested?.code,
       errorBody.field,
       errorBody.fields,
+      errorBody.dependencies
+        ? {
+            employees: Number(errorBody.dependencies.employees ?? 0),
+            jobRoles: Number(errorBody.dependencies.jobRoles ?? 0),
+            jobPositions: Number(errorBody.dependencies.jobPositions ?? 0),
+            total: Number(errorBody.dependencies.total ?? 0),
+          }
+        : undefined,
     );
   }
 
