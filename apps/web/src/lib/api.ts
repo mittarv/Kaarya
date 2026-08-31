@@ -12,7 +12,6 @@ type ApiErrorBody = {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
-  dependencies?: Record<string, number>;
 };
 
 export class ApiError extends Error {
@@ -20,7 +19,6 @@ export class ApiError extends Error {
   code?: string;
   field?: string;
   fields?: Record<string, string>;
-  dependencies?: Record<string, number>;
 
   constructor(
     message: string,
@@ -28,7 +26,6 @@ export class ApiError extends Error {
     code?: string,
     field?: string,
     fields?: Record<string, string>,
-    dependencies?: Record<string, number>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -36,7 +33,6 @@ export class ApiError extends Error {
     this.code = code;
     this.field = field;
     this.fields = fields;
-    this.dependencies = dependencies;
   }
 }
 
@@ -101,7 +97,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       errorBody.code || nested?.code,
       errorBody.field,
       errorBody.fields,
-      errorBody.dependencies,
     );
   }
 
