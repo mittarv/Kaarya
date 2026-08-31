@@ -271,7 +271,6 @@ export default function OrgDepartmentsPage({
           name: form.name.trim(),
           companyId: form.companyId || defaultCompanyId || null,
           headEmployeeId: form.headEmployeeId.trim() || null,
-          tools: [],
         }),
       });
       setNotice(body.message);
