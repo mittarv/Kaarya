@@ -180,6 +180,29 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
       }
     }
 
+    const primaryCompany = await prisma.company.findFirst({
+      where: { organizationId: req.organizationId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    if (primaryCompany?.id === company.id) {
+      const brandUpdate: { name?: string; logoUrl?: string | null } = {};
+      if (parsed.values.name?.trim()) {
+        brandUpdate.name = parsed.values.name.trim();
+      }
+      if (parsed.values.logoDataUrl) {
+        brandUpdate.logoUrl = result.logoUrl;
+      } else if (parsed.values.removeLogo) {
+        brandUpdate.logoUrl = null;
+      }
+      if (Object.keys(brandUpdate).length) {
+        await prisma.organization.update({
+          where: { id: req.organizationId },
+          data: brandUpdate,
+        });
+      }
+    }
+
     res.json({
       success: true,
       message: "Company information saved.",

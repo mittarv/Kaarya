@@ -92,9 +92,9 @@ export default function InvitePage() {
 
   if (!invite && !error) {
     return (
-      <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
-        <p>Loading invite…</p>
+      <div className="boot-screen is-loading">
+        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <p>Loading invite</p>
       </div>
     );
   }
@@ -128,6 +128,7 @@ export default function InvitePage() {
                   value={form.firstName}
                   onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                   required
+                  readOnly={Boolean(invite?.firstName)}
                 />
               </label>
               <label>
@@ -136,9 +137,14 @@ export default function InvitePage() {
                   value={form.lastName}
                   onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                   required
+                  readOnly={Boolean(invite?.lastName)}
                 />
               </label>
             </div>
+            <p className="hint">
+              After you join, you will complete address and other personal details before using
+              HRMS.
+            </p>
             <label>
               Password
               <input
