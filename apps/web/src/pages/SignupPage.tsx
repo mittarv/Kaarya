@@ -5,21 +5,15 @@ import { ApiError } from "../lib/api";
 import { acceptSession, readUser, registerRequest } from "../lib/auth";
 import { passwordMeetsAllRules } from "../lib/password-rules";
 import { clearSignupDraft, readSignupDraft, writeSignupDraft } from "../lib/signup-draft";
-import {
-  SIGNUP_MESSAGES,
-  fieldErrors,
-  validateSignup,
-  type SignupField,
-} from "../lib/signup-validation";
-import BrandMark from "../ui/BrandMark";
+import { SIGNUP_MESSAGES, validateSignup } from "../lib/signup-validation";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
-import HeroArt from "../ui/HeroArt";
 import PasswordRules from "../ui/PasswordRules";
-
-const EMPTY_ERRORS: Partial<Record<SignupField, string>> = {};
 
 export default function SignupPage() {
   const navigate = useNavigate();
+  const { showError } = useAppSnackbar();
   const sessionUser = readUser();
   const started = useRef(false);
   const draft = readSignupDraft();
@@ -27,8 +21,6 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState(draft?.organizationName ?? "");
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState(EMPTY_ERRORS);
-  const [banner, setBanner] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
@@ -49,12 +41,10 @@ export default function SignupPage() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting.current || busy) return;
-    setBanner("");
 
     const result = validateSignup({ email, password, organizationName });
-    const nextErrors = fieldErrors(result.errors);
-    setErrors(nextErrors);
     if (result.errors.length) {
+      showError(result.errors[0]!.message);
       track("admin_signup_validation_error", { error_type: result.errors[0]?.field });
       return;
     }
@@ -75,19 +65,19 @@ export default function SignupPage() {
       const error =
         err instanceof ApiError ? err : new ApiError(SIGNUP_MESSAGES.generic, 0, "unknown");
       if (error.code === "duplicate_email") {
-        setErrors({ email: SIGNUP_MESSAGES.emailExists });
+        showError(SIGNUP_MESSAGES.emailExists);
         track("admin_signup_duplicate_email", { error_type: "duplicate_email" });
       } else if (error.code === "duplicate_organization") {
-        setErrors({ organizationName: SIGNUP_MESSAGES.orgExists });
+        showError(SIGNUP_MESSAGES.orgExists);
         track("admin_signup_duplicate_organization", { error_type: "duplicate_organization" });
-      } else if (error.code === "validation_error" && error.field) {
-        setErrors({ [error.field]: error.message });
-        track("admin_signup_validation_error", { error_type: error.field });
+      } else if (error.code === "validation_error" && error.message) {
+        showError(error.message);
+        track("admin_signup_validation_error", { error_type: error.field || "validation" });
       } else if (error.code === "rate_limited" || error.status === 429) {
-        setBanner(SIGNUP_MESSAGES.rateLimited);
+        showError(SIGNUP_MESSAGES.rateLimited);
         track("admin_signup_failed", { error_type: "rate_limited" });
       } else {
-        setBanner(SIGNUP_MESSAGES.generic);
+        showError(error.message || SIGNUP_MESSAGES.generic);
         track("admin_signup_failed", { error_type: error.code || "server" });
       }
     } finally {
@@ -97,164 +87,85 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="product-frame product-frame-split">
-      <section className="auth-brand">
-        <div className="brand-lockup">
-          <BrandMark size="lg" />
-          <span className="brand-product">HRMS</span>
-        </div>
-        <h1>
-          Create your
-          <span> organization admin account.</span>
-        </h1>
-        <HeroArt />
-      </section>
-      <section className="auth-panel">
-        <form className="card" onSubmit={(event) => void onSubmit(event)} noValidate>
-          <p className="eyebrow">Admin sign-up</p>
-          <h2>Create an account</h2>
+    <AuthScreen
+      title="Start your organization."
+      subtitle="Create the admin account for your Mitt Arv workspace."
+    >
+      <form className="auth-screen-fields" onSubmit={(event) => void onSubmit(event)} noValidate>
+        <label htmlFor="signup-email">
+          Email
+          <input
+            id="signup-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="name@company.com"
+            maxLength={254}
+            value={email}
+            onChange={(event) => {
+              markStarted();
+              setEmail(event.target.value);
+              writeSignupDraft({ email: event.target.value, organizationName });
+            }}
+            required
+          />
+        </label>
 
-          <div className="field">
-            <label htmlFor="signup-email">Email</label>
+        <label htmlFor="signup-password">
+          Password
+          <div className="password-field">
             <input
-              id="signup-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              placeholder="you@company.com"
-              maxLength={254}
-              value={email}
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Create a strong password"
+              value={password}
               onChange={(event) => {
                 markStarted();
-                setEmail(event.target.value);
-                writeSignupDraft({ email: event.target.value, organizationName });
-                if (errors.email) setErrors((current) => ({ ...current, email: undefined }));
+                setPassword(event.target.value);
               }}
-              onBlur={() => {
-                const result = validateSignup({
-                  email,
-                  password: password || "xxxxxxxx",
-                  organizationName: organizationName || "AB",
-                });
-                setErrors((current) => ({ ...current, email: fieldErrors(result.errors).email }));
-              }}
-              aria-invalid={Boolean(errors.email)}
-              aria-describedby={errors.email ? "signup-email-error" : undefined}
+              aria-describedby="signup-password-rules"
               required
             />
-            {errors.email ? (
-              <p id="signup-email-error" className="field-error" role="alert" aria-live="polite">
-                {errors.email}
-              </p>
-            ) : null}
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-pressed={showPassword}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
           </div>
+          <PasswordRules password={password} />
+        </label>
 
-          <div className="field">
-            <label htmlFor="signup-password">Password</label>
-            <div className="password-field">
-              <input
-                id="signup-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Create a strong password"
-                value={password}
-                onChange={(event) => {
-                  markStarted();
-                  setPassword(event.target.value);
-                  if (errors.password)
-                    setErrors((current) => ({ ...current, password: undefined }));
-                }}
-                onBlur={() => {
-                  if (!password) return;
-                  const result = validateSignup({
-                    email: email || "a@b.co",
-                    password,
-                    organizationName: organizationName || "AB",
-                  });
-                  setErrors((current) => ({
-                    ...current,
-                    password: fieldErrors(result.errors).password,
-                  }));
-                }}
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={
-                  errors.password
-                    ? "signup-password-error signup-password-rules"
-                    : "signup-password-rules"
-                }
-                required
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-pressed={showPassword}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-            <PasswordRules password={password} />
-            {errors.password ? (
-              <p id="signup-password-error" className="field-error" role="alert" aria-live="polite">
-                {errors.password}
-              </p>
-            ) : null}
-          </div>
+        <label htmlFor="signup-org">
+          Organization name
+          <input
+            id="signup-org"
+            type="text"
+            autoComplete="organization"
+            placeholder="Acme Industries"
+            maxLength={100}
+            value={organizationName}
+            onChange={(event) => {
+              markStarted();
+              setOrganizationName(event.target.value);
+              writeSignupDraft({ email, organizationName: event.target.value });
+            }}
+            required
+            minLength={2}
+          />
+        </label>
 
-          <div className="field">
-            <label htmlFor="signup-org">Organization name</label>
-            <input
-              id="signup-org"
-              type="text"
-              autoComplete="organization"
-              placeholder="Acme Industries"
-              maxLength={100}
-              value={organizationName}
-              onChange={(event) => {
-                markStarted();
-                setOrganizationName(event.target.value);
-                writeSignupDraft({ email, organizationName: event.target.value });
-                if (errors.organizationName)
-                  setErrors((current) => ({ ...current, organizationName: undefined }));
-              }}
-              onBlur={() => {
-                const result = validateSignup({
-                  email: email || "a@b.co",
-                  password: password || "xxxxxxxx",
-                  organizationName,
-                });
-                setErrors((current) => ({
-                  ...current,
-                  organizationName: fieldErrors(result.errors).organizationName,
-                }));
-              }}
-              aria-invalid={Boolean(errors.organizationName)}
-              aria-describedby={errors.organizationName ? "signup-org-error" : undefined}
-              required
-              minLength={2}
-            />
-            {errors.organizationName ? (
-              <p id="signup-org-error" className="field-error" role="alert" aria-live="polite">
-                {errors.organizationName}
-              </p>
-            ) : null}
-          </div>
-
-          {banner ? (
-            <p className="error" role="alert" aria-live="assertive">
-              {banner}
-            </p>
-          ) : null}
-
-          <Button
-            type="submit"
-            disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
-          >
-            {busy ? "Creating account…" : "Sign up"}
-          </Button>
-        </form>
-      </section>
-    </div>
+        <Button
+          type="submit"
+          disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
+        >
+          {busy ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+    </AuthScreen>
   );
 }

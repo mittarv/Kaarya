@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { verifyAuthToken } from "../lib/jwt.js";
 import type { Permission } from "../lib/permissions.js";
 import { prisma } from "../lib/prisma.js";
+import { organizationStatusMessage } from "../lib/org-status.js";
 import { permissionsForRole } from "../modules/employees/provision.js";
 
 export type AuthedRequest = Request & {
@@ -60,10 +61,15 @@ export const requireSuperadmin = (req: AuthedRequest, res: Response, next: NextF
 const isOnboardingRoute = (req: Request) => {
   const path = req.originalUrl.split("?")[0] || "";
   const key = `${req.method.toUpperCase()} ${path}`;
+  if (key === "POST /api/org/profile/logo") {
+    return true;
+  }
+  if (/^POST \/api\/org\/companies\/[^/]+\/logo$/.test(key)) {
+    return true;
+  }
   return (
     key === "GET /api/org/workspace" ||
     key === "PATCH /api/org/profile" ||
-    key === "POST /api/org/profile/logo" ||
     key === "GET /api/org/me/profile" ||
     key === "PATCH /api/org/me/profile"
   );
@@ -101,10 +107,24 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
     return null;
   }
 
+  const blockedMessage = organizationStatusMessage(membership.organization.status);
+  if (blockedMessage) {
+    res.status(403).json({
+      success: false,
+      code: "organization_stopped",
+      message: blockedMessage,
+    });
+    return null;
+  }
+
   req.organizationId = organizationId;
   req.membershipId = membership.id;
   req.membershipRole = membership.roleSlug;
-  req.permissions = await permissionsForRole(organizationId, membership.roleSlug);
+  req.permissions = await permissionsForRole(organizationId, {
+    roleSlug: membership.roleSlug,
+    jobPositionId: membership.jobPositionId,
+    designationId: membership.designationId,
+  });
 
   if (
     membership.roleSlug === "org_admin" &&

@@ -17,7 +17,7 @@ export type CompanyForm = {
   cin: string;
   fiscalYearStartMonth: string;
   logoUrl: string | null;
-  logoDataUrl: string | null;
+  logoFile: File | null;
 };
 
 const blank = (value: string) => value.trim() || null;
@@ -68,7 +68,7 @@ export const emptyCompanyForm = (): CompanyForm => ({
   cin: "",
   fiscalYearStartMonth: "",
   logoUrl: null,
-  logoDataUrl: null,
+  logoFile: null,
 });
 
 export const companyFormFromOrg = (org: Organization): CompanyForm => ({
@@ -109,19 +109,12 @@ export const companyPayload = (form: CompanyForm) => ({
   fiscalYearStartMonth: form.fiscalYearStartMonth ? Number(form.fiscalYearStartMonth) : null,
 });
 
-export const readLogoFile = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    if (file.size > 1.5 * 1024 * 1024) {
-      reject(new Error("Logo must be under 1.5 MB."));
-      return;
-    }
-    const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
-    if (!allowed.includes(file.type)) {
-      reject(new Error("Logo must be a PNG, JPEG, WebP, or SVG."));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read that image."));
-    reader.readAsDataURL(file);
-  });
+export const validateLogoFile = (file: File) => {
+  if (file.size > 1.5 * 1024 * 1024) {
+    throw new Error("Logo must be under 1.5 MB.");
+  }
+  const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+  if (!allowed.includes(file.type)) {
+    throw new Error("Logo must be a PNG, JPEG, WebP, or SVG.");
+  }
+};

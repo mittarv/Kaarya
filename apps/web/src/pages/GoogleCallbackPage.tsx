@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { acceptSession, completeGoogleLogin } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 
 export default function GoogleCallbackPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [error, setError] = useState("");
+  const { showError } = useAppSnackbar();
   const exchanging = useRef(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const googleError = params.get("error");
     const code = params.get("code");
     const state = params.get("state");
     if (googleError) {
-      setError(googleError.replace(/_/g, " "));
+      setFailed(true);
+      showError(googleError.replace(/_/g, " "));
       return;
     }
     if (!code || !state) {
-      setError("Google sign-in did not return a code.");
+      setFailed(true);
+      showError("Google sign-in did not return a code.");
       return;
     }
     if (exchanging.current) {
@@ -30,16 +34,43 @@ export default function GoogleCallbackPage() {
       })
       .catch((err: unknown) => {
         exchanging.current = false;
-        setError(err instanceof Error ? err.message : "Google sign-in failed.");
+        setFailed(true);
+        showError(err instanceof Error ? err.message : "Google sign-in failed.");
       });
-  }, [navigate, params]);
+  }, [navigate, params, showError]);
+
+  useEffect(() => {
+    const googleError = params.get("error");
+    const code = params.get("code");
+    const state = params.get("state");
+    if (googleError) {
+      showError(googleError.replace(/_/g, " "));
+      return;
+    }
+    if (!code || !state) {
+      showError("Google sign-in did not return a code.");
+      return;
+    }
+    if (exchanging.current) {
+      return;
+    }
+    exchanging.current = true;
+    void completeGoogleLogin(code, state)
+      .then((body) => {
+        navigate(acceptSession(body.data.token, body.data.user), { replace: true });
+      })
+      .catch((err: unknown) => {
+        exchanging.current = false;
+        showError(err instanceof Error ? err.message : "Google sign-in failed.");
+      });
+  }, [navigate, params, showError]);
 
   return (
-    <div className={`boot-screen ${error ? "" : "is-loading"}`.trim()}>
+    <div className={`boot-screen ${failed ? "" : "is-loading"}`.trim()}>
       <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
-      <p>{error || "Finishing Google sign-in"}</p>
-      {error ? (
-        <button type="button" className="text-btn" onClick={() => navigate("/login")}>
+      <p>{failed ? "Google sign-in failed" : "Finishing Google sign-in"}</p>
+      {failed ? (
+        <button type="button" className="text-btn" onClick={() => navigate("/")}>
           Back to sign in
         </button>
       ) : null}

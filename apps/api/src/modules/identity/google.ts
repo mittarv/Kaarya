@@ -5,6 +5,7 @@ type GoogleProfile = {
   email: string;
   firstName: string;
   lastName: string;
+  picture: string | null;
 };
 
 export const exchangeGoogleCode = async (
@@ -45,16 +46,19 @@ export const exchangeGoogleCode = async (
     given_name?: string;
     family_name?: string;
     name?: string;
+    picture?: string;
   };
   if (!profileRes.ok || !profile.email) {
     throw new Error("Google did not return an email address.");
   }
 
   const names = (profile.name || "").split(/\s+/);
+  const picture = profile.picture?.trim() || null;
   const result: GoogleProfile = {
     email: profile.email.toLowerCase().trim(),
     firstName: profile.given_name?.trim() || names[0] || "Team",
     lastName: profile.family_name?.trim() || names.slice(1).join(" ") || "Member",
+    picture: picture && picture.length <= 512 ? picture : null,
   };
   return result;
 };

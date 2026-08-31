@@ -8,6 +8,7 @@ export const serializeUser = (user: {
   firstName: string;
   lastName: string;
   phone: string | null;
+  avatarUrl?: string | null;
   emailVerified?: boolean;
   isPlatformSuperadmin: boolean;
   colorScheme: unknown;
@@ -21,6 +22,7 @@ export const serializeUser = (user: {
   firstName: user.firstName,
   lastName: user.lastName,
   phone: user.phone,
+  avatarUrl: user.avatarUrl ?? null,
   emailVerified: Boolean(user.emailVerified),
   isPlatformSuperadmin: user.isPlatformSuperadmin,
   colorScheme: user.colorScheme,

@@ -16,7 +16,7 @@ import { departmentSnapshot, serializeDepartment } from "./serialize-department.
 const departmentRouter = Router();
 const departmentRead = [
   requireAuth,
-  requireAnyPermission("structure.manage", "people.read"),
+  requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
 const departmentWrite = [requireAuth, requirePermission("structure.manage")] as const;
 

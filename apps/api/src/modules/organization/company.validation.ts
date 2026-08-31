@@ -26,7 +26,6 @@ export type CompanyUpdateInput = {
   parentCompanyName?: unknown;
   parentCompanyId?: unknown;
   removeLogo?: unknown;
-  logoDataUrl?: unknown;
   registeredOffice?: unknown;
   headquarters?: unknown;
   corporate?: unknown;
@@ -47,7 +46,6 @@ export type ValidatedCompanyUpdate = {
   name: string;
   parentCompanyName: ParentPatch;
   removeLogo: boolean;
-  logoDataUrl: string | null;
   registeredOffice: AddressPatch;
   headquarters: AddressPatch;
   corporate: AddressPatch;
@@ -185,7 +183,6 @@ export const validateCompanyUpdate = (
   const corporate = parseAddressPatch(input, "corporate", "corporate");
   Object.assign(fields, registered.fields, headquarters.fields, corporate.fields);
 
-  const logoDataUrl = typeof input.logoDataUrl === "string" ? input.logoDataUrl.trim() : null;
   const removeLogo = input.removeLogo === true;
 
   if (Object.keys(fields).length) {
@@ -197,7 +194,6 @@ export const validateCompanyUpdate = (
       name: name!,
       parentCompanyName,
       removeLogo,
-      logoDataUrl: logoDataUrl || null,
       registeredOffice: registered.omitted
         ? { omitted: true }
         : { omitted: false, address: registered.address },

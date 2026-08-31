@@ -71,3 +71,102 @@ export const ensureDefaultCompany = async (
 
   return company;
 };
+
+type OrgProfileSync = {
+  organizationId: string;
+  legalName?: string | null;
+  logoUrl?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
+  userId?: string | null;
+};
+
+/** Copy organization profile fields onto the primary company / registered office. */
+export const syncPrimaryCompanyFromOrgProfile = async (db: Db, input: OrgProfileSync) => {
+  const line = [input.addressLine1, input.addressLine2].filter(Boolean).join("\n").trim();
+  const country = mappedCountry(input.country);
+  const hasAddress = Boolean(country && line);
+
+  let company = await db.company.findFirst({
+    where: { organizationId: input.organizationId },
+    orderBy: { createdAt: "asc" },
+    include: {
+      addresses: {
+        where: { addressType: "REGISTERED_OFFICE" },
+        take: 1,
+      },
+    },
+  });
+
+  if (!company) {
+    return ensureDefaultCompany(db, {
+      organizationId: input.organizationId,
+      name: input.legalName?.trim() || "Company",
+      logoUrl: input.logoUrl,
+      createdByUserId: input.userId,
+      addressLine1: input.addressLine1,
+      addressLine2: input.addressLine2,
+      city: input.city,
+      country: input.country,
+      postalCode: input.postalCode,
+    });
+  }
+
+  const companyUpdate: {
+    name?: string;
+    logoUrl?: string | null;
+    updatedByUserId?: string | null;
+  } = {};
+  if (input.legalName?.trim()) {
+    companyUpdate.name = input.legalName.trim();
+  }
+  if (input.logoUrl !== undefined) {
+    companyUpdate.logoUrl = input.logoUrl;
+  }
+  if (input.userId) {
+    companyUpdate.updatedByUserId = input.userId;
+  }
+  if (Object.keys(companyUpdate).length) {
+    company = await db.company.update({
+      where: { id: company.id },
+      data: companyUpdate,
+      include: {
+        addresses: {
+          where: { addressType: "REGISTERED_OFFICE" },
+          take: 1,
+        },
+      },
+    });
+  }
+
+  if (!hasAddress) {
+    return company;
+  }
+
+  const addressData = {
+    addressLine: line,
+    country: country!,
+    city: input.city?.trim() || null,
+    postalCode: input.postalCode?.trim() || null,
+  };
+  const registered = company.addresses[0];
+  if (registered) {
+    await db.companyAddress.update({
+      where: { id: registered.id },
+      data: addressData,
+    });
+  } else {
+    await db.companyAddress.create({
+      data: {
+        companyId: company.id,
+        addressType: "REGISTERED_OFFICE",
+        ...addressData,
+      },
+    });
+  }
+
+  return company;
+};

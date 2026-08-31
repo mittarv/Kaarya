@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { uploadCompanyLogo } from "../lib/upload-logo";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { FALLBACK_COUNTRIES } from "../lib/country-options";
 import type { CompanyAddress, CompanyEntity, CountryOption } from "../lib/types";
 import Button from "../ui/Button";
@@ -43,7 +45,7 @@ type EntityForm = {
   name: string;
   parentCompanyName: string;
   logoUrl: string | null;
-  logoDataUrl: string | null;
+  logoFile: File | null;
   removeLogo: boolean;
   registeredOffice: AddressForm;
   headquarters: AddressForm;
@@ -73,7 +75,7 @@ const formFromCompany = (company: CompanyEntity): EntityForm => ({
   name: company.name,
   parentCompanyName: company.parentCompanyName || "",
   logoUrl: company.logoUrl,
-  logoDataUrl: null,
+  logoFile: null,
   removeLogo: false,
   registeredOffice: addressFrom(company.registeredOffice),
   headquarters: addressFrom(company.headquarters),
@@ -104,7 +106,7 @@ const snapshot = (form: EntityForm, countries: CountryOption[] = []) =>
   JSON.stringify({
     name: form.name.trim(),
     parentCompanyName: form.parentCompanyName.trim(),
-    logoDataUrl: form.logoDataUrl,
+    logoFile: form.logoFile,
     removeLogo: form.removeLogo,
     registeredOffice: payloadAddress(form.registeredOffice, countries),
     headquarters: payloadAddress(form.headquarters, countries),
@@ -140,6 +142,9 @@ const validateClient = (form: EntityForm, countries: CountryOption[]) => {
   const fields: Record<string, string> = {};
   if (!form.name.trim()) {
     fields.name = "Company name is required.";
+  }
+  if (!form.logoFile && (form.removeLogo || !form.logoUrl)) {
+    fields.logo = "Company logo is required.";
   }
   const check = (prefix: string, value: AddressForm) => {
     const payload = payloadAddress(value, countries);
@@ -181,13 +186,12 @@ const focusableSelector =
 
 export default function OrgCompanyPage({
   permissions,
-  onError,
   onBrandChange,
 }: {
   permissions: string[];
-  onError?: (value: string) => void;
   onBrandChange?: (brand: { name: string; logoUrl: string | null }) => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const canEdit = permissions.includes("company.manage");
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
   const [countries, setCountries] = useState<CountryOption[]>(catalogFallback);
@@ -196,18 +200,11 @@ export default function OrgCompanyPage({
   const [readOnly, setReadOnly] = useState(false);
   const [baseline, setBaseline] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState("");
-  const [error, setErrorState] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
-
-  const setError = (value: string) => {
-    setErrorState(value);
-    if (value) {
-      onError?.(value);
-    }
-  };
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -234,17 +231,26 @@ export default function OrgCompanyPage({
   useEffect(() => {
     void load().catch((err) => {
       setCompanies([]);
-      setError(err instanceof Error ? err.message : "Could not load companies.");
+      setLoadFailed(true);
+      showError(err instanceof Error ? err.message : "Could not load companies.");
     });
-  }, []);
+  }, [showError]);
+
+  useEffect(() => {
+    if (!form?.logoFile) {
+      setLogoPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(form.logoFile);
+    setLogoPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [form?.logoFile]);
 
   const openModal = async (company: CompanyEntity, mode: "edit" | "view") => {
     if (mode === "edit" && !canEdit) {
       return;
     }
     setOpeningId(company.id);
-    setError("");
-    setNotice("");
     try {
       const body = await api<{ success: true; data: CompanyEntity }>(
         `/api/org/companies/${company.id}`,
@@ -257,7 +263,7 @@ export default function OrgCompanyPage({
       setFields({});
       setConfirmClose(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Company/entity not found.");
+      showError(err instanceof Error ? err.message : "Company/entity not found.");
     } finally {
       setOpeningId(null);
     }
@@ -345,12 +351,14 @@ export default function OrgCompanyPage({
     const nextFields = validateClient(form, countries);
     if (Object.keys(nextFields).length) {
       setFields(nextFields);
-      setError("Please correct the highlighted fields.");
+      showError("Please correct the highlighted fields.");
       return;
     }
     setSaving(true);
-    setError("");
     try {
+      if (form.logoFile) {
+        await uploadCompanyLogo(editing.id, form.logoFile);
+      }
       const body = await api<{ success: true; message: string; data: CompanyEntity }>(
         `/api/org/companies/${editing.id}`,
         {
@@ -359,14 +367,13 @@ export default function OrgCompanyPage({
             name: form.name.trim(),
             parentCompanyName: form.parentCompanyName.trim() || null,
             removeLogo: form.removeLogo,
-            logoDataUrl: form.logoDataUrl,
             registeredOffice: payloadAddress(form.registeredOffice, countries),
             headquarters: payloadAddress(form.headquarters, countries),
             corporate: payloadAddress(form.corporate, countries),
           }),
         },
       );
-      setNotice(body.message || "Company information saved.");
+      showSuccess(body.message || "Company information saved.");
       onBrandChange?.({
         name: body.data.name,
         logoUrl: body.data.logoUrl,
@@ -379,16 +386,16 @@ export default function OrgCompanyPage({
           setFields(err.fields);
         }
         if (err.status === 403) {
-          setError("You do not have permission to update company information.");
+          showError("You do not have permission to update company information.");
         } else if (err.status >= 500) {
-          setError(
+          showError(
             "Something went wrong while updating the company information. Please try again.",
           );
         } else {
-          setError(err.message || "Please correct the highlighted fields.");
+          showError(err.message || "Please correct the highlighted fields.");
         }
       } else {
-        setError("Something went wrong while updating the company information. Please try again.");
+        showError("Something went wrong while updating the company information. Please try again.");
       }
     } finally {
       setSaving(false);
@@ -400,30 +407,23 @@ export default function OrgCompanyPage({
       <div className="god-section-head">
         <h2>Companies / entities</h2>
         <p className="hint">
-          Legal entities in this organization. View or edit name, logo, parent company, and the
-          three address types (registered office, headquarters, corporate). Creating or deleting
-          entities is not available on this screen.
+          This is the <strong>legal employer</strong> — not your workspace profile from onboarding.
+          Payroll, leave calendars, and contracts attach here. Confirm the default entity name,
+          logo, parent company, and at least the <strong>registered office</strong> address.
         </p>
       </div>
-      {notice ? (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {error && !editing ? (
+      {loadFailed ? (
         <div className="company-load-error">
-          <p className="error" role="alert">
-            {error}
-          </p>
           <Button
             variant="ghost"
             type="button"
             onClick={() => {
-              setError("");
+              setLoadFailed(false);
               setCompanies(null);
               void load().catch((err) => {
                 setCompanies([]);
-                setError(err instanceof Error ? err.message : "Could not load companies.");
+                setLoadFailed(true);
+                showError(err instanceof Error ? err.message : "Could not load companies.");
               });
             }}
           >
@@ -522,28 +522,23 @@ export default function OrgCompanyPage({
               }}
             >
               <div className="company-edit-scroll">
-                {error ? (
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
                 <div className="company-edit-basics">
                   <p className="company-edit-section-label">Basic information</p>
                   <LogoControl
                     previewUrl={
-                      form.logoDataUrl || (!form.removeLogo && form.logoUrl ? form.logoUrl : null)
+                      logoPreviewUrl || (!form.removeLogo && form.logoUrl ? form.logoUrl : null)
                     }
                     alt="Company logo"
                     readOnly={readOnly}
                     error={fields.logo}
-                    onPicked={(dataUrl) => {
-                      setForm({ ...form, logoDataUrl: dataUrl, removeLogo: false });
+                    onPicked={(file) => {
+                      setForm({ ...form, logoFile: file, removeLogo: false });
                       setFields((current) => ({ ...current, logo: "" }));
                     }}
                     onRemove={
                       readOnly
                         ? undefined
-                        : () => setForm({ ...form, logoDataUrl: null, removeLogo: true })
+                        : () => setForm({ ...form, logoFile: null, removeLogo: true })
                     }
                     onError={(message) =>
                       setFields((current) => ({

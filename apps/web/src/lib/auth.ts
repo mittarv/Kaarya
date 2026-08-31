@@ -28,6 +28,7 @@ export const saveSession = (token: string, user: User) => {
   if (firstOrg) {
     localStorage.setItem("hrms_org", firstOrg);
   }
+  window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
 export const readUser = (): User | null => {
@@ -45,6 +46,7 @@ export const logout = () => {
   localStorage.removeItem("hrms_user");
   localStorage.removeItem("hrms_org");
   resetInstanceTheme();
+  window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
 export const loginRequest = (email: string, password: string) =>

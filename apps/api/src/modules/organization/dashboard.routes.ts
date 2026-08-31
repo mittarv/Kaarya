@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 
@@ -33,6 +34,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "company.manage") ||
     has(granted, "roles.manage") ||
     has(granted, "structure.manage") ||
+    has(granted, "structure.view") ||
     has(granted, "people.edit");
   const canAccessRequests = has(granted, "roles.manage");
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
@@ -118,6 +120,16 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const totalUsers = active + inactive;
 
   const pendingSetup = org && !org.onboardingComplete ? 1 : 0;
+  const setupProgress = org?.onboardingComplete ? await getOrgSetupProgress(organizationId) : null;
+  const incompleteSetupSteps =
+    setupProgress?.steps
+      .filter((step) => !step.complete)
+      .map((step) => ({
+        label: step.title,
+        count: 1,
+        href: step.href,
+      })) ?? [];
+  const setupPendingCount = incompleteSetupSteps.length;
 
   const integrationItems: Array<{
     id: string;
@@ -199,9 +211,12 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
         },
         pendingActions: {
           available: true,
-          count: pendingSetup,
-          breakdown: pendingSetup ? [{ label: "Configuration", count: pendingSetup }] : [],
-          href: org?.onboardingComplete ? "/app/overview" : "/app/onboard",
+          count: pendingSetup + setupPendingCount,
+          breakdown: pendingSetup
+            ? [{ label: "Complete company profile", count: 1, href: "/app/onboard" }]
+            : incompleteSetupSteps,
+          href: incompleteSetupSteps[0]?.href ?? setupProgress?.nextStep?.href ?? "/app",
+          setupComplete: setupProgress?.complete ?? false,
         },
         pendingAccessRequests: canAccessRequests
           ? {
