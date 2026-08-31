@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, homePath, loadMe, readUser, saveSession } from "@/lib/auth";
-import { applyColorScheme } from "@/lib/colors";
+import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
+import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
@@ -15,6 +16,17 @@ export default function App() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    initTheme();
+    const onThemeChange = () => {
+      const user = readUser();
+      const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
+      if (scheme) {
+        applyColorScheme(scheme);
+      } else {
+        resetInstanceTheme();
+      }
+    };
+    window.addEventListener("hrms-theme-change", onThemeChange);
     const boot = async () => {
       try {
         const token = getToken();
@@ -23,6 +35,8 @@ export default function App() {
           if (me) {
             saveSession(token, me);
             applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+          } else {
+            resetInstanceTheme();
           }
         }
       } finally {
@@ -30,13 +44,14 @@ export default function App() {
       }
     };
     void boot();
+    return () => window.removeEventListener("hrms-theme-change", onThemeChange);
   }, []);
 
   if (!ready) {
     return (
-      <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
-        <p>Loading Mitt Arv HRMS…</p>
+      <div className="boot-screen is-loading">
+        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <p>Loading</p>
       </div>
     );
   }

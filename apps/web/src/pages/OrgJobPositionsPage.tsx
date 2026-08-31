@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Department, JobPosition } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
 
 const mapError = (err: unknown, fallback: string) => {
   if (err instanceof ApiError) {
@@ -241,7 +242,7 @@ export default function OrgJobPositionsPage({
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
       {!loadFailed && (departments === null || positions === null) ? (
-        <p className="hint">Loading job positions…</p>
+        <LoadingMark label="Loading job positions" />
       ) : null}
       {loadFailed ? (
         <div className="empty-state">
