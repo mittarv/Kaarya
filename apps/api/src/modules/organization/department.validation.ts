@@ -18,6 +18,7 @@ export type DepartmentInput = {
   companyId?: unknown;
   headEmployeeId?: unknown;
   headMembershipId?: unknown;
+  tools?: unknown;
 };
 
 export type ValidatedDepartment = {
@@ -25,6 +26,7 @@ export type ValidatedDepartment = {
   nameKey: string;
   companyId: string | null;
   headEmployeeId: string | null;
+  tools: string[];
 };
 
 const blank = (value: unknown) => {
@@ -56,6 +58,16 @@ export const validateDepartment = (
 
   const headEmployeeId = idValue(input.headEmployeeId) || idValue(input.headMembershipId);
   const companyId = idValue(input.companyId);
+  const tools = Array.isArray(input.tools)
+    ? [
+        ...new Set(
+          input.tools
+            .filter((value): value is string => typeof value === "string")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        ),
+      ]
+    : [];
 
   if (Object.keys(fields).length) {
     return { values: null, fields };
@@ -67,6 +79,7 @@ export const validateDepartment = (
       nameKey: normalizeNameKey(name!),
       companyId,
       headEmployeeId,
+      tools,
     },
     fields,
   };

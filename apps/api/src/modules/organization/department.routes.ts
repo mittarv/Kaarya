@@ -8,6 +8,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { ensureDefaultCompany } from "./company.provision.js";
 import { DEPARTMENT_MESSAGES, validateDepartment } from "./department.validation.js";
 import { departmentSnapshot, serializeDepartment } from "./serialize-department.js";
@@ -29,6 +30,7 @@ const departmentInclude = {
       user: { select: { firstName: true, lastName: true, email: true } },
     },
   },
+  toolAccess: true,
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
@@ -132,7 +134,7 @@ departmentRouter.get("/", ...departmentRead, async (req: AuthedRequest, res) => 
 
 departmentRouter.get("/options", ...departmentRead, async (req: AuthedRequest, res) => {
   await ensureOrgCompany(req.organizationId!);
-  const [companies, heads] = await Promise.all([
+  const [companies, heads, orgModules] = await Promise.all([
     prisma.company.findMany({
       where: { organizationId: req.organizationId, status: "ACTIVE" },
       select: { id: true, name: true },
@@ -148,7 +150,9 @@ departmentRouter.get("/options", ...departmentRead, async (req: AuthedRequest, r
       },
       orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
     }),
+    prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
   ]);
+  const enabled = new Set(orgModules.filter((row) => row.enabled).map((row) => row.moduleId));
   res.json({
     success: true,
     data: {
@@ -159,6 +163,13 @@ departmentRouter.get("/options", ...departmentRead, async (req: AuthedRequest, r
         title: row.designation?.name ?? null,
         employmentStatus: row.employmentStatus,
       })),
+      tools: getModuleCatalog()
+        .filter((module) => enabled.has(module.id) && !EMPLOYEE_LOCKED_MODULE_IDS.has(module.id))
+        .map((module) => ({
+          id: module.id,
+          name: module.name,
+          description: module.description,
+        })),
     },
   });
 });
@@ -255,7 +266,34 @@ const saveDepartment = async (
             include: departmentInclude,
           });
 
-      const serialized = serializeDepartment(row);
+      const allowedTools = new Set(
+        parsed.values!.tools.filter((moduleId) => !EMPLOYEE_LOCKED_MODULE_IDS.has(moduleId)),
+      );
+      await tx.departmentModule.deleteMany({
+        where: {
+          departmentId: row.id,
+          ...(allowedTools.size ? { moduleId: { notIn: [...allowedTools] } } : {}),
+        },
+      });
+      if (allowedTools.size) {
+        await Promise.all(
+          [...allowedTools].map((moduleId) =>
+            tx.departmentModule.upsert({
+              where: {
+                departmentId_moduleId: { departmentId: row.id, moduleId },
+              },
+              create: { departmentId: row.id, moduleId, allowed: true },
+              update: { allowed: true },
+            }),
+          ),
+        );
+      }
+
+      const refreshed = await tx.department.findUniqueOrThrow({
+        where: { id: row.id },
+        include: departmentInclude,
+      });
+      const serialized = serializeDepartment(refreshed);
       const before = existing ? departmentSnapshot(serializeDepartment(existing)) : {};
       const after = departmentSnapshot(serialized);
       const diff = snapshotDiff(before, after);

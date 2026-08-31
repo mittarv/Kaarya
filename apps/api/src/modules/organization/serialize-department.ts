@@ -17,6 +17,7 @@ type DepartmentRecord = {
   updatedAt: Date;
   company?: { id: string; name: string } | null;
   head?: HeadRecord | null;
+  toolAccess?: Array<{ moduleId: string; allowed: boolean }>;
 };
 
 const personName = (user: HeadRecord["user"]) =>
@@ -42,6 +43,7 @@ export const serializeDepartment = (department: DepartmentRecord) => ({
   description: department.description,
   headEmployeeId: department.headMembershipId,
   head: serializeHead(department.head),
+  tools: (department.toolAccess || []).filter((row) => row.allowed).map((row) => row.moduleId),
   createdAt: department.createdAt.toISOString(),
   updatedAt: department.updatedAt.toISOString(),
 });
@@ -50,4 +52,5 @@ export const departmentSnapshot = (department: ReturnType<typeof serializeDepart
   name: department.name,
   companyId: department.companyId,
   headEmployeeId: department.headEmployeeId,
+  tools: department.tools,
 });

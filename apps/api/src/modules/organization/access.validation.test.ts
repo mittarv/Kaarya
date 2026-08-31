@@ -12,8 +12,13 @@ describe("validateAccessConfig", () => {
     const result = validateAccessConfig(manager);
     expect(result.fields).toEqual({});
     expect(result.values?.modules).toEqual(["my_space", "operations"]);
-    expect(result.values?.features).toEqual(["my_space_home", "leave_management"]);
-    expect(result.values?.permissions).toEqual(["space.view", "leave.view", "leave.approve"]);
+    expect(result.values?.features).toEqual(["my_space_home", "my_profile", "leave_management"]);
+    expect(result.values?.permissions).toEqual([
+      "space.view",
+      "profile.edit",
+      "leave.view",
+      "leave.approve",
+    ]);
     expect(result.values?.grants.some((row) => row.permission === "leave.approve")).toBe(true);
   });
 
@@ -26,7 +31,9 @@ describe("validateAccessConfig", () => {
     expect(result.fields).toEqual({});
     expect(result.values?.modules).toContain("my_space");
     expect(result.values?.features).toContain("my_space_home");
+    expect(result.values?.features).toContain("my_profile");
     expect(result.values?.permissions).toContain("space.view");
+    expect(result.values?.permissions).toContain("profile.edit");
   });
 
   it("rejects unknown module, feature, and permission ids", () => {
