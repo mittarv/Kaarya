@@ -819,11 +819,13 @@ function PeopleTab({
         </form>
       ) : null}
       <section className="card">
-        <h2>People</h2>
-        <p className="hint">
-          Open a person to review job details. Pending invites only keep inviter-owned fields;
-          invitees finish personal details after login.
-        </p>
+        <div className="god-section-head">
+          <h2>People directory</h2>
+          <p className="hint">
+            Open a person to review job details. Pending invites only keep inviter-owned fields;
+            invitees finish personal details after login.
+          </p>
+        </div>
         <ul className="org-list">
           {people.members.map((member) => (
             <li key={member.id}>
