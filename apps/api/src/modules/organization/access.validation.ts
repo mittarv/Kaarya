@@ -25,6 +25,7 @@ export const ACCESS_MESSAGES = {
   moduleFeatureRequired: "Select at least one feature for each selected module.",
   featurePermissionRequired: "Select at least one permission for each selected feature.",
   scopeInvalid: "One or more selected permission scopes are invalid.",
+  auditScopeLocked: "Audit permissions are always organization-wide.",
   orgAdminRoles: "Admin must keep permission to manage access settings.",
   lockout:
     "This action cannot be completed because at least one authorized administrator must remain available to manage organization access.",
@@ -153,6 +154,9 @@ export const validateAccessConfig = (
   }
   if (scopeInvalid) {
     fields.permissions = ACCESS_MESSAGES.scopeInvalid;
+  }
+  if (grants.some((row) => row.permission.startsWith("audit.") && row.scope !== "ORGANIZATION")) {
+    fields.permissions = ACCESS_MESSAGES.auditScopeLocked;
   }
   if (Object.keys(fields).length) {
     return { values: null, fields };

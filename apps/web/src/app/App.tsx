@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, homePath, loadMe, readUser, saveSession } from "@/lib/auth";
-import { applyColorScheme } from "@/lib/colors";
+import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
@@ -19,7 +19,12 @@ export default function App() {
     initTheme();
     const onThemeChange = () => {
       const user = readUser();
-      applyColorScheme(user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme);
+      const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
+      if (scheme) {
+        applyColorScheme(scheme);
+      } else {
+        resetInstanceTheme();
+      }
     };
     window.addEventListener("hrms-theme-change", onThemeChange);
     const boot = async () => {
@@ -30,6 +35,8 @@ export default function App() {
           if (me) {
             saveSession(token, me);
             applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+          } else {
+            resetInstanceTheme();
           }
         }
       } finally {

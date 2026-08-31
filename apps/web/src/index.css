@@ -13,8 +13,12 @@
   --text: var(--ink);
   --muted: var(--muted-ink);
   --accent: var(--magenta);
-  --primary: var(--navy);
+  --primary: #033348;
   --on-primary: #ffffff;
+  --link: var(--teal-deep);
+  --eyebrow: var(--accent);
+  --heading-accent: var(--teal-deep);
+  --focus: var(--teal);
   --sans: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --page-pad-x: clamp(1rem, 5vw, 4.5rem);
   --page-pad-y: clamp(1.1rem, 4vw, 4.5rem);
@@ -67,7 +71,7 @@ video {
 }
 
 a {
-  color: var(--teal-deep);
+  color: var(--link);
 }
 
 h1,
@@ -97,7 +101,7 @@ h1 span,
 .hero-copy h1 span,
 .auth-brand h1 span {
   display: block;
-  color: var(--teal-deep);
+  color: var(--heading-accent);
 }
 
 h2 {
@@ -233,9 +237,9 @@ h3 {
   margin: 0 0 0.85rem;
   padding: 0.65rem 0.85rem;
   border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--teal) 10%, white);
-  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
-  color: var(--navy);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -495,7 +499,7 @@ h3 {
 
 .eyebrow {
   margin: 0 0 0.55rem;
-  color: var(--magenta);
+  color: var(--eyebrow);
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -554,11 +558,17 @@ textarea {
   width: 100%;
   min-height: var(--touch);
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   border-radius: 0.9rem;
   padding: 0.75rem 0.9rem;
   font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 textarea {
@@ -591,7 +601,7 @@ textarea:focus-visible,
 .btn:focus-visible,
 .setup-nav-item:focus-visible,
 .nav-toggle:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -773,7 +783,7 @@ textarea[aria-invalid="true"] {
   min-height: 2.1rem;
   border: 0;
   background: transparent;
-  color: var(--teal-deep);
+  color: var(--link);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
@@ -783,7 +793,7 @@ textarea[aria-invalid="true"] {
 }
 
 .password-toggle:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -846,7 +856,7 @@ textarea[aria-invalid="true"] {
 .text-btn {
   background: none;
   border: 0;
-  color: var(--teal-deep);
+  color: var(--link);
   cursor: pointer;
   padding: 0;
   text-align: left;
@@ -895,24 +905,31 @@ textarea[aria-invalid="true"] {
 
 .auth-brand {
   order: 2;
+  color: var(--text);
   background:
     radial-gradient(
       circle at 80% 20%,
-      color-mix(in srgb, var(--teal) 18%, transparent),
+      color-mix(in srgb, var(--primary) 18%, transparent),
       transparent 36%
     ),
-    var(--cream);
+    color-mix(in srgb, var(--bg) 82%, var(--cream));
 }
 
 .auth-panel {
   order: 1;
-  background: color-mix(in srgb, white 70%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
   place-items: stretch;
 }
 
 .auth-panel .card {
   width: min(420px, 100%);
   justify-self: center;
+}
+
+.auth-panel .card h2,
+.auth-panel .card label,
+.auth-panel .field label {
+  color: var(--text);
 }
 
 .page-header {
@@ -2943,6 +2960,7 @@ html[data-theme="dark"] {
   --cream: #0f172a;
   --navy: #e2e8f0;
   --navy-deep: #cbd5e1;
+  --teal-deep: #5eead4;
   --ink: #f1f5f9;
   --muted-ink: #94a3b8;
   --line: #2a364a;
@@ -2950,7 +2968,37 @@ html[data-theme="dark"] {
   --surface: #121a2b;
   --text: #f1f5f9;
   --muted: #94a3b8;
-  --on-primary: #ffffff;
+  --primary: #12b9b4;
+  --on-primary: #022c27;
+  --link: #5eead4;
+  --eyebrow: var(--accent);
+  --heading-accent: #5eead4;
+  --focus: var(--teal);
+}
+
+html[data-theme="dark"] .auth-brand {
+  background:
+    radial-gradient(
+      circle at 80% 20%,
+      color-mix(in srgb, var(--primary) 24%, transparent),
+      transparent 38%
+    ),
+    color-mix(in srgb, var(--bg) 88%, var(--surface));
+}
+
+html[data-theme="dark"] .auth-panel {
+  background: color-mix(in srgb, var(--bg) 90%, var(--surface));
+}
+
+html[data-theme="dark"] .auth-org-note {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 28%, var(--line));
+  color: var(--text);
+}
+
+html[data-theme="dark"] .brand-product {
+  color: var(--text);
+  border-left-color: var(--line);
 }
 
 html[data-theme="dark"] body {

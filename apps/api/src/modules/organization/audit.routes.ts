@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { actorDisplayName, humanAuditDescription, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { auditCsvHeader, auditCsvRow, serializeAuditLog } from "./serialize-audit.js";
@@ -31,12 +31,21 @@ const retentionCutoff = (years: number) => {
   return date;
 };
 
-const buildWhere = async (organizationId: string, query: z.infer<typeof listQuery>) => {
+const retentionYearsFor = async (organizationId: string) => {
   const org = await prisma.organization.findUnique({
     where: { id: organizationId },
     select: { auditRetentionYears: true },
   });
-  const cutoff = retentionCutoff(org?.auditRetentionYears || 1);
+  return org?.auditRetentionYears || 1;
+};
+
+const retentionWhere = async (organizationId: string) => ({
+  organizationId,
+  createdAt: { gte: retentionCutoff(await retentionYearsFor(organizationId)) },
+});
+
+const buildWhere = async (organizationId: string, query: z.infer<typeof listQuery>) => {
+  const cutoff = retentionCutoff(await retentionYearsFor(organizationId));
   const from = query.from ? new Date(query.from) : null;
   const to = query.to ? new Date(query.to) : null;
   const createdAt: { gte?: Date; lte?: Date } = { gte: cutoff };
@@ -105,30 +114,31 @@ auditRouter.get("/", ...viewer, async (req: AuthedRequest, res) => {
 
 auditRouter.get("/options", ...viewer, async (req: AuthedRequest, res) => {
   const orgId = req.organizationId!;
+  const where = await retentionWhere(orgId);
   const [modules, features, actions, actors] = await Promise.all([
     prisma.auditLog.findMany({
-      where: { organizationId: orgId },
+      where,
       distinct: ["module"],
       select: { module: true },
       orderBy: { module: "asc" },
       take: 100,
     }),
     prisma.auditLog.findMany({
-      where: { organizationId: orgId },
+      where,
       distinct: ["feature"],
       select: { feature: true },
       orderBy: { feature: "asc" },
       take: 100,
     }),
     prisma.auditLog.findMany({
-      where: { organizationId: orgId },
+      where,
       distinct: ["action"],
       select: { action: true },
       orderBy: { action: "asc" },
       take: 100,
     }),
     prisma.auditLog.findMany({
-      where: { organizationId: orgId, actorUserId: { not: null } },
+      where: { ...where, actorUserId: { not: null } },
       distinct: ["actorUserId"],
       select: { actorUserId: true, actorName: true },
       orderBy: { actorName: "asc" },
@@ -233,9 +243,48 @@ auditRouter.get("/export", ...exporter, async (req: AuthedRequest, res) => {
     where,
     orderBy: { createdAt: "desc" },
     take: 5000,
+    select: {
+      id: true,
+      createdAt: true,
+      actorName: true,
+      module: true,
+      feature: true,
+      action: true,
+      resourceType: true,
+      resourceId: true,
+      description: true,
+      status: true,
+      changedFields: true,
+    },
   });
-  const items = rows.map(serializeAuditLog);
-  await writeAuditLog(prisma, {
+  const items = rows.map((row) => ({
+    id: String(row.id),
+    createdAt: row.createdAt.toISOString(),
+    actorName: row.actorName,
+    module: row.module,
+    feature: row.feature,
+    action: row.action,
+    entityType: row.resourceType,
+    entityId: row.resourceId,
+    description:
+      row.description ||
+      humanAuditDescription({
+        action: row.action,
+        entityType: row.resourceType,
+        changedFields: Array.isArray(row.changedFields)
+          ? row.changedFields.map((entry) => String(entry))
+          : [],
+      }),
+    status: row.status,
+  }));
+  const csv = [auditCsvHeader.join(","), ...items.map(auditCsvRow)].join("\n");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="audit-trail-${new Date().toISOString().slice(0, 10)}.csv"`,
+  );
+  res.send(csv);
+  void writeAuditLog(prisma, {
     organizationId: req.organizationId!,
     actorUserId: req.user!.id,
     actorName: actorDisplayName(req.user),
@@ -247,20 +296,19 @@ auditRouter.get("/export", ...exporter, async (req: AuthedRequest, res) => {
     description: `Exported ${items.length} audit log row(s)`,
     changedFields: [],
     metadata: { rows: items.length },
-  });
-  const csv = [auditCsvHeader.join(","), ...items.map(auditCsvRow)].join("\n");
-  res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename="audit-trail-${new Date().toISOString().slice(0, 10)}.csv"`,
-  );
-  res.send(csv);
+  }).catch(() => undefined);
 });
 
 auditRouter.get("/:id", ...viewer, async (req: AuthedRequest, res) => {
-  const id = BigInt(String(req.params.id));
+  const rawId = String(req.params.id);
+  if (!/^\d+$/.test(rawId)) {
+    res.status(400).json({ success: false, message: "Invalid audit event id." });
+    return;
+  }
+  const id = BigInt(rawId);
+  const where = await retentionWhere(req.organizationId!);
   const row = await prisma.auditLog.findFirst({
-    where: { id, organizationId: req.organizationId },
+    where: { id, organizationId: where.organizationId, createdAt: where.createdAt },
   });
   if (!row) {
     res.status(404).json({ success: false, message: "Audit event not found." });
