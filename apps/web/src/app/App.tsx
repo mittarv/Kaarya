@@ -8,6 +8,7 @@ import {
   readUser,
   saveSession,
   userOrgPath,
+  workspaceScheme,
 } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
@@ -24,16 +25,6 @@ export default function App() {
 
   useEffect(() => {
     initTheme();
-    const onThemeChange = () => {
-      const user = readUser();
-      const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
-      if (scheme) {
-        applyColorScheme(scheme);
-      } else {
-        resetInstanceTheme();
-      }
-    };
-    window.addEventListener("hrms-theme-change", onThemeChange);
     const boot = async () => {
       try {
         const token = getToken();
@@ -41,7 +32,7 @@ export default function App() {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+            applyColorScheme(workspaceScheme(me));
           } else {
             resetInstanceTheme();
           }
@@ -51,7 +42,6 @@ export default function App() {
       }
     };
     void boot();
-    return () => window.removeEventListener("hrms-theme-change", onThemeChange);
   }, []);
 
   if (!ready) {

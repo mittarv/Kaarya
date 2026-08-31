@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { readUser, userOrgPath } from "../lib/auth";
 import { submitHandler } from "../lib/catalog";
+import { personDisplayName } from "../lib/display-name";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -97,9 +98,12 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
         <h1>Complete your profile</h1>
         <p className="lede">
           {meta
-            ? `${meta.firstName} ${meta.lastName} · ${meta.email}${
-                meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""
-              }`
+            ? `${personDisplayName(
+                meta.firstName,
+                meta.lastName,
+                readUser()?.memberships?.[0]?.organization.name,
+                meta.email,
+              )} · ${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}`
             : "Fill the required details before using HRMS."}
         </p>
       </header>

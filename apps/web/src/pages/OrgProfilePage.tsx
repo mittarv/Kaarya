@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken } from "../lib/auth";
 import { submitHandler } from "../lib/catalog";
+import { personDisplayName } from "../lib/display-name";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -29,7 +30,10 @@ export default function OrgProfilePage({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
+  const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
+  const [editing, setEditing] = useState(false);
+  const orgName = readUser()?.memberships?.[0]?.organization.name;
 
   useEffect(() => {
     void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
@@ -42,6 +46,14 @@ export default function OrgProfilePage({
             Object.entries(body.data.profile).map(([key, value]) => [key, value || ""]),
           ),
         });
+        setSnapshot({
+          firstName: body.data.firstName || "",
+          lastName: body.data.lastName || "",
+          ...Object.fromEntries(
+            Object.entries(body.data.profile).map(([key, value]) => [key, value || ""]),
+          ),
+        });
+        setEditing(false);
       })
       .catch((err) => onError(err instanceof Error ? err.message : "Could not load profile."))
       .finally(() => setLoading(false));
@@ -50,6 +62,7 @@ export default function OrgProfilePage({
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const onSave = submitHandler(async () => {
+    if (!editing) return;
     setSaving(true);
     setNotice("");
     try {
@@ -91,7 +104,9 @@ export default function OrgProfilePage({
           phone: body.data.phone ?? form.phone,
         };
         saveSession(token, next);
-        onUserNameChange?.([next.firstName, next.lastName].filter(Boolean).join(" ") || next.email);
+        onUserNameChange?.(
+          personDisplayName(next.firstName, next.lastName, orgName, next.email),
+        );
       }
       setMeta((current) =>
         current
@@ -102,11 +117,19 @@ export default function OrgProfilePage({
             }
           : current,
       );
+      setSnapshot({ ...form });
+      setEditing(false);
       setNotice(body.message || "Profile saved.");
     } finally {
       setSaving(false);
     }
   }, onError);
+
+  const onCancel = () => {
+    setForm({ ...snapshot });
+    setEditing(false);
+    setNotice("");
+  };
 
   if (loading) {
     return <LoadingMark label="Loading your profile" />;
@@ -126,10 +149,37 @@ export default function OrgProfilePage({
         </p>
       </header>
 
-      <form className="card" onSubmit={onSave}>
-        <div className="god-section-head">
-          <h2>Identity</h2>
-          <p className="hint">Name is shown across the workspace. Email stays as your sign-in.</p>
+      <form
+        className={`card ${editing ? "" : "is-readonly"}`}
+        onSubmit={(event) => {
+          if (!editing) {
+            event.preventDefault();
+            return;
+          }
+          void onSave(event);
+        }}
+      >
+        <div className="company-profile-head">
+          <div className="god-section-head">
+            <h2>Identity</h2>
+            <p className="hint">Name is shown across the workspace. Email stays as your sign-in.</p>
+          </div>
+          <div className="page-header-actions">
+            {editing ? (
+              <>
+                <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
+                  {saving ? "Saving…" : "Save profile"}
+                </Button>
+              </>
+            ) : (
+              <Button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+          </div>
         </div>
         <div className="grid-2">
           <label>
@@ -137,6 +187,7 @@ export default function OrgProfilePage({
             <input
               value={form.firstName || ""}
               onChange={(e) => set("firstName", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -145,6 +196,7 @@ export default function OrgProfilePage({
             <input
               value={form.lastName || ""}
               onChange={(e) => set("lastName", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -164,6 +216,7 @@ export default function OrgProfilePage({
             <input
               value={form.phone || ""}
               onChange={(e) => set("phone", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -173,6 +226,7 @@ export default function OrgProfilePage({
               type="date"
               value={form.dateOfBirth || ""}
               onChange={(e) => set("dateOfBirth", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -183,6 +237,7 @@ export default function OrgProfilePage({
             <select
               value={form.gender || ""}
               onChange={(e) => set("gender", e.target.value)}
+              disabled={!editing}
               required
             >
               <option value="">Select</option>
@@ -198,6 +253,7 @@ export default function OrgProfilePage({
               type="email"
               value={form.personalEmail || ""}
               onChange={(e) => set("personalEmail", e.target.value)}
+              readOnly={!editing}
             />
           </label>
         </div>
@@ -206,6 +262,7 @@ export default function OrgProfilePage({
           <input
             value={form.addressLine1 || ""}
             onChange={(e) => set("addressLine1", e.target.value)}
+            readOnly={!editing}
             required
           />
         </label>
@@ -214,16 +271,26 @@ export default function OrgProfilePage({
           <input
             value={form.addressLine2 || ""}
             onChange={(e) => set("addressLine2", e.target.value)}
+            readOnly={!editing}
           />
         </label>
         <div className="grid-2">
           <label>
             City *
-            <input value={form.city || ""} onChange={(e) => set("city", e.target.value)} required />
+            <input
+              value={form.city || ""}
+              onChange={(e) => set("city", e.target.value)}
+              readOnly={!editing}
+              required
+            />
           </label>
           <label>
             State
-            <input value={form.state || ""} onChange={(e) => set("state", e.target.value)} />
+            <input
+              value={form.state || ""}
+              onChange={(e) => set("state", e.target.value)}
+              readOnly={!editing}
+            />
           </label>
         </div>
         <div className="grid-2">
@@ -232,6 +299,7 @@ export default function OrgProfilePage({
             <input
               value={form.postalCode || ""}
               onChange={(e) => set("postalCode", e.target.value)}
+              readOnly={!editing}
             />
           </label>
           <label>
@@ -239,6 +307,7 @@ export default function OrgProfilePage({
             <input
               value={form.country || ""}
               onChange={(e) => set("country", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -249,6 +318,7 @@ export default function OrgProfilePage({
             <input
               value={form.emergencyContactName || ""}
               onChange={(e) => set("emergencyContactName", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -257,6 +327,7 @@ export default function OrgProfilePage({
             <input
               value={form.emergencyContactPhone || ""}
               onChange={(e) => set("emergencyContactPhone", e.target.value)}
+              readOnly={!editing}
               required
             />
           </label>
@@ -266,12 +337,10 @@ export default function OrgProfilePage({
           <input
             value={form.emergencyContactRelation || ""}
             onChange={(e) => set("emergencyContactRelation", e.target.value)}
+            readOnly={!editing}
           />
         </label>
         {notice ? <p className="notice">{notice}</p> : null}
-        <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
-          {saving ? "Saving…" : "Save profile"}
-        </Button>
       </form>
     </div>
   );

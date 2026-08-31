@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import { patchStoredOrg, readUser } from "../lib/auth";
+import { patchStoredOrg } from "../lib/auth";
 import { applyColorScheme, type ColorScheme } from "../lib/colors";
 import { useColorCatalog } from "../lib/catalog";
 import {
@@ -45,16 +45,15 @@ export default function OrgSettingsPage({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
-  useEffect(() => {
-    setColors(schemeToPicked(organization.colorScheme));
-  }, [organization.id, organization.colorScheme]);
+  const baseline = useMemo(
+    () => JSON.stringify(schemeToPicked(organization.colorScheme)),
+    [organization.colorScheme],
+  );
+  const dirty = JSON.stringify(colors) !== baseline;
 
   useEffect(() => {
-    return () => {
-      const user = readUser();
-      applyColorScheme(user?.colorScheme || organization.colorScheme);
-    };
-  }, [organization.colorScheme]);
+    setColors(schemeToPicked(organization.colorScheme));
+  }, [organization.id, baseline]);
 
   useEffect(() => {
     if (!toast) return;
@@ -62,17 +61,9 @@ export default function OrgSettingsPage({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const baseline = useMemo(
-    () => JSON.stringify(schemeToPicked(organization.colorScheme)),
-    [organization.colorScheme],
-  );
-  const dirty = JSON.stringify(colors) !== baseline;
-
   const onThemeChange = (next: ThemePreference) => {
     setTheme(next);
     applyThemePreference(next);
-    const user = readUser();
-    applyColorScheme(user?.colorScheme || organization.colorScheme);
     setToast({ kind: "ok", text: "Theme updated." });
   };
 
@@ -87,8 +78,7 @@ export default function OrgSettingsPage({
         },
       );
       patchStoredOrg({ colorScheme: body.data.colorScheme });
-      const user = readUser();
-      applyColorScheme(user?.colorScheme || body.data.colorScheme);
+      applyColorScheme(body.data.colorScheme);
       onOrganizationChange(body.data);
       setToast({ kind: "ok", text: body.message || "Organization colors saved." });
     } catch (err) {
@@ -102,8 +92,7 @@ export default function OrgSettingsPage({
 
   const onResetColors = () => {
     setColors(schemeToPicked(organization.colorScheme));
-    const user = readUser();
-    applyColorScheme(user?.colorScheme || organization.colorScheme);
+    applyColorScheme(organization.colorScheme);
   };
 
   return (
@@ -147,27 +136,8 @@ export default function OrgSettingsPage({
       </section>
 
       <section className="card">
-        <div className="company-profile-head">
-          <div>
-            <h2>Organization colors</h2>
-            <p className="hint">
-              Brand palette for {organization.name}. Changes apply for everyone in this
-              organization.
-            </p>
-          </div>
-          <div className="page-header-actions">
-            <Button variant="ghost" disabled={!dirty || saving} onClick={onResetColors}>
-              Reset
-            </Button>
-            <Button
-              className={saving ? "is-busy" : ""}
-              disabled={!dirty || saving}
-              onClick={() => void onSaveColors()}
-            >
-              {saving ? "Saving…" : "Save colors"}
-            </Button>
-          </div>
-        </div>
+        <h2>Organization colors</h2>
+        <p className="hint">Brand palette for this organization. Changes apply for everyone here.</p>
         {catalogError ? <p className="error">{catalogError}</p> : null}
         {catalog.length ? (
           <ColorPalette
@@ -180,6 +150,18 @@ export default function OrgSettingsPage({
         ) : (
           <LoadingMark label="Loading color catalog" />
         )}
+        <div className="palette-footer">
+          <Button variant="ghost" disabled={!dirty || saving} onClick={onResetColors}>
+            Reset
+          </Button>
+          <Button
+            className={saving ? "is-busy" : ""}
+            disabled={!dirty || saving}
+            onClick={() => void onSaveColors()}
+          >
+            {saving ? "Saving…" : "Save colors"}
+          </Button>
+        </div>
       </section>
     </>
   );

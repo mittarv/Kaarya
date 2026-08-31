@@ -15,6 +15,7 @@
   --accent: var(--magenta);
   --primary: var(--navy);
   --on-primary: #ffffff;
+  --on-surface: var(--text);
   --sans: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --page-pad-x: clamp(1rem, 5vw, 4.5rem);
   --page-pad-y: clamp(1.1rem, 4vw, 4.5rem);
@@ -86,6 +87,7 @@ h3 {
   letter-spacing: -0.03em;
   line-height: 1.15;
   text-wrap: balance;
+  color: var(--text);
 }
 
 h1 {
@@ -159,7 +161,7 @@ h3 {
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--navy);
+  color: var(--text);
   border-left: 1px solid var(--line);
   padding-left: 0.75rem;
   white-space: nowrap;
@@ -167,7 +169,7 @@ h3 {
 
 .brand-pill {
   border: 1px solid var(--line);
-  background: color-mix(in srgb, white 70%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 70%, var(--cream));
   border-radius: 999px;
   padding: 0.4rem 0.8rem;
   font-size: 0.75rem;
@@ -201,7 +203,7 @@ h3 {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, white 90%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   backdrop-filter: blur(12px);
 }
 
@@ -223,7 +225,7 @@ h3 {
 
 .site-links a,
 .site-links-mobile a {
-  color: var(--navy);
+  color: var(--text);
   text-decoration: none;
   font-size: 0.95rem;
   font-weight: 600;
@@ -245,7 +247,7 @@ h3 {
   height: var(--touch);
   border: 1px solid var(--line);
   border-radius: 0.8rem;
-  background: #fff;
+  background: var(--surface);
   display: grid;
   place-content: center;
   gap: 4px;
@@ -257,7 +259,7 @@ h3 {
   display: block;
   width: 1rem;
   height: 2px;
-  background: var(--navy);
+  background: var(--text);
   border-radius: 99px;
 }
 
@@ -302,7 +304,7 @@ h3 {
   align-items: center;
   gap: 0.45rem;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, white 72%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 72%, var(--cream));
   color: var(--muted);
   border-radius: 999px;
   padding: 0.4rem 0.75rem 0.4rem 0.4rem;
@@ -318,15 +320,15 @@ h3 {
 }
 
 .setup-nav-item.is-current {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .setup-nav-item.is-done {
-  background: color-mix(in srgb, var(--teal) 16%, white);
-  border-color: color-mix(in srgb, var(--teal) 40%, white);
-  color: var(--navy);
+  background: color-mix(in srgb, var(--teal) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--teal) 40%, var(--surface));
+  color: var(--text);
 }
 
 .setup-nav-index {
@@ -335,14 +337,14 @@ h3 {
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--navy) 10%, white);
+  background: color-mix(in srgb, var(--navy) 10%, var(--surface));
   font-size: 0.75rem;
   flex-shrink: 0;
 }
 
 .setup-nav-item.is-current .setup-nav-index {
-  background: var(--teal);
-  color: var(--navy);
+  background: color-mix(in srgb, var(--on-primary) 18%, transparent);
+  color: inherit;
 }
 
 .hero,
@@ -525,7 +527,7 @@ select {
   width: 100%;
   min-height: var(--touch);
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   border-radius: 0.9rem;
   padding: 0.75rem 0.9rem;
@@ -600,7 +602,7 @@ select:focus-visible,
   border-radius: 0.75rem;
   padding: 0.6rem;
   color: var(--text);
-  background: color-mix(in srgb, var(--bg) 80%, white);
+  background: color-mix(in srgb, var(--bg) 80%, var(--surface));
   cursor: pointer;
   min-width: 0;
 }
@@ -623,7 +625,7 @@ input[type="color"] {
 
 .theme-chip {
   min-height: 72px;
-  color: #0f172a;
+  color: var(--text);
   font-weight: 700;
 }
 
@@ -721,7 +723,7 @@ input[type="color"] {
 
 .auth-panel {
   order: 1;
-  background: color-mix(in srgb, white 70%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 70%, var(--cream));
   place-items: stretch;
 }
 
@@ -742,7 +744,7 @@ input[type="color"] {
 
 .intro {
   min-height: 100svh;
-  background: #fff;
+  background: var(--surface);
 }
 
 .intro-hero {
@@ -803,7 +805,7 @@ input[type="color"] {
 }
 
 .intro-meaning {
-  background: #fff;
+  background: var(--surface);
 }
 
 .intro-meaning h2,
@@ -826,7 +828,7 @@ input[type="color"] {
 
 .intro-how h2,
 .intro-why h2 {
-  color: var(--navy);
+  color: var(--text);
   max-width: none;
   font-size: clamp(1.45rem, 3.4vw, 2.6rem);
   margin-bottom: 1.4rem;
@@ -875,7 +877,7 @@ input[type="color"] {
 
 .app-hero h1 {
   max-width: 18ch;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .app-hero .lede {
@@ -886,7 +888,7 @@ input[type="color"] {
 .app-user {
   font-size: 0.88rem;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--text);
   max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -901,7 +903,7 @@ input[type="color"] {
 }
 
 .god-stats div {
-  background: color-mix(in srgb, white 72%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 72%, var(--cream));
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 0.85rem 1rem;
@@ -920,7 +922,7 @@ input[type="color"] {
   font-size: clamp(1.4rem, 3vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.04em;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .god-grid {
@@ -971,7 +973,7 @@ input[type="color"] {
 }
 
 .god-empty h3 {
-  color: var(--navy);
+  color: var(--text);
 }
 
 .god-empty p {
@@ -1007,7 +1009,7 @@ input[type="color"] {
   border-radius: 0.9rem;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--on-primary);
   font-weight: 800;
   letter-spacing: 0.04em;
   flex-shrink: 0;
@@ -1032,13 +1034,13 @@ input[type="color"] {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: color-mix(in srgb, var(--teal) 18%, white);
-  color: var(--teal-deep);
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  color: var(--text);
 }
 
 .status-pill.is-inactive,
 .status-pill.is-suspended {
-  background: color-mix(in srgb, var(--magenta) 14%, white);
+  background: color-mix(in srgb, var(--magenta) 14%, var(--surface));
   color: var(--magenta);
 }
 
@@ -1067,7 +1069,7 @@ input[type="color"] {
   padding: 0.22rem 0.5rem;
   border-radius: 999px;
   background: var(--cream);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .mod-fieldset {
@@ -1088,7 +1090,7 @@ input[type="color"] {
   gap: 0.15rem;
   text-align: left;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 1rem;
   padding: 0.7rem 0.8rem;
   cursor: pointer;
@@ -1102,7 +1104,7 @@ input[type="color"] {
 
 .mod-chip.is-on {
   border-color: color-mix(in srgb, var(--teal) 50%, var(--line));
-  background: color-mix(in srgb, var(--teal) 12%, white);
+  background: color-mix(in srgb, var(--teal) 12%, var(--surface));
 }
 
 .mod-chip.is-core {
@@ -1113,13 +1115,13 @@ input[type="color"] {
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 0.75rem 0.9rem;
-  background: color-mix(in srgb, var(--cream) 55%, white);
+  background: color-mix(in srgb, var(--cream) 55%, var(--surface));
 }
 
 .god-details summary {
   cursor: pointer;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .god-details .hint,
@@ -1141,7 +1143,7 @@ input[type="color"] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #fff;
+  color: var(--on-primary);
   font-size: 0.78rem;
   font-weight: 700;
   padding: 0.55rem 0.75rem;
@@ -1314,7 +1316,7 @@ input[type="color"] {
   gap: 0.75rem;
   padding: 0.75rem;
   border-radius: 1rem;
-  background: color-mix(in srgb, var(--cream) 70%, white);
+  background: color-mix(in srgb, var(--cream) 70%, var(--surface));
 }
 
 .btn-google {
@@ -1362,7 +1364,7 @@ input[type="color"] {
   width: min(36rem, 100%);
   max-height: min(88svh, 44rem);
   overflow: auto;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius);
   padding: 1.2rem 1.3rem 1.3rem;
   box-shadow: 0 24px 70px color-mix(in srgb, var(--navy) 28%, transparent);
@@ -1442,18 +1444,18 @@ input[type="color"] {
 .org-nav a {
   flex: 0 0 auto;
   text-decoration: none;
-  color: var(--navy);
+  color: var(--text);
   font-weight: 700;
   font-size: 0.9rem;
   padding: 0.55rem 0.85rem;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   white-space: nowrap;
 }
 
 .org-nav a.is-on {
-  background: color-mix(in srgb, var(--teal) 16%, white);
+  background: color-mix(in srgb, var(--teal) 16%, var(--surface));
   border-color: color-mix(in srgb, var(--teal) 40%, var(--line));
 }
 
@@ -1473,7 +1475,7 @@ input[type="color"] {
   object-fit: cover;
   border-radius: 0.55rem;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
 }
 
 .logo-picker {
@@ -1485,7 +1487,7 @@ input[type="color"] {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: color-mix(in srgb, white 70%, var(--cream));
+  background: color-mix(in srgb, var(--surface) 70%, var(--cream));
   cursor: pointer;
   text-align: center;
   font-size: 0.82rem;
@@ -1517,7 +1519,7 @@ input[type="color"] {
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 0.9rem 1rem;
-  background: color-mix(in srgb, var(--cream) 55%, white);
+  background: color-mix(in srgb, var(--cream) 55%, var(--surface));
   display: grid;
   gap: 0.35rem;
 }
@@ -1540,7 +1542,7 @@ input[type="color"] {
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
-  background: #fff;
+  background: var(--surface);
 }
 
 .tool-row.is-locked {
@@ -1571,17 +1573,17 @@ input[type="color"] {
 
 .struct-tabs button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 999px;
   padding: 0.45rem 0.85rem;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .struct-tabs button.is-on {
-  background: color-mix(in srgb, var(--teal) 16%, white);
+  background: color-mix(in srgb, var(--teal) 16%, var(--surface));
   border-color: color-mix(in srgb, var(--teal) 40%, var(--line));
 }
 

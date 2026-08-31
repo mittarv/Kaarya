@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
+import { personDisplayName } from "../lib/display-name";
 import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -99,7 +100,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
 
-  const displayName = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
+  const displayName =
+    personDisplayName(
+      person.firstName,
+      person.lastName,
+      readUser()?.memberships?.[0]?.organization.name,
+      person.email,
+    ) || person.email;
   const roleChoices = [
     { slug: person.roleSlug, name: person.roleName },
     ...(options?.roles.filter((role) => role.slug !== person.roleSlug) ?? []),

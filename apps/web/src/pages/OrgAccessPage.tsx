@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import type {
   AccessCatalog,
@@ -462,10 +463,11 @@ export default function OrgAccessPage({
                   }
                 >
                   {role.name}
-                  <span>
-                    {role.protected ? "Protected · " : ""}
-                    {open ? "Hide" : "Configure"}
-                  </span>
+                  {open ? (
+                    <ChevronUp size={18} strokeWidth={2.2} aria-hidden />
+                  ) : (
+                    <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+                  )}
                 </button>
                 {open && draft && catalog ? (
                   <div className="struct-accordion-body access-config">

@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { api } from "../lib/api";
-import { logout, patchStoredOrg, readUser, refreshSession, userOrgPath } from "../lib/auth";
+import {
+  logout,
+  patchStoredOrg,
+  readUser,
+  refreshSession,
+  userOrgPath,
+  workspaceScheme,
+} from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import {
   clearCompanyDetailsDraft,
@@ -27,10 +34,12 @@ export default function OrgOnboardPage() {
 
   useEffect(() => {
     track("admin_signup_company_details_started");
-    const org = user?.memberships?.[0]?.organization;
-    if (org?.colorScheme) {
-      applyColorScheme(user?.colorScheme || org.colorScheme);
+    const current = readUser();
+    const scheme = workspaceScheme(current);
+    if (scheme) {
+      applyColorScheme(scheme);
     }
+    const org = current?.memberships?.[0]?.organization;
     if (org?.id) {
       localStorage.setItem("hrms_org", org.id);
     }
@@ -71,7 +80,7 @@ export default function OrgOnboardPage() {
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Could not load organization."),
       );
-  }, [navigate, user?.colorScheme, user?.memberships?.[0]?.organization.id]);
+  }, [navigate, user?.memberships?.[0]?.organization.id]);
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {

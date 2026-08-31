@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { logout, orgSlugFromUser, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import {
+  logout,
+  orgSlugFromUser,
+  patchStoredOrg,
+  readUser,
+  refreshSession,
+  workspaceScheme,
+} from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
@@ -26,6 +33,7 @@ import OrgPlaceholderPage from "./OrgPlaceholderPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
+import { personDisplayName } from "../lib/display-name";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -60,6 +68,7 @@ export default function OrgHomePage() {
   const [accessDirty, setAccessDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
+  const orgId = user?.memberships?.[0]?.organization.id;
 
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
@@ -68,17 +77,19 @@ export default function OrgHomePage() {
   };
 
   useEffect(() => {
-    const org = user?.memberships?.[0]?.organization;
-    if (org?.colorScheme) {
-      applyColorScheme(user?.colorScheme || org.colorScheme);
+    const current = readUser();
+    const scheme = workspaceScheme(current);
+    if (scheme) {
+      applyColorScheme(scheme);
     }
-    if (org?.id) {
-      localStorage.setItem("hrms_org", org.id);
+    const storedOrgId = current?.memberships?.[0]?.organization.id;
+    if (storedOrgId) {
+      localStorage.setItem("hrms_org", storedOrgId);
     }
     void loadWorkspace().catch((err) =>
       setError(err instanceof Error ? err.message : "Could not load workspace."),
     );
-  }, [user?.colorScheme, user?.memberships?.[0]?.organization.id]);
+  }, [orgId]);
 
   const allowNav = useCallback(
     (to: string) => {
@@ -166,18 +177,14 @@ export default function OrgHomePage() {
     children: extraNav,
   };
 
-  const resolvedUserName =
-    displayName ||
-    (user
-      ? [
-          user.firstName,
-          user.lastName && user.lastName !== (org?.name || user.memberships?.[0]?.organization.name)
-            ? user.lastName
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ") || user.email
-      : undefined);
+  const resolvedUserName = user
+    ? personDisplayName(
+        user.firstName,
+        user.lastName,
+        org?.name || user.memberships?.[0]?.organization.name,
+        displayName || user.email,
+      )
+    : displayName;
 
   return (
     <OrgShell
@@ -678,7 +685,7 @@ function StructureTab({
                 </span>
                 <button
                   type="button"
-                  className="text-btn"
+                  className="text-btn is-danger"
                   onClick={() =>
                     void api(`/api/org/salary-grades/${row.id}`, { method: "DELETE" })
                       .then(() => after("Salary level removed."))
@@ -707,6 +714,7 @@ function PeopleTab({
   permissions: string[];
   onError: (value: string) => void;
 }) {
+  const orgName = readUser()?.memberships?.[0]?.organization.name;
   const canInvite = permissions.includes("people.invite");
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -852,7 +860,7 @@ function PeopleTab({
             <li key={member.id}>
               <Link className="person-link" to={orgPath(orgSlug, `people/${member.id}`)}>
                 <strong>
-                  {member.firstName} {member.lastName}
+                  {personDisplayName(member.firstName, member.lastName, orgName, member.email)}
                 </strong>
                 <span>
                   {member.employeeNumber || "No ID"} · {member.email}
@@ -864,10 +872,20 @@ function PeopleTab({
               </Link>
             </li>
           ))}
+          {people.members.length > 0 && people.pendingInvites.length > 0 ? (
+            <li className="people-split" aria-hidden="true">
+              <span>Pending invites</span>
+            </li>
+          ) : null}
           {people.pendingInvites.map((invite) => {
-            const name = [invite.firstName, invite.lastName].filter(Boolean).join(" ");
+            const name = personDisplayName(
+              invite.firstName,
+              invite.lastName,
+              orgName,
+              invite.email,
+            );
             return (
-              <li key={invite.id}>
+              <li key={invite.id} className="is-pending">
                 <Link className="person-link" to={orgPath(orgSlug, `people/invite/${invite.id}`)}>
                   <strong>{name || invite.email}</strong>
                   <span>

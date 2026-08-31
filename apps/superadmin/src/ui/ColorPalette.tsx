@@ -1,5 +1,11 @@
 import { useEffect, useMemo } from "react";
-import { applyColorScheme, liveScheme, type ColorScheme, type ColorTokenDef } from "../lib/colors";
+import {
+  applyColorScheme,
+  inkFor,
+  liveScheme,
+  type ColorScheme,
+  type ColorTokenDef,
+} from "../lib/colors";
 
 type Preset = { id: string; name: string; values: Record<string, string> };
 
@@ -21,9 +27,11 @@ export default function ColorPalette({
   const scheme = useMemo(() => liveScheme(value, catalog), [value, catalog]);
 
   useEffect(() => {
-    if (applyToDocument) {
-      applyColorScheme(scheme);
-    }
+    if (!applyToDocument) return;
+    const apply = () => applyColorScheme(scheme);
+    apply();
+    window.addEventListener("hrms-theme-change", apply);
+    return () => window.removeEventListener("hrms-theme-change", apply);
   }, [scheme, applyToDocument]);
 
   return (
@@ -113,16 +121,16 @@ function PalettePreview({ scheme }: { scheme: ColorScheme }) {
   const surface = token("surface", "#f4eee6");
 
   return (
-    <div className="brand-live" style={{ background: surface }}>
-      <div className="brand-live-bar" style={{ background: primary }}>
-        <span>Workspace</span>
+    <div className="brand-live" style={{ background: surface, color: inkFor(surface) }}>
+      <div className="brand-live-bar" style={{ background: primary, color: inkFor(primary) }}>
+        <span>demo</span>
         <i style={{ background: accent }} />
       </div>
       <div className="brand-live-body">
         <strong>People</strong>
         <div className="brand-live-pills">
-          <span style={{ background: accent, color: "#033348" }}>Leave</span>
-          <span style={{ background: secondary, color: "#fff" }}>Payroll</span>
+          <span style={{ background: accent, color: inkFor(accent) }}>Leave</span>
+          <span style={{ background: secondary, color: inkFor(secondary) }}>Payroll</span>
         </div>
       </div>
     </div>
