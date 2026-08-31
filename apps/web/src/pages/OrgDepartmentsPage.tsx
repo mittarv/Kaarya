@@ -314,7 +314,12 @@ export default function OrgDepartmentsPage({
       const message = mapError(err, "Could not remove department.");
       setRemoveError(message);
       if (err instanceof ApiError && err.dependencies) {
-        setRemoveDependencies(err.dependencies);
+        setRemoveDependencies({
+          employees: Number(err.dependencies.employees ?? 0),
+          jobRoles: Number(err.dependencies.jobRoles ?? 0),
+          jobPositions: Number(err.dependencies.jobPositions ?? 0),
+          total: Number(err.dependencies.total ?? 0),
+        });
       }
     } finally {
       setRemoveBusy(false);
