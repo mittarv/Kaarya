@@ -27,6 +27,17 @@ const mapError = (err: unknown, fallback: string) => {
   return fallback;
 };
 
+const mapRemoveError = (err: unknown) => {
+  if (err instanceof ApiError) {
+    const employees = err.dependencies?.employees;
+    if (err.code === "job_role_in_use" && typeof employees === "number" && employees > 0) {
+      return `${err.message} (${employees} employee${employees === 1 ? "" : "s"}).`;
+    }
+    return mapError(err, "Could not remove job role.");
+  }
+  return "Could not remove job role.";
+};
+
 export default function OrgJobRolesPage({
   permissions,
   onError,
@@ -41,6 +52,7 @@ export default function OrgJobRolesPage({
   const canManage = permissions.includes("structure.manage");
   const [options, setOptions] = useState<RoleOptions | null>(null);
   const [roles, setRoles] = useState<Designation[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [expandedDepartments, setExpandedDepartments] = useState<Record<string, boolean>>({});
@@ -61,6 +73,7 @@ export default function OrgJobRolesPage({
       api<{ success: true; data: RoleOptions }>("/api/org/job-roles/options"),
       api<{ success: true; data: Designation[] }>("/api/org/job-roles"),
     ]);
+    setLoadFailed(false);
     setOptions(optionBody.data);
     setRoles(roleBody.data);
 
@@ -103,8 +116,7 @@ export default function OrgJobRolesPage({
 
   useEffect(() => {
     void load().catch((err) => {
-      setOptions({ usesJobPositions: false, departments: [], positions: [] });
-      setRoles([]);
+      setLoadFailed(true);
       onError(mapError(err, "Could not load job roles."));
     });
   }, [onError]);
@@ -248,15 +260,20 @@ export default function OrgJobRolesPage({
       setRemoving(null);
       await load();
     } catch (err) {
-      setRemoveError(mapError(err, "Could not remove job role."));
+      setRemoveError(mapRemoveError(err));
     } finally {
       setRemoveBusy(false);
     }
   };
 
-  const roleRow = (role: Designation, parent: Parent) => (
+  const roleRow = (role: Designation, parent: Parent, showDepartment = false) => (
     <li key={role.id}>
-      <strong>{role.name}</strong>
+      <div>
+        <strong>{role.name}</strong>
+        {showDepartment && parent.department.name ? (
+          <span className="hint"> · {parent.department.name}</span>
+        ) : null}
+      </div>
       {canManage ? (
         <div className="row-actions">
           <button type="button" className="text-btn" onClick={() => void openEdit(role, parent)}>
@@ -283,7 +300,25 @@ export default function OrgJobRolesPage({
         </label>
       </div>
       {notice ? <p className="notice">{notice}</p> : null}
-      {!options || !roles ? <p className="hint">Loading job roles…</p> : null}
+      {!loadFailed && (!options || !roles) ? <p className="hint">Loading job roles…</p> : null}
+      {loadFailed ? (
+        <div className="empty-state">
+          <p>Could not load job roles.</p>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setLoadFailed(false);
+              onError("");
+              void load().catch((err) => {
+                setLoadFailed(true);
+                onError(mapError(err, "Could not load job roles."));
+              });
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {options && options.departments.length === 0 ? (
         <div className="empty-state">
           <p>Please configure departments before creating job roles.</p>
@@ -306,6 +341,11 @@ export default function OrgJobRolesPage({
               const departmentRoles = filtered.filter(
                 (role) => role.departmentId === department.id && !role.jobPositionId,
               );
+              const departmentMisplaced = usesPositions
+                ? filtered.filter(
+                    (role) => role.departmentId === department.id && !role.jobPositionId,
+                  )
+                : [];
               const departmentPositions = options.positions.filter(
                 (position) => position.departmentId === department.id,
               );
@@ -314,26 +354,25 @@ export default function OrgJobRolesPage({
                     filtered.some((role) => role.jobPositionId === position.id),
                   )
                 : departmentPositions;
-              const departmentRoleCount = filtered.filter(
-                (role) => role.departmentId === department.id,
-              ).length;
+              const departmentRoleCount = usesPositions
+                ? filtered.filter(
+                    (role) => role.departmentId === department.id && role.jobPositionId,
+                  ).length
+                : filtered.filter((role) => role.departmentId === department.id).length;
               const parentForDepartment: Parent = { department };
               return (
                 <section key={department.id} className="struct-accordion">
                   <button
                     type="button"
                     className="struct-accordion-head"
+                    disabled={searching}
                     onClick={() => {
-                      if (searching) {
-                        return;
-                      }
                       setExpandedDepartments((current) => ({
                         ...current,
                         [department.id]: !current[department.id],
                       }));
                     }}
                     aria-expanded={departmentOpen}
-                    aria-disabled={searching || undefined}
                   >
                     <strong>
                       {department.name} ({departmentRoleCount})
@@ -344,6 +383,15 @@ export default function OrgJobRolesPage({
                     <div className="struct-accordion-body">
                       {usesPositions ? (
                         <>
+                          {searching && departmentMisplaced.length > 0 ? (
+                            <p className="hint">
+                              {departmentMisplaced.length} matching role
+                              {departmentMisplaced.length === 1 ? "" : "s"} without a job position
+                              {visiblePositions.length === 0
+                                ? " — see the list below."
+                                : " are listed below."}
+                            </p>
+                          ) : null}
                           {departmentPositions.length === 0 ? (
                             <div className="empty-state">
                               <p>No job positions configured for this department.</p>
@@ -366,17 +414,14 @@ export default function OrgJobRolesPage({
                                   <button
                                     type="button"
                                     className="struct-accordion-head"
+                                    disabled={searching}
                                     onClick={() => {
-                                      if (searching) {
-                                        return;
-                                      }
                                       setExpandedPositions((current) => ({
                                         ...current,
                                         [position.id]: !current[position.id],
                                       }));
                                     }}
                                     aria-expanded={positionOpen}
-                                    aria-disabled={searching || undefined}
                                   >
                                     <strong>
                                       {position.name} ({positionRoles.length})
@@ -441,12 +486,16 @@ export default function OrgJobRolesPage({
             </p>
             <ul className="struct-child-list">
               {misplacedRoles.map((role) =>
-                roleRow(role, {
-                  department: role.department || {
-                    id: role.departmentId || "",
-                    name: "Department",
+                roleRow(
+                  role,
+                  {
+                    department: role.department || {
+                      id: role.departmentId || "",
+                      name: "Department",
+                    },
                   },
-                }),
+                  true,
+                ),
               )}
             </ul>
           </div>
