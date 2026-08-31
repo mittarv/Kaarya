@@ -33,7 +33,7 @@ export function createApp(): Express {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
-      origin: [env.WEB_APP_URL, env.SUPERADMIN_APP_URL],
+      origin: [...new Set([env.WEB_APP_URL, env.SUPERADMIN_APP_URL])],
       credentials: true,
     }),
   );

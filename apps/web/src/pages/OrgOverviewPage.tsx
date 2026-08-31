@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { rewriteNavRoute } from "../lib/org-routes";
 import type { AdminOverview } from "../lib/types";
 import Button from "../ui/Button";
 
@@ -27,6 +29,8 @@ type Props = {
 };
 
 export default function OrgOverviewPage({ onError }: Props) {
+  const slug = orgSlugFromUser(readUser());
+  const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -84,7 +88,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Total Users"
           loading={loading}
           available={cards?.totalUsers.available !== false}
-          href={cards?.totalUsers.available ? cards.totalUsers.href : undefined}
+          href={cards?.totalUsers.available ? orgRoute(cards.totalUsers.href) : undefined}
           actionLabel="View people"
           attention={false}
         >
@@ -114,7 +118,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Activity Logs"
           loading={loading}
           available={cards?.activityLogs.available !== false}
-          href={cards?.activityLogs.available ? cards.activityLogs.href : undefined}
+          href={cards?.activityLogs.available ? orgRoute(cards.activityLogs.href) : undefined}
           actionLabel="View all"
           attention={false}
         >
@@ -147,7 +151,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="System Updates"
           loading={loading}
           available
-          href={cards?.systemUpdates.href}
+          href={orgRoute(cards?.systemUpdates.href)}
           actionLabel="View all"
           attention={false}
         >
@@ -167,7 +171,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Pending Actions"
           loading={loading}
           available
-          href={cards?.pendingActions.href}
+          href={orgRoute(cards?.pendingActions.href)}
           actionLabel="View actions"
           attention={(cards?.pendingActions.count ?? 0) > 0}
         >
@@ -196,7 +200,9 @@ export default function OrgOverviewPage({ onError }: Props) {
           loading={loading}
           available={cards?.pendingAccessRequests.available !== false}
           href={
-            cards?.pendingAccessRequests.available ? cards.pendingAccessRequests.href : undefined
+            cards?.pendingAccessRequests.available
+              ? orgRoute(cards.pendingAccessRequests.href)
+              : undefined
           }
           actionLabel="Review requests"
           attention={
@@ -222,7 +228,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Integration Status"
           loading={loading}
           available={cards?.integrations.available !== false}
-          href={cards?.integrations.available ? cards.integrations.href : undefined}
+          href={cards?.integrations.available ? orgRoute(cards.integrations.href) : undefined}
           actionLabel="View integrations"
           attention={
             Boolean(cards?.integrations.available) &&

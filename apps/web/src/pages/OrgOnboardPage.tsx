@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { api } from "../lib/api";
-import { logout, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import { logout, patchStoredOrg, readUser, refreshSession, userOrgPath } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import {
   clearCompanyDetailsDraft,
@@ -65,7 +65,7 @@ export default function OrgOnboardPage() {
             : fromOrg,
         );
         if (body.data.role !== "org_admin" || body.data.organization.onboardingComplete) {
-          navigate("/app", { replace: true });
+          navigate(userOrgPath(user), { replace: true });
         }
       })
       .catch((err) =>
@@ -109,7 +109,7 @@ export default function OrgOnboardPage() {
       });
       clearCompanyDetailsDraft();
       await refreshSession();
-      navigate("/app");
+      navigate(userOrgPath(user));
     } finally {
       setSaving(false);
     }

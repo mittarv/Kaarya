@@ -1,3 +1,5 @@
+import { passwordMeetsAllRules } from "./password-rules";
+
 export const SIGNUP_LIMITS = {
   emailMax: 254,
   passwordMin: 8,
@@ -8,7 +10,7 @@ export const SIGNUP_LIMITS = {
 export const SIGNUP_MESSAGES = {
   emailInvalid: "Enter a valid email address",
   emailExists: "An account with this email already exists.",
-  passwordShort: "Password must be at least 8 characters",
+  passwordShort: "Password must meet all requirements below",
   orgRequired: "Organization name is required",
   orgShort: "Organization name must be at least 2 characters",
   orgLong: "Organization name must be 100 characters or fewer",
@@ -59,7 +61,7 @@ export const validateSignup = (
     errors.push({ field: "email", message: SIGNUP_MESSAGES.emailInvalid });
   }
 
-  if (password.length < SIGNUP_LIMITS.passwordMin) {
+  if (!passwordMeetsAllRules(password)) {
     errors.push({ field: "password", message: SIGNUP_MESSAGES.passwordShort });
   }
 

@@ -7,6 +7,7 @@ const port = Number(process.env.SUPERADMIN_PORT ?? 3001);
 const apiPort = Number(process.env.API_PORT ?? 4000);
 
 export default defineConfig({
+  base: "/god/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

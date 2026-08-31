@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { ApiError } from "../lib/api";
 import { acceptSession, readUser, registerRequest } from "../lib/auth";
+import { passwordMeetsAllRules } from "../lib/password-rules";
 import { clearSignupDraft, readSignupDraft, writeSignupDraft } from "../lib/signup-draft";
 import {
   SIGNUP_MESSAGES,
@@ -13,6 +14,7 @@ import {
 import BrandMark from "../ui/BrandMark";
 import Button from "../ui/Button";
 import HeroArt from "../ui/HeroArt";
+import PasswordRules from "../ui/PasswordRules";
 
 const EMPTY_ERRORS: Partial<Record<SignupField, string>> = {};
 
@@ -27,7 +29,6 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState(EMPTY_ERRORS);
   const [banner, setBanner] = useState("");
-  const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
@@ -49,7 +50,6 @@ export default function SignupPage() {
     event.preventDefault();
     if (submitting.current || busy) return;
     setBanner("");
-    setDuplicateEmail(false);
 
     const result = validateSignup({ email, password, organizationName });
     const nextErrors = fieldErrors(result.errors);
@@ -75,7 +75,6 @@ export default function SignupPage() {
       const error =
         err instanceof ApiError ? err : new ApiError(SIGNUP_MESSAGES.generic, 0, "unknown");
       if (error.code === "duplicate_email") {
-        setDuplicateEmail(true);
         setErrors({ email: SIGNUP_MESSAGES.emailExists });
         track("admin_signup_duplicate_email", { error_type: "duplicate_email" });
       } else if (error.code === "duplicate_organization") {
@@ -108,10 +107,6 @@ export default function SignupPage() {
           Create your
           <span> organization admin account.</span>
         </h1>
-        <p className="lede">
-          Register with your work email, a password, and your organization name. Company details
-          come next.
-        </p>
         <HeroArt />
       </section>
       <section className="auth-panel">
@@ -134,7 +129,6 @@ export default function SignupPage() {
                 setEmail(event.target.value);
                 writeSignupDraft({ email: event.target.value, organizationName });
                 if (errors.email) setErrors((current) => ({ ...current, email: undefined }));
-                setDuplicateEmail(false);
               }}
               onBlur={() => {
                 const result = validateSignup({
@@ -151,14 +145,6 @@ export default function SignupPage() {
             {errors.email ? (
               <p id="signup-email-error" className="field-error" role="alert" aria-live="polite">
                 {errors.email}
-                {duplicateEmail ? (
-                  <>
-                    {" "}
-                    <Link className="text-btn" to="/login">
-                      Log in instead
-                    </Link>
-                  </>
-                ) : null}
               </p>
             ) : null}
           </div>
@@ -170,7 +156,7 @@ export default function SignupPage() {
                 id="signup-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder="Create a strong password"
                 value={password}
                 onChange={(event) => {
                   markStarted();
@@ -179,6 +165,7 @@ export default function SignupPage() {
                     setErrors((current) => ({ ...current, password: undefined }));
                 }}
                 onBlur={() => {
+                  if (!password) return;
                   const result = validateSignup({
                     email: email || "a@b.co",
                     password,
@@ -191,10 +178,11 @@ export default function SignupPage() {
                 }}
                 aria-invalid={Boolean(errors.password)}
                 aria-describedby={
-                  errors.password ? "signup-password-error" : "signup-password-hint"
+                  errors.password
+                    ? "signup-password-error signup-password-rules"
+                    : "signup-password-rules"
                 }
                 required
-                minLength={8}
               />
               <button
                 type="button"
@@ -206,9 +194,7 @@ export default function SignupPage() {
                 {showPassword ? "Hide" : "Show"}
               </button>
             </div>
-            <p id="signup-password-hint" className="hint">
-              Minimum 8 characters. Never stored in plaintext.
-            </p>
+            <PasswordRules password={password} />
             {errors.password ? (
               <p id="signup-password-error" className="field-error" role="alert" aria-live="polite">
                 {errors.password}
@@ -261,17 +247,13 @@ export default function SignupPage() {
             </p>
           ) : null}
 
-          <Button type="submit" disabled={busy}>
+          <Button
+            type="submit"
+            disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
+          >
             {busy ? "Creating account…" : "Sign up"}
           </Button>
         </form>
-        <p className="setup-alt">
-          Already have an account?{" "}
-          <Link className="text-btn" to="/login">
-            Log in
-          </Link>
-        </p>
-        <p className="brand-foot-inline">A Mitt Arv product · AGPL-3.0-or-later</p>
       </section>
     </div>
   );

@@ -1318,9 +1318,34 @@ input[type="color"] {
 }
 
 .btn-google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
   background: #fff;
-  color: var(--navy);
-  border: 1px solid var(--line);
+  color: #3c4043;
+  border: 1px solid #dadce0;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+}
+
+.btn-google:hover:not(:disabled) {
+  background: #f8f9fa;
+  border-color: #d2e3fc;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.12);
+}
+
+.btn-google-icon {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.btn-google-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .guide-overlay {

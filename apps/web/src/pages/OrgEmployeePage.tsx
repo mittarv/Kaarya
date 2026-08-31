@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
@@ -19,6 +21,9 @@ const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
 export default function OrgEmployeePage({ personId, inviteId, permissions, onError }: Props) {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const slug = orgSlug || orgSlugFromUser(readUser());
+  const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
@@ -111,7 +116,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
     <div className="org-stack">
       <header className="app-hero">
         <p className="eyebrow">
-          <Link to="/app/people">People</Link>
+          <Link to={peoplePath}>People</Link>
         </p>
         <h1>{displayName}</h1>
         <p className="lede">

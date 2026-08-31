@@ -1,6 +1,8 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
 import { applyColorScheme, resetInstanceTheme } from "./colors";
+import { godPath } from "./paths";
+import { orgSlugFromUser, userOrgPath } from "./org-routes";
 
 export { getToken, clearToken };
 
@@ -91,14 +93,16 @@ export const completeGoogleLogin = (code: string, state: string) =>
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform";
+    return godPath("platform");
   }
   const membership = user.memberships?.[0];
   if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return "/app/onboard";
+    return userOrgPath(user, "onboard");
   }
-  return "/app";
+  return userOrgPath(user);
 };
+
+export { orgSlugFromUser, userOrgPath };
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);

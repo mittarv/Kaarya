@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
+import { readUser, userOrgPath } from "../lib/auth";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -28,6 +29,7 @@ const required = [
 
 export default function OrgCompleteProfilePage({ onError }: { onError: (value: string) => void }) {
   const navigate = useNavigate();
+  const home = userOrgPath(readUser());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -38,7 +40,7 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
       .then((body) => {
         setMeta(body.data);
         if (body.data.profileComplete) {
-          navigate("/app", { replace: true });
+          navigate(home, { replace: true });
           return;
         }
         setForm(
@@ -77,8 +79,8 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
           country: form.country,
         }),
       });
-      navigate("/app", { replace: true });
-      window.location.assign("/app");
+      navigate(home, { replace: true });
+      window.location.assign(home);
     } finally {
       setSaving(false);
     }
