@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -18,16 +19,14 @@ type SelfProfile = {
 
 export default function OrgProfilePage({
   roleName,
-  onError,
   onUserNameChange,
 }: {
   roleName?: string;
-  onError: (value: string) => void;
   onUserNameChange?: (name: string) => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
 
@@ -43,15 +42,14 @@ export default function OrgProfilePage({
           ),
         });
       })
-      .catch((err) => onError(err instanceof Error ? err.message : "Could not load profile."))
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
       .finally(() => setLoading(false));
-  }, [onError]);
+  }, [showError]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const onSave = submitHandler(async () => {
     setSaving(true);
-    setNotice("");
     try {
       const body = await api<{
         success: true;
@@ -102,11 +100,11 @@ export default function OrgProfilePage({
             }
           : current,
       );
-      setNotice(body.message || "Profile saved.");
+      showSuccess(body.message || "Profile saved.");
     } finally {
       setSaving(false);
     }
-  }, onError);
+  }, showError);
 
   if (loading) {
     return <LoadingMark label="Loading your profile" />;
@@ -268,7 +266,6 @@ export default function OrgProfilePage({
             onChange={(e) => set("emergencyContactRelation", e.target.value)}
           />
         </label>
-        {notice ? <p className="notice">{notice}</p> : null}
         <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
           {saving ? "Saving…" : "Save profile"}
         </Button>

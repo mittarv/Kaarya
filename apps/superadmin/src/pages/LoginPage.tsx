@@ -28,9 +28,9 @@ export default function LoginPage() {
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
-        title="Run your HRMS instance."
-        subtitle="Welcome back to god mode."
-        productLabel="God mode"
+        title="Manage your HRMS platform."
+        subtitle="Sign in with your instance administrator account."
+        productLabel="Instance console"
       >
         <form className="auth-screen-fields" onSubmit={onPassword}>
           <label>

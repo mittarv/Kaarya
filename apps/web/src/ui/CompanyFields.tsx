@@ -16,7 +16,7 @@ type Props = {
   value: CompanyForm;
   onChange: (value: CompanyForm) => void;
   onError?: (message: string) => void;
-  required?: Array<"cin" | "legalName">;
+  required?: Array<"cin" | "legalName" | "logo">;
   readOnly?: boolean;
 };
 
@@ -27,7 +27,19 @@ export default function CompanyFields({
   required = [],
   readOnly = false,
 }: Props) {
-  const preview = value.logoDataUrl || value.logoUrl;
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!value.logoFile) {
+      setLocalPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(value.logoFile);
+    setLocalPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [value.logoFile]);
+
+  const preview = localPreviewUrl || value.logoUrl;
   const [countries, setCountries] = useState<CountryOption[]>(FALLBACK_COUNTRIES);
 
   useEffect(() => {
@@ -96,22 +108,34 @@ export default function CompanyFields({
 
   const requireLegal = required.includes("legalName");
   const requireCin = required.includes("cin") || isIndiaCountry(value.country);
+  const requireLogo = required.includes("logo");
   const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
   return (
     <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
-      <LogoControl
-        previewUrl={preview}
-        alt="Organization logo"
-        readOnly={readOnly}
-        onPicked={(dataUrl) => {
-          set({ logoDataUrl: dataUrl });
-          onError?.("");
-        }}
-        onRemove={readOnly ? undefined : () => set({ logoDataUrl: null, logoUrl: null })}
-        onError={(message) => onError?.(message)}
-      />
+      <div className="logo-field">
+        {!readOnly && requireLogo ? (
+          <span className="field-label">
+            Organization logo
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
+        ) : null}
+        <LogoControl
+          previewUrl={preview}
+          alt="Organization logo"
+          readOnly={readOnly}
+          emptyLabel={requireLogo && !readOnly ? "Add logo *" : undefined}
+          onPicked={(file) => {
+            set({ logoFile: file, logoUrl: null });
+            onError?.("");
+          }}
+          onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
+          onError={(message) => onError?.(message)}
+        />
+      </div>
       <fieldset className="company-fields-grid" disabled={readOnly}>
         <legend className="sr-only">Organization profile fields</legend>
         <div className="grid-2">

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { useSnackbar } from "../lib/useSnackbar";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
 import { GoogleButton } from "../ui/AuthMethodFields";
-import Snackbar from "../ui/Snackbar";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,7 +19,7 @@ type Methods = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { snackbar, showError } = useSnackbar();
+  const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [methods, setMethods] = useState<Methods | null>(null);
@@ -50,7 +49,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(address);
         if (result.data.role === "instance") {
-          showError("Instance superadmin accounts sign in from god mode.");
+          showError("Instance administrator accounts sign in from the instance console.");
           return false;
         }
         setMethods(result.data);
@@ -77,7 +76,7 @@ export default function LoginPage() {
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      showError("Instance superadmin accounts sign in from god mode.");
+      showError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -86,7 +85,7 @@ export default function LoginPage() {
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      showError("Instance superadmin accounts sign in from god mode.");
+      showError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -99,7 +98,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(email);
         if (result.data.role === "instance") {
-          showError("Instance superadmin accounts sign in from god mode.");
+          showError("Instance administrator accounts sign in from the instance console.");
           return;
         }
         setMethods(result.data);
@@ -134,102 +133,99 @@ export default function LoginPage() {
   const showGoogle = methodsReady && methods?.google;
 
   return (
-    <>
-      <Snackbar message={snackbar} />
-      <AuthScreen title="Work in one place." subtitle="Welcome back to Mitt Arv HRMS.">
-        <form
-          className="auth-screen-fields"
-          onSubmit={
-            directLogin
-              ? onDirectPassword
-              : googleOnly
-                ? (event) => event.preventDefault()
-                : !methods
-                  ? onLookup
-                  : methods.password
-                    ? onPassword
-                    : (event) => event.preventDefault()
-          }
-        >
-          <label>
-            Email
-            <input
-              type="email"
-              placeholder="name@company.com"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setMethods(null);
-                setPassword("");
-              }}
-              required
-              autoComplete="username"
-              disabled={lookupBusy}
-            />
-          </label>
+    <AuthScreen title="Work in one place." subtitle="Welcome back to Mitt Arv HRMS.">
+      <form
+        className="auth-screen-fields"
+        onSubmit={
+          directLogin
+            ? onDirectPassword
+            : googleOnly
+              ? (event) => event.preventDefault()
+              : !methods
+                ? onLookup
+                : methods.password
+                  ? onPassword
+                  : (event) => event.preventDefault()
+        }
+      >
+        <label>
+          Email
+          <input
+            type="email"
+            placeholder="name@company.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setMethods(null);
+              setPassword("");
+            }}
+            required
+            autoComplete="username"
+            disabled={lookupBusy}
+          />
+        </label>
 
-          {lookupBusy ? <AuthMethodsLoading /> : null}
+        {lookupBusy ? <AuthMethodsLoading /> : null}
 
-          {methodsReady ? (
-            <div className="auth-methods-reveal">
-              {showPassword ? (
+        {methodsReady ? (
+          <div className="auth-methods-reveal">
+            {showPassword ? (
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required={directLogin || passwordOnly || both}
+                  autoComplete="current-password"
+                  autoFocus
+                />
+              </label>
+            ) : null}
+
+            {googleOnly ? (
+              <p className="hint">This organization uses Google sign-in only.</p>
+            ) : null}
+
+            {methods?.password ? <Button type="submit">Sign in</Button> : null}
+
+            {showGoogle ? (
+              <div className="auth-alt-methods">
+                {!googleOnly ? (
+                  <p className="auth-alt-methods-label">
+                    <span>Other sign-in methods</span>
+                  </p>
+                ) : null}
+                <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!methodsReady && !lookupBusy ? (
+          <>
+            {directLogin ? (
+              <>
                 <label>
                   Password
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    required={directLogin || passwordOnly || both}
+                    required
                     autoComplete="current-password"
-                    autoFocus
                   />
                 </label>
-              ) : null}
-
-              {googleOnly ? (
-                <p className="hint">This organization uses Google sign-in only.</p>
-              ) : null}
-
-              {methods?.password ? <Button type="submit">Sign in</Button> : null}
-
-              {showGoogle ? (
-                <div className="auth-alt-methods">
-                  {!googleOnly ? (
-                    <p className="auth-alt-methods-label">
-                      <span>Other sign-in methods</span>
-                    </p>
-                  ) : null}
-                  <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {!methodsReady && !lookupBusy ? (
-            <>
-              {directLogin ? (
-                <>
-                  <label>
-                    Password
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      autoComplete="current-password"
-                    />
-                  </label>
-                  <Button type="submit">Sign in</Button>
-                </>
-              ) : (
-                <Button type="submit" disabled={!email.trim()}>
-                  Continue
-                </Button>
-              )}
-            </>
-          ) : null}
-        </form>
-      </AuthScreen>
-    </>
+                <Button type="submit">Sign in</Button>
+              </>
+            ) : (
+              <Button type="submit" disabled={!email.trim()}>
+                Continue
+              </Button>
+            )}
+          </>
+        ) : null}
+      </form>
+    </AuthScreen>
   );
 }

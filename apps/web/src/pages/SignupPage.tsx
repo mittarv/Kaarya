@@ -6,15 +6,14 @@ import { acceptSession, readUser, registerRequest } from "../lib/auth";
 import { passwordMeetsAllRules } from "../lib/password-rules";
 import { clearSignupDraft, readSignupDraft, writeSignupDraft } from "../lib/signup-draft";
 import { SIGNUP_MESSAGES, validateSignup } from "../lib/signup-validation";
-import { useSnackbar } from "../lib/useSnackbar";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
 import PasswordRules from "../ui/PasswordRules";
-import Snackbar from "../ui/Snackbar";
 
 export default function SignupPage() {
   const navigate = useNavigate();
-  const { snackbar, showError } = useSnackbar();
+  const { showError } = useAppSnackbar();
   const sessionUser = readUser();
   const started = useRef(false);
   const draft = readSignupDraft();
@@ -88,88 +87,85 @@ export default function SignupPage() {
   };
 
   return (
-    <>
-      <Snackbar message={snackbar} />
-      <AuthScreen
-        title="Start your organization."
-        subtitle="Create the admin account for your Mitt Arv workspace."
-      >
-        <form className="auth-screen-fields" onSubmit={(event) => void onSubmit(event)} noValidate>
-          <label htmlFor="signup-email">
-            Email
+    <AuthScreen
+      title="Start your organization."
+      subtitle="Create the admin account for your Mitt Arv workspace."
+    >
+      <form className="auth-screen-fields" onSubmit={(event) => void onSubmit(event)} noValidate>
+        <label htmlFor="signup-email">
+          Email
+          <input
+            id="signup-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="name@company.com"
+            maxLength={254}
+            value={email}
+            onChange={(event) => {
+              markStarted();
+              setEmail(event.target.value);
+              writeSignupDraft({ email: event.target.value, organizationName });
+            }}
+            required
+          />
+        </label>
+
+        <label htmlFor="signup-password">
+          Password
+          <div className="password-field">
             <input
-              id="signup-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              placeholder="name@company.com"
-              maxLength={254}
-              value={email}
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Create a strong password"
+              value={password}
               onChange={(event) => {
                 markStarted();
-                setEmail(event.target.value);
-                writeSignupDraft({ email: event.target.value, organizationName });
+                setPassword(event.target.value);
               }}
+              aria-describedby="signup-password-rules"
               required
             />
-          </label>
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-pressed={showPassword}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+          <PasswordRules password={password} />
+        </label>
 
-          <label htmlFor="signup-password">
-            Password
-            <div className="password-field">
-              <input
-                id="signup-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                placeholder="Create a strong password"
-                value={password}
-                onChange={(event) => {
-                  markStarted();
-                  setPassword(event.target.value);
-                }}
-                aria-describedby="signup-password-rules"
-                required
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-pressed={showPassword}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-            <PasswordRules password={password} />
-          </label>
+        <label htmlFor="signup-org">
+          Organization name
+          <input
+            id="signup-org"
+            type="text"
+            autoComplete="organization"
+            placeholder="Acme Industries"
+            maxLength={100}
+            value={organizationName}
+            onChange={(event) => {
+              markStarted();
+              setOrganizationName(event.target.value);
+              writeSignupDraft({ email, organizationName: event.target.value });
+            }}
+            required
+            minLength={2}
+          />
+        </label>
 
-          <label htmlFor="signup-org">
-            Organization name
-            <input
-              id="signup-org"
-              type="text"
-              autoComplete="organization"
-              placeholder="Acme Industries"
-              maxLength={100}
-              value={organizationName}
-              onChange={(event) => {
-                markStarted();
-                setOrganizationName(event.target.value);
-                writeSignupDraft({ email, organizationName: event.target.value });
-              }}
-              required
-              minLength={2}
-            />
-          </label>
-
-          <Button
-            type="submit"
-            disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
-          >
-            {busy ? "Creating account…" : "Create account"}
-          </Button>
-        </form>
-      </AuthScreen>
-    </>
+        <Button
+          type="submit"
+          disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
+        >
+          {busy ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+    </AuthScreen>
   );
 }

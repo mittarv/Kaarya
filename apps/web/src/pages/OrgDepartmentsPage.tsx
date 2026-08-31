@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -78,19 +79,17 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
 
 export default function OrgDepartmentsPage({
   permissions,
-  onError,
   onChanged,
 }: {
   permissions: string[];
-  onError: (value: string) => void;
   onChanged?: () => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("structure.manage");
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [options, setOptions] = useState<DepartmentOptions | null>(null);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
-  const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
   const [form, setForm] = useState<DepartmentForm>(emptyForm());
@@ -138,8 +137,8 @@ export default function OrgDepartmentsPage({
   };
 
   useEffect(() => {
-    void loadOptions().catch((err) => onError(mapError(err, "Could not load departments.")));
-  }, [onError]);
+    void loadOptions().catch((err) => showError(mapError(err, "Could not load departments.")));
+  }, [showError]);
 
   useEffect(() => {
     const requestId = ++searchRequestId.current;
@@ -158,7 +157,7 @@ export default function OrgDepartmentsPage({
           if (requestId !== searchRequestId.current) {
             return;
           }
-          onError(mapError(err, "Could not search departments."));
+          showError(mapError(err, "Could not search departments."));
         })
         .finally(() => {
           if (requestId === searchRequestId.current) {
@@ -167,7 +166,7 @@ export default function OrgDepartmentsPage({
         });
     }, delay);
     return () => window.clearTimeout(handle);
-  }, [search, onError]);
+  }, [search, showError]);
 
   const defaultCompanyId = options?.companies[0]?.id || "";
   const showCompany = (options?.companies.length || 0) > 1;
@@ -182,7 +181,6 @@ export default function OrgDepartmentsPage({
     setBaseline(snapshot(next));
     setFields({});
     setConfirmClose(false);
-    onError("");
   };
 
   const openEdit = async (department: Department) => {
@@ -197,9 +195,8 @@ export default function OrgDepartmentsPage({
       setBaseline(snapshot(next));
       setFields({});
       setConfirmClose(false);
-      onError("");
     } catch (err) {
-      onError(mapError(err, "Department not found."));
+      showError(mapError(err, "Department not found."));
     }
   };
 
@@ -257,11 +254,10 @@ export default function OrgDepartmentsPage({
     const nextFields = validateClient(form);
     if (Object.keys(nextFields).length) {
       setFields(nextFields);
-      onError("Please correct the highlighted fields.");
+      showError("Please correct the highlighted fields.");
       return;
     }
     setSaving(true);
-    onError("");
     try {
       const path =
         modal === "edit" && editing ? `/api/org/departments/${editing.id}` : "/api/org/departments";
@@ -274,7 +270,7 @@ export default function OrgDepartmentsPage({
           tools: [],
         }),
       });
-      setNotice(body.message);
+      showSuccess(body.message);
       setModal(null);
       setEditing(null);
       await load();
@@ -283,7 +279,7 @@ export default function OrgDepartmentsPage({
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
       }
-      onError(mapError(err, "Please correct the highlighted fields."));
+      showError(mapError(err, "Please correct the highlighted fields."));
     } finally {
       setSaving(false);
     }
@@ -302,13 +298,12 @@ export default function OrgDepartmentsPage({
     setRemoveBusy(true);
     setRemoveError("");
     setRemoveDependencies(null);
-    onError("");
     try {
       const body = await api<{ success: true; message: string }>(
         `/api/org/departments/${removing.id}`,
         { method: "DELETE" },
       );
-      setNotice(body.message);
+      showSuccess(body.message);
       setRemoving(null);
       await load();
       onChanged?.();
@@ -330,6 +325,13 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
+      <div className="struct-pane-intro">
+        <p>
+          <strong>Departments</strong> are required before anyone can be invited. Start with real
+          teams (Engineering, HR, Finance). Leave <strong>Department head</strong> empty until
+          people exist — assign heads from their profile later.
+        </p>
+      </div>
       <div className="struct-toolbar">
         <label className="struct-search">
           <span className="sr-only">Search departments</span>
@@ -341,11 +343,17 @@ export default function OrgDepartmentsPage({
         </label>
         {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
       </div>
-      {notice ? <p className="notice">{notice}</p> : null}
       {departments === null ? <LoadingMark label="Loading departments" /> : null}
       {departments && searching ? <p className="hint">Searching…</p> : null}
       {departments && !searching && departments.length === 0 && !search.trim() ? (
-        <p className="empty-state">No departments have been configured yet.</p>
+        <div className="struct-empty-panel">
+          <h3>Create your first department</h3>
+          <p>
+            Invites cannot start without at least one department. Add HR or the first team you plan
+            to hire into.
+          </p>
+          {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
+        </div>
       ) : null}
       {departments && !searching && departments.length === 0 && search.trim() ? (
         <p className="empty-state">No departments found.</p>

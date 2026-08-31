@@ -8,7 +8,16 @@ import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { assignableRoleSlugs, seedOrgRoles } from "../../lib/permissions.js";
+import {
+  assignableRoleSlugs,
+  DEFAULT_ACCESS_ROLE_SLUG,
+  seedOrgRoles,
+  sortAccessRoles,
+} from "../../lib/permissions.js";
+import {
+  loadOrgSetupSignals,
+  setupPriorInviteStepsComplete,
+} from "../../lib/org-setup-progress.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -72,6 +81,7 @@ const updateSchema = z.object({
   employeeNumber: optionalText,
   roleSlug: z.string().optional(),
   departmentId: z.string().optional().nullable(),
+  jobPositionId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
   employmentType: optionalText,
@@ -103,6 +113,7 @@ const fromDate = (value: Date | null | undefined) =>
 const memberInclude = {
   user: true,
   department: true,
+  jobPosition: true,
   designation: true,
   salaryGrade: true,
   profile: true,
@@ -115,6 +126,7 @@ const serializeMember = (
     roleSlug: string;
     employeeNumber: string | null;
     departmentId: string | null;
+    jobPositionId: string | null;
     designationId: string | null;
     salaryGradeId: string | null;
     employmentType: string | null;
@@ -122,8 +134,16 @@ const serializeMember = (
     joinedOn: Date | null;
     workLocation: string | null;
     profileComplete: boolean;
-    user: { id: string; email: string; firstName: string; lastName: string; phone: string | null };
+    user: {
+      id: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+      phone: string | null;
+      avatarUrl: string | null;
+    };
     department: { id: string; name: string } | null;
+    jobPosition: { id: string; name: string } | null;
     designation: { id: string; name: string } | null;
     salaryGrade: { id: string; name: string } | null;
     profile: {
@@ -163,13 +183,20 @@ const serializeMember = (
     firstName: membership.user.firstName,
     lastName: membership.user.lastName,
     phone: membership.user.phone,
+    avatarUrl: membership.user.avatarUrl,
     roleSlug: membership.roleSlug,
-    roleName: roleLabel(membership.roleSlug),
+    roleName:
+      membership.jobPosition?.name ||
+      (membership.roleSlug === "org_admin"
+        ? roleLabel(membership.roleSlug)
+        : roleLabel(membership.roleSlug)),
     employeeNumber: membership.employeeNumber,
     departmentId: membership.departmentId,
+    jobPositionId: membership.jobPositionId,
     designationId: membership.designationId,
     salaryGradeId: membership.salaryGradeId,
     department: membership.department,
+    jobPosition: membership.jobPosition,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
     employmentType: membership.employmentType,
@@ -222,9 +249,12 @@ const serializeInvite = async (
   orgModules: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
   const draft = parseDraft(invite.draft);
-  const [department, designation, salaryGrade] = await Promise.all([
+  const [department, jobPosition, designation, salaryGrade] = await Promise.all([
     draft.departmentId
       ? prisma.department.findFirst({ where: { id: draft.departmentId, organizationId } })
+      : null,
+    draft.jobPositionId
+      ? prisma.jobPosition.findFirst({ where: { id: draft.jobPositionId, organizationId } })
       : null,
     draft.designationId
       ? prisma.designation.findFirst({ where: { id: draft.designationId, organizationId } })
@@ -251,12 +281,14 @@ const serializeInvite = async (
     lastName: draft.lastName || "",
     phone: draft.phone || null,
     roleSlug: invite.roleSlug,
-    roleName: roleLabel(invite.roleSlug),
+    roleName: jobPosition?.name || roleLabel(invite.roleSlug),
     employeeNumber: draft.employeeNumber || null,
     departmentId: draft.departmentId || null,
+    jobPositionId: draft.jobPositionId || null,
     designationId: draft.designationId || null,
     salaryGradeId: draft.salaryGradeId || null,
     department: department ? { id: department.id, name: department.name } : null,
+    jobPosition: jobPosition ? { id: jobPosition.id, name: jobPosition.name } : null,
     designation: designation ? { id: designation.id, name: designation.name } : null,
     salaryGrade: salaryGrade ? { id: salaryGrade.id, name: salaryGrade.name } : null,
     employmentType: draft.employmentType || null,
@@ -301,6 +333,7 @@ employeesRouter.get(
           firstName: membership.user.firstName,
           lastName: membership.user.lastName,
           phone: membership.user.phone,
+          avatarUrl: membership.user.avatarUrl,
           roleSlug: membership.roleSlug,
           roleName: roleLabel(membership.roleSlug),
           employeeNumber: membership.employeeNumber,
@@ -340,11 +373,21 @@ employeesRouter.get(
   requireAuth,
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
-    const [departments, designations, salaryGrades] = await Promise.all([
+    const [departments, jobPositions, designations, salaryGrades] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId },
         select: { id: true, name: true, code: true, description: true },
         orderBy: { name: "asc" },
+      }),
+      prisma.jobPosition.findMany({
+        where: { organizationId: req.organizationId },
+        select: {
+          id: true,
+          name: true,
+          departmentId: true,
+          department: { select: { id: true, name: true } },
+        },
+        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
       }),
       prisma.designation.findMany({
         where: { organizationId: req.organizationId },
@@ -363,26 +406,10 @@ employeesRouter.get(
         orderBy: { name: "asc" },
       }),
     ]);
-    await seedOrgRoles(prisma, req.organizationId!);
-    const allowed = assignableRoleSlugs(req.permissions || []);
-    const roles = await prisma.orgRole.findMany({
-      where: { organizationId: req.organizationId, slug: { in: allowed } },
-    });
-    const order = ["org_admin", "hr", "finance", "manager", "employee"];
-    const sortedRoles = roles.toSorted(
-      (a, b) =>
-        (order.indexOf(a.slug) === -1 ? 99 : order.indexOf(a.slug)) -
-          (order.indexOf(b.slug) === -1 ? 99 : order.indexOf(b.slug)) ||
-        a.name.localeCompare(b.name),
-    );
     res.json({
       success: true,
       data: {
-        roles: sortedRoles.map((role) => ({
-          slug: role.slug,
-          name: role.name,
-          description: role.description || "",
-        })),
+        jobPositions,
         departments,
         designations,
         salaryGrades,
@@ -402,8 +429,8 @@ employeesRouter.post(
         firstName: z.string().trim().min(1).max(191),
         lastName: z.string().trim().min(1).max(191),
         employeeNumber: z.string().trim().min(1).max(64),
-        roleSlug: z.string().default("employee"),
         departmentId: z.string().trim().min(1),
+        jobPositionId: z.string().trim().min(1),
       })
       .safeParse(req.body);
 
@@ -411,23 +438,27 @@ employeesRouter.post(
       res.status(400).json({
         success: false,
         message:
-          "Email, first name, last name, employee ID, system access role, and department are required.",
+          "Email, first name, last name, employee ID, department, and job position are required.",
+      });
+      return;
+    }
+
+    const setupSignals = await loadOrgSetupSignals(req.organizationId!);
+    if (!setupPriorInviteStepsComplete(setupSignals)) {
+      res.status(403).json({
+        success: false,
+        message: "Finish Getting Started in My Space (steps 1–3) before inviting people.",
       });
       return;
     }
 
     const allowed = assignableRoleSlugs(req.permissions || []);
-    const roleSlug = parsed.data.roleSlug || "employee";
-    if (!allowed.includes(roleSlug)) {
-      res
-        .status(403)
-        .json({ success: false, message: "You cannot invite someone with that role." });
-      return;
-    }
-
+    void allowed;
+    const roleSlug = DEFAULT_ACCESS_ROLE_SLUG;
     const email = parsed.data.email.toLowerCase().trim();
     const employeeNumber = parsed.data.employeeNumber.trim();
     const departmentId = parsed.data.departmentId.trim();
+    const jobPositionId = parsed.data.jobPositionId.trim();
     const organization = await prisma.organization.findUnique({
       where: { id: req.organizationId },
     });
@@ -441,6 +472,16 @@ employeesRouter.post(
     });
     if (!department) {
       res.status(400).json({ success: false, message: "Select a valid department." });
+      return;
+    }
+
+    const jobPosition = await prisma.jobPosition.findFirst({
+      where: { id: jobPositionId, organizationId: req.organizationId, departmentId: department.id },
+    });
+    if (!jobPosition) {
+      res
+        .status(400)
+        .json({ success: false, message: "Select a valid job position in that department." });
       return;
     }
 
@@ -478,6 +519,7 @@ employeesRouter.post(
       lastName: parsed.data.lastName.trim(),
       employeeNumber,
       departmentId,
+      jobPositionId,
     };
 
     const token = createInviteToken();
@@ -503,7 +545,7 @@ employeesRouter.post(
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email}. They will complete personal details after joining. Tools come from the ${department.name} department.`,
+      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${jobPosition.name} job position.`,
       data: { inviteUrl, id: created.id },
     });
   },
@@ -593,6 +635,8 @@ employeesRouter.patch(
           : parsed.data.employeeNumber,
       departmentId:
         structure.departmentId === undefined ? current.departmentId : structure.departmentId,
+      jobPositionId:
+        structure.jobPositionId === undefined ? current.jobPositionId : structure.jobPositionId,
       designationId:
         structure.designationId === undefined ? current.designationId : structure.designationId,
       salaryGradeId:
@@ -780,11 +824,20 @@ employeesRouter.patch(
       return;
     }
 
+    if (nextRole !== "org_admin" && !structure.jobPositionId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a job position so access can be applied.",
+      });
+      return;
+    }
+
     try {
       const before = {
         roleSlug: membership.roleSlug,
         employeeNumber: membership.employeeNumber,
         departmentId: membership.departmentId,
+        jobPositionId: membership.jobPositionId,
         designationId: membership.designationId,
         salaryGradeId: membership.salaryGradeId,
         employmentType: membership.employmentType,
@@ -806,6 +859,7 @@ employeesRouter.patch(
             roleSlug: nextRole,
             employeeNumber,
             departmentId: structure.departmentId,
+            jobPositionId: structure.jobPositionId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
             employmentType:

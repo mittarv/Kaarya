@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { api } from "../lib/api";
 import { logout, patchStoredOrg, readUser, refreshSession, userOrgPath } from "../lib/auth";
+import { setupStepSection } from "../lib/org-routes";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme } from "../lib/colors";
 import {
   clearCompanyDetailsDraft,
@@ -10,8 +12,9 @@ import {
   writeCompanyDetailsDraft,
 } from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
+import { uploadOrgLogo } from "../lib/upload-logo";
 import { isIndiaCountry } from "../lib/country-options";
-import type { Workspace } from "../lib/types";
+import type { OrgSetupProgress, Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
@@ -19,20 +22,33 @@ import SiteHeader from "../ui/SiteHeader";
 
 export default function OrgOnboardPage() {
   const navigate = useNavigate();
+  const { showError, showSuccess } = useAppSnackbar();
   const user = readUser();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [form, setForm] = useState<CompanyForm>(emptyCompanyForm());
-  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const orgId = user?.memberships?.[0]?.organization.id ?? "";
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
 
   useEffect(() => {
     track("admin_signup_company_details_started");
+  }, []);
+
+  useEffect(() => {
     const org = user?.memberships?.[0]?.organization;
-    if (org?.colorScheme) {
-      applyColorScheme(user?.colorScheme || org.colorScheme);
+    if (!org) {
+      return;
     }
-    if (org?.id) {
+    applyColorScheme(user?.colorScheme || org.colorScheme);
+    if (org.id) {
       localStorage.setItem("hrms_org", org.id);
+    }
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!orgId) {
+      return;
     }
     void api<{ success: true; data: Workspace }>("/api/org/workspace")
       .then((body) => {
@@ -60,43 +76,47 @@ export default function OrgOnboardPage() {
                 cin: fromOrg.cin || draft.cin,
                 fiscalYearStartMonth: fromOrg.fiscalYearStartMonth || draft.fiscalYearStartMonth,
                 logoUrl: fromOrg.logoUrl || draft.logoUrl,
-                logoDataUrl: null,
+                logoFile: null,
               }
             : fromOrg,
         );
         if (body.data.role !== "org_admin" || body.data.organization.onboardingComplete) {
-          navigate(userOrgPath(user), { replace: true });
+          navigate(userOrgPath(readUser()), { replace: true });
         }
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : "Could not load organization."),
+        showErrorRef.current(err instanceof Error ? err.message : "Could not load organization."),
       );
-  }, [navigate, user?.colorScheme, user?.memberships?.[0]?.organization.id]);
+  }, [navigate, orgId]);
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {
-      setError("Legal name is required.");
+      showError("Legal name is required.");
       return;
     }
     if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      setError("CIN is required for Indian organizations.");
+      showError("CIN is required for Indian organizations.");
       return;
     }
     if (!form.country.trim()) {
-      setError("Country is required.");
+      showError("Country is required.");
+      return;
+    }
+    if (!form.addressLine1.trim()) {
+      showError("Address is required.");
+      return;
+    }
+    if (!form.logoUrl && !form.logoFile) {
+      showError("Organization logo is required.");
       return;
     }
     setSaving(true);
     try {
-      if (form.logoDataUrl) {
-        const logo = await api<{ success: true; data: { logoUrl: string } }>(
-          "/api/org/profile/logo",
-          {
-            method: "POST",
-            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
-          },
-        );
-        patchStoredOrg({ logoUrl: logo.data.logoUrl });
+      let logoUrl = form.logoUrl;
+      if (form.logoFile) {
+        logoUrl = await uploadOrgLogo(form.logoFile);
+        setForm((current) => ({ ...current, logoUrl, logoFile: null }));
+        patchStoredOrg({ logoUrl });
       }
       await api("/api/org/profile", {
         method: "PATCH",
@@ -109,14 +129,22 @@ export default function OrgOnboardPage() {
       });
       clearCompanyDetailsDraft();
       await refreshSession();
-      navigate(userOrgPath(user));
+      showSuccess("Organization setup complete.");
+      try {
+        const setup = await api<{ success: true; data: OrgSetupProgress }>(
+          "/api/org/setup-progress",
+        );
+        const next = setup.data.nextStep;
+        navigate(userOrgPath(readUser(), next ? setupStepSection(next.href) : ""));
+      } catch {
+        navigate(userOrgPath(readUser()));
+      }
     } finally {
       setSaving(false);
     }
-  }, setError);
+  }, showError);
 
-  const organizationId =
-    workspace?.organization.id || user?.memberships?.[0]?.organization.id || "";
+  const organizationId = workspace?.organization.id || orgId;
 
   return (
     <div className="app-shell org-workspace">
@@ -131,7 +159,7 @@ export default function OrgOnboardPage() {
             variant="ghost"
             onClick={() => {
               logout();
-              navigate("/login");
+              navigate("/", { replace: true });
             }}
           >
             Sign out
@@ -143,7 +171,7 @@ export default function OrgOnboardPage() {
           <p className="eyebrow">Company details</p>
           <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
           <p className="lede">
-            Legal name is required before you can open the dashboard
+            Legal name and organization logo are required before you can open the dashboard
             {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
             Other details are saved and restored if you leave and come back.
           </p>
@@ -155,14 +183,11 @@ export default function OrgOnboardPage() {
               setForm(next);
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
-            onError={setError}
-            required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
+            onError={showError}
+            required={
+              isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
+            }
           />
-          {error ? (
-            <p className="error" role="alert" aria-live="assertive">
-              {error}
-            </p>
-          ) : null}
           <div className="hero-actions">
             <Button type="submit" disabled={saving}>
               {saving ? "Saving…" : "Save and continue"}

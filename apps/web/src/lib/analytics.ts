@@ -18,7 +18,22 @@ const deviceType = () => {
   return "desktop";
 };
 
+const sessionKey = (event: SignupEvent) => `hrms_analytics:${event}`;
+
 export const track = (event: SignupEvent, properties: Record<string, unknown> = {}) => {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  // Page-view style events should fire at most once per browser tab session.
+  if (event.endsWith("_viewed") || event.endsWith("_started")) {
+    const key = sessionKey(event);
+    if (sessionStorage.getItem(key) === "1") {
+      return;
+    }
+    sessionStorage.setItem(key, "1");
+  }
+
   const safe = Object.fromEntries(
     Object.entries(properties).filter(([key]) => !SENSITIVE.test(key)),
   );
@@ -35,5 +50,6 @@ export const track = (event: SignupEvent, properties: Record<string, unknown> = 
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    keepalive: true,
   }).catch(() => undefined);
 };

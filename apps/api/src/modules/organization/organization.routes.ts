@@ -251,4 +251,62 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
   });
 });
 
+organizationRouter.patch("/:id/status", requireAuth, requireSuperadmin, async (req, res) => {
+  const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Organization not found." });
+    return;
+  }
+
+  const parsed = z.object({ status: z.enum(["ACTIVE", "SUSPENDED"]) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Status must be ACTIVE or SUSPENDED.",
+    });
+    return;
+  }
+
+  if (existing.status === parsed.data.status) {
+    res.json({
+      success: true,
+      message:
+        parsed.data.status === "ACTIVE"
+          ? "Organization is already active."
+          : "Organization is already stopped.",
+      data: exposeOrg(existing),
+    });
+    return;
+  }
+
+  const updated = await prisma.organization.update({
+    where: { id: existing.id },
+    data: { status: parsed.data.status },
+  });
+
+  res.json({
+    success: true,
+    message:
+      parsed.data.status === "ACTIVE"
+        ? `${existing.name} is active again. Members can sign in.`
+        : `${existing.name} has been stopped. Members cannot sign in until you re-enable it.`,
+    data: exposeOrg(updated),
+  });
+});
+
+organizationRouter.delete("/:id", requireAuth, requireSuperadmin, async (req, res) => {
+  const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Organization not found." });
+    return;
+  }
+
+  await prisma.organization.delete({ where: { id: existing.id } });
+
+  res.json({
+    success: true,
+    message: `${existing.name} and all of its data were permanently deleted.`,
+  });
+});
+
 export default organizationRouter;

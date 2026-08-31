@@ -19,8 +19,22 @@ const acceptSchema = z.object({
   lastName: z.string().min(1),
   phone: z.string().optional(),
   password: z.string().min(1),
-  colors: z.record(z.string(), z.string()),
+  colors: z.record(z.string(), z.string()).optional(),
 });
+
+const defaultInviteColors = (scheme: unknown) => {
+  const tokens = (scheme as { tokens?: Array<{ key: string; value: string; source: string }> })
+    ?.tokens;
+  const picked = Object.fromEntries(
+    (tokens ?? [])
+      .filter((token) => token.source === "picked")
+      .map((token) => [token.key, token.value]),
+  );
+  if (Object.keys(picked).length >= 3) {
+    return picked;
+  }
+  return { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" };
+};
 
 inviteRouter.get("/:token", async (req, res) => {
   const invite = await findOpenInvite(req.params.token);
@@ -39,6 +53,7 @@ inviteRouter.get("/:token", async (req, res) => {
       firstName: draft.firstName || "",
       lastName: draft.lastName || "",
       phone: draft.phone || "",
+      employeeNumber: draft.employeeNumber || "",
       passwordLoginEnabled: invite.organization.passwordLoginEnabled,
       googleLoginEnabled: invite.organization.googleLoginEnabled,
       organization: {
@@ -87,7 +102,9 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  const colorScheme = buildColorScheme(parsed.data.colors);
+  const colorScheme = buildColorScheme(
+    parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
+  );
 
   const user = await prisma.$transaction(async (tx) => {
     const current = await tx.user.findUnique({ where: { email } });

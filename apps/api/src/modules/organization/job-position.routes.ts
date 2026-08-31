@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { seedJobPositionPermissions } from "../../lib/job-position-access.js";
 import { countJobPositionDependencies } from "../../lib/org-dependencies.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -8,15 +9,19 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
+import { accessSnapshot, serializeAccessConfig } from "./serialize-access.js";
 import { JOB_POSITION_MESSAGES, validateJobPosition } from "./job-position.validation.js";
 import { jobPositionSnapshot, serializeJobPosition } from "./serialize-job-position.js";
+import { trimAccessConfigToCatalog } from "../../lib/access-catalog.js";
 
 const jobPositionRouter = Router();
 const positionRead = [
   requireAuth,
-  requireAnyPermission("structure.manage", "people.read"),
+  requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
 const positionWrite = [requireAuth, requirePermission("structure.manage")] as const;
+const positionAccessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
 
 const positionInclude = {
   department: { select: { id: true, name: true } },
@@ -55,6 +60,14 @@ const nameTaken = async (
   return Boolean(existing);
 };
 
+const enabledProductModuleIds = async (organizationId: string) => {
+  const rows = await prisma.organizationModule.findMany({
+    where: { organizationId, enabled: true },
+    select: { moduleId: true },
+  });
+  return rows.map((row) => row.moduleId);
+};
+
 jobPositionRouter.get("/", ...positionRead, async (req: AuthedRequest, res) => {
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
   const departmentId =
@@ -70,6 +83,98 @@ jobPositionRouter.get("/", ...positionRead, async (req: AuthedRequest, res) => {
   });
   res.json({ success: true, data: rows.map((row) => serializeJobPosition(row)) });
 });
+
+jobPositionRouter.get(
+  "/:positionId/access",
+  ...positionAccessAdmin,
+  async (req: AuthedRequest, res) => {
+    const position = await loadPosition(req.organizationId!, String(req.params.positionId));
+    if (!position) {
+      notFound(res);
+      return;
+    }
+    const permissions = await prisma.jobPositionPermission.findMany({
+      where: { jobPositionId: position.id },
+    });
+    const enabled = await enabledProductModuleIds(req.organizationId!);
+    res.json({
+      success: true,
+      data: {
+        position: serializeJobPosition(position),
+        ...serializeAccessConfig(permissions, undefined, enabled),
+      },
+    });
+  },
+);
+
+jobPositionRouter.put(
+  "/:positionId/access",
+  ...positionAccessAdmin,
+  async (req: AuthedRequest, res) => {
+    const position = await loadPosition(req.organizationId!, String(req.params.positionId));
+    if (!position) {
+      notFound(res);
+      return;
+    }
+    const enabled = await enabledProductModuleIds(req.organizationId!);
+    const parsed = validateAccessConfig(req.body ?? {});
+    if (!parsed.values) {
+      res.status(400).json({
+        success: false,
+        message: ACCESS_MESSAGES.fieldsInvalid,
+        fields: parsed.fields,
+      });
+      return;
+    }
+    const values = trimAccessConfigToCatalog(parsed.values, enabled);
+    const beforeRows = await prisma.jobPositionPermission.findMany({
+      where: { jobPositionId: position.id },
+    });
+    const before = serializeAccessConfig(beforeRows, undefined, enabled);
+    try {
+      const config = await prisma.$transaction(async (tx) => {
+        await tx.jobPositionPermission.deleteMany({ where: { jobPositionId: position.id } });
+        if (values.grants.length) {
+          await tx.jobPositionPermission.createMany({
+            data: values.grants.map((grant) => ({
+              jobPositionId: position.id,
+              permission: grant.permission,
+              scope: grant.scope,
+            })),
+          });
+        }
+        const updated = await tx.jobPositionPermission.findMany({
+          where: { jobPositionId: position.id },
+        });
+        const next = serializeAccessConfig(
+          updated,
+          { modules: values.modules, features: values.features },
+          enabled,
+        );
+        await writeAuditLog(tx, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user),
+          action: "JOB_POSITION_ACCESS_UPDATED",
+          entityType: "job_position",
+          entityId: position.id,
+          ...snapshotDiff(accessSnapshot(before), accessSnapshot(next)),
+        });
+        return next;
+      });
+      res.json({
+        success: true,
+        message: "Job position access updated successfully.",
+        data: {
+          position: serializeJobPosition(position),
+          ...config,
+        },
+      });
+    } catch {
+      res.status(500).json({ success: false, message: ACCESS_MESSAGES.saveFailed });
+    }
+  },
+);
 
 jobPositionRouter.get("/:positionId", ...positionRead, async (req: AuthedRequest, res) => {
   const position = await loadPosition(req.organizationId!, String(req.params.positionId));
@@ -138,6 +243,7 @@ jobPositionRouter.post("/", ...positionWrite, async (req: AuthedRequest, res) =>
         },
         include: positionInclude,
       });
+      await seedJobPositionPermissions(tx, row.id);
       const serialized = serializeJobPosition(row);
       await writeAuditLog(tx, {
         organizationId: req.organizationId!,

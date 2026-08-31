@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, getToken } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -7,13 +8,8 @@ import LoadingMark from "../ui/LoadingMark";
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
 
-export default function OrgAuditPage({
-  permissions,
-  onError,
-}: {
-  permissions: string[];
-  onError: (value: string) => void;
-}) {
+export default function OrgAuditPage({ permissions }: { permissions: string[] }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const canView = permissions.includes("audit.view");
   const canExport = permissions.includes("audit.export");
   const canManage = permissions.includes("audit.manage");
@@ -27,7 +23,6 @@ export default function OrgAuditPage({
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [retentionYears, setRetentionYears] = useState(1);
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
 
   const query = () => {
@@ -59,8 +54,8 @@ export default function OrgAuditPage({
   };
 
   useEffect(() => {
-    void load().catch((err) => onError(mapError(err, "Could not load audit trail.")));
-  }, [canView, page, module, feature, action, status]);
+    void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
+  }, [canView, page, module, feature, action, status, showError]);
 
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
@@ -71,7 +66,7 @@ export default function OrgAuditPage({
     try {
       await load();
     } catch (err) {
-      onError(mapError(err, "Could not search audit trail."));
+      showError(mapError(err, "Could not search audit trail."));
     }
   };
 
@@ -95,9 +90,9 @@ export default function OrgAuditPage({
       link.download = `audit-trail-${new Date().toISOString().slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
-      setNotice("Audit export downloaded. The export itself was logged.");
+      showSuccess("Audit export downloaded. The export itself was logged.");
     } catch (err) {
-      onError(mapError(err, "Could not export audit logs."));
+      showError(mapError(err, "Could not export audit logs."));
     }
   };
 
@@ -110,10 +105,10 @@ export default function OrgAuditPage({
           body: JSON.stringify({ retentionYears }),
         },
       );
-      setNotice(body.message);
+      showSuccess(body.message);
       await load();
     } catch (err) {
-      onError(mapError(err, "Could not update retention."));
+      showError(mapError(err, "Could not update retention."));
     }
   };
 
@@ -127,8 +122,6 @@ export default function OrgAuditPage({
           one audit service — not their own private logs.
         </p>
       </header>
-
-      {notice ? <p className="notice">{notice}</p> : null}
 
       {canManage ? (
         <section className="card">

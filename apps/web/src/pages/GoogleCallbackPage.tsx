@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { acceptSession, completeGoogleLogin } from "../lib/auth";
-import { useSnackbar } from "../lib/useSnackbar";
-import Snackbar from "../ui/Snackbar";
+import { useAppSnackbar } from "../lib/app-snackbar";
 
 export default function GoogleCallbackPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { snackbar, showError } = useSnackbar();
+  const { showError } = useAppSnackbar();
   const exchanging = useRef(false);
   const [failed, setFailed] = useState(false);
 
@@ -67,17 +66,14 @@ export default function GoogleCallbackPage() {
   }, [navigate, params, showError]);
 
   return (
-    <>
-      <Snackbar message={snackbar} />
-      <div className={`boot-screen ${failed ? "" : "is-loading"}`.trim()}>
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
-        <p>{failed ? "Google sign-in failed" : "Finishing Google sign-in"}</p>
-        {failed ? (
-          <button type="button" className="text-btn" onClick={() => navigate("/")}>
-            Back to sign in
-          </button>
-        ) : null}
-      </div>
-    </>
+    <div className={`boot-screen ${failed ? "" : "is-loading"}`.trim()}>
+      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <p>{failed ? "Google sign-in failed" : "Finishing Google sign-in"}</p>
+      {failed ? (
+        <button type="button" className="text-btn" onClick={() => navigate("/")}>
+          Back to sign in
+        </button>
+      ) : null}
+    </div>
   );
 }

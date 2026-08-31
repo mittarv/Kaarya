@@ -12,6 +12,7 @@ type Props = {
   title: string;
   subtitle: string;
   productLabel?: string;
+  titleWrap?: boolean;
   headerAction?: HeaderAction;
   footer?: ReactNode;
   children: ReactNode;
@@ -21,6 +22,7 @@ export default function AuthScreen({
   title,
   subtitle,
   productLabel = "HRMS",
+  titleWrap = false,
   headerAction,
   footer,
   children,
@@ -43,7 +45,7 @@ export default function AuthScreen({
       </header>
 
       <main className="auth-screen-main">
-        <div className="auth-screen-copy">
+        <div className={`auth-screen-copy${titleWrap ? " is-wrap" : ""}`}>
           <h1>{title}</h1>
           <p className="auth-screen-subtitle">{subtitle}</p>
         </div>

@@ -2,17 +2,18 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import { PersonAvatar } from "../ui/PersonAvatar";
 
 type Props = {
   personId?: string;
   inviteId?: string;
   permissions: string[];
-  onError: (value: string) => void;
 };
 
 const blank = (value: string | null | undefined) => value || "";
@@ -20,14 +21,14 @@ const blank = (value: string | null | undefined) => value || "";
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
-export default function OrgEmployeePage({ personId, inviteId, permissions, onError }: Props) {
+export default function OrgEmployeePage({ personId, inviteId, permissions }: Props) {
+  const { showError, showSuccess } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
-  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const path = personPath(inviteId, personId);
@@ -45,9 +46,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
 
   useEffect(() => {
     void load().catch((err) =>
-      onError(err instanceof Error ? err.message : "Could not load this person."),
+      showError(err instanceof Error ? err.message : "Could not load this person."),
     );
-  }, [personId, inviteId, onError]);
+  }, [personId, inviteId, showError]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -62,7 +63,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           lastName: form.lastName,
           phone: form.phone || null,
           employeeNumber: form.employeeNumber || null,
-          roleSlug: form.roleSlug,
+          roleSlug: isAdmin ? form.roleSlug : undefined,
+          jobPositionId: isAdmin ? undefined : form.jobPositionId || null,
           departmentId: form.departmentId || null,
           designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
@@ -89,21 +91,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
       });
       setPerson(body.data);
       setForm(formFrom(body.data));
-      setNotice(body.message);
+      showSuccess(body.message);
     } finally {
       setSaving(false);
     }
-  }, onError);
+  }, showError);
 
   if (!person) {
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
 
   const displayName = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
-  const roleChoices = [
-    { slug: person.roleSlug, name: person.roleName },
-    ...(options?.roles.filter((role) => role.slug !== person.roleSlug) ?? []),
-  ];
+  const isAdmin = person.roleSlug === "org_admin";
+  const positionOptions = (options?.jobPositions ?? []).filter(
+    (row) => !form.departmentId || row.departmentId === form.departmentId,
+  );
+  const selectedPosition = options?.jobPositions.find((row) => row.id === form.jobPositionId);
+  if (selectedPosition && !positionOptions.some((row) => row.id === selectedPosition.id)) {
+    positionOptions.unshift(selectedPosition);
+  }
   const titleOptions = (options?.designations ?? []).filter(
     (row) => !form.departmentId || !row.departmentId || row.departmentId === form.departmentId,
   );
@@ -114,18 +120,30 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
 
   return (
     <div className="org-stack">
-      <header className="app-hero">
+      <header className="app-hero person-hero">
         <p className="eyebrow">
           <Link to={peoplePath}>People</Link>
         </p>
-        <h1>{displayName}</h1>
-        <p className="lede">
-          {pending
-            ? "Pending invite · inviter sets name, employee ID, role, and department. Personal details are filled after login · "
-            : ""}
-          {person.employeeNumber || "No employee ID yet"} · {person.roleName}
-          {person.department ? ` · ${person.department.name}` : ""}
-        </p>
+        <div className="person-hero-row">
+          <PersonAvatar
+            firstName={person.firstName}
+            lastName={person.lastName}
+            email={person.email}
+            avatarUrl={person.avatarUrl}
+            size="lg"
+          />
+          <div>
+            <h1>{displayName}</h1>
+            <p className="lede">
+              {pending
+                ? "Inviter sets name, employee ID, department, and job position. Personal details are filled after login · "
+                : ""}
+              {person.employeeNumber || "No employee ID yet"} ·{" "}
+              {person.jobPosition?.name || person.roleName}
+              {person.department ? ` · ${person.department.name}` : ""}
+            </p>
+          </div>
+        </div>
       </header>
 
       <form className="card" onSubmit={onSave}>
@@ -133,8 +151,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Inviter sets name, employee ID, department, and system access role. What they can open comes from Access."
-              : "Employee ID, name, department, job role, and system access role. What they can open comes from Access."}
+              ? "Inviter sets name, employee ID, department, and job position. Access comes from that position."
+              : "Employee ID, name, department, job position, and optional job role title."}
           </p>
         </div>
         <div className="grid-2">
@@ -180,21 +198,29 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           </label>
         </div>
         <div className="grid-2">
-          <label>
-            System access role
-            <select
-              value={form.roleSlug}
-              onChange={(e) => set("roleSlug", e.target.value)}
-              disabled={!canEdit}
-              required
-            >
-              {roleChoices.map((role) => (
-                <option key={role.slug} value={role.slug}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {isAdmin ? (
+            <label>
+              Access
+              <input value="Admin (full access)" disabled />
+            </label>
+          ) : (
+            <label>
+              Job position
+              <select
+                value={form.jobPositionId}
+                onChange={(e) => set("jobPositionId", e.target.value)}
+                disabled={!canEdit}
+                required={pending}
+              >
+                <option value="">{pending ? "Select job position" : "Unassigned"}</option>
+                {positionOptions.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Department
             <select
@@ -202,11 +228,17 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
               onChange={(e) => {
                 const departmentId = e.target.value;
                 const current = options?.designations.find((row) => row.id === form.designationId);
+                const currentPosition = options?.jobPositions.find(
+                  (row) => row.id === form.jobPositionId,
+                );
                 const keep = !current?.departmentId || current.departmentId === departmentId;
+                const keepPosition =
+                  !currentPosition?.departmentId || currentPosition.departmentId === departmentId;
                 setForm((prev) => ({
                   ...prev,
                   departmentId,
                   designationId: keep ? prev.designationId : "",
+                  jobPositionId: keepPosition ? prev.jobPositionId : "",
                 }));
               }}
               disabled={!canEdit}
@@ -481,8 +513,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onErr
           </form>
         </>
       ) : null}
-
-      {notice ? <p className="notice">{notice}</p> : null}
     </div>
   );
 }
@@ -496,6 +526,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     employeeNumber: blank(person.employeeNumber),
     roleSlug: person.roleSlug,
     departmentId: blank(person.departmentId),
+    jobPositionId: blank(person.jobPositionId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
     employmentType: blank(person.employmentType),

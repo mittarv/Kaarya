@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { logout, readUser } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
+import { PersonAvatar } from "./PersonAvatar";
 import {
   applyThemePreference,
   readThemePreference,
@@ -36,6 +37,7 @@ type Props = {
   orgName: string;
   logoUrl?: string | null;
   userName?: string;
+  userRole?: string;
   nav?: OrgNavItem[];
   mySpace?: NavigationItem | null;
   orgBase?: string;
@@ -129,6 +131,7 @@ export default function OrgShell({
   orgName,
   logoUrl,
   userName,
+  userRole,
   nav = [],
   mySpace,
   orgBase = "",
@@ -152,12 +155,14 @@ export default function OrgShell({
             end: true,
             group: "space",
           },
-          ...(mySpace.children ?? []).map((child) => ({
-            id: child.id,
-            to: child.to,
-            name: displayName(child.id, child.name),
-            group: groupFor(child.id, child.to, orgBase),
-          })),
+          ...(mySpace.children ?? [])
+            .filter((child) => child.id !== "my_profile")
+            .map((child) => ({
+              id: child.id,
+              to: child.to,
+              name: displayName(child.id, child.name),
+              group: groupFor(child.id, child.to, orgBase),
+            })),
         ]
       : [];
     const fromNav: SidebarLink[] = nav.map((item) => ({
@@ -218,13 +223,7 @@ export default function OrgShell({
     applyColorScheme(user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme);
   };
 
-  const initials =
-    userName
-      ?.split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() || "")
-      .join("") || "U";
+  const sessionUser = readUser();
 
   return (
     <div className={`workspace ${mobileOpen ? "is-nav-open" : ""}`}>
@@ -316,21 +315,6 @@ export default function OrgShell({
             >
               <Menu size={16} strokeWidth={2.2} />
             </button>
-            <div className="workspace-topbar-org">
-              {logoUrl ? (
-                <img className="workspace-topbar-logo" src={logoUrl} alt="" />
-              ) : (
-                <span className="workspace-topbar-mark" aria-hidden>
-                  {orgName
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((part) => part[0]?.toUpperCase() || "")
-                    .join("") || "ORG"}
-                </span>
-              )}
-              <strong title={orgName}>{orgName}</strong>
-            </div>
           </div>
 
           <div className="workspace-topbar-actions">
@@ -346,17 +330,29 @@ export default function OrgShell({
             <NavLink
               to={profilePath}
               className="workspace-user"
-              title={userName ? `${userName} · Profile` : "Profile"}
+              title={
+                userName ? `${userName}${userRole ? ` · ${userRole}` : ""} · Profile` : "Profile"
+              }
               onClick={(event) => {
                 if (onNavigate && !onNavigate(profilePath)) {
                   event.preventDefault();
                 }
               }}
             >
-              <span className="workspace-avatar" aria-hidden>
-                {initials}
-              </span>
-              {userName ? <span className="workspace-user-name">{userName}</span> : null}
+              <PersonAvatar
+                firstName={sessionUser?.firstName}
+                lastName={sessionUser?.lastName}
+                email={sessionUser?.email}
+                avatarUrl={sessionUser?.avatarUrl}
+                size="sm"
+                className="workspace-avatar"
+              />
+              {userName ? (
+                <span className="workspace-user-meta">
+                  <span className="workspace-user-name">{userName}</span>
+                  {userRole ? <span className="workspace-user-role">{userRole}</span> : null}
+                </span>
+              ) : null}
             </NavLink>
             <button
               type="button"
@@ -364,7 +360,7 @@ export default function OrgShell({
               onClick={() =>
                 go("/", () => {
                   logout();
-                  navigate("/");
+                  navigate("/", { replace: true });
                 })
               }
             >
