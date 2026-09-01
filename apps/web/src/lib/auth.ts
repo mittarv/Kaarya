@@ -1,6 +1,6 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
-import { applyColorScheme, resetInstanceTheme } from "./colors";
+import { applyColorScheme, resetInstanceTheme, type ColorScheme } from "./colors";
 import { godPath } from "./paths";
 import { orgSlugFromUser, userOrgPath } from "./org-routes";
 
@@ -106,9 +106,12 @@ export const homePath = (user: User) => {
 
 export { orgSlugFromUser, userOrgPath };
 
+export const workspaceScheme = (user?: User | null): ColorScheme | null =>
+  user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
+
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme || user.memberships?.[0]?.organization.colorScheme);
+  applyColorScheme(workspaceScheme(user));
   return homePath(user);
 };
 
@@ -117,6 +120,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
   if (!user?.memberships?.[0]) return;
   const next: User = {
     ...user,
+    ...(partial.colorScheme ? { colorScheme: partial.colorScheme } : {}),
     memberships: user.memberships.map((membership, index) =>
       index === 0
         ? { ...membership, organization: { ...membership.organization, ...partial } }
@@ -131,7 +135,7 @@ export const refreshSession = async () => {
   const me = await loadMe();
   if (token && me) {
     saveSession(token, me);
-    applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+    applyColorScheme(workspaceScheme(me));
   }
   return me;
 };

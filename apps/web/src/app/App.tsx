@@ -8,10 +8,12 @@ import {
   readUser,
   saveSession,
   userOrgPath,
+  workspaceScheme,
 } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
 import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
+import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
@@ -35,17 +37,8 @@ export default function App() {
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
-    const onThemeChange = () => {
-      const user = readUser();
-      const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
-      if (scheme) {
-        applyColorScheme(scheme);
-      } else {
-        resetInstanceTheme();
-      }
-    };
+    initTheme();
     const onAuthChange = () => setAuthTick((value) => value + 1);
-    window.addEventListener("hrms-theme-change", onThemeChange);
     window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
@@ -54,7 +47,7 @@ export default function App() {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+            applyColorScheme(workspaceScheme(me));
           } else {
             resetInstanceTheme();
           }
@@ -65,7 +58,6 @@ export default function App() {
     };
     void boot();
     return () => {
-      window.removeEventListener("hrms-theme-change", onThemeChange);
       window.removeEventListener("hrms-auth-change", onAuthChange);
     };
   }, []);

@@ -317,14 +317,14 @@ export default function OrgJobPositionsPage({
                               <div className="row-actions">
                                 <button
                                   type="button"
-                                  className="text-btn"
+                                  className="text-btn is-edit"
                                   onClick={() => void openEdit(row, department)}
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
-                                  className="text-btn"
+                                  className="text-btn is-danger"
                                   onClick={() => openRemove(row)}
                                 >
                                   Remove

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { shortDisplayName } from "../lib/display-name";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -42,8 +44,14 @@ const snapshot = (form: DepartmentForm) =>
     headEmployeeId: form.headEmployeeId,
   });
 
-const headLabel = (head: DepartmentHead) =>
-  head.title ? `${head.name} — ${head.title}` : head.name;
+const headLabel = (head: DepartmentHead) => {
+  const name = shortDisplayName(
+    head.name,
+    readUser()?.memberships?.[0]?.organization.name,
+    head.name,
+  );
+  return head.title ? `${name} — ${head.title}` : name;
+};
 
 const mapError = (err: unknown, fallback: string) => {
   if (err instanceof ApiError) {
@@ -382,12 +390,16 @@ export default function OrgDepartmentsPage({
                       <div className="row-actions">
                         <button
                           type="button"
-                          className="text-btn"
+                          className="text-btn is-edit"
                           onClick={() => void openEdit(row)}
                         >
                           Edit
                         </button>
-                        <button type="button" className="text-btn" onClick={() => openRemove(row)}>
+                        <button
+                          type="button"
+                          className="text-btn is-danger"
+                          onClick={() => openRemove(row)}
+                        >
                           Remove
                         </button>
                       </div>

@@ -1,10 +1,12 @@
+import { reapplyColorScheme } from "./colors";
+
 export type ThemePreference = "light" | "dark";
 
 const STORAGE_KEY = "hrms_theme";
 
 export const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; hint: string }> = [
-  { id: "light", label: "Light", hint: "White background and light appearance." },
-  { id: "dark", label: "Dark", hint: "Dark background and reduced glare." },
+  { id: "light", label: "Light", hint: "Bright and easy to read." },
+  { id: "dark", label: "Dark", hint: "Low glare for night use." },
 ];
 
 export const readThemePreference = (): ThemePreference => {
@@ -32,6 +34,7 @@ export const applyThemePreference = (preference: ThemePreference) => {
   localStorage.setItem(STORAGE_KEY, resolved);
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themePref = resolved;
+  reapplyColorScheme();
   window.dispatchEvent(
     new CustomEvent("hrms-theme-change", { detail: { preference: resolved, resolved } }),
   );
