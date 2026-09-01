@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import { shortDisplayName } from "../lib/display-name";
+import { rewriteNavRoute } from "../lib/org-routes";
 import type { AdminOverview } from "../lib/types";
 import Button from "../ui/Button";
 
@@ -22,29 +26,24 @@ const relativeTime = (iso: string) => {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 };
 
-type Props = {
-  onError: (message: string) => void;
-};
-
-export default function OrgOverviewPage({ onError }: Props) {
+export default function OrgOverviewPage() {
+  const { showError } = useAppSnackbar();
+  const slug = orgSlugFromUser(readUser());
+  const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadError("");
     try {
       const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
       setData(body.data);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
-      setLoadError(message);
-      onError(message);
+      showError(err instanceof Error ? err.message : "Unable to load dashboard data.");
     } finally {
       setLoading(false);
     }
-  }, [onError]);
+  }, [showError]);
 
   useEffect(() => {
     void load();
@@ -57,7 +56,8 @@ export default function OrgOverviewPage({ onError }: Props) {
       <header className="app-hero">
         <p className="eyebrow">Admin Overview</p>
         <h1>
-          {greetingFor()}, {data?.greetingName || "Admin"}
+          {greetingFor()},{" "}
+          {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
         </h1>
         <p className="lede">
           A quick snapshot of people, recent activity, pending work, and integration health for this
@@ -70,21 +70,12 @@ export default function OrgOverviewPage({ onError }: Props) {
         </div>
       </header>
 
-      {loadError ? (
-        <section className="card overview-global-error">
-          <p className="error">{loadError}</p>
-          <Button type="button" onClick={() => void load()}>
-            Retry
-          </Button>
-        </section>
-      ) : null}
-
       <section className="overview-grid" aria-busy={loading}>
         <OverviewCard
           title="Total Users"
           loading={loading}
           available={cards?.totalUsers.available !== false}
-          href={cards?.totalUsers.available ? cards.totalUsers.href : undefined}
+          href={cards?.totalUsers.available ? orgRoute(cards.totalUsers.href) : undefined}
           actionLabel="View people"
           attention={false}
         >
@@ -114,7 +105,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Activity Logs"
           loading={loading}
           available={cards?.activityLogs.available !== false}
-          href={cards?.activityLogs.available ? cards.activityLogs.href : undefined}
+          href={cards?.activityLogs.available ? orgRoute(cards.activityLogs.href) : undefined}
           actionLabel="View all"
           attention={false}
         >
@@ -147,7 +138,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="System Updates"
           loading={loading}
           available
-          href={cards?.systemUpdates.href}
+          href={orgRoute(cards?.systemUpdates.href)}
           actionLabel="View all"
           attention={false}
         >
@@ -167,22 +158,27 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Pending Actions"
           loading={loading}
           available
-          href={cards?.pendingActions.href}
-          actionLabel="View actions"
+          href={orgRoute(cards?.pendingActions.href)}
+          actionLabel={
+            cards?.pendingActions.setupComplete === false ? "Continue setup" : "View actions"
+          }
           attention={(cards?.pendingActions.count ?? 0) > 0}
         >
           {(cards?.pendingActions.count ?? 0) === 0 ? (
-            <p className="hint">You&apos;re all caught up.</p>
+            <p className="hint">Setup is complete. You&apos;re all caught up.</p>
           ) : (
             <>
               <p className="overview-metric">{cards?.pendingActions.count}</p>
-              <p className="overview-support">Actions require your attention</p>
+              <p className="overview-support">Setup or configuration steps still open</p>
               {cards?.pendingActions.breakdown?.length ? (
                 <ul className="overview-breakdown">
                   {cards.pendingActions.breakdown.map((row) => (
                     <li key={row.label}>
-                      <span>{row.label}</span>
-                      <strong>{row.count}</strong>
+                      {row.href ? (
+                        <Link to={orgRoute(row.href) || "#"}>{row.label}</Link>
+                      ) : (
+                        <span>{row.label}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -196,7 +192,9 @@ export default function OrgOverviewPage({ onError }: Props) {
           loading={loading}
           available={cards?.pendingAccessRequests.available !== false}
           href={
-            cards?.pendingAccessRequests.available ? cards.pendingAccessRequests.href : undefined
+            cards?.pendingAccessRequests.available
+              ? orgRoute(cards.pendingAccessRequests.href)
+              : undefined
           }
           actionLabel="Review requests"
           attention={
@@ -222,7 +220,7 @@ export default function OrgOverviewPage({ onError }: Props) {
           title="Integration Status"
           loading={loading}
           available={cards?.integrations.available !== false}
-          href={cards?.integrations.available ? cards.integrations.href : undefined}
+          href={cards?.integrations.available ? orgRoute(cards.integrations.href) : undefined}
           actionLabel="View integrations"
           attention={
             Boolean(cards?.integrations.available) &&

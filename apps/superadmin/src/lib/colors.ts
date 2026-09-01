@@ -17,6 +17,8 @@ export type ColorScheme = {
 };
 
 const HEX = /^#([0-9a-fA-F]{6})$/;
+const LIGHT_INK = "#0f172a";
+const DARK_INK = "#f8fafc";
 const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
 
 const hexToRgb = (hex: string) => {
@@ -44,11 +46,26 @@ const mix = (hex: string, other: string, amount: number) => {
   );
 };
 
-export const deriveSurface = (primary: string) =>
-  luminance(primary) > 0.55 ? mix(primary, "#0f172a", 0.14) : mix(primary, "#ffffff", 0.9);
+const isLight = (hex: string) => luminance(hex) > 0.55;
 
-export const inkFor = (background: string) =>
-  luminance(background) > 0.55 ? "#0f172a" : "#f8fafc";
+const ensureAppearance = (hex: string, dark: boolean) => {
+  if (dark && isLight(hex)) return mix("#0f172a", hex, 0.22);
+  if (!dark && !isLight(hex)) return mix(hex, "#ffffff", 0.88);
+  return hex;
+};
+
+const readableOn = (hex: string, dark: boolean) => {
+  if (dark && !isLight(hex)) return mix(hex, "#ffffff", 0.42);
+  if (!dark && isLight(hex)) return mix(hex, LIGHT_INK, 0.45);
+  return hex;
+};
+
+const mutedOn = (surface: string) => mix(inkFor(surface), surface, isLight(surface) ? 0.34 : 0.28);
+
+export const deriveSurface = (primary: string) =>
+  isLight(primary) ? mix(primary, "#0f172a", 0.14) : mix(primary, "#ffffff", 0.9);
+
+export const inkFor = (background: string) => (isLight(background) ? LIGHT_INK : DARK_INK);
 
 export const liveScheme = (
   picked: Record<string, string>,
@@ -78,10 +95,24 @@ export const resetInstanceTheme = () => {
     "bg",
     "surface",
     "text",
+    "ink",
     "muted",
+    "line",
     "accent",
     "primary",
     "on-primary",
+    "on-surface",
+    "link",
+    "eyebrow",
+    "heading-accent",
+    "focus",
+    "navy",
+    "navy-deep",
+    "teal",
+    "teal-deep",
+    "magenta",
+    "cream",
+    "muted-ink",
     "color-primary",
     "color-secondary",
     "color-accent",
@@ -89,23 +120,55 @@ export const resetInstanceTheme = () => {
   ].forEach((key) => root.style.removeProperty(`--${key}`));
 };
 
+const applySemanticTokens = (primary: string, accent: string, dark: boolean) => {
+  const root = document.documentElement;
+  const linkBase = luminance(accent) > 0.42 ? accent : mix(accent, primary, 0.35);
+  root.style.setProperty("--link", readableOn(linkBase, dark));
+  root.style.setProperty("--eyebrow", readableOn(accent, dark));
+  root.style.setProperty("--heading-accent", readableOn(primary, dark));
+  root.style.setProperty("--focus", accent);
+};
+
 export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
   const root = document.documentElement;
   if (!scheme?.tokens?.length) {
+    resetInstanceTheme();
     return;
   }
   for (const token of scheme.tokens) {
     root.style.setProperty(`--color-${token.key}`, token.value);
   }
   const primary = scheme.tokens.find((token) => token.key === "primary")?.value || "#0f766e";
-  const surface =
-    scheme.tokens.find((token) => token.key === "surface")?.value || deriveSurface(primary);
+  const secondary = scheme.tokens.find((token) => token.key === "secondary")?.value || primary;
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
-  root.style.setProperty("--bg", mix(surface, "#0f172a", 0.35));
+  const dark = root.dataset.theme === "dark";
+  const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
+  const surface = ensureAppearance(
+    pickedSurface || (dark ? mix("#0f172a", primary, 0.22) : deriveSurface(primary)),
+    dark,
+  );
+  const bg = dark ? mix("#020617", primary, 0.28) : mix(surface, primary, 0.18);
+  const ink = inkFor(surface);
+  const navy = isLight(primary) ? mix(primary, LIGHT_INK, 0.5) : primary;
+  root.style.setProperty("--bg", bg);
   root.style.setProperty("--surface", surface);
-  root.style.setProperty("--text", inkFor(surface));
-  root.style.setProperty("--muted", mix(inkFor(surface), surface, 0.45));
+  root.style.setProperty("--text", ink);
+  root.style.setProperty("--ink", ink);
+  root.style.setProperty("--on-surface", ink);
+  root.style.setProperty("--muted", mutedOn(surface));
+  root.style.setProperty("--muted-ink", mutedOn(surface));
+  root.style.setProperty(
+    "--line",
+    dark ? mix("#1e293b", primary, 0.28) : mix(surface, LIGHT_INK, 0.16),
+  );
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--primary", primary);
   root.style.setProperty("--on-primary", inkFor(primary));
+  root.style.setProperty("--navy", navy);
+  root.style.setProperty("--navy-deep", mix(navy, LIGHT_INK, 0.18));
+  root.style.setProperty("--teal", accent);
+  root.style.setProperty("--teal-deep", readableOn(accent, dark));
+  root.style.setProperty("--magenta", secondary);
+  root.style.setProperty("--cream", surface);
+  applySemanticTokens(primary, accent, dark);
 };

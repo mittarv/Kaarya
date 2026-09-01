@@ -1,6 +1,7 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
 import { applyColorScheme } from "./colors";
+import { orgPath } from "./paths";
 
 export { getToken, clearToken };
 
@@ -82,15 +83,19 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
+export const orgSlugFromUser = (user: User | null | undefined) =>
+  user?.memberships?.[0]?.organization.slug ?? "";
+
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
     return "/platform";
   }
+  const slug = orgSlugFromUser(user);
   const membership = user.memberships?.[0];
   if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return "/app/onboard";
+    return orgPath(slug, "onboard");
   }
-  return "/app";
+  return orgPath(slug);
 };
 
 export const acceptSession = (token: string, user: User) => {

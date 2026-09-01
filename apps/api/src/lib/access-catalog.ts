@@ -226,6 +226,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
   {
+    id: "structure.view",
+    featureId: "org_structure",
+    name: "View",
+    action: "view",
+    locked: false,
+  },
+  {
     id: "structure.manage",
     featureId: "org_structure",
     name: "Edit",
@@ -379,6 +386,19 @@ export const LOCKED_PERMISSION_IDS = ACCESS_PERMISSIONS.filter((row) => row.lock
   (row) => row.id,
 );
 
+/** Features with a working screen in apps/web. Placeholder routes stay out of UAM and nav. */
+export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
+  "my_space_home",
+  "my_profile",
+  "people_directory",
+  "org_structure",
+  "admin_overview",
+  "company_profile",
+  "access_permissions",
+  "audit_trail",
+  "org_settings",
+]);
+
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));
 const featureById = new Map(ACCESS_FEATURES.map((row) => [row.id, row]));
 const permissionById = new Map(ACCESS_PERMISSIONS.map((row) => [row.id, row]));
@@ -440,13 +460,43 @@ export type NavigationItem = {
   children?: Array<{ id: string; name: string; to: string }>;
 };
 
+export type AccessConfigShape = {
+  modules: string[];
+  features: string[];
+  permissions: string[];
+  grants: Array<{ permission: string; scope: AccessScope }>;
+};
+
+export const trimAccessConfigToCatalog = (
+  config: AccessConfigShape,
+  enabledProductModuleIds: string[],
+): AccessConfigShape => {
+  const catalog = catalogForEnabledModules(enabledProductModuleIds);
+  const moduleIds = new Set(catalog.modules.map((row) => row.id));
+  const featureIds = new Set(catalog.features.map((row) => row.id));
+  const permissionIds = new Set(catalog.permissions.map((row) => row.id));
+  const grants = config.grants.filter((row) => permissionIds.has(row.permission));
+  return {
+    modules: config.modules.filter((id) => moduleIds.has(id)),
+    features: config.features.filter((id) => featureIds.has(id)),
+    permissions: config.permissions.filter((id) => permissionIds.has(id)),
+    grants,
+  };
+};
+
 export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const enabled = new Set(enabledProductModuleIds);
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
-  const features = ACCESS_FEATURES.filter(
-    (feature) => feature.locked || productOk(feature.productModuleId),
-  );
+  const features = ACCESS_FEATURES.filter((feature) => {
+    if (feature.locked) {
+      return true;
+    }
+    if (!SHIPPED_ACCESS_FEATURE_IDS.has(feature.id)) {
+      return false;
+    }
+    return productOk(feature.productModuleId);
+  });
   const featureIds = new Set(features.map((row) => row.id));
   const moduleIds = new Set(features.map((row) => row.moduleId));
   const modules = ACCESS_MODULES.filter((module) => module.locked || moduleIds.has(module.id));
@@ -503,7 +553,7 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home")
+      .filter((feature) => feature.id !== "my_space_home" && feature.id !== "my_profile")
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {

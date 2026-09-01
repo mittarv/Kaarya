@@ -16,6 +16,7 @@ import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { registerAdmin } from "./register.js";
 import { serializeUser } from "./serialize-user.js";
+import { organizationStatusMessage } from "../../lib/org-status.js";
 
 const identityRouter = Router();
 
@@ -79,6 +80,11 @@ identityRouter.post("/methods", async (req, res) => {
 
   const membership = user?.memberships[0];
   if (membership) {
+    const blockedMessage = organizationStatusMessage(membership.organization.status);
+    if (blockedMessage) {
+      res.status(403).json({ success: false, message: blockedMessage });
+      return;
+    }
     res.json({
       success: true,
       data: {
@@ -131,6 +137,11 @@ identityRouter.post("/login", async (req, res) => {
 
   if (!user.isPlatformSuperadmin) {
     const org = user.memberships[0]?.organization;
+    const blockedMessage = org ? organizationStatusMessage(org.status) : null;
+    if (blockedMessage) {
+      res.status(403).json({ success: false, message: blockedMessage });
+      return;
+    }
     if (!org?.passwordLoginEnabled) {
       res.status(403).json({
         success: false,
@@ -174,6 +185,11 @@ identityRouter.get("/google/start", async (req, res) => {
       .json({ success: false, message: "Google sign-in is not enabled for this organization." });
     return;
   }
+  const blockedMessage = organizationStatusMessage(org.status);
+  if (blockedMessage) {
+    res.status(403).json({ success: false, message: blockedMessage });
+    return;
+  }
 
   const state = signGoogleState({ orgId: org.id, inviteToken });
   res.json({
@@ -205,6 +221,11 @@ identityRouter.post("/google", async (req, res) => {
     res
       .status(400)
       .json({ success: false, message: "Google sign-in is not enabled for this organization." });
+    return;
+  }
+  const blockedMessage = organizationStatusMessage(org.status);
+  if (blockedMessage) {
+    res.status(403).json({ success: false, message: blockedMessage });
     return;
   }
 
@@ -276,8 +297,16 @@ identityRouter.post("/google", async (req, res) => {
           passwordHash: null,
           firstName: profile.firstName,
           lastName: profile.lastName,
+          avatarUrl: profile.picture,
         },
       }));
+
+    if (existing && profile.picture) {
+      await tx.user.update({
+        where: { id: existing.id },
+        data: { avatarUrl: profile.picture },
+      });
+    }
 
     if (invite) {
       await provisionMembership(tx, {

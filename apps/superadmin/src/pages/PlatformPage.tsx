@@ -58,6 +58,9 @@ export default function PlatformPage() {
   const [guide, setGuide] = useState<"smtp" | "google" | null>(null);
   const [editing, setEditing] = useState<OrgRow | null>(null);
   const [editAuth, setEditAuth] = useState<AuthMethodValue>(emptyAuth());
+  const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [smtp, setSmtp] = useState<SmtpForm>({
     host: "smtp.gmail.com",
     port: "587",
@@ -173,6 +176,67 @@ export default function PlatformPage() {
     await loadOrgs();
   }, setError);
 
+  const onStopOrg = async () => {
+    if (!confirmStop) return;
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${confirmStop.id}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status: "SUSPENDED" }),
+        },
+      );
+      setNotice(body.message);
+      setConfirmStop(null);
+      await loadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not stop organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const onEnableOrg = async (org: OrgRow) => {
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${org.id}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status: "ACTIVE" }),
+        },
+      );
+      setNotice(body.message);
+      await loadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const onDeleteOrg = async () => {
+    if (!confirmDelete) return;
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${confirmDelete.id}`,
+        { method: "DELETE" },
+      );
+      setNotice(body.message);
+      setConfirmDelete(null);
+      await loadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const toggleModule = (module: HrmsModule, enabled: boolean) => {
     if (module.core) return;
     setForm((current) => ({
@@ -183,7 +247,13 @@ export default function PlatformPage() {
     }));
   };
 
-  const authLabel = (org: OrgRow) => {
+  const orgStatusLabel = (status: string) => {
+    if (status === "SUSPENDED") return "Stopped";
+    if (status === "INACTIVE") return "Inactive";
+    return "Active";
+  };
+
+  const authLabelForOrg = (org: OrgRow) => {
     if (org.googleLoginEnabled && org.passwordLoginEnabled) return "Google + password";
     if (org.googleLoginEnabled) return "Google only";
     return "Email & password";
@@ -327,10 +397,12 @@ export default function PlatformPage() {
                     <div className="tenant-copy">
                       <div className="tenant-title">
                         <h3>{org.name}</h3>
-                        <span className={`status-pill is-${org.status.toLowerCase()}`}>
-                          {org.status.toLowerCase()}
+                        <span
+                          className={`status-pill${org.status !== "ACTIVE" ? " is-suspended" : ""}`}
+                        >
+                          {orgStatusLabel(org.status)}
                         </span>
-                        <span className="status-pill">{authLabel(org)}</span>
+                        <span className="status-pill">{authLabelForOrg(org)}</span>
                       </div>
                       <p className="tenant-meta">
                         <span>{org.subdomain}</span>
@@ -349,21 +421,51 @@ export default function PlatformPage() {
                             <span key={module.id}>{module.name}</span>
                           ))}
                       </div>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => {
-                          setEditing(org);
-                          setEditAuth({
-                            passwordLoginEnabled: org.passwordLoginEnabled !== false,
-                            googleLoginEnabled: Boolean(org.googleLoginEnabled),
-                            googleClientId: org.googleClientId || "",
-                            googleClientSecret: "",
-                          });
-                        }}
-                      >
-                        Edit sign-in methods
-                      </button>
+                      <div className="tenant-actions">
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            setEditing(org);
+                            setEditAuth({
+                              passwordLoginEnabled: org.passwordLoginEnabled !== false,
+                              googleLoginEnabled: Boolean(org.googleLoginEnabled),
+                              googleClientId: org.googleClientId || "",
+                              googleClientSecret: "",
+                            });
+                          }}
+                        >
+                          Edit sign-in
+                        </button>
+                        {org.status === "ACTIVE" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={actionBusy}
+                            onClick={() => setConfirmStop(org)}
+                          >
+                            Stop
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={actionBusy}
+                            onClick={() => void onEnableOrg(org)}
+                          >
+                            Re-enable
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="tenant-action-danger"
+                          disabled={actionBusy}
+                          onClick={() => setConfirmDelete(org)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
                     </div>
                   </li>
                 );
@@ -473,6 +575,55 @@ export default function PlatformPage() {
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUri={redirectUri} />
+        </GuideModal>
+      ) : null}
+
+      {confirmStop ? (
+        <GuideModal
+          title={`Stop ${confirmStop.name}?`}
+          onClose={() => setConfirmStop(null)}
+          confirmLabel={null}
+        >
+          <p>
+            Members will not be able to sign in or use this organization until you re-enable it.
+            Data is kept on the instance.
+          </p>
+          {error ? <p className="error">{error}</p> : null}
+          <div className="hero-actions">
+            <Button type="button" variant="ghost" onClick={() => setConfirmStop(null)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={actionBusy} onClick={() => void onStopOrg()}>
+              {actionBusy ? "Stopping…" : "Stop organization"}
+            </Button>
+          </div>
+        </GuideModal>
+      ) : null}
+
+      {confirmDelete ? (
+        <GuideModal
+          title={`Delete ${confirmDelete.name}?`}
+          onClose={() => setConfirmDelete(null)}
+          confirmLabel={null}
+        >
+          <p>
+            This permanently removes the organization, all members, departments, and records. This
+            cannot be undone.
+          </p>
+          {error ? <p className="error">{error}</p> : null}
+          <div className="hero-actions">
+            <Button type="button" variant="ghost" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="tenant-action-danger"
+              disabled={actionBusy}
+              onClick={() => void onDeleteOrg()}
+            >
+              {actionBusy ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </div>
         </GuideModal>
       ) : null}
     </AppShell>

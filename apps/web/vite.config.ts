@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 
 const port = Number(process.env.WEB_PORT ?? 3000);
 const apiPort = Number(process.env.API_PORT ?? 4000);
+const superadminPort = Number(process.env.SUPERADMIN_PORT ?? 3001);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -14,10 +15,12 @@ export default defineConfig({
     },
   },
   server: {
-    host: "127.0.0.1",
+    host: true,
     port,
     strictPort: true,
+    allowedHosts: [".ngrok-free.app", ".ngrok.io", ".ngrok.app"],
     proxy: {
+      "/god": { target: `http://127.0.0.1:${superadminPort}`, changeOrigin: true },
       "/api": { target: `http://localhost:${apiPort}`, changeOrigin: true },
       "/uploads": { target: `http://localhost:${apiPort}`, changeOrigin: true },
     },

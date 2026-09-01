@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getToken, loadMe, readUser, saveSession } from "@/lib/auth";
+import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { applyColorScheme } from "@/lib/colors";
+import { orgPath } from "@/lib/paths";
 import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
 import PlatformPage from "@/pages/PlatformPage";
 import SetupPage from "@/pages/SetupPage";
-
-const ORG_APP_URL = import.meta.env.VITE_ORG_APP_URL || "http://localhost:3000";
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -47,7 +46,7 @@ export default function App() {
   const sessionUser = readUser();
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/god">
       <Routes>
         <Route
           path="/"
@@ -92,8 +91,9 @@ function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolea
     return <Navigate to={setupDone ? "/login" : "/"} replace />;
   }
   if (!user.isPlatformSuperadmin) {
-    window.location.href = ORG_APP_URL;
-    return <p className="hint">Organization workspaces live on the org app…</p>;
+    const slug = orgSlugFromUser(user);
+    window.location.href = slug ? orgPath(slug) : "/";
+    return <p className="hint">Organization workspaces live under your organization URL…</p>;
   }
   return children;
 }

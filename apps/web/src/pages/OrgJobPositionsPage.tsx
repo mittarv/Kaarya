@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Department, JobPosition } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -39,19 +40,17 @@ const mapRemoveError = (err: unknown) => {
 
 export default function OrgJobPositionsPage({
   permissions,
-  onError,
   onConfigureDepartments,
 }: {
   permissions: string[];
-  onError: (value: string) => void;
   onConfigureDepartments: () => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("structure.manage");
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [positions, setPositions] = useState<JobPosition[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState("");
-  const [notice, setNotice] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [modal, setModal] = useState<{ mode: "create" | "edit"; department: Department } | null>(
     null,
@@ -91,9 +90,9 @@ export default function OrgJobPositionsPage({
   useEffect(() => {
     void load().catch((err) => {
       setLoadFailed(true);
-      onError(mapError(err, "Could not load job positions."));
+      showError(mapError(err, "Could not load job positions."));
     });
-  }, [onError]);
+  }, [showError]);
 
   const needle = search.trim().toLowerCase();
   const grouped = useMemo(() => {
@@ -111,7 +110,6 @@ export default function OrgJobPositionsPage({
     setBaseline("");
     setFields({});
     setConfirmClose(false);
-    onError("");
   };
 
   const openEdit = async (position: JobPosition, department: Department) => {
@@ -125,9 +123,8 @@ export default function OrgJobPositionsPage({
       setBaseline(body.data.name.trim());
       setFields({});
       setConfirmClose(false);
-      onError("");
     } catch (err) {
-      onError(mapError(err, "Job position not found."));
+      showError(mapError(err, "Job position not found."));
     }
   };
 
@@ -167,11 +164,10 @@ export default function OrgJobPositionsPage({
     }
     if (!name.trim()) {
       setFields({ name: "Job position name is required." });
-      onError("Please correct the highlighted fields.");
+      showError("Please correct the highlighted fields.");
       return;
     }
     setSaving(true);
-    onError("");
     try {
       const path =
         modal.mode === "edit" && editing
@@ -184,7 +180,7 @@ export default function OrgJobPositionsPage({
           ...(modal.mode === "create" ? { departmentId: modal.department.id } : {}),
         }),
       });
-      setNotice(body.message);
+      showSuccess(body.message);
       setModal(null);
       setEditing(null);
       setExpanded((current) => ({ ...current, [modal.department.id]: true }));
@@ -193,7 +189,7 @@ export default function OrgJobPositionsPage({
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
       }
-      onError(mapError(err, "Please correct the highlighted fields."));
+      showError(mapError(err, "Please correct the highlighted fields."));
     } finally {
       setSaving(false);
     }
@@ -210,13 +206,12 @@ export default function OrgJobPositionsPage({
     }
     setRemoveBusy(true);
     setRemoveError("");
-    onError("");
     try {
       const body = await api<{ success: true; message: string }>(
         `/api/org/job-positions/${removing.id}`,
         { method: "DELETE" },
       );
-      setNotice(body.message);
+      showSuccess(body.message);
       setRemoving(null);
       await load();
     } catch (err) {
@@ -230,6 +225,14 @@ export default function OrgJobPositionsPage({
 
   return (
     <>
+      <div className="struct-pane-intro">
+        <p>
+          <strong>Job positions</strong> are optional job families inside a department (for example
+          &ldquo;Software Engineer&rdquo; as a level). Skip this tab if job roles attach directly to
+          departments — common for small teams.
+        </p>
+      </div>
+
       <div className="struct-toolbar">
         <label className="struct-search">
           <span className="sr-only">Search job positions</span>
@@ -240,7 +243,6 @@ export default function OrgJobPositionsPage({
           />
         </label>
       </div>
-      {notice ? <p className="notice">{notice}</p> : null}
       {!loadFailed && (departments === null || positions === null) ? (
         <LoadingMark label="Loading job positions" />
       ) : null}
@@ -251,10 +253,9 @@ export default function OrgJobPositionsPage({
             variant="ghost"
             onClick={() => {
               setLoadFailed(false);
-              onError("");
               void load().catch((err) => {
                 setLoadFailed(true);
-                onError(mapError(err, "Could not load job positions."));
+                showError(mapError(err, "Could not load job positions."));
               });
             }}
           >
@@ -263,9 +264,13 @@ export default function OrgJobPositionsPage({
         </div>
       ) : null}
       {departments && departments.length === 0 ? (
-        <div className="empty-state">
-          <p>Please configure departments before creating job positions.</p>
-          <Button onClick={onConfigureDepartments}>Configure departments</Button>
+        <div className="struct-empty-panel">
+          <h3>Add departments first</h3>
+          <p className="hint">
+            Job positions belong to a department. Create departments before adding positions, or
+            skip straight to Job roles if you do not need this layer.
+          </p>
+          <Button onClick={onConfigureDepartments}>Go to departments</Button>
         </div>
       ) : null}
       {departments && departments.length > 0 && searching && grouped.length === 0 ? (
@@ -312,14 +317,14 @@ export default function OrgJobPositionsPage({
                               <div className="row-actions">
                                 <button
                                   type="button"
-                                  className="text-btn"
+                                  className="text-btn is-edit"
                                   onClick={() => void openEdit(row, department)}
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
-                                  className="text-btn"
+                                  className="text-btn is-danger"
                                   onClick={() => openRemove(row)}
                                 >
                                   Remove

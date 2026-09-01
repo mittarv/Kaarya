@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import App from "./app/App";
 import "./index.css";
 
+document.documentElement.dataset.theme = "light";
+document.documentElement.dataset.themePref = "light";
+
 const container = document.getElementById("root");
 if (!container) {
   throw new Error("Missing #root element in index.html");

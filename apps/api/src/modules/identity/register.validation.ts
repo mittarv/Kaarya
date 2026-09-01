@@ -8,7 +8,7 @@ export const SIGNUP_LIMITS = {
 export const SIGNUP_MESSAGES = {
   emailInvalid: "Enter a valid email address",
   emailExists: "An account with this email already exists.",
-  passwordShort: "Password must be at least 8 characters",
+  passwordShort: "Password must meet all requirements below",
   orgRequired: "Organization name is required",
   orgShort: "Organization name must be at least 2 characters",
   orgLong: "Organization name must be 100 characters or fewer",
@@ -41,6 +41,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ORG_NAME_RE = /^[\p{L}\p{N}\s\-&.,]+$/u;
 
 const asString = (value: unknown) => (typeof value === "string" ? value : "");
+const PASSWORD_HAS_UPPER = /[A-Z]/;
+const PASSWORD_HAS_LOWER = /[a-z]/;
+const PASSWORD_HAS_NUMBER_OR_SYMBOL = /[0-9]|[^A-Za-z0-9]/;
+
+const passwordMeetsRules = (password: string) =>
+  password.length >= SIGNUP_LIMITS.passwordMin &&
+  PASSWORD_HAS_UPPER.test(password) &&
+  PASSWORD_HAS_LOWER.test(password) &&
+  PASSWORD_HAS_NUMBER_OR_SYMBOL.test(password);
+
+export { passwordMeetsRules };
 
 export const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
@@ -59,7 +70,7 @@ export const validateSignup = (
     errors.push({ field: "email", message: SIGNUP_MESSAGES.emailInvalid });
   }
 
-  if (password.length < SIGNUP_LIMITS.passwordMin) {
+  if (!passwordMeetsRules(password)) {
     errors.push({ field: "password", message: SIGNUP_MESSAGES.passwordShort });
   }
 

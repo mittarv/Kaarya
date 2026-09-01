@@ -22,6 +22,7 @@ import departmentRouter from "./modules/organization/department.routes.js";
 import jobPositionRouter from "./modules/organization/job-position.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
+import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 
@@ -33,7 +34,7 @@ export function createApp(): Express {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
-      origin: [env.WEB_APP_URL, env.SUPERADMIN_APP_URL],
+      origin: [...new Set([env.WEB_APP_URL, env.SUPERADMIN_APP_URL])],
       credentials: true,
     }),
   );
@@ -63,6 +64,7 @@ export function createApp(): Express {
   app.use("/api/org/job-positions", jobPositionRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
+  app.use("/api/org/setup-progress", setupProgressRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
   app.use("/api/org", workspaceRouter);

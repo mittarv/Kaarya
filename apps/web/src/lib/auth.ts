@@ -1,6 +1,8 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
-import { applyColorScheme, resetInstanceTheme } from "./colors";
+import { applyColorScheme, resetInstanceTheme, type ColorScheme } from "./colors";
+import { godPath } from "./paths";
+import { orgSlugFromUser, userOrgPath } from "./org-routes";
 
 export { getToken, clearToken };
 
@@ -26,6 +28,7 @@ export const saveSession = (token: string, user: User) => {
   if (firstOrg) {
     localStorage.setItem("hrms_org", firstOrg);
   }
+  window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
 export const readUser = (): User | null => {
@@ -43,6 +46,7 @@ export const logout = () => {
   localStorage.removeItem("hrms_user");
   localStorage.removeItem("hrms_org");
   resetInstanceTheme();
+  window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
 export const loginRequest = (email: string, password: string) =>
@@ -91,18 +95,23 @@ export const completeGoogleLogin = (code: string, state: string) =>
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform";
+    return godPath("platform");
   }
   const membership = user.memberships?.[0];
   if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return "/app/onboard";
+    return userOrgPath(user, "onboard");
   }
-  return "/app";
+  return userOrgPath(user);
 };
+
+export { orgSlugFromUser, userOrgPath };
+
+export const workspaceScheme = (user?: User | null): ColorScheme | null =>
+  user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme || user.memberships?.[0]?.organization.colorScheme);
+  applyColorScheme(workspaceScheme(user));
   return homePath(user);
 };
 
@@ -111,6 +120,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
   if (!user?.memberships?.[0]) return;
   const next: User = {
     ...user,
+    ...(partial.colorScheme ? { colorScheme: partial.colorScheme } : {}),
     memberships: user.memberships.map((membership, index) =>
       index === 0
         ? { ...membership, organization: { ...membership.organization, ...partial } }
@@ -125,7 +135,7 @@ export const refreshSession = async () => {
   const me = await loadMe();
   if (token && me) {
     saveSession(token, me);
-    applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+    applyColorScheme(workspaceScheme(me));
   }
   return me;
 };

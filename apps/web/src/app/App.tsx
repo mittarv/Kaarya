@@ -1,7 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getToken, homePath, loadMe, readUser, saveSession } from "@/lib/auth";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import {
+  getToken,
+  homePath,
+  loadMe,
+  orgSlugFromUser,
+  readUser,
+  saveSession,
+  userOrgPath,
+  workspaceScheme,
+} from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
+import { AppSnackbarProvider } from "@/lib/app-snackbar";
+import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
@@ -10,23 +21,25 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import SignupPage from "@/pages/SignupPage";
 
-const SUPERADMIN_APP_URL = import.meta.env.VITE_SUPERADMIN_APP_URL || "http://localhost:3001";
+function RootRoute() {
+  const user = readUser();
+  if (!user) {
+    return <LoginPage />;
+  }
+  if (user.isPlatformSuperadmin) {
+    return <Navigate to={godPath("platform")} replace />;
+  }
+  return <Navigate to={homePath(user)} replace />;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [, setAuthTick] = useState(0);
 
   useEffect(() => {
     initTheme();
-    const onThemeChange = () => {
-      const user = readUser();
-      const scheme = user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme;
-      if (scheme) {
-        applyColorScheme(scheme);
-      } else {
-        resetInstanceTheme();
-      }
-    };
-    window.addEventListener("hrms-theme-change", onThemeChange);
+    const onAuthChange = () => setAuthTick((value) => value + 1);
+    window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
         const token = getToken();
@@ -34,7 +47,7 @@ export default function App() {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+            applyColorScheme(workspaceScheme(me));
           } else {
             resetInstanceTheme();
           }
@@ -44,7 +57,9 @@ export default function App() {
       }
     };
     void boot();
-    return () => window.removeEventListener("hrms-theme-change", onThemeChange);
+    return () => {
+      window.removeEventListener("hrms-auth-change", onAuthChange);
+    };
   }, []);
 
   if (!ready) {
@@ -56,72 +71,71 @@ export default function App() {
     );
   }
 
-  const sessionUser = readUser();
-
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            sessionUser ? (
-              sessionUser.isPlatformSuperadmin ? (
-                <RedirectToSuperadmin />
-              ) : (
-                <Navigate to={homePath(sessionUser)} replace />
-              )
-            ) : (
-              <Navigate to="/signup" replace />
-            )
-          }
-        />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
-        <Route path="/invite/:token" element={<InvitePage />} />
-        <Route
-          path="/app/onboard"
-          element={
-            <Guard onboard>
-              <OrgOnboardPage />
-            </Guard>
-          }
-        />
-        <Route
-          path="/app/*"
-          element={
-            <Guard>
-              <OrgHomePage />
-            </Guard>
-          }
-        />
-        <Route path="*" element={<Navigate to="/signup" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <AppSnackbarProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<RootRoute />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath("login")} replace />} />
+          <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+          <Route path="/invite/:token" element={<InvitePage />} />
+          <Route
+            path="/:orgSlug/onboard"
+            element={
+              <OrgSlugGuard>
+                <Guard onboard>
+                  <OrgOnboardPage />
+                </Guard>
+              </OrgSlugGuard>
+            }
+          />
+          <Route
+            path="/:orgSlug/*"
+            element={
+              <OrgSlugGuard>
+                <Guard>
+                  <OrgHomePage />
+                </Guard>
+              </OrgSlugGuard>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AppSnackbarProvider>
   );
 }
 
-function RedirectToSuperadmin() {
-  window.location.href = SUPERADMIN_APP_URL;
-  return <p className="hint">Instance superadmin lives on the superadmin app…</p>;
+function OrgSlugGuard({ children }: { children: ReactNode }) {
+  const { orgSlug } = useParams();
+  if (!orgSlug || isReservedOrgSlug(orgSlug)) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
 }
 
 function Guard({ children, onboard = false }: { children: ReactNode; onboard?: boolean }) {
   const user = readUser();
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/" replace />;
   }
   if (user.isPlatformSuperadmin) {
-    return <RedirectToSuperadmin />;
+    return <Navigate to={godPath("platform")} replace />;
+  }
+  const slug = orgSlugFromUser(user);
+  if (!slug) {
+    return <Navigate to="/" replace />;
   }
   const membership = user.memberships?.[0];
   const needsOnboard =
     membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete;
   if (needsOnboard && !onboard) {
-    return <Navigate to="/app/onboard" replace />;
+    return <Navigate to={userOrgPath(user, "onboard")} replace />;
   }
   if (!needsOnboard && onboard) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={userOrgPath(user)} replace />;
   }
   return children;
 }

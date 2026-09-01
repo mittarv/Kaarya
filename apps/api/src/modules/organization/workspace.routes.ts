@@ -9,7 +9,8 @@ import {
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { saveOrgLogo } from "../../lib/uploads.js";
+import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
+import { saveOrgLogoBuffer } from "../../lib/uploads.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -20,6 +21,7 @@ import {
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
+import { syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -29,7 +31,7 @@ const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const
 const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
 const structureRead = [
   requireAuth,
-  requireAnyPermission("structure.manage", "people.read"),
+  requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
 
 const optionalText = z.string().trim().max(191).optional().nullable();
@@ -379,6 +381,14 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
     });
     return;
   }
+  if (parsed.data.onboardingComplete && !existing.logoUrl?.trim()) {
+    res.status(400).json({
+      success: false,
+      code: "logo_required",
+      message: "Organization logo is required to complete company details.",
+    });
+    return;
+  }
 
   const { onboardingComplete, ...profile } = parsed.data;
   const organization = await prisma.organization.update({
@@ -388,29 +398,63 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
       ...(onboardingComplete === undefined ? {} : { onboardingComplete }),
     },
   });
+
+  const merged = {
+    legalName: organization.legalName,
+    logoUrl: organization.logoUrl,
+    addressLine1: organization.addressLine1,
+    addressLine2: organization.addressLine2,
+    city: organization.city,
+    country: organization.country,
+    postalCode: organization.postalCode,
+  };
+  if (onboardingComplete || (merged.country?.trim() && merged.addressLine1?.trim())) {
+    await syncPrimaryCompanyFromOrgProfile(prisma, {
+      organizationId: req.organizationId!,
+      ...merged,
+      userId: req.user!.id,
+    });
+  }
+
   res.json({ success: true, message: "Company profile saved.", data: publicOrg(organization) });
 });
 
-workspaceRouter.post("/profile/logo", ...companyAdmin, async (req: AuthedRequest, res) => {
-  const parsed = z.object({ dataUrl: z.string().min(20) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Choose a logo image." });
-    return;
-  }
-  try {
-    const logoUrl = await saveOrgLogo(req.organizationId!, parsed.data.dataUrl);
-    const organization = await prisma.organization.update({
-      where: { id: req.organizationId },
-      data: { logoUrl },
-    });
-    res.json({ success: true, message: "Logo saved.", data: { logoUrl: organization.logoUrl } });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error instanceof Error ? error.message : "Could not save logo.",
-    });
-  }
-});
+workspaceRouter.post(
+  "/profile/logo",
+  ...companyAdmin,
+  parseLogoUpload,
+  async (req: AuthedRequest & LogoUploadRequest, res) => {
+    const upload = req.logoUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a logo image." });
+      return;
+    }
+    try {
+      const logoUrl = await saveOrgLogoBuffer(req.organizationId!, upload.buffer, upload.mime);
+      const organization = await prisma.organization.update({
+        where: { id: req.organizationId },
+        data: { logoUrl },
+      });
+      const primaryCompany = await prisma.company.findFirst({
+        where: { organizationId: req.organizationId },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      if (primaryCompany) {
+        await prisma.company.update({
+          where: { id: primaryCompany.id },
+          data: { logoUrl },
+        });
+      }
+      res.json({ success: true, message: "Logo saved.", data: { logoUrl: organization.logoUrl } });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Could not save logo.",
+      });
+    }
+  },
+);
 
 workspaceRouter.patch("/branding", ...settingsAdmin, async (req: AuthedRequest, res) => {
   const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);

@@ -9,6 +9,7 @@ import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
+import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
 import { serializeUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
@@ -17,9 +18,23 @@ const acceptSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().optional(),
-  password: z.string().min(8).optional(),
-  colors: z.record(z.string(), z.string()),
+  password: z.string().min(1),
+  colors: z.record(z.string(), z.string()).optional(),
 });
+
+const defaultInviteColors = (scheme: unknown) => {
+  const tokens = (scheme as { tokens?: Array<{ key: string; value: string; source: string }> })
+    ?.tokens;
+  const picked = Object.fromEntries(
+    (tokens ?? [])
+      .filter((token) => token.source === "picked")
+      .map((token) => [token.key, token.value]),
+  );
+  if (Object.keys(picked).length >= 3) {
+    return picked;
+  }
+  return { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" };
+};
 
 inviteRouter.get("/:token", async (req, res) => {
   const invite = await findOpenInvite(req.params.token);
@@ -38,6 +53,7 @@ inviteRouter.get("/:token", async (req, res) => {
       firstName: draft.firstName || "",
       lastName: draft.lastName || "",
       phone: draft.phone || "",
+      employeeNumber: draft.employeeNumber || "",
       passwordLoginEnabled: invite.organization.passwordLoginEnabled,
       googleLoginEnabled: invite.organization.googleLoginEnabled,
       organization: {
@@ -73,10 +89,8 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   }
 
   const email = invite.email.toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email } });
-  const needsPassword = !existing?.passwordHash;
-  if (needsPassword && !parsed.data.password) {
-    res.status(400).json({ success: false, message: "Password must be at least 8 characters." });
+  if (!passwordMeetsRules(parsed.data.password)) {
+    res.status(400).json({ success: false, message: SIGNUP_MESSAGES.passwordShort });
     return;
   }
 
@@ -88,7 +102,9 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  const colorScheme = buildColorScheme(parsed.data.colors);
+  const colorScheme = buildColorScheme(
+    parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
+  );
 
   const user = await prisma.$transaction(async (tx) => {
     const current = await tx.user.findUnique({ where: { email } });
@@ -97,7 +113,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       (await tx.user.create({
         data: {
           email,
-          passwordHash: await hashPassword(parsed.data.password!),
+          passwordHash: await hashPassword(parsed.data.password),
           firstName,
           lastName,
           phone: parsed.data.phone?.trim() || draft.phone || null,
@@ -105,10 +121,15 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         },
       }));
 
-    if (current && !current.passwordHash && parsed.data.password) {
+    if (current) {
       await tx.user.update({
         where: { id: current.id },
-        data: { passwordHash: await hashPassword(parsed.data.password) },
+        data: {
+          passwordHash: await hashPassword(parsed.data.password),
+          firstName,
+          lastName,
+          phone: parsed.data.phone?.trim() || draft.phone || current.phone,
+        },
       });
     }
 

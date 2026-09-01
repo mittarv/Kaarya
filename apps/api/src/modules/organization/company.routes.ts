@@ -2,7 +2,8 @@ import { Router } from "express";
 import { Prisma } from "../../lib/prisma.js";
 import { snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
-import { saveCompanyLogo } from "../../lib/uploads.js";
+import { saveCompanyLogoBuffer } from "../../lib/uploads.js";
+import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -153,33 +154,6 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
       return fresh;
     });
 
-    let result = updated;
-    if (parsed.values.logoDataUrl) {
-      try {
-        const logoUrl = await saveCompanyLogo(
-          req.organizationId!,
-          company.id,
-          parsed.values.logoDataUrl,
-        );
-        result = await prisma.company.update({
-          where: { id: company.id },
-          data: { logoUrl },
-          include: companyInclude,
-        });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : "";
-        res.status(400).json({
-          success: false,
-          message:
-            detail.includes("PNG") || detail.includes("1.5")
-              ? detail
-              : "Unable to upload the company logo. Please try again.",
-          data: serializeCompany(updated),
-        });
-        return;
-      }
-    }
-
     const primaryCompany = await prisma.company.findFirst({
       where: { organizationId: req.organizationId },
       orderBy: { createdAt: "asc" },
@@ -190,9 +164,7 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
       if (parsed.values.name?.trim()) {
         brandUpdate.name = parsed.values.name.trim();
       }
-      if (parsed.values.logoDataUrl) {
-        brandUpdate.logoUrl = result.logoUrl;
-      } else if (parsed.values.removeLogo) {
+      if (parsed.values.removeLogo) {
         brandUpdate.logoUrl = null;
       }
       if (Object.keys(brandUpdate).length) {
@@ -206,7 +178,7 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
     res.json({
       success: true,
       message: "Company information saved.",
-      data: serializeCompany(result),
+      data: serializeCompany(updated),
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -223,5 +195,59 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
     });
   }
 });
+
+companyRouter.post(
+  "/:companyId/logo",
+  ...companyWrite,
+  parseLogoUpload,
+  async (req: AuthedRequest & LogoUploadRequest, res) => {
+    const company = await loadCompany(req.organizationId!, String(req.params.companyId));
+    if (!company) {
+      notFound(res);
+      return;
+    }
+    const upload = req.logoUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a logo image." });
+      return;
+    }
+    try {
+      const logoUrl = await saveCompanyLogoBuffer(
+        req.organizationId!,
+        company.id,
+        upload.buffer,
+        upload.mime,
+      );
+      const result = await prisma.company.update({
+        where: { id: company.id },
+        data: { logoUrl },
+        include: companyInclude,
+      });
+
+      const primaryCompany = await prisma.company.findFirst({
+        where: { organizationId: req.organizationId },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      if (primaryCompany?.id === company.id) {
+        await prisma.organization.update({
+          where: { id: req.organizationId },
+          data: { logoUrl },
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "Logo saved.",
+        data: serializeCompany(result),
+      });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Could not save logo.",
+      });
+    }
+  },
+);
 
 export default companyRouter;
