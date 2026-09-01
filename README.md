@@ -84,7 +84,9 @@ docker build -f docker/api.Dockerfile --target migrate -t hrms-api-migrate .
 docker build -f docker/frontend.Dockerfile -t hrms-frontend .
 ```
 
-The API needs `DATABASE_URL`, `JWT_SECRET`, `WEB_APP_URL`, and `SUPERADMIN_APP_URL` at runtime. Use the same origin for both app URLs, e.g. `WEB_APP_URL=https://hrms.example.com` and `SUPERADMIN_APP_URL=https://hrms.example.com/god`. Logos are written under `/app/uploads` — mount a volume there until you use object storage. Run one API replica if you use that disk.
+The API needs `DATABASE_URL`, `JWT_SECRET`, `WEB_APP_URL`, and `SUPERADMIN_APP_URL` at runtime. Use the same origin for both app URLs, e.g. `WEB_APP_URL=https://hrms.example.com` and `SUPERADMIN_APP_URL=https://hrms.example.com/god`.
+
+**Logo storage:** defaults to local disk under `/app/uploads` (mount a volume in Docker/Kubernetes). For production object storage — Google Cloud Storage, AWS S3, MinIO, and other S3-compatible providers — set `STORAGE_DRIVER=s3` and the `S3_*` variables. See [`docs/storage.md`](docs/storage.md). With local storage, run one API replica unless the upload volume supports multi-node attach.
 
 Apply migrations before the first API start:
 
