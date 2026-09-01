@@ -48,10 +48,10 @@ const storageEnvSchema = z
     const publicUrlBase = trimOptional(data.S3_PUBLIC_URL_BASE);
     if (publicUrlBase && !URL.canParse(publicUrlBase)) {
       ctx.addIssue({
-          code: "custom",
-          path: ["S3_PUBLIC_URL_BASE"],
-          message: "S3_PUBLIC_URL_BASE must be a valid absolute URL",
-        });
+        code: "custom",
+        path: ["S3_PUBLIC_URL_BASE"],
+        message: "S3_PUBLIC_URL_BASE must be a valid absolute URL",
+      });
     }
   });
 
