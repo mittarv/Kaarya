@@ -30,4 +30,5 @@ export interface LogoStorage {
     buffer: Buffer,
     mime: string,
   ): Promise<string>;
+  saveUserAvatar(userId: string, buffer: Buffer, mime: string): Promise<string>;
 }

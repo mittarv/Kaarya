@@ -14,6 +14,11 @@ export const orgLogoPublicPath = (organizationId: string) => `/uploads/orgs/${or
 export const companyLogoPublicPath = (organizationId: string, companyId: string) =>
   `/uploads/orgs/${organizationId}/companies/${companyId}`;
 
+export const userAvatarObjectKey = (userId: string, mime: string) =>
+  path.posix.join("users", userId, `avatar.${logoExtensionForMime(mime)}`);
+
+export const userAvatarPublicPath = (userId: string) => `/uploads/users/${userId}`;
+
 export const withCacheBust = (url: string) => `${url}?v=${Date.now()}`;
 
 export const joinPublicUrl = (base: string, objectKey: string) => {
