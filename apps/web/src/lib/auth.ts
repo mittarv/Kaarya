@@ -95,7 +95,7 @@ export const completeGoogleLogin = (code: string, state: string) =>
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return godPath("platform");
+    return godPath("platform/general");
   }
   const membership = user.memberships?.[0];
   if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {

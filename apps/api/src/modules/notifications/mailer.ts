@@ -73,3 +73,55 @@ export const sendMail = async (to: string, name: MailName, vars: Record<string, 
   });
   return { sent: true };
 };
+
+type SmtpSendConfig = {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+  fromEmail: string;
+  fromName: string;
+};
+
+export const sendSmtpTestMail = async (
+  to: string,
+  override?: Partial<SmtpSendConfig>,
+): Promise<{ sent: true }> => {
+  const stored = await getSmtpConfig();
+  if (!stored && !override?.host) {
+    throw new Error("SMTP is not configured. Save mail settings first.");
+  }
+
+  const config: SmtpSendConfig = {
+    host: override?.host?.trim() || stored!.host,
+    port: override?.port ?? stored!.port,
+    username: override?.username?.trim() || stored!.username,
+    password: override?.password || stored!.password,
+    fromEmail: override?.fromEmail?.trim() || stored!.fromEmail,
+    fromName: override?.fromName?.trim() || stored!.fromName,
+  };
+
+  if (!config.password) {
+    throw new Error("SMTP password is required to send a test email.");
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.port === 465,
+    auth:
+      config.username && config.password
+        ? { user: config.username, pass: config.password }
+        : undefined,
+  });
+
+  const template = mailTemplates.smtpTest({ fromEmail: config.fromEmail });
+  await transporter.sendMail({
+    from: `"${config.fromName}" <${config.fromEmail}>`,
+    to,
+    subject: template.subject,
+    html: template.html,
+  });
+
+  return { sent: true };
+};

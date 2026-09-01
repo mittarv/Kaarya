@@ -129,55 +129,31 @@ export const seedOrgRoles = async (
   organizationId: string,
 ) => {
   for (const template of ROLE_TEMPLATES) {
-    const existing = await tx.orgRole.findUnique({
+    const role = await tx.orgRole.upsert({
       where: { organizationId_slug: { organizationId, slug: template.slug } },
+      create: {
+        organizationId,
+        slug: template.slug,
+        name: template.name,
+        description: template.description,
+        isSystem: template.isSystem,
+      },
+      update: {
+        name: template.name,
+        description: template.description,
+        isSystem: template.isSystem,
+      },
     });
-    const role =
-      existing ??
-      (await tx.orgRole.create({
-        data: {
-          organizationId,
-          slug: template.slug,
-          name: template.name,
-          description: template.description,
-          isSystem: template.isSystem,
-        },
-      }));
 
-    if (
-      existing &&
-      (existing.name !== template.name || existing.description !== template.description)
-    ) {
-      await tx.orgRole.update({
-        where: { id: role.id },
-        data: { name: template.name, description: template.description },
-      });
-    }
-
-    if (!existing && template.permissions.length) {
+    if (template.permissions.length) {
       await tx.orgRolePermission.createMany({
         data: template.permissions.map((permission) => ({
           roleId: role.id,
           permission,
           scope: seedScope(template, permission),
         })),
+        skipDuplicates: true,
       });
-      continue;
-    }
-
-    if (existing && template.isSystem && template.permissions.length) {
-      const current = await tx.orgRolePermission.findMany({ where: { roleId: role.id } });
-      const have = new Set(current.map((row) => row.permission));
-      const missing = template.permissions.filter((permission) => !have.has(permission));
-      if (missing.length) {
-        await tx.orgRolePermission.createMany({
-          data: missing.map((permission) => ({
-            roleId: role.id,
-            permission,
-            scope: seedScope(template, permission),
-          })),
-        });
-      }
     }
   }
 };

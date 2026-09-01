@@ -19,13 +19,28 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import SignupPage from "@/pages/SignupPage";
 
+function GodModeHandoff() {
+  useEffect(() => {
+    window.location.replace(
+      `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    );
+  }, []);
+
+  return (
+    <div className="boot-screen is-loading">
+      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <p>Opening instance admin…</p>
+    </div>
+  );
+}
+
 function RootRoute() {
   const user = readUser();
   if (!user) {
     return <LoginPage />;
   }
   if (user.isPlatformSuperadmin) {
-    return <Navigate to={godPath("platform")} replace />;
+    return <Navigate to={godPath("platform/general")} replace />;
   }
   return <Navigate to={homePath(user)} replace />;
 }
@@ -74,7 +89,7 @@ export default function App() {
     return (
       <div className="boot-screen is-loading">
         <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
-        <p>Loading</p>
+        <p>Loading Mitt Arv…</p>
       </div>
     );
   }
@@ -84,6 +99,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RootRoute />} />
+          <Route path="/god/*" element={<GodModeHandoff />} />
+          <Route path="/god-mode/*" element={<GodModeHandoff />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath("login")} replace />} />
@@ -130,7 +147,7 @@ function Guard({ children, onboard = false }: { children: ReactNode; onboard?: b
     return <Navigate to="/" replace />;
   }
   if (user.isPlatformSuperadmin) {
-    return <Navigate to={godPath("platform")} replace />;
+    return <Navigate to={godPath("platform/general")} replace />;
   }
   const slug = orgSlugFromUser(user);
   if (!slug) {

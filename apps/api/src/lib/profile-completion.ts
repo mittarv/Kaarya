@@ -9,6 +9,19 @@ export const EMPLOYEE_PROFILE_REQUIRED = [
   "emergencyContactPhone",
 ] as const;
 
+export type EmployeeProfileFieldKey = (typeof EMPLOYEE_PROFILE_REQUIRED)[number];
+
+export const EMPLOYEE_PROFILE_FIELD_LABELS: Record<EmployeeProfileFieldKey, string> = {
+  phone: "Phone",
+  dateOfBirth: "Date of birth",
+  gender: "Gender",
+  addressLine1: "Address",
+  city: "City",
+  country: "Country",
+  emergencyContactName: "Emergency contact",
+  emergencyContactPhone: "Emergency phone",
+};
+
 export type EmployeeProfileFields = {
   phone?: string | null;
   dateOfBirth?: string | Date | null;
@@ -27,6 +40,9 @@ const filled = (value: string | Date | null | undefined) => {
 
 export const missingEmployeeProfileFields = (input: EmployeeProfileFields) =>
   EMPLOYEE_PROFILE_REQUIRED.filter((key) => !filled(input[key]));
+
+export const missingEmployeeProfileFieldLabels = (input: EmployeeProfileFields) =>
+  missingEmployeeProfileFields(input).map((key) => EMPLOYEE_PROFILE_FIELD_LABELS[key]);
 
 export const isEmployeeProfileComplete = (input: EmployeeProfileFields) =>
   missingEmployeeProfileFields(input).length === 0;

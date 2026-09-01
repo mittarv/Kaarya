@@ -2864,7 +2864,15 @@ a.workspace-user:hover {
 .loading-mark {
   display: grid;
   place-items: center;
+  text-align: center;
+  gap: 0.75rem;
   padding: 1.5rem 0.75rem;
+}
+
+.loading-mark.has-text p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .loading-mark.is-fullpage {
@@ -3583,6 +3591,33 @@ a.workspace-user:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
+}
+
+.setup-checklist-step.is-entity-gap .setup-checklist-step-copy p {
+  margin-top: 0.35rem;
+}
+
+.setup-entity-missing {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.setup-missing-analytics {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.setup-entity-missing .text-btn {
+  margin-left: 0.35rem;
+}
+
+.myspace-profile-missing {
+  margin: 0 0 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .overview-breakdown a {

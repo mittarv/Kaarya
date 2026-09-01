@@ -1,0 +1,300 @@
+import { usePlatform } from "../admin/PlatformContext";
+import AdminPageHeader from "../admin/AdminPageHeader";
+import Button from "../../ui/Button";
+import {
+  authLabelForOrg,
+  initials,
+  orgStatusLabel,
+  schemeColor,
+  type OrgRow,
+} from "../admin/utils";
+import OnboardOrgModal from "./OnboardOrgModal";
+import EditOrganizationModal from "./EditOrganizationModal";
+import GuideModal from "../../ui/GuideModal";
+import { api } from "../../lib/api";
+import { useState } from "react";
+
+export default function OrganizationsPage() {
+  const {
+    orgs,
+    modules,
+    redirectUri,
+    instanceGoogleConfigured,
+    loading,
+    reloadOrgs,
+    setNotice,
+    setError,
+  } = usePlatform();
+  const [onboardOpen, setOnboardOpen] = useState(false);
+  const [editing, setEditing] = useState<OrgRow | null>(null);
+  const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const onStopOrg = async () => {
+    if (!confirmStop) return;
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${confirmStop.id}/status`,
+        { method: "PATCH", body: JSON.stringify({ status: "SUSPENDED" }) },
+      );
+      setNotice(body.message);
+      setConfirmStop(null);
+      await reloadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not stop organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const onEnableOrg = async (org: OrgRow) => {
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${org.id}/status`,
+        { method: "PATCH", body: JSON.stringify({ status: "ACTIVE" }) },
+      );
+      setNotice(body.message);
+      await reloadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const onDeleteOrg = async () => {
+    if (!confirmDelete) return;
+    setActionBusy(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/platform/organizations/${confirmDelete.id}`,
+        { method: "DELETE" },
+      );
+      setNotice(body.message);
+      setConfirmDelete(null);
+      await reloadOrgs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete organization.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <AdminPageHeader
+        title="Organizations on this instance"
+        description="See all tenants and control how each one signs in. Each organization is a separate workspace with its own admins and employees."
+        actions={
+          <Button type="button" className="admin-btn-primary" onClick={() => setOnboardOpen(true)}>
+            Onboard organization
+          </Button>
+        }
+        showStats
+      />
+
+      <div className="admin-page-body">
+        <div className="admin-section-intro">
+          <h2>All organizations · {orgs.length}</h2>
+          <p>
+            Open an organization to review details and sign-in settings, stop access, or delete when
+            needed.
+          </p>
+        </div>
+
+        {loading ? <p className="admin-loading">Loading organizations…</p> : null}
+
+        {!loading && orgs.length === 0 ? (
+          <div className="admin-card admin-empty">
+            <img src="/brand/hero-illustration.svg" alt="" />
+            <h3>No organizations yet</h3>
+            <p>Onboard the first company to send an admin invite and start tenant setup.</p>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => setOnboardOpen(true)}
+            >
+              Onboard organization
+            </Button>
+          </div>
+        ) : null}
+
+        {!loading && orgs.length > 0 ? (
+          <div className="admin-card">
+            <ul className="org-table">
+              {orgs.map((org) => {
+                const admin = org.memberships?.[0]?.user;
+                const pending = org.invites?.[0]?.email;
+                const enabled = new Set(
+                  org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
+                );
+                const moduleNames = modules
+                  .filter((module) => enabled.has(module.id))
+                  .map((module) => module.name);
+
+                return (
+                  <li key={org.id} className="org-table-row">
+                    <div className="org-table-main">
+                      <div
+                        className="org-table-mark"
+                        style={{ background: schemeColor(org, "primary", "#033348") }}
+                      >
+                        {initials(org.name)}
+                      </div>
+                      <div className="org-table-copy">
+                        <div className="org-table-title">
+                          <strong>{org.name}</strong>
+                          <span className="org-table-slug">{org.subdomain}</span>
+                        </div>
+                        <p className="org-table-meta">
+                          {admin
+                            ? `${admin.firstName} ${admin.lastName} · ${admin.email}`
+                            : pending
+                              ? `Invite sent to ${pending}`
+                              : "No admin yet"}
+                        </p>
+                        {moduleNames.length ? (
+                          <p className="org-table-modules">{moduleNames.join(" · ")}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="org-table-badges">
+                      <span
+                        className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}
+                      >
+                        {orgStatusLabel(org.status)}
+                      </span>
+                      <span className="admin-badge is-neutral">{authLabelForOrg(org)}</span>
+                    </div>
+                    <div className="org-table-actions">
+                      <button
+                        type="button"
+                        className="admin-link-btn"
+                        onClick={() => setEditing(org)}
+                      >
+                        Manage
+                      </button>
+                      {org.status === "ACTIVE" ? (
+                        <button
+                          type="button"
+                          className="admin-link-btn"
+                          disabled={actionBusy}
+                          onClick={() => setConfirmStop(org)}
+                        >
+                          Stop
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="admin-link-btn"
+                          disabled={actionBusy}
+                          onClick={() => void onEnableOrg(org)}
+                        >
+                          Re-enable
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="admin-link-btn is-danger"
+                        disabled={actionBusy}
+                        onClick={() => setConfirmDelete(org)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+
+      {onboardOpen ? (
+        <OnboardOrgModal
+          modules={modules}
+          redirectUri={redirectUri}
+          instanceGoogleConfigured={instanceGoogleConfigured}
+          onClose={() => setOnboardOpen(false)}
+          onCreated={async (message) => {
+            setNotice(message);
+            await reloadOrgs();
+          }}
+          onError={setError}
+        />
+      ) : null}
+
+      {editing ? (
+        <EditOrganizationModal
+          org={editing}
+          modules={modules}
+          instanceGoogleConfigured={instanceGoogleConfigured}
+          onClose={() => setEditing(null)}
+          onSaved={async (message) => {
+            setNotice(message);
+            await reloadOrgs();
+          }}
+          onError={setError}
+        />
+      ) : null}
+
+      {confirmStop ? (
+        <GuideModal
+          title={`Stop ${confirmStop.name}?`}
+          onClose={() => setConfirmStop(null)}
+          confirmLabel={null}
+        >
+          <p>
+            Members will not be able to sign in or use this organization until you re-enable it.
+            Data is kept on the instance.
+          </p>
+          <div className="admin-form-actions">
+            <Button type="button" variant="ghost" onClick={() => setConfirmStop(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={actionBusy}
+              onClick={() => void onStopOrg()}
+            >
+              {actionBusy ? "Stopping…" : "Stop organization"}
+            </Button>
+          </div>
+        </GuideModal>
+      ) : null}
+
+      {confirmDelete ? (
+        <GuideModal
+          title={`Delete ${confirmDelete.name}?`}
+          onClose={() => setConfirmDelete(null)}
+          confirmLabel={null}
+        >
+          <p>
+            This permanently removes the organization, all members, departments, and records. This
+            cannot be undone.
+          </p>
+          <div className="admin-form-actions">
+            <Button type="button" variant="ghost" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-danger"
+              disabled={actionBusy}
+              onClick={() => void onDeleteOrg()}
+            >
+              {actionBusy ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </div>
+        </GuideModal>
+      ) : null}
+    </>
+  );
+}

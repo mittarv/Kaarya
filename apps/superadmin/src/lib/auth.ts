@@ -88,7 +88,7 @@ export const orgSlugFromUser = (user: User | null | undefined) =>
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform";
+    return "/platform/general";
   }
   const slug = orgSlugFromUser(user);
   const membership = user.memberships?.[0];
