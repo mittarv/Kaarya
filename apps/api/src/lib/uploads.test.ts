@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { allowedLogoMime, isInlineLogoUrl, saveOrgLogoBuffer, uploadsRoot } from "./uploads.js";
+import { resetLogoStorageForTests } from "./storage/create-logo-storage.js";
 
 describe("uploads", () => {
   it("accepts supported logo mime types", () => {
@@ -16,15 +18,24 @@ describe("uploads", () => {
   });
 
   it("writes org logos under uploads/orgs/{id}", async () => {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "hrms-uploads-"));
+    process.env.STORAGE_DRIVER = "local";
+    process.env.UPLOAD_ROOT = tempRoot;
+    resetLogoStorageForTests();
+
     const organizationId = "test-org-upload";
     const buffer = Buffer.from("fake-png");
     const logoUrl = await saveOrgLogoBuffer(organizationId, buffer, "image/png");
     expect(logoUrl.startsWith(`/uploads/orgs/${organizationId}/logo.png?v=`)).toBe(true);
-    const filePath = path.join(uploadsRoot, "orgs", organizationId, "logo.png");
+
+    const root = uploadsRoot();
+    expect(root).toBeDefined();
+    const filePath = path.join(root!, "orgs", organizationId, "logo.png");
     await expect(fs.access(filePath)).resolves.toBeUndefined();
-    await fs.rm(path.join(uploadsRoot, "orgs", organizationId), {
-      recursive: true,
-      force: true,
-    });
+
+    delete process.env.STORAGE_DRIVER;
+    delete process.env.UPLOAD_ROOT;
+    resetLogoStorageForTests();
+    await fs.rm(tempRoot, { recursive: true, force: true });
   });
 });

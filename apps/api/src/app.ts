@@ -5,7 +5,7 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
-import { uploadsRoot } from "./lib/uploads.js";
+import { getLogoStorage } from "./lib/storage/create-logo-storage.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import catalogRouter from "./modules/catalog/catalog.routes.js";
 import employeesRouter from "./modules/employees/employees.routes.js";
@@ -43,7 +43,10 @@ export function createApp(): Express {
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));
-  app.use("/uploads", express.static(uploadsRoot));
+  const logoStorage = getLogoStorage();
+  if (logoStorage.servesUploadsLocally() && logoStorage.localUploadsRoot) {
+    app.use("/uploads", express.static(logoStorage.localUploadsRoot));
+  }
 
   const v1: Router = Router();
   v1.use("/health", healthRouter);
