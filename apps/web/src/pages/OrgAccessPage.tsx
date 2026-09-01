@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -648,10 +649,11 @@ export default function OrgAccessPage({
                     <strong>{role.name}</strong>
                     {role.description ? <em>{role.description}</em> : null}
                   </div>
-                  <span className="access-role-action">
-                    {role.protected ? "Protected · " : ""}
-                    {open ? "Close" : "Configure"}
-                  </span>
+                  {open ? (
+                    <ChevronUp size={18} strokeWidth={2.2} aria-hidden />
+                  ) : (
+                    <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+                  )}
                 </button>
                 {open && draft && catalog && configRole && expandedId === role.id
                   ? renderConfigPanel(configRole)

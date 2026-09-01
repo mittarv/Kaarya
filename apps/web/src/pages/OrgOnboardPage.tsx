@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { api } from "../lib/api";
-import { logout, patchStoredOrg, readUser, refreshSession, userOrgPath } from "../lib/auth";
+import {
+  logout,
+  patchStoredOrg,
+  readUser,
+  refreshSession,
+  userOrgPath,
+  workspaceScheme,
+} from "../lib/auth";
 import { setupStepSection } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme } from "../lib/colors";
@@ -42,7 +49,7 @@ export default function OrgOnboardPage() {
     if (!org) {
       return;
     }
-    applyColorScheme(user?.colorScheme || org.colorScheme);
+    applyColorScheme(workspaceScheme(user));
     if (org.id) {
       localStorage.setItem("hrms_org", org.id);
     }

@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { readUser, userOrgPath } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import { personDisplayName } from "../lib/display-name";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -104,9 +105,12 @@ export default function OrgCompleteProfilePage() {
         </p>
         <p className="hint">
           {meta
-            ? `${meta.firstName} ${meta.lastName} · ${meta.email}${
-                meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""
-              }`
+            ? `${personDisplayName(
+                meta.firstName,
+                meta.lastName,
+                readUser()?.memberships?.[0]?.organization.name,
+                meta.email,
+              )} · ${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}`
             : "Fill the required details before using HRMS."}
         </p>
       </header>

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { shortDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import type { AdminOverview } from "../lib/types";
 import Button from "../ui/Button";
@@ -55,7 +56,8 @@ export default function OrgOverviewPage() {
       <header className="app-hero">
         <p className="eyebrow">Admin Overview</p>
         <h1>
-          {greetingFor()}, {data?.greetingName || "Admin"}
+          {greetingFor()},{" "}
+          {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
         </h1>
         <p className="lede">
           A quick snapshot of people, recent activity, pending work, and integration health for this

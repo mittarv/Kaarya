@@ -2,7 +2,14 @@ import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { logout, orgSlugFromUser, patchStoredOrg, readUser, refreshSession } from "../lib/auth";
+import {
+  logout,
+  orgSlugFromUser,
+  patchStoredOrg,
+  readUser,
+  refreshSession,
+  workspaceScheme,
+} from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
@@ -29,6 +36,7 @@ import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
+import { personDisplayName } from "../lib/display-name";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -75,13 +83,14 @@ export default function OrgHomePage() {
   };
 
   useEffect(() => {
-    const currentUser = readUser();
-    const org = currentUser?.memberships?.[0]?.organization;
-    if (org?.colorScheme) {
-      applyColorScheme(currentUser?.colorScheme || org.colorScheme);
+    const current = readUser();
+    const scheme = workspaceScheme(current);
+    if (scheme) {
+      applyColorScheme(scheme);
     }
-    if (org?.id) {
-      localStorage.setItem("hrms_org", org.id);
+    const storedOrgId = current?.memberships?.[0]?.organization.id;
+    if (storedOrgId) {
+      localStorage.setItem("hrms_org", storedOrgId);
     }
     setWorkspaceLoading(true);
     void loadWorkspace()
@@ -185,18 +194,14 @@ export default function OrgHomePage() {
     children: extraNav,
   };
 
-  const resolvedUserName =
-    displayName ||
-    (user
-      ? [
-          user.firstName,
-          user.lastName && user.lastName !== (org.name || user.memberships?.[0]?.organization.name)
-            ? user.lastName
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ") || user.email
-      : undefined);
+  const resolvedUserName = user
+    ? personDisplayName(
+        user.firstName,
+        user.lastName,
+        org?.name || user.memberships?.[0]?.organization.name,
+        displayName || user.email,
+      )
+    : displayName;
 
   return (
     <OrgShell
@@ -541,7 +546,8 @@ function PersonDirectoryCard({
   employmentStatus?: string;
   highlighted?: boolean;
 }) {
-  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email;
+  const orgName = readUser()?.memberships?.[0]?.organization.name;
+  const displayName = personDisplayName(firstName, lastName, orgName, email) || email;
   const statusLabel =
     employmentStatus && employmentStatus !== "ACTIVE" ? employmentStatus.replace(/_/g, " ") : null;
 

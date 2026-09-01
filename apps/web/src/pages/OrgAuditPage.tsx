@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, getToken } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
+
+const actorLabel = (name?: string | null) =>
+  shortDisplayName(name, readUser()?.memberships?.[0]?.organization.name, name || "User");
 
 export default function OrgAuditPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -241,7 +246,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                         {new Date(row.createdAt).toLocaleString()}
                       </button>
                     </td>
-                    <td>{row.actorName}</td>
+                    <td>{actorLabel(row.actorName)}</td>
                     <td>{row.feature}</td>
                     <td>{row.action}</td>
                     <td>{row.description}</td>
@@ -290,7 +295,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               </div>
               <div>
                 <dt>Performed by</dt>
-                <dd>{selected.actorName}</dd>
+                <dd>{actorLabel(selected.actorName)}</dd>
               </div>
               <div>
                 <dt>Module / feature</dt>
