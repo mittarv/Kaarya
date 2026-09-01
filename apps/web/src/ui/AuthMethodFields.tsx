@@ -1,4 +1,5 @@
 import Button from "./Button";
+import PasswordInput from "./PasswordInput";
 
 export type AuthMethodValue = {
   passwordLoginEnabled: boolean;
@@ -74,8 +75,7 @@ export default function AuthMethodFields({
           </label>
           <label>
             Google Client Secret <em>{googleConfigured ? "(leave blank to keep current)" : ""}</em>
-            <input
-              type="password"
+            <PasswordInput
               value={value.googleClientSecret}
               onChange={(e) => set({ googleClientSecret: e.target.value })}
               required={!googleConfigured}

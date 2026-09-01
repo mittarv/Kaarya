@@ -5,7 +5,9 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 type DepartmentOptions = {
   companies: Array<{ id: string; name: string }>;
@@ -436,7 +438,7 @@ export default function OrgDepartmentsPage({
               }}
             >
               <label>
-                Department name
+                <FieldLabel required>Department name</FieldLabel>
                 <input
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
@@ -448,18 +450,18 @@ export default function OrgDepartmentsPage({
               {showCompany ? (
                 <label>
                   Company / entity
-                  <select
+                  <Select
                     value={form.companyId}
-                    onChange={(event) => setForm({ ...form, companyId: event.target.value })}
-                    aria-invalid={Boolean(fields.companyId)}
-                  >
-                    <option value="">Select company</option>
-                    {(options?.companies || []).map((company) => (
-                      <option key={company.id} value={company.id}>
-                        {company.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setForm({ ...form, companyId: next })}
+                    placeholder="Select company"
+                    options={[
+                      { value: "", label: "Select company" },
+                      ...(options?.companies || []).map((company) => ({
+                        value: company.id,
+                        label: company.name,
+                      })),
+                    ]}
+                  />
                   {fields.companyId ? (
                     <span className="field-error">{fields.companyId}</span>
                   ) : null}

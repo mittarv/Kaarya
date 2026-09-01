@@ -6,6 +6,8 @@ import { submitHandler } from "../lib/catalog";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
+import PasswordInput from "../ui/PasswordInput";
 import { GoogleButton } from "../ui/AuthMethodFields";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,6 +24,7 @@ export default function LoginPage() {
   const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [methods, setMethods] = useState<Methods | null>(null);
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,7 +136,11 @@ export default function LoginPage() {
   const showGoogle = methodsReady && methods?.google;
 
   return (
-    <AuthScreen title="Work in one place." subtitle="Welcome back to Mitt Arv HRMS.">
+    <AuthScreen
+      title="Sign in"
+      subtitle="Welcome back to Mitt Arv HRMS."
+      headerAction={{ hint: "New organization?", label: "Create workspace", to: "/signup" }}
+    >
       <form
         className="auth-screen-fields"
         onSubmit={
@@ -149,7 +156,7 @@ export default function LoginPage() {
         }
       >
         <label>
-          Email
+          <FieldLabel required>Email</FieldLabel>
           <input
             type="email"
             placeholder="name@company.com"
@@ -171,10 +178,11 @@ export default function LoginPage() {
           <div className="auth-methods-reveal">
             {showPassword ? (
               <label>
-                Password
-                <input
-                  type="password"
+                <FieldLabel required>Password</FieldLabel>
+                <PasswordInput
                   value={password}
+                  revealed={passwordVisible}
+                  onRevealedChange={setPasswordVisible}
                   onChange={(e) => setPassword(e.target.value)}
                   required={directLogin || passwordOnly || both}
                   autoComplete="current-password"
@@ -207,10 +215,11 @@ export default function LoginPage() {
             {directLogin ? (
               <>
                 <label>
-                  Password
-                  <input
-                    type="password"
+                  <FieldLabel required>Password</FieldLabel>
+                  <PasswordInput
                     value={password}
+                    revealed={passwordVisible}
+                    onRevealedChange={setPasswordVisible}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     autoComplete="current-password"

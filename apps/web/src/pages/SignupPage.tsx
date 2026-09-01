@@ -9,6 +9,8 @@ import { SIGNUP_MESSAGES, validateSignup } from "../lib/signup-validation";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
+import PasswordInput from "../ui/PasswordInput";
 import PasswordRules from "../ui/PasswordRules";
 
 export default function SignupPage() {
@@ -20,7 +22,6 @@ export default function SignupPage() {
   const [email, setEmail] = useState(draft?.email ?? "");
   const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState(draft?.organizationName ?? "");
-  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
@@ -88,12 +89,13 @@ export default function SignupPage() {
 
   return (
     <AuthScreen
-      title="Start your organization."
-      subtitle="Create the admin account for your Mitt Arv workspace."
+      title="Create your workspace"
+      subtitle="Set up the admin account for Mitt Arv HRMS."
+      headerAction={{ hint: "Already have an account?", label: "Sign in", to: "/" }}
     >
       <form className="auth-screen-fields" onSubmit={(event) => void onSubmit(event)} noValidate>
         <label htmlFor="signup-email">
-          Email
+          <FieldLabel required>Email</FieldLabel>
           <input
             id="signup-email"
             type="email"
@@ -112,36 +114,24 @@ export default function SignupPage() {
         </label>
 
         <label htmlFor="signup-password">
-          Password
-          <div className="password-field">
-            <input
-              id="signup-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Create a strong password"
-              value={password}
-              onChange={(event) => {
-                markStarted();
-                setPassword(event.target.value);
-              }}
-              aria-describedby="signup-password-rules"
-              required
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-pressed={showPassword}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
+          <FieldLabel required>Password</FieldLabel>
+          <PasswordInput
+            id="signup-password"
+            autoComplete="new-password"
+            placeholder="Create a strong password"
+            value={password}
+            onChange={(event) => {
+              markStarted();
+              setPassword(event.target.value);
+            }}
+            aria-describedby="signup-password-rules"
+            required
+          />
           <PasswordRules password={password} />
         </label>
 
         <label htmlFor="signup-org">
-          Organization name
+          <FieldLabel required>Organization name</FieldLabel>
           <input
             id="signup-org"
             type="text"

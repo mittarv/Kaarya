@@ -8,8 +8,10 @@ import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
 import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import Select, { GENDER_OPTIONS } from "../ui/Select";
 
 type Props = {
   personId?: string;
@@ -32,6 +34,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [snapshot, setSnapshot] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
 
@@ -42,7 +46,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
     ]);
     setPerson(personBody.data);
     setOptions(optionsBody.data);
-    setForm(formFrom(personBody.data));
+    const next = formFrom(personBody.data);
+    setForm(next);
+    setSnapshot(next);
+    setEditing(false);
   };
 
   useEffect(() => {
@@ -91,17 +98,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
         }),
       });
       setPerson(body.data);
-      setForm(formFrom(body.data));
+      const next = formFrom(body.data);
+      setForm(next);
+      setSnapshot(next);
+      setEditing(false);
       showSuccess(body.message);
     } finally {
       setSaving(false);
     }
   }, showError);
 
+  const onCancel = () => {
+    setForm({ ...snapshot });
+    setEditing(false);
+  };
+
   if (!person) {
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
 
+  const locked = !canEdit || !editing;
   const displayName =
     personDisplayName(
       person.firstName,
@@ -153,53 +169,62 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
         </div>
       </header>
 
-      <form className="card" onSubmit={onSave}>
-        <div className="god-section-head">
-          <h2>Identity and job</h2>
-          <p className="hint">
-            {pending
-              ? "Inviter sets name, employee ID, department, and job position. Access comes from that position."
-              : "Employee ID, name, department, job position, and optional job role title."}
-          </p>
+      <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
+        <div className="company-profile-head">
+          <div className="god-section-head">
+            <h2>Identity and job</h2>
+            <p className="hint">
+              {pending
+                ? "Inviter sets name, employee ID, department, and job position. Access comes from that position."
+                : "Employee ID, name, department, job position, and optional job role title."}
+            </p>
+          </div>
+          {canEdit && !editing ? (
+            <div className="page-header-actions">
+              <Button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            </div>
+          ) : null}
         </div>
         <div className="grid-2">
           <label>
-            First name
+            <FieldLabel required>First name</FieldLabel>
             <input
               value={form.firstName}
               onChange={(e) => set("firstName", e.target.value)}
-              disabled={!canEdit}
+              disabled={locked}
               required
             />
           </label>
           <label>
-            Last name
+            <FieldLabel required>Last name</FieldLabel>
             <input
               value={form.lastName}
               onChange={(e) => set("lastName", e.target.value)}
-              disabled={!canEdit}
+              disabled={locked}
               required
             />
           </label>
         </div>
         <div className="grid-2">
           <label>
-            Employee ID
+            <FieldLabel required>Employee ID</FieldLabel>
             <input
               value={form.employeeNumber}
               onChange={(e) => set("employeeNumber", e.target.value)}
-              disabled={!canEdit}
+              disabled={locked}
               placeholder="EMP-0001"
               required
             />
           </label>
           <label>
-            Work email
+            <FieldLabel required={pending}>Work email</FieldLabel>
             <input
               type="email"
               value={pending ? form.email : person.email}
               onChange={(e) => set("email", e.target.value)}
-              disabled={!canEdit || !pending}
+              disabled={locked || !pending}
               required={pending}
             />
           </label>
@@ -212,28 +237,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             </label>
           ) : (
             <label>
-              Job position
-              <select
+              <FieldLabel required={pending}>Job position</FieldLabel>
+              <Select
                 value={form.jobPositionId}
-                onChange={(e) => set("jobPositionId", e.target.value)}
-                disabled={!canEdit}
+                onChange={(next) => set("jobPositionId", next)}
+                disabled={locked}
                 required={pending}
-              >
-                <option value="">{pending ? "Select job position" : "Unassigned"}</option>
-                {positionOptions.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
+                placeholder={pending ? "Select job position" : "Unassigned"}
+                options={[
+                  { value: "", label: pending ? "Select job position" : "Unassigned" },
+                  ...positionOptions.map((row) => ({ value: row.id, label: row.name })),
+                ]}
+              />
             </label>
           )}
           <label>
-            Department
-            <select
+            <FieldLabel required={pending}>Department</FieldLabel>
+            <Select
               value={form.departmentId}
-              onChange={(e) => {
-                const departmentId = e.target.value;
+              onChange={(departmentId) => {
                 const current = options?.designations.find((row) => row.id === form.designationId);
                 const currentPosition = options?.jobPositions.find(
                   (row) => row.id === form.jobPositionId,
@@ -248,16 +270,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   jobPositionId: keepPosition ? prev.jobPositionId : "",
                 }));
               }}
-              disabled={!canEdit}
+              disabled={locked}
               required={pending}
-            >
-              <option value="">{pending ? "Select department" : "Unassigned"}</option>
-              {options?.departments.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
+              placeholder={pending ? "Select department" : "Unassigned"}
+              options={[
+                { value: "", label: pending ? "Select department" : "Unassigned" },
+                ...(options?.departments || []).map((row) => ({ value: row.id, label: row.name })),
+              ]}
+            />
           </label>
         </div>
         {pending ? null : (
@@ -268,68 +288,70 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.phone}
                   onChange={(e) => set("phone", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
                 Job role
-                <select
+                <Select
                   value={form.designationId}
-                  onChange={(e) => set("designationId", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Unassigned</option>
-                  {titleOptions.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => set("designationId", next)}
+                  disabled={locked}
+                  placeholder="Unassigned"
+                  options={[
+                    { value: "", label: "Unassigned" },
+                    ...titleOptions.map((row) => ({ value: row.id, label: row.name })),
+                  ]}
+                />
               </label>
             </div>
             <div className="grid-2">
               <label>
                 Salary level
-                <select
+                <Select
                   value={form.salaryGradeId}
-                  onChange={(e) => set("salaryGradeId", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Unassigned</option>
-                  {options?.salaryGrades.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => set("salaryGradeId", next)}
+                  disabled={locked}
+                  placeholder="Unassigned"
+                  options={[
+                    { value: "", label: "Unassigned" },
+                    ...(options?.salaryGrades || []).map((row) => ({
+                      value: row.id,
+                      label: row.name,
+                    })),
+                  ]}
+                />
               </label>
               <label>
                 Employment type
-                <select
+                <Select
                   value={form.employmentType}
-                  onChange={(e) => set("employmentType", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Not set</option>
-                  <option value="full_time">Full time</option>
-                  <option value="part_time">Part time</option>
-                  <option value="intern">Intern</option>
-                  <option value="contract">Contract</option>
-                </select>
+                  onChange={(next) => set("employmentType", next)}
+                  disabled={locked}
+                  placeholder="Not set"
+                  options={[
+                    { value: "", label: "Not set" },
+                    { value: "full_time", label: "Full time" },
+                    { value: "part_time", label: "Part time" },
+                    { value: "intern", label: "Intern" },
+                    { value: "contract", label: "Contract" },
+                  ]}
+                />
               </label>
             </div>
             <div className="grid-2">
               <label>
                 Status
-                <select
+                <Select
                   value={form.employmentStatus}
-                  onChange={(e) => set("employmentStatus", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="active">Active</option>
-                  <option value="on_leave">On leave</option>
-                  <option value="exited">Exited</option>
-                </select>
+                  onChange={(next) => set("employmentStatus", next)}
+                  disabled={locked}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "on_leave", label: "On leave" },
+                    { value: "exited", label: "Exited" },
+                  ]}
+                />
               </label>
               <label>
                 Join date
@@ -337,7 +359,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   type="date"
                   value={form.joinedOn}
                   onChange={(e) => set("joinedOn", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
             </div>
@@ -346,15 +368,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               <input
                 value={form.workLocation}
                 onChange={(e) => set("workLocation", e.target.value)}
-                disabled={!canEdit}
+                disabled={locked}
               />
             </label>
           </>
         )}
-        {canEdit ? (
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : pending ? "Save invite details" : "Save job details"}
-          </Button>
+        {canEdit && editing ? (
+          <div className="hero-actions">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving…" : pending ? "Save invite details" : "Save job details"}
+            </Button>
+          </div>
         ) : null}
       </form>
 
@@ -374,22 +401,21 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   type="date"
                   value={form.dateOfBirth}
                   onChange={(e) => set("dateOfBirth", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
                 Gender
-                <select
+                <Select
                   value={form.gender}
-                  onChange={(e) => set("gender", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Not set</option>
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                  <option value="non_binary">Non-binary</option>
-                  <option value="unspecified">Prefer not to say</option>
-                </select>
+                  onChange={(next) => set("gender", next)}
+                  disabled={locked}
+                  placeholder="Not set"
+                  options={[
+                    { value: "", label: "Not set" },
+                    ...GENDER_OPTIONS.filter((row) => row.value),
+                  ]}
+                />
               </label>
             </div>
             <div className="grid-2">
@@ -398,21 +424,23 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.nationality}
                   onChange={(e) => set("nationality", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
                 Marital status
-                <select
+                <Select
                   value={form.maritalStatus}
-                  onChange={(e) => set("maritalStatus", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Not set</option>
-                  <option value="single">Single</option>
-                  <option value="married">Married</option>
-                  <option value="other">Other</option>
-                </select>
+                  onChange={(next) => set("maritalStatus", next)}
+                  disabled={locked}
+                  placeholder="Not set"
+                  options={[
+                    { value: "", label: "Not set" },
+                    { value: "single", label: "Single" },
+                    { value: "married", label: "Married" },
+                    { value: "other", label: "Other" },
+                  ]}
+                />
               </label>
             </div>
             <div className="grid-2">
@@ -422,7 +450,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   type="email"
                   value={form.personalEmail}
                   onChange={(e) => set("personalEmail", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
@@ -430,7 +458,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.bloodGroup}
                   onChange={(e) => set("bloodGroup", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
             </div>
@@ -440,7 +468,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.emergencyContactName}
                   onChange={(e) => set("emergencyContactName", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
@@ -448,7 +476,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.emergencyContactPhone}
                   onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
             </div>
@@ -457,7 +485,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               <input
                 value={form.emergencyContactRelation}
                 onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                disabled={!canEdit}
+                disabled={locked}
               />
             </label>
             <label>
@@ -465,7 +493,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               <input
                 value={form.addressLine1}
                 onChange={(e) => set("addressLine1", e.target.value)}
-                disabled={!canEdit}
+                disabled={locked}
               />
             </label>
             <label>
@@ -473,7 +501,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               <input
                 value={form.addressLine2}
                 onChange={(e) => set("addressLine2", e.target.value)}
-                disabled={!canEdit}
+                disabled={locked}
               />
             </label>
             <div className="grid-2">
@@ -482,7 +510,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.city}
                   onChange={(e) => set("city", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
@@ -490,7 +518,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.state}
                   onChange={(e) => set("state", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
             </div>
@@ -500,7 +528,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.postalCode}
                   onChange={(e) => set("postalCode", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
               <label>
@@ -508,14 +536,19 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 <input
                   value={form.country}
                   onChange={(e) => set("country", e.target.value)}
-                  disabled={!canEdit}
+                  disabled={locked}
                 />
               </label>
             </div>
-            {canEdit ? (
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save personal details"}
-              </Button>
+            {canEdit && editing ? (
+              <div className="hero-actions">
+                <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Save personal details"}
+                </Button>
+              </div>
             ) : null}
           </form>
         </>

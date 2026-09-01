@@ -138,26 +138,31 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   const dark = root.dataset.theme === "dark";
   const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
   const surface = dark
-    ? mix("#0f172a", primary, 0.34)
+    ? mix("#0f172a", primary, 0.18)
     : pickedSurface && isLight(pickedSurface)
       ? pickedSurface
       : deriveSurface(primary);
-  const bg = dark ? mix("#020617", primary, 0.42) : mix(surface, primary, 0.28);
-  const ink = inkFor(surface);
-  const navy = isLight(primary) ? mix(primary, LIGHT_INK, 0.45) : primary;
+  const bg = dark ? mix("#020617", primary, 0.14) : mix(surface, primary, 0.28);
+  const ink = dark ? DARK_INK : inkFor(surface);
+  const muted = dark ? mix("#e2e8f0", surface, 0.16) : mutedOn(surface);
+  const navy = dark
+    ? mix("#020617", primary, 0.2)
+    : isLight(primary)
+      ? mix(primary, LIGHT_INK, 0.45)
+      : primary;
   setVar(root, "bg", bg);
   setVar(root, "surface", surface);
   setVar(root, "text", ink);
   setVar(root, "ink", ink);
   setVar(root, "on-surface", ink);
-  setVar(root, "muted", mutedOn(surface));
-  setVar(root, "muted-ink", mutedOn(surface));
-  setVar(root, "line", dark ? mix("#1e293b", primary, 0.38) : mix(surface, LIGHT_INK, 0.18));
+  setVar(root, "muted", muted);
+  setVar(root, "muted-ink", muted);
+  setVar(root, "line", dark ? mix("#334155", primary, 0.32) : mix(surface, LIGHT_INK, 0.18));
   setVar(root, "accent", accent);
   setVar(root, "primary", primary);
   setVar(root, "on-primary", inkFor(primary));
   setVar(root, "navy", navy);
-  setVar(root, "navy-deep", mix(navy, LIGHT_INK, 0.18));
+  setVar(root, "navy-deep", dark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18));
   setVar(root, "teal", accent);
   setVar(root, "teal-deep", readableOn(accent, dark));
   setVar(root, "magenta", secondary);

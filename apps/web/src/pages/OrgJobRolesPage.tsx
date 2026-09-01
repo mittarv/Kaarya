@@ -4,7 +4,9 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Designation } from "../lib/types";
 import RoleTypesExplainer from "../ui/RoleTypesExplainer";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 type RoleOptions = {
   usesJobPositions: boolean;
@@ -516,20 +518,20 @@ export default function OrgJobRolesPage({
             >
               {modal.mode === "create" && !modal.parent ? (
                 <label>
-                  Department
-                  <select
+                  <FieldLabel required>Department</FieldLabel>
+                  <Select
                     value={createDepartmentId}
-                    onChange={(event) => setCreateDepartmentId(event.target.value)}
+                    onChange={setCreateDepartmentId}
                     required
-                    aria-invalid={Boolean(fields.departmentId)}
-                  >
-                    <option value="">Select department</option>
-                    {options?.departments.map((department) => (
-                      <option key={department.id} value={department.id}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select department"
+                    options={[
+                      { value: "", label: "Select department" },
+                      ...(options?.departments || []).map((department) => ({
+                        value: department.id,
+                        label: department.name,
+                      })),
+                    ]}
+                  />
                   {fields.departmentId ? (
                     <span className="field-error">{fields.departmentId}</span>
                   ) : null}

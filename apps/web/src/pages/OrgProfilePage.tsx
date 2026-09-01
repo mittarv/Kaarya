@@ -5,7 +5,9 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import Select, { GENDER_OPTIONS } from "../ui/Select";
 
 type SelfProfile = {
   firstName: string;
@@ -159,26 +161,17 @@ export default function OrgProfilePage({
             <h2>Identity</h2>
             <p className="hint">Name is shown across the workspace. Email stays as your sign-in.</p>
           </div>
-          <div className="page-header-actions">
-            {editing ? (
-              <>
-                <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
-                  {saving ? "Saving…" : "Save profile"}
-                </Button>
-              </>
-            ) : (
+          {!editing ? (
+            <div className="page-header-actions">
               <Button type="button" onClick={() => setEditing(true)}>
                 Edit
               </Button>
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
         <div className="grid-2">
           <label>
-            First name
+            <FieldLabel required>First name</FieldLabel>
             <input
               value={form.firstName || ""}
               onChange={(e) => set("firstName", e.target.value)}
@@ -187,7 +180,7 @@ export default function OrgProfilePage({
             />
           </label>
           <label>
-            Last name
+            <FieldLabel required>Last name</FieldLabel>
             <input
               value={form.lastName || ""}
               onChange={(e) => set("lastName", e.target.value)}
@@ -207,7 +200,7 @@ export default function OrgProfilePage({
         </div>
         <div className="grid-2">
           <label>
-            Phone *
+            <FieldLabel required>Phone</FieldLabel>
             <input
               value={form.phone || ""}
               onChange={(e) => set("phone", e.target.value)}
@@ -216,7 +209,7 @@ export default function OrgProfilePage({
             />
           </label>
           <label>
-            Date of birth *
+            <FieldLabel required>Date of birth</FieldLabel>
             <input
               type="date"
               value={form.dateOfBirth || ""}
@@ -228,19 +221,14 @@ export default function OrgProfilePage({
         </div>
         <div className="grid-2">
           <label>
-            Gender *
-            <select
+            <FieldLabel required>Gender</FieldLabel>
+            <Select
               value={form.gender || ""}
-              onChange={(e) => set("gender", e.target.value)}
+              onChange={(next) => set("gender", next)}
               disabled={!editing}
               required
-            >
-              <option value="">Select</option>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-              <option value="non_binary">Non-binary</option>
-              <option value="unspecified">Prefer not to say</option>
-            </select>
+              options={GENDER_OPTIONS}
+            />
           </label>
           <label>
             Personal email
@@ -253,7 +241,7 @@ export default function OrgProfilePage({
           </label>
         </div>
         <label>
-          Address *
+          <FieldLabel required>Address</FieldLabel>
           <input
             value={form.addressLine1 || ""}
             onChange={(e) => set("addressLine1", e.target.value)}
@@ -271,7 +259,7 @@ export default function OrgProfilePage({
         </label>
         <div className="grid-2">
           <label>
-            City *
+            <FieldLabel required>City</FieldLabel>
             <input
               value={form.city || ""}
               onChange={(e) => set("city", e.target.value)}
@@ -298,7 +286,7 @@ export default function OrgProfilePage({
             />
           </label>
           <label>
-            Country *
+            <FieldLabel required>Country</FieldLabel>
             <input
               value={form.country || ""}
               onChange={(e) => set("country", e.target.value)}
@@ -309,7 +297,7 @@ export default function OrgProfilePage({
         </div>
         <div className="grid-2">
           <label>
-            Emergency contact *
+            <FieldLabel required>Emergency contact</FieldLabel>
             <input
               value={form.emergencyContactName || ""}
               onChange={(e) => set("emergencyContactName", e.target.value)}
@@ -318,7 +306,7 @@ export default function OrgProfilePage({
             />
           </label>
           <label>
-            Emergency phone *
+            <FieldLabel required>Emergency phone</FieldLabel>
             <input
               value={form.emergencyContactPhone || ""}
               onChange={(e) => set("emergencyContactPhone", e.target.value)}
@@ -335,6 +323,16 @@ export default function OrgProfilePage({
             readOnly={!editing}
           />
         </label>
+        {editing ? (
+          <div className="hero-actions">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
+              {saving ? "Saving…" : "Save profile"}
+            </Button>
+          </div>
+        ) : null}
       </form>
     </div>
   );

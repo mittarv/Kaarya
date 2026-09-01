@@ -28,7 +28,7 @@ export default function AuthScreen({
   children,
 }: Props) {
   return (
-    <div className="auth-screen" data-theme="light">
+    <div className="auth-screen">
       <header className="auth-screen-header">
         <div className="brand-lockup">
           <BrandMark size="sm" />

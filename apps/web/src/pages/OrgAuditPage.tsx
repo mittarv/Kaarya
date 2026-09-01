@@ -6,6 +6,7 @@ import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
@@ -136,16 +137,14 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           </div>
           <label>
             Keep audit logs for
-            <select
-              value={retentionYears}
-              onChange={(e) => setRetentionYears(Number(e.target.value))}
-            >
-              {(options?.retentionYears || [1, 2, 3]).map((years) => (
-                <option key={years} value={years}>
-                  {years} year{years === 1 ? "" : "s"}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={String(retentionYears)}
+              onChange={(next) => setRetentionYears(Number(next))}
+              options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
+                value: String(years),
+                label: `${years} year${years === 1 ? "" : "s"}`,
+              }))}
+            />
           </label>
           <Button type="button" onClick={() => void onSaveRetention()}>
             Save retention
@@ -169,47 +168,47 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           </label>
           <label>
             Module
-            <select value={module} onChange={(e) => setModule(e.target.value)}>
-              <option value="">All modules</option>
-              {(options?.modules || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={module}
+              onChange={setModule}
+              options={[
+                { value: "", label: "All modules" },
+                ...(options?.modules || []).map((row) => ({ value: row, label: row })),
+              ]}
+            />
           </label>
           <label>
             Feature
-            <select value={feature} onChange={(e) => setFeature(e.target.value)}>
-              <option value="">All features</option>
-              {(options?.features || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={feature}
+              onChange={setFeature}
+              options={[
+                { value: "", label: "All features" },
+                ...(options?.features || []).map((row) => ({ value: row, label: row })),
+              ]}
+            />
           </label>
           <label>
             Action
-            <select value={action} onChange={(e) => setAction(e.target.value)}>
-              <option value="">All actions</option>
-              {(options?.actions || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={action}
+              onChange={setAction}
+              options={[
+                { value: "", label: "All actions" },
+                ...(options?.actions || []).map((row) => ({ value: row, label: row })),
+              ]}
+            />
           </label>
           <label>
             Status
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All statuses</option>
-              {(options?.statuses || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "", label: "All statuses" },
+                ...(options?.statuses || []).map((row) => ({ value: row, label: row })),
+              ]}
+            />
           </label>
         </div>
         <div className="row-actions">

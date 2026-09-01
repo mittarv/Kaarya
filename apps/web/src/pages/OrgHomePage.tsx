@@ -21,6 +21,8 @@ import { rewriteNavRoute } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
+import FieldLabel from "../ui/FieldLabel";
+import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
@@ -956,7 +958,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               <fieldset className="people-invite-fields" disabled={inviting}>
                 <div className="grid-2">
                   <label>
-                    First name
+                    <FieldLabel required>First name</FieldLabel>
                     <input
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
@@ -964,7 +966,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    Last name
+                    <FieldLabel required>Last name</FieldLabel>
                     <input
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
@@ -974,7 +976,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 </div>
                 <div className="grid-2">
                   <label>
-                    Employee ID
+                    <FieldLabel required>Employee ID</FieldLabel>
                     <input
                       value={employeeNumber}
                       onChange={(e) => setEmployeeNumber(e.target.value)}
@@ -983,7 +985,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    Work email
+                    <FieldLabel required>Work email</FieldLabel>
                     <input
                       type="email"
                       value={email}
@@ -994,11 +996,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 </div>
                 <div className="grid-2">
                   <label>
-                    Department
-                    <select
+                    <FieldLabel required>Department</FieldLabel>
+                    <Select
                       value={departmentId}
-                      onChange={(e) => {
-                        const nextDept = e.target.value;
+                      onChange={(nextDept) => {
                         setDepartmentId(nextDept);
                         const nextPosition = (options?.jobPositions || []).find(
                           (row) => row.departmentId === nextDept,
@@ -1006,30 +1007,32 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         setJobPositionId(nextPosition?.id || "");
                       }}
                       required
-                    >
-                      <option value="">Select department</option>
-                      {(options?.departments || []).map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.name}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select department"
+                      options={[
+                        { value: "", label: "Select department" },
+                        ...(options?.departments || []).map((row) => ({
+                          value: row.id,
+                          label: row.name,
+                        })),
+                      ]}
+                    />
                   </label>
                   <label>
-                    Job position
+                    <FieldLabel required>Job position</FieldLabel>
                     <span className="field-help">Access comes from this position.</span>
-                    <select
+                    <Select
                       value={jobPositionId}
-                      onChange={(e) => setJobPositionId(e.target.value)}
+                      onChange={setJobPositionId}
                       required
-                    >
-                      <option value="">Select job position</option>
-                      {positionsForDepartment.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.name}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select job position"
+                      options={[
+                        { value: "", label: "Select job position" },
+                        ...positionsForDepartment.map((row) => ({
+                          value: row.id,
+                          label: row.name,
+                        })),
+                      ]}
+                    />
                   </label>
                 </div>
               </fieldset>
