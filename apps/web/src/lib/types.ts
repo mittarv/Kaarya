@@ -217,6 +217,7 @@ export type AuditOptions = {
 
 export type PersonSummary = {
   id: string;
+  membershipId?: string;
   email: string;
   firstName: string;
   lastName: string;
@@ -226,8 +227,14 @@ export type PersonSummary = {
   roleName: string;
   employeeNumber: string | null;
   department: string | null;
+  departmentId?: string | null;
+  jobPosition?: string | null;
+  jobPositionId?: string | null;
   designation: string | null;
+  employmentType?: string | null;
   employmentStatus: string;
+  reportsTo?: { userId: string; name: string } | null;
+  maskedFields?: string[];
 };
 
 export type PendingInvite = {
@@ -245,6 +252,31 @@ export type PendingInvite = {
 export type PeopleDirectory = {
   members: PersonSummary[];
   pendingInvites: PendingInvite[];
+  pagination?: {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPages: number;
+  };
+  directoryScope?: string;
+  roster?: string;
+  activeTotal?: number;
+  deactivatedTotal?: number;
+  canRevealSensitive?: boolean;
+};
+
+export type OffboardBlocker = {
+  id: string;
+  label: string;
+  detail: string;
+  count?: number;
+};
+
+export type OffboardCheck = {
+  canOffboard: boolean;
+  blockers: OffboardBlocker[];
+  directReports: Array<{ id: string; name: string; employeeNumber: string | null }>;
+  headedDepartments: Array<{ id: string; name: string }>;
 };
 
 export type PersonTool = {
@@ -274,6 +306,13 @@ export type PersonRecord = {
   jobPositionId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
+  reportsToMembershipId?: string | null;
+  reportsTo?: {
+    membershipId: string;
+    userId: string;
+    name: string;
+    email: string;
+  } | null;
   department: { id: string; name: string } | null;
   jobPosition: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
@@ -298,9 +337,97 @@ export type PersonRecord = {
     state: string | null;
     postalCode: string | null;
     country: string | null;
+    bankAccountNumber: string | null;
+    governmentId: string | null;
+    taxIdentifier: string | null;
   };
+  customFields?: Record<string, string>;
   tools: PersonTool[];
   profileComplete?: boolean;
+  maskedFields?: string[];
+  canRevealSensitive?: boolean;
+  lastWorkingDay?: string | null;
+  offboardNote?: string | null;
+};
+
+export type ManagerOption = {
+  membershipId: string;
+  userId: string;
+  employeeNumber: string | null;
+  name: string;
+  email: string;
+};
+
+export type EmployeeDocument = {
+  id: string;
+  documentType: string;
+  documentTypeLabel: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedAt: string;
+  uploadedBy: { id: string; name: string; email: string } | null;
+};
+
+export type EmployeeDocumentType = {
+  key: string;
+  label: string;
+};
+
+export type LeaveType = {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  paid: boolean;
+  annualAllowance: number;
+  carryForward: boolean;
+  maxCarryForward: number | null;
+  status: string;
+};
+
+export type HolidayCalendar = {
+  id: string;
+  name: string;
+  year: number;
+  country: string | null;
+  status: string;
+  company: { id: string; name: string } | null;
+  holidays: Array<{ id: string; name: string; date: string; optional: boolean }>;
+};
+
+export type ShiftType = {
+  id: string;
+  name: string;
+  code: string;
+  startTime: string;
+  endTime: string;
+  workingDays: number[];
+  breakMinutes: number;
+  status: string;
+};
+
+export type FieldSensitivityPolicy = {
+  key: string;
+  label: string;
+  sensitive: boolean;
+  sensitivityLevel: string;
+  maskPattern: string;
+  maskFirstN?: number | null;
+  revealRequiresReason: boolean;
+  custom?: boolean;
+};
+
+export type EmployeeCustomFieldDefinition = {
+  id: string;
+  fieldKey: string;
+  label: string;
+  defaultSensitive: boolean;
+  sensitivityLevel: string;
+  maskPattern: string;
+  maskFirstN: number | null;
+  revealRequiresReason: boolean;
 };
 
 export type PeopleOptions = {
@@ -308,6 +435,7 @@ export type PeopleOptions = {
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
+  managers?: ManagerOption[];
 };
 
 export type DepartmentHead = {
@@ -322,6 +450,7 @@ export type Department = {
   name: string;
   code?: string | null;
   description?: string | null;
+  status?: string;
   companyId?: string;
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
@@ -402,6 +531,7 @@ export type AdminOverview = {
           total: number;
           active: number;
           inactive: number;
+          deactivated?: number;
           addedThisMonth: number;
           href: string;
         };

@@ -226,6 +226,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
   {
+    id: "people.reveal_sensitive",
+    featureId: "people_directory",
+    name: "Reveal sensitive fields",
+    action: "view",
+    locked: false,
+  },
+  {
     id: "structure.view",
     featureId: "org_structure",
     name: "View",
@@ -378,6 +385,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     action: "edit",
     locked: false,
   },
+  {
+    id: "sensitivity.manage",
+    featureId: "org_settings",
+    name: "Manage field sensitivity",
+    action: "edit",
+    locked: false,
+  },
 ];
 
 export const LOCKED_MODULE_IDS = ACCESS_MODULES.filter((row) => row.locked).map((row) => row.id);
@@ -397,6 +411,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "access_permissions",
   "audit_trail",
   "org_settings",
+  "leave_management",
 ]);
 
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));

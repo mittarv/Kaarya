@@ -23,6 +23,8 @@ import jobPositionRouter from "./modules/organization/job-position.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
+import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
+import policiesRouter from "./modules/organization/policies.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 
@@ -65,6 +67,8 @@ export function createApp(): Express {
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
   app.use("/api/org/setup-progress", setupProgressRouter);
+  app.use("/api/org/field-sensitivity", fieldSensitivityRouter);
+  app.use("/api/org/policies", policiesRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
   app.use("/api/org", workspaceRouter);

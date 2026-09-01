@@ -4,8 +4,10 @@ import {
   defaultScopeForPermission,
   type AccessScope,
 } from "./access-catalog.js";
-import { MEMBER_ROLE_SLUG } from "./job-position-access.js";
 import type { Prisma } from "./prisma.js";
+
+/** Invited employees; effective permissions come from job position, not this role row. */
+export const MEMBER_ROLE_SLUG = "member";
 
 export const PERMISSIONS = ACCESS_PERMISSIONS.map((row) => row.id);
 
@@ -27,6 +29,7 @@ const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
   "people.edit",
+  "people.reveal_sensitive",
   "structure.view",
   "structure.manage",
   "leave.view",
@@ -38,6 +41,7 @@ const hrPermissions: Permission[] = [
   "knowledge.view",
   "audit.view",
   "audit.export",
+  "sensitivity.manage",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [

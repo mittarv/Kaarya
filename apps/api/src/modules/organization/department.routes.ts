@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { countDepartmentDependencies } from "../../lib/org-dependencies.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
@@ -351,6 +352,50 @@ departmentRouter.put("/:departmentId", ...departmentWrite, async (req: AuthedReq
   }
   await saveDepartment(req, res, department);
 });
+
+departmentRouter.patch(
+  "/:departmentId/status",
+  ...departmentWrite,
+  async (req: AuthedRequest, res) => {
+    const parsed = z.object({ status: z.enum(["active", "inactive"]) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Invalid status.",
+      });
+      return;
+    }
+    const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
+    if (!department) {
+      notFound(res);
+      return;
+    }
+    const before = departmentSnapshot(serializeDepartment(department));
+    const updated = await prisma.department.update({
+      where: { id: department.id },
+      data: { status: parsed.data.status, updatedByUserId: req.user!.id },
+      include: departmentInclude,
+    });
+    const serialized = serializeDepartment(updated);
+    const after = departmentSnapshot(serialized);
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action:
+        parsed.data.status === "inactive" ? "DEPARTMENT_DEACTIVATED" : "DEPARTMENT_REACTIVATED",
+      entityType: "department",
+      entityId: department.id,
+      ...snapshotDiff(before, after),
+    });
+    res.json({
+      success: true,
+      message:
+        parsed.data.status === "inactive" ? "Department deactivated." : "Department reactivated.",
+      data: serialized,
+    });
+  },
+);
 
 departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: AuthedRequest, res) => {
   const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));

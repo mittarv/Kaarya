@@ -87,7 +87,10 @@ export default function OrgOverviewPage() {
                 <p className="overview-metric">{cards.totalUsers.total.toLocaleString()}</p>
                 <p className="overview-support">
                   {cards.totalUsers.active.toLocaleString()} active ·{" "}
-                  {cards.totalUsers.inactive.toLocaleString()} inactive
+                  {cards.totalUsers.inactive.toLocaleString()} on leave
+                  {cards.totalUsers.deactivated
+                    ? ` · ${cards.totalUsers.deactivated.toLocaleString()} deactivated`
+                    : ""}
                 </p>
                 {cards.totalUsers.addedThisMonth > 0 ? (
                   <p className="overview-support">

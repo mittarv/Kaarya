@@ -109,16 +109,20 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   ]);
 
   let active = 0;
-  let inactive = 0;
+  let onLeave = 0;
+  let deactivated = 0;
   for (const row of membershipCounts) {
     const count = row._count._all;
-    if (String(row.employmentStatus).toLowerCase() === "active") {
+    const status = String(row.employmentStatus).toLowerCase();
+    if (status === "active") {
       active += count;
-    } else {
-      inactive += count;
+    } else if (status === "on_leave") {
+      onLeave += count;
+    } else if (status === "exited") {
+      deactivated += count;
     }
   }
-  const totalUsers = active + inactive;
+  const totalUsers = active + onLeave;
 
   const pendingSetup = org && !org.onboardingComplete ? 1 : 0;
   const setupProgress = org?.onboardingComplete ? await getOrgSetupProgress(organizationId) : null;
@@ -188,7 +192,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
               available: true,
               total: totalUsers,
               active,
-              inactive,
+              inactive: onLeave,
+              deactivated,
               addedThisMonth,
               href: "/app/people",
             }

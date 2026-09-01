@@ -6,9 +6,12 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
-import type { PeopleOptions, PersonRecord } from "../lib/types";
+import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
+import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
+import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
 type Props = {
@@ -30,6 +33,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   const canEdit = permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
+  const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const path = personPath(inviteId, personId);
@@ -51,6 +55,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
     );
   }, [personId, inviteId, showError]);
 
+  useEffect(() => {
+    if (!person?.maskedFields?.length) {
+      setSensitivityPolicies([]);
+      return;
+    }
+    void api<{ success: true; data: { policies: FieldSensitivityPolicy[] } }>(
+      "/api/org/field-sensitivity",
+    )
+      .then((body) => setSensitivityPolicies(body.data.policies))
+      .catch(() => setSensitivityPolicies([]));
+  }, [person?.maskedFields?.length, personId]);
+
+  const policyFor = (key: string) => sensitivityPolicies.find((row) => row.key === key);
+  const masked = person?.maskedFields;
+  const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
+
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const onSave = submitHandler(async () => {
@@ -69,6 +89,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           departmentId: form.departmentId || null,
           designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
+          reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
           joinedOn: form.joinedOn || null,
@@ -87,7 +108,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           city: form.city || null,
           state: form.state || null,
           postalCode: form.postalCode || null,
-          country: form.country || null,
+          bankAccountNumber: form.bankAccountNumber || null,
+          governmentId: form.governmentId || null,
+          taxIdentifier: form.taxIdentifier || null,
+          customFields: Object.fromEntries(
+            Object.entries(form)
+              .filter(([key]) => key.startsWith("custom:"))
+              .map(([key, value]) => [key.slice("custom:".length), value]),
+          ),
         }),
       });
       setPerson(body.data);
@@ -263,14 +291,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
         {pending ? null : (
           <>
             <div className="grid-2">
-              <label>
-                Phone
-                <input
-                  value={form.phone}
-                  onChange={(e) => set("phone", e.target.value)}
-                  disabled={!canEdit}
-                />
-              </label>
+              <SensitiveField
+                fieldKey="phone"
+                label="Phone"
+                value={form.phone}
+                masked={fieldIsMasked(masked, "phone")}
+                revealRequiresReason={policyFor("phone")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("phone", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("phone", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
               <label>
                 Job role
                 <select
@@ -288,21 +327,43 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </label>
             </div>
             <div className="grid-2">
-              <label>
-                Salary level
-                <select
-                  value={form.salaryGradeId}
-                  onChange={(e) => set("salaryGradeId", e.target.value)}
-                  disabled={!canEdit}
-                >
-                  <option value="">Unassigned</option>
-                  {options?.salaryGrades.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SensitiveField
+                fieldKey="salaryGrade"
+                label="Salary level"
+                value={
+                  person.salaryGrade?.name ||
+                  options?.salaryGrades.find((row) => row.id === form.salaryGradeId)?.name ||
+                  "—"
+                }
+                masked={fieldIsMasked(masked, "salaryGrade")}
+                revealRequiresReason={policyFor("salaryGrade")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(_value, extra) => {
+                  if (extra?.salaryGradeId) {
+                    set("salaryGradeId", extra.salaryGradeId);
+                  }
+                }}
+              >
+                {(current, editable) =>
+                  editable ? (
+                    <select
+                      value={form.salaryGradeId}
+                      onChange={(e) => set("salaryGradeId", e.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {options?.salaryGrades.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={current} disabled readOnly />
+                  )
+                }
+              </SensitiveField>
               <label>
                 Employment type
                 <select
@@ -320,6 +381,24 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             </div>
             <div className="grid-2">
               <label>
+                Reports to
+                <select
+                  value={form.reportsToMembershipId}
+                  onChange={(e) => set("reportsToMembershipId", e.target.value)}
+                  disabled={!canEdit}
+                >
+                  <option value="">No manager</option>
+                  {(options?.managers ?? [])
+                    .filter((row) => row.userId !== person.id)
+                    .map((row) => (
+                      <option key={row.membershipId} value={row.membershipId}>
+                        {row.name}
+                        {row.employeeNumber ? ` · ${row.employeeNumber}` : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
                 Status
                 <select
                   value={form.employmentStatus}
@@ -328,7 +407,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 >
                   <option value="active">Active</option>
                   <option value="on_leave">On leave</option>
-                  <option value="exited">Exited</option>
                 </select>
               </label>
               <label>
@@ -368,15 +446,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </p>
             </div>
             <div className="grid-2">
-              <label>
-                Date of birth
-                <input
-                  type="date"
-                  value={form.dateOfBirth}
-                  onChange={(e) => set("dateOfBirth", e.target.value)}
-                  disabled={!canEdit}
-                />
-              </label>
+              <SensitiveField
+                fieldKey="profile.dateOfBirth"
+                label="Date of birth"
+                value={form.dateOfBirth}
+                masked={fieldIsMasked(masked, "profile.dateOfBirth")}
+                revealRequiresReason={policyFor("profile.dateOfBirth")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("dateOfBirth", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    type="date"
+                    value={current}
+                    onChange={(e) => set("dateOfBirth", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
               <label>
                 Gender
                 <select
@@ -416,15 +505,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </label>
             </div>
             <div className="grid-2">
-              <label>
-                Personal email
-                <input
-                  type="email"
-                  value={form.personalEmail}
-                  onChange={(e) => set("personalEmail", e.target.value)}
-                  disabled={!canEdit}
-                />
-              </label>
+              <SensitiveField
+                fieldKey="profile.personalEmail"
+                label="Personal email"
+                value={form.personalEmail}
+                masked={fieldIsMasked(masked, "profile.personalEmail")}
+                revealRequiresReason={policyFor("profile.personalEmail")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("personalEmail", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    type="email"
+                    value={current}
+                    onChange={(e) => set("personalEmail", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
               <label>
                 Blood group
                 <input
@@ -435,22 +535,48 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </label>
             </div>
             <div className="grid-2">
-              <label>
-                Emergency contact
-                <input
-                  value={form.emergencyContactName}
-                  onChange={(e) => set("emergencyContactName", e.target.value)}
-                  disabled={!canEdit}
-                />
-              </label>
-              <label>
-                Emergency phone
-                <input
-                  value={form.emergencyContactPhone}
-                  onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                  disabled={!canEdit}
-                />
-              </label>
+              <SensitiveField
+                fieldKey="profile.emergencyContactName"
+                label="Emergency contact"
+                value={form.emergencyContactName}
+                masked={fieldIsMasked(masked, "profile.emergencyContactName")}
+                revealRequiresReason={
+                  policyFor("profile.emergencyContactName")?.revealRequiresReason
+                }
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("emergencyContactName", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("emergencyContactName", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
+              <SensitiveField
+                fieldKey="profile.emergencyContactPhone"
+                label="Emergency phone"
+                value={form.emergencyContactPhone}
+                masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
+                revealRequiresReason={
+                  policyFor("profile.emergencyContactPhone")?.revealRequiresReason
+                }
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("emergencyContactPhone", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
             </div>
             <label>
               Relationship
@@ -460,14 +586,126 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 disabled={!canEdit}
               />
             </label>
-            <label>
-              Address
-              <input
-                value={form.addressLine1}
-                onChange={(e) => set("addressLine1", e.target.value)}
+            <div className="god-section-head">
+              <h3>Financial &amp; identity</h3>
+            </div>
+            <div className="grid-2">
+              <SensitiveField
+                fieldKey="profile.bankAccountNumber"
+                label="Bank account number"
+                value={form.bankAccountNumber}
+                masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
+                revealRequiresReason={policyFor("profile.bankAccountNumber")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
                 disabled={!canEdit}
-              />
-            </label>
+                onRevealed={(value) => set("bankAccountNumber", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("bankAccountNumber", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
+              <SensitiveField
+                fieldKey="profile.governmentId"
+                label="Government ID"
+                value={form.governmentId}
+                masked={fieldIsMasked(masked, "profile.governmentId")}
+                revealRequiresReason={policyFor("profile.governmentId")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("governmentId", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("governmentId", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
+            </div>
+            <div className="grid-2">
+              <SensitiveField
+                fieldKey="profile.taxIdentifier"
+                label="Tax identifier"
+                value={form.taxIdentifier}
+                masked={fieldIsMasked(masked, "profile.taxIdentifier")}
+                revealRequiresReason={policyFor("profile.taxIdentifier")?.revealRequiresReason}
+                userId={person.id}
+                canReveal={canReveal}
+                disabled={!canEdit}
+                onRevealed={(value) => set("taxIdentifier", value)}
+              >
+                {(current, editable) => (
+                  <input
+                    value={current}
+                    onChange={(e) => set("taxIdentifier", e.target.value)}
+                    disabled={!editable}
+                  />
+                )}
+              </SensitiveField>
+            </div>
+            {sensitivityPolicies.some((row) => row.custom) ? (
+              <div className="employee-custom-fields">
+                <div className="god-section-head">
+                  <h3>Custom fields</h3>
+                </div>
+                <div className="grid-2">
+                  {sensitivityPolicies
+                    .filter((row) => row.custom)
+                    .map((row) => {
+                      const slug = row.key.replace(/^custom\./, "");
+                      const formKey = `custom:${slug}`;
+                      return (
+                        <SensitiveField
+                          key={row.key}
+                          fieldKey={row.key}
+                          label={row.label}
+                          value={form[formKey] ?? person.customFields?.[slug] ?? ""}
+                          masked={fieldIsMasked(masked, row.key)}
+                          revealRequiresReason={row.revealRequiresReason}
+                          userId={person.id}
+                          canReveal={canReveal}
+                          disabled={!canEdit}
+                          onRevealed={(value) => set(formKey, value)}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set(formKey, e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : null}
+            <SensitiveField
+              fieldKey="profile.addressLine1"
+              label="Address"
+              value={form.addressLine1}
+              masked={fieldIsMasked(masked, "profile.addressLine1")}
+              revealRequiresReason={policyFor("profile.addressLine1")?.revealRequiresReason}
+              userId={person.id}
+              canReveal={canReveal}
+              disabled={!canEdit}
+              onRevealed={(value) => set("addressLine1", value)}
+            >
+              {(current, editable) => (
+                <input
+                  value={current}
+                  onChange={(e) => set("addressLine1", e.target.value)}
+                  disabled={!editable}
+                />
+              )}
+            </SensitiveField>
             <label>
               Address line 2
               <input
@@ -518,6 +756,19 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </Button>
             ) : null}
           </form>
+          {!pending && personId ? (
+            <OrgEmployeeDocuments userId={personId} canEdit={canEdit} />
+          ) : null}
+          {!pending && personId ? (
+            <OrgEmployeeOffboard
+              person={person}
+              canEdit={canEdit}
+              onChanged={(next) => {
+                setPerson(next);
+                setForm(formFrom(next));
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </div>
@@ -536,6 +787,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     jobPositionId: blank(person.jobPositionId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
+    reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",
     joinedOn: blank(person.joinedOn),
@@ -555,5 +807,11 @@ function formFrom(person: PersonRecord): Record<string, string> {
     state: blank(person.profile.state),
     postalCode: blank(person.profile.postalCode),
     country: blank(person.profile.country),
+    bankAccountNumber: blank(person.profile.bankAccountNumber),
+    governmentId: blank(person.profile.governmentId),
+    taxIdentifier: blank(person.profile.taxIdentifier),
+    ...Object.fromEntries(
+      Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
+    ),
   };
 }
