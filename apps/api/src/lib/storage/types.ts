@@ -31,3 +31,10 @@ export interface LogoStorage {
     mime: string,
   ): Promise<string>;
 }
+
+/** Private file blobs (employee documents). Served only through authenticated API routes. */
+export interface BlobStorage {
+  putObject(objectKey: string, buffer: Buffer, mime: string): Promise<void>;
+  getObject(objectKey: string): Promise<Buffer>;
+  deleteObject(objectKey: string): Promise<void>;
+}

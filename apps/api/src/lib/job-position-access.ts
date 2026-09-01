@@ -4,7 +4,9 @@ import {
   defaultScopeForPermission,
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
-import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
+import { MEMBER_ROLE_SLUG, PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
+
+export { MEMBER_ROLE_SLUG };
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
@@ -20,8 +22,6 @@ export const DEFAULT_JOB_POSITION_PERMISSIONS: Permission[] = [
   "attendance.create",
   "attendance.edit",
 ];
-
-export const MEMBER_ROLE_SLUG = "member";
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 

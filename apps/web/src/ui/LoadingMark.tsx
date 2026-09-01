@@ -17,7 +17,7 @@ export default function LoadingMark({
       aria-live="polite"
       aria-label={label}
     >
-      <img src="/brand/mittarv-logo.svg" alt="" width={46} height={46} />
+      <img src="/brand/mittarv-logo.svg" alt="" height={55} />
       {showText ? <p>{label}</p> : <span className="sr-only">{label}</span>}
     </div>
   );

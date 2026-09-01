@@ -109,6 +109,7 @@ export default function OrgDepartmentsPage({
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
+  const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const searchRequestId = useRef(0);
   const searchBootstrapped = useRef(false);
 
@@ -331,6 +332,36 @@ export default function OrgDepartmentsPage({
     }
   };
 
+  const toggleStatus = async (department: Department) => {
+    if (statusBusy) {
+      return;
+    }
+    const next = department.status === "inactive" ? "active" : "inactive";
+    const label = next === "inactive" ? "deactivate" : "reactivate";
+    if (
+      next === "inactive" &&
+      !window.confirm(`Deactivate ${department.name}? It will be hidden from invite pickers.`)
+    ) {
+      return;
+    }
+    setStatusBusy(department.id);
+    try {
+      const body = await api<{ success: true; message: string; data: Department }>(
+        `/api/org/departments/${department.id}/status`,
+        { method: "PATCH", body: JSON.stringify({ status: next }) },
+      );
+      setDepartments((current) =>
+        current ? current.map((row) => (row.id === department.id ? body.data : row)) : current,
+      );
+      showSuccess(body.message);
+      onChanged?.();
+    } catch (err) {
+      showError(mapError(err, `Could not ${label} department.`));
+    } finally {
+      setStatusBusy(null);
+    }
+  };
+
   return (
     <>
       <div className="struct-pane-intro">
@@ -373,17 +404,25 @@ export default function OrgDepartmentsPage({
               <tr>
                 <th>Department name</th>
                 <th>Head / Manager</th>
+                <th>Status</th>
                 {showCompany ? <th>Company / entity</th> : null}
                 {canManage ? <th>Actions</th> : null}
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} className={row.status === "inactive" ? "is-muted-row" : undefined}>
                   <td>
                     <strong>{row.name}</strong>
                   </td>
                   <td>{row.head ? headLabel(row.head) : "Not assigned"}</td>
+                  <td>
+                    <span
+                      className={`status-pill${row.status === "inactive" ? " is-attention" : ""}`}
+                    >
+                      {row.status === "inactive" ? "Inactive" : "Active"}
+                    </span>
+                  </td>
                   {showCompany ? <td>{row.company?.name || "—"}</td> : null}
                   {canManage ? (
                     <td>
@@ -394,6 +433,14 @@ export default function OrgDepartmentsPage({
                           onClick={() => void openEdit(row)}
                         >
                           Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="text-btn"
+                          disabled={statusBusy === row.id}
+                          onClick={() => void toggleStatus(row)}
+                        >
+                          {row.status === "inactive" ? "Reactivate" : "Deactivate"}
                         </button>
                         <button
                           type="button"

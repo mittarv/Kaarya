@@ -66,7 +66,7 @@ export default function OrgSetupChecklist({
                       {step.missingFields!.join(" · ")}
                     </span>
                     .
-                    <Link className="text-btn" to={route(step.href)}>
+                    <Link className="text-btn" to={route(`${step.href}?setup=entity`)}>
                       Enter them on Company
                     </Link>
                   </p>

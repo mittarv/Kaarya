@@ -14,6 +14,7 @@ import type { Organization } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import ColorPalette from "../ui/ColorPalette";
+import OrgFieldSensitivityPanel from "../ui/OrgFieldSensitivityPanel";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
@@ -32,9 +33,11 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
 export default function OrgSettingsPage({
   organization,
   onOrganizationChange,
+  permissions = [],
 }: {
   organization: Organization;
   onOrganizationChange: (organization: Organization) => void;
+  permissions?: string[];
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const { catalog, presets, error: catalogError } = useColorCatalog();
@@ -149,6 +152,10 @@ export default function OrgSettingsPage({
           </Button>
         </div>
       </section>
+
+      {permissions.includes("people.read") ? (
+        <OrgFieldSensitivityPanel canManage={permissions.includes("sensitivity.manage")} />
+      ) : null}
     </>
   );
 }

@@ -9,7 +9,9 @@ export const countDepartmentDependencies = async (
   departmentId: string,
 ) => {
   const [employees, jobRoles, jobPositions] = await Promise.all([
-    db.membership.count({ where: { organizationId, departmentId } }),
+    db.membership.count({
+      where: { organizationId, departmentId, employmentStatus: { not: "exited" } },
+    }),
     db.designation.count({ where: { organizationId, departmentId } }),
     db.jobPosition.count({ where: { organizationId, departmentId } }),
   ]);
@@ -28,7 +30,9 @@ export const countJobPositionDependencies = async (
 ) => {
   const [jobRoles, employees] = await Promise.all([
     db.designation.count({ where: { organizationId, jobPositionId } }),
-    db.membership.count({ where: { organizationId, jobPositionId } }),
+    db.membership.count({
+      where: { organizationId, jobPositionId, employmentStatus: { not: "exited" } },
+    }),
   ]);
   return {
     jobRoles,
@@ -42,7 +46,9 @@ export const countJobRoleDependencies = async (
   organizationId: string,
   designationId: string,
 ) => {
-  const employees = await db.membership.count({ where: { organizationId, designationId } });
+  const employees = await db.membership.count({
+    where: { organizationId, designationId, employmentStatus: { not: "exited" } },
+  });
   return {
     employees,
     total: employees,
