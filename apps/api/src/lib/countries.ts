@@ -289,6 +289,21 @@ export const countryByCode = (code: string | null | undefined) => {
 
 export const isSupportedCountry = (code: string) => Boolean(countryByCode(code));
 
+/** Resolve a country code from ISO code or display name (e.g. "India" → "IN"). */
+export const resolveCountryCode = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const upper = trimmed.toUpperCase();
+  if (isSupportedCountry(upper)) {
+    return upper;
+  }
+  const lower = trimmed.toLowerCase();
+  const byName = COUNTRIES.find((country) => country.name.toLowerCase() === lower);
+  return byName?.code ?? null;
+};
+
 export const matchState = (countryCode: string, state: string | null) => {
   const def = countryByCode(countryCode);
   if (!state) {

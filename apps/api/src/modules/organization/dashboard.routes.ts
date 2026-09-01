@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
+import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 
@@ -139,11 +140,14 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   }> = [];
 
   if (canIntegrations) {
+    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
     if (org?.googleLoginEnabled) {
+      const orgGoogleReady =
+        Boolean(org.googleClientId && googleSecretReady > 0) || instanceGoogleConfigured;
       integrationItems.push({
         id: "google",
         name: "Google Workspace",
-        status: org.googleClientId && googleSecretReady > 0 ? "CONNECTED" : "ACTION_REQUIRED",
+        status: orgGoogleReady ? "CONNECTED" : "ACTION_REQUIRED",
         href: "/app/company",
       });
     } else {

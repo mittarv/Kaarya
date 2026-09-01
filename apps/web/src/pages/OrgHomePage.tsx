@@ -69,6 +69,7 @@ export default function OrgHomePage() {
   const inviteId = section === "people" && parts[1] === "invite" ? parts[2] : undefined;
   const personId = section === "people" && parts[1] && parts[1] !== "invite" ? parts[1] : undefined;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const { showError } = useAppSnackbar();
   const [accessDirty, setAccessDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
@@ -93,9 +94,12 @@ export default function OrgHomePage() {
     if (storedOrgId) {
       localStorage.setItem("hrms_org", storedOrgId);
     }
-    void loadWorkspace().catch((err) =>
-      showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
-    );
+    setWorkspaceLoading(true);
+    void loadWorkspace()
+      .catch((err) =>
+        showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
+      )
+      .finally(() => setWorkspaceLoading(false));
   }, [orgId]);
 
   const allowNav = useCallback(
@@ -109,8 +113,6 @@ export default function OrgHomePage() {
     [accessDirty, location.pathname, section],
   );
 
-  const permissions = workspace?.permissions || [];
-  const needed = SECTION_PERMISSION[section];
   const userSlug = orgSlugFromUser(user);
   const navTo = (path: string) => orgPath(slug, path);
 
@@ -118,45 +120,49 @@ export default function OrgHomePage() {
     return <Navigate to={orgPath(userSlug, rest)} replace />;
   }
 
+  if (workspaceLoading && !workspace) {
+    return <LoadingMark label="Loading workspace…" fullPage showText />;
+  }
+
+  if (!workspace) {
+    return <LoadingMark label="Could not load workspace" fullPage showText />;
+  }
+
+  const permissions = workspace.permissions;
+  const needed = SECTION_PERMISSION[section];
+
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
   const canOpenStructure =
     can(permissions, "structure.view") || can(permissions, "structure.manage");
-  if (workspace && section === "tools") {
+  if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
-  if (workspace && section === "company" && !canOpenCompany) {
+  if (section === "company" && !canOpenCompany) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (workspace && section === "structure" && !canOpenStructure) {
+  if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (
-    workspace &&
-    section !== "company" &&
-    section !== "profile" &&
-    needed &&
-    !can(permissions, needed)
-  ) {
+  if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (workspace?.role === "org_admin" && !workspace.organization.onboardingComplete) {
+  if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
     return <Navigate to={navTo("onboard")} replace />;
   }
-  if (workspace && workspace.role !== "org_admin" && workspace.profileComplete === false) {
+  if (workspace.role !== "org_admin" && workspace.profileComplete === false) {
     if (section !== "complete-profile") {
       return <Navigate to={navTo("complete-profile")} replace />;
     }
   }
   if (
-    workspace &&
     section === "complete-profile" &&
     (workspace.role === "org_admin" || workspace.profileComplete !== false)
   ) {
     return <Navigate to={navTo("")} replace />;
   }
 
-  const org = workspace?.organization;
-  const navRoot = workspace?.access?.navigation || [];
+  const org = workspace.organization;
+  const navRoot = workspace.access?.navigation || [];
   const mySpaceNode = navRoot.find((item) => item.id === "my_space");
   const extraNav = [
     ...(mySpaceNode?.children ?? []).map((child) => ({
@@ -201,37 +207,35 @@ export default function OrgHomePage() {
 
   return (
     <OrgShell
-      orgName={org?.name || user?.memberships?.[0]?.organization.name || "Organization"}
-      logoUrl={org?.logoUrl}
+      orgName={org.name || user?.memberships?.[0]?.organization.name || "Organization"}
+      logoUrl={org.logoUrl}
       userName={resolvedUserName}
-      userRole={workspace?.access?.roleDetail.name || workspace?.role}
+      userRole={workspace.access?.roleDetail.name || workspace.role}
       mySpace={mySpace}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
-      {!workspace ? <LoadingMark label="Loading workspace" /> : null}
-      {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
-      {workspace && section === "profile" ? (
+      {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail.name || workspace.role}
           onUserNameChange={setDisplayName}
         />
       ) : null}
-      {workspace && section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
-      {workspace && section === "overview" ? <OrgOverviewPage /> : null}
-      {workspace && section === "access" ? (
+      {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
+      {section === "overview" ? <OrgOverviewPage /> : null}
+      {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
-      {workspace && section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
-      {workspace &&
-      (section === "leave" ||
-        section === "attendance" ||
-        section === "payroll" ||
-        section === "knowledge") ? (
+      {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
+      {section === "leave" ||
+      section === "attendance" ||
+      section === "payroll" ||
+      section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
-      {workspace && section === "company" ? (
+      {section === "company" ? (
         <>
           {can(permissions, "company.manage") || can(permissions, "company.read") ? (
             <CompanyTab
@@ -260,7 +264,7 @@ export default function OrgHomePage() {
           />
         </>
       ) : null}
-      {workspace && section === "settings" ? (
+      {section === "settings" ? (
         <OrgSettingsPage
           organization={workspace.organization}
           onOrganizationChange={(organization) =>
@@ -268,14 +272,14 @@ export default function OrgHomePage() {
           }
         />
       ) : null}
-      {workspace && section === "structure" ? <StructureTab permissions={permissions} /> : null}
-      {workspace && section === "people" && inviteId ? (
+      {section === "structure" ? <StructureTab permissions={permissions} /> : null}
+      {section === "people" && inviteId ? (
         <OrgEmployeePage inviteId={inviteId} permissions={permissions} />
       ) : null}
-      {workspace && section === "people" && personId ? (
+      {section === "people" && personId ? (
         <OrgEmployeePage personId={personId} permissions={permissions} />
       ) : null}
-      {workspace && section === "people" && !personId && !inviteId ? (
+      {section === "people" && !personId && !inviteId ? (
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
       {pendingLeave ? (

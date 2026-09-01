@@ -1,4 +1,5 @@
 import { prisma } from "./prisma.js";
+import { countryByCode, matchState, resolveCountryCode } from "./countries.js";
 import { syncPrimaryCompanyFromOrgProfile } from "../modules/organization/company.provision.js";
 
 export const SETUP_STEP_IDS = [
@@ -18,6 +19,7 @@ export type SetupProgressStep = {
   complete: boolean;
   locked: boolean;
   href: string;
+  missingFields?: string[];
 };
 
 export type OrgSetupProgress = {
@@ -28,22 +30,101 @@ export type OrgSetupProgress = {
   steps: SetupProgressStep[];
 };
 
-const hasRegisteredOffice = (
-  address: {
-    addressLine: string;
-    country: string;
-  } | null,
-) => Boolean(address?.country?.trim() && address?.addressLine?.trim());
+type OrgAddressFields = {
+  country?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+};
+
+type RegisteredOfficeRow = {
+  addressLine: string;
+  country: string;
+  state: string | null;
+  city: string | null;
+};
+
+export const evaluateEntitySetup = (input: {
+  companyName: string | null | undefined;
+  logoUrl: string | null | undefined;
+  registeredOffice: RegisteredOfficeRow | null | undefined;
+  orgAddress: OrgAddressFields | null | undefined;
+}) => {
+  const missing: string[] = [];
+
+  if (!input.companyName?.trim()) {
+    missing.push("Company name");
+  }
+  if (!input.logoUrl?.trim()) {
+    missing.push("Company logo");
+  }
+
+  const registered = input.registeredOffice;
+  const org = input.orgAddress;
+  const addressLine = registered?.addressLine?.trim() || org?.addressLine1?.trim() || "";
+  const city = registered?.city?.trim() || org?.city?.trim() || "";
+  const countryCode =
+    resolveCountryCode(registered?.country) ||
+    resolveCountryCode(org?.country) ||
+    (registered?.country && countryByCode(registered.country) ? registered.country : null);
+
+  if (!addressLine) {
+    missing.push("Registered office address");
+  }
+  if (!city) {
+    missing.push("Registered office city");
+  }
+  if (!countryCode) {
+    missing.push("Registered office country");
+  }
+
+  const countryDef = countryCode ? countryByCode(countryCode) : undefined;
+  const state = registered?.state?.trim() || null;
+  if (countryDef?.states?.length) {
+    if (!state) {
+      missing.push("Registered office state");
+    } else if (!matchState(countryCode!, state)) {
+      missing.push("Registered office state");
+    }
+  }
+
+  return { complete: missing.length === 0, missingFields: missing };
+};
+
+const hasOrgRegisteredOffice = (org: OrgAddressFields | null | undefined) =>
+  Boolean(org?.country?.trim() && org?.addressLine1?.trim());
+
+const consecutiveCompletedCount = (steps: Array<{ complete: boolean }>) => {
+  let count = 0;
+  for (const step of steps) {
+    if (!step.complete) {
+      break;
+    }
+    count++;
+  }
+  return count;
+};
 
 export const loadOrgSetupSignals = async (organizationId: string) => {
   const [org, company, departmentCount, jobPositionCount, nonAdminMembers, nonAdminInvites] =
     await Promise.all([
       prisma.organization.findUnique({
         where: { id: organizationId },
-        select: { onboardingComplete: true, setupAccessReviewedAt: true },
+        select: {
+          onboardingComplete: true,
+          setupAccessReviewedAt: true,
+          legalName: true,
+          logoUrl: true,
+          country: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          postalCode: true,
+        },
       }),
       prisma.company.findFirst({
-        where: { organizationId },
+        where: { organizationId, status: "ACTIVE" },
         orderBy: { createdAt: "asc" },
         include: {
           addresses: {
@@ -67,9 +148,25 @@ export const loadOrgSetupSignals = async (organizationId: string) => {
       }),
     ]);
 
+  const registeredOffice = company?.addresses[0] ?? null;
+  const entityStatus = evaluateEntitySetup({
+    companyName: company?.name || org?.legalName,
+    logoUrl: company?.logoUrl || org?.logoUrl,
+    registeredOffice: registeredOffice
+      ? {
+          addressLine: registeredOffice.addressLine,
+          country: registeredOffice.country,
+          state: registeredOffice.state,
+          city: registeredOffice.city,
+        }
+      : null,
+    orgAddress: org,
+  });
+
   return {
     onboardingComplete: org?.onboardingComplete ?? false,
-    entityComplete: hasRegisteredOffice(company?.addresses[0] ?? null),
+    entityComplete: entityStatus.complete,
+    entityMissingFields: entityStatus.missingFields,
     departmentCount,
     jobPositionCount,
     accessReviewed: Boolean(org?.setupAccessReviewedAt),
@@ -80,6 +177,7 @@ export const loadOrgSetupSignals = async (organizationId: string) => {
 export const buildOrgSetupProgress = (signals: {
   onboardingComplete: boolean;
   entityComplete: boolean;
+  entityMissingFields: string[];
   departmentCount: number;
   jobPositionCount: number;
   accessReviewed: boolean;
@@ -104,6 +202,7 @@ export const buildOrgSetupProgress = (signals: {
         "Confirm the default company and fill registered office (country and address). Payroll and contracts attach here.",
       complete: signals.entityComplete,
       href: "/app/company",
+      missingFields: signals.entityComplete ? undefined : signals.entityMissingFields,
     },
     {
       id: "departments",
@@ -134,51 +233,52 @@ export const buildOrgSetupProgress = (signals: {
     },
   ];
 
-  const completedCount = rawSteps.filter((step) => step.complete).length;
-  const nextStep = rawSteps.find((step) => !step.complete) ?? null;
+  const completedCount = consecutiveCompletedCount(rawSteps);
+  const nextRaw = rawSteps.find((step) => !step.complete) ?? null;
   const steps: SetupProgressStep[] = rawSteps.map((step) => ({
     ...step,
-    locked: !step.complete && step.id !== nextStep?.id,
+    locked: !step.complete && step.id !== nextRaw?.id,
   }));
+  const nextStep = nextRaw ? (steps.find((step) => step.id === nextRaw.id) ?? null) : null;
 
   return {
-    complete: completedCount === steps.length,
+    complete: rawSteps.every((step) => step.complete),
     completedCount,
     totalCount: steps.length,
-    nextStep: nextStep ? (steps.find((step) => step.id === nextStep.id) ?? null) : null,
+    nextStep,
     steps,
   };
 };
 
 export const getOrgSetupProgress = async (organizationId: string) => {
-  let signals = await loadOrgSetupSignals(organizationId);
-  if (signals.onboardingComplete && !signals.entityComplete) {
-    const org = await prisma.organization.findUnique({
-      where: { id: organizationId },
-      select: {
-        legalName: true,
-        logoUrl: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        country: true,
-        postalCode: true,
-      },
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      onboardingComplete: true,
+      legalName: true,
+      logoUrl: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      country: true,
+      postalCode: true,
+    },
+  });
+
+  if (org?.onboardingComplete && hasOrgRegisteredOffice(org)) {
+    await syncPrimaryCompanyFromOrgProfile(prisma, {
+      organizationId,
+      legalName: org.legalName,
+      logoUrl: org.logoUrl,
+      addressLine1: org.addressLine1,
+      addressLine2: org.addressLine2,
+      city: org.city,
+      country: org.country,
+      postalCode: org.postalCode,
     });
-    if (org?.country?.trim() && org.addressLine1?.trim()) {
-      await syncPrimaryCompanyFromOrgProfile(prisma, {
-        organizationId,
-        legalName: org.legalName,
-        logoUrl: org.logoUrl,
-        addressLine1: org.addressLine1,
-        addressLine2: org.addressLine2,
-        city: org.city,
-        country: org.country,
-        postalCode: org.postalCode,
-      });
-      signals = await loadOrgSetupSignals(organizationId);
-    }
   }
+
+  const signals = await loadOrgSetupSignals(organizationId);
   return buildOrgSetupProgress(signals);
 };
 

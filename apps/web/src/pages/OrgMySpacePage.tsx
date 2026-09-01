@@ -100,7 +100,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
 
   if (setupPending) {
-    return <LoadingMark label="Loading My Space" />;
+    return <LoadingMark label="Loading Mitt Arv…" fullPage showText />;
   }
 
   return (
@@ -121,6 +121,19 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <p className="myspace-admin-note">
           Work through the steps below in order. Step 1 uses the company details you entered at
           signup; then add departments, review access, and invite your first employee.
+        </p>
+      ) : null}
+
+      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
+        <p className="myspace-profile-missing">
+          Some required profile fields haven&apos;t been entered:{" "}
+          <span className="setup-missing-analytics">
+            {workspace.missingProfileFields.join(" · ")}
+          </span>
+          .{" "}
+          <Link className="text-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+            Enter them on Profile
+          </Link>
         </p>
       ) : null}
 

@@ -17,6 +17,7 @@ import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { registerAdmin } from "./register.js";
 import { serializeUser } from "./serialize-user.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
+import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
 
 const identityRouter = Router();
 
@@ -179,7 +180,8 @@ identityRouter.get("/google/start", async (req, res) => {
     typeof req.query.organizationId === "string" ? req.query.organizationId : "";
   const inviteToken = typeof req.query.inviteToken === "string" ? req.query.inviteToken : undefined;
   const org = await prisma.organization.findUnique({ where: { id: organizationId } });
-  if (!org?.googleLoginEnabled || !org.googleClientId) {
+  const googleCreds = org ? await resolveGoogleCredentials(org) : null;
+  if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
       .json({ success: false, message: "Google sign-in is not enabled for this organization." });
@@ -194,7 +196,7 @@ identityRouter.get("/google/start", async (req, res) => {
   const state = signGoogleState({ orgId: org.id, inviteToken });
   res.json({
     success: true,
-    data: { url: googleAuthorizeUrl(org.googleClientId, state) },
+    data: { url: googleAuthorizeUrl(googleCreds.clientId, state) },
   });
 });
 
@@ -217,7 +219,8 @@ identityRouter.post("/google", async (req, res) => {
   }
 
   const org = await prisma.organization.findUnique({ where: { id: state.orgId } });
-  if (!org?.googleLoginEnabled || !org.googleClientId || !org.googleClientSecret) {
+  const googleCreds = org ? await resolveGoogleCredentials(org) : null;
+  if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
       .json({ success: false, message: "Google sign-in is not enabled for this organization." });
@@ -233,8 +236,8 @@ identityRouter.post("/google", async (req, res) => {
   try {
     profile = await exchangeGoogleCode(
       parsed.data.code,
-      org.googleClientId,
-      org.googleClientSecret,
+      googleCreds.clientId,
+      googleCreds.clientSecretCipher,
     );
   } catch (error) {
     res.status(401).json({

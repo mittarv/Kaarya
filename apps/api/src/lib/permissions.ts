@@ -138,7 +138,13 @@ export const seedOrgRoles = async (
         description: template.description,
         isSystem: template.isSystem,
       },
-      update: template.isSystem ? { name: template.name, description: template.description } : {},
+      update: template.isSystem
+        ? {
+            name: template.name,
+            description: template.description,
+            isSystem: template.isSystem,
+          }
+        : {},
     });
 
     if (!template.permissions.length) {

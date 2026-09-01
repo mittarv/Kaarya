@@ -25,6 +25,7 @@ import type { OrgSetupProgress, Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
+import LoadingMark from "../ui/LoadingMark";
 import SiteHeader from "../ui/SiteHeader";
 
 export default function OrgOnboardPage() {
@@ -32,6 +33,7 @@ export default function OrgOnboardPage() {
   const { showError, showSuccess } = useAppSnackbar();
   const user = readUser();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [form, setForm] = useState<CompanyForm>(emptyCompanyForm());
   const [saving, setSaving] = useState(false);
   const orgId = user?.memberships?.[0]?.organization.id ?? "";
@@ -57,6 +59,7 @@ export default function OrgOnboardPage() {
     if (!orgId) {
       return;
     }
+    setWorkspaceLoading(true);
     void api<{ success: true; data: Workspace }>("/api/org/workspace")
       .then((body) => {
         setWorkspace(body.data);
@@ -93,7 +96,8 @@ export default function OrgOnboardPage() {
       })
       .catch((err) =>
         showErrorRef.current(err instanceof Error ? err.message : "Could not load organization."),
-      );
+      )
+      .finally(() => setWorkspaceLoading(false));
   }, [navigate, orgId]);
 
   const onContinue = submitHandler(async () => {
@@ -152,6 +156,10 @@ export default function OrgOnboardPage() {
   }, showError);
 
   const organizationId = workspace?.organization.id || orgId;
+
+  if (workspaceLoading && !workspace) {
+    return <LoadingMark label="Loading organization…" fullPage showText />;
+  }
 
   return (
     <div className="app-shell org-workspace">

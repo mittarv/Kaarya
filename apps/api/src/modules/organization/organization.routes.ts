@@ -11,6 +11,7 @@ import {
   hashInviteToken,
   slugify,
 } from "../../lib/crypto.js";
+import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middleware/auth.js";
@@ -49,11 +50,12 @@ const exposeOrg = <
   },
 >(
   org: T,
+  instanceGoogleConfigured = false,
 ) => {
   const { googleClientSecret: _secret, ...rest } = org;
   return {
     ...rest,
-    ...publicOrgAuth(org),
+    ...publicOrgAuth(org, instanceGoogleConfigured),
   };
 };
 
@@ -62,6 +64,7 @@ organizationRouter.get("/modules", (_req, res) => {
 });
 
 organizationRouter.get("/", requireAuth, requireSuperadmin, async (_req, res) => {
+  const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const organizations = await prisma.organization.findMany({
     orderBy: { createdAt: "desc" },
     include: {
@@ -82,7 +85,8 @@ organizationRouter.get("/", requireAuth, requireSuperadmin, async (_req, res) =>
     success: true,
     data: {
       googleRedirectUri: googleRedirectUri(),
-      organizations: organizations.map((org) => exposeOrg(org)),
+      instanceGoogleConfigured,
+      organizations: organizations.map((org) => exposeOrg(org, instanceGoogleConfigured)),
     },
   });
 });
@@ -99,12 +103,16 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
 
   const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
   const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
-  const authError = validateAuthMode({
-    passwordLoginEnabled,
-    googleLoginEnabled,
-    googleClientId: parsed.data.googleClientId,
-    googleClientSecret: parsed.data.googleClientSecret,
-  });
+  const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+  const authError = validateAuthMode(
+    {
+      passwordLoginEnabled,
+      googleLoginEnabled,
+      googleClientId: parsed.data.googleClientId,
+      googleClientSecret: parsed.data.googleClientSecret,
+    },
+    { instanceGoogleConfigured },
+  );
   if (authError) {
     res.status(400).json({ success: false, message: authError });
     return;
@@ -137,9 +145,12 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
         colorScheme: colorScheme as Prisma.InputJsonValue,
         passwordLoginEnabled,
         googleLoginEnabled,
-        googleClientId: googleLoginEnabled ? parsed.data.googleClientId?.trim() || null : null,
+        googleClientId:
+          googleLoginEnabled && !instanceGoogleConfigured
+            ? parsed.data.googleClientId?.trim() || null
+            : null,
         googleClientSecret:
-          googleLoginEnabled && parsed.data.googleClientSecret
+          googleLoginEnabled && !instanceGoogleConfigured && parsed.data.googleClientSecret
             ? encryptSecret(parsed.data.googleClientSecret.trim())
             : null,
         modules: {
@@ -190,7 +201,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     success: true,
     message: `Organization created. Invite sent to ${adminEmail}.`,
     data: {
-      organization: exposeOrg(created.organization),
+      organization: exposeOrg(created.organization, instanceGoogleConfigured),
       inviteUrl,
     },
   });
@@ -214,6 +225,7 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
 
   const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
   const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
+  const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
   const googleClientSecret = parsed.data.googleClientSecret?.trim();
   const authError = validateAuthMode(
@@ -223,7 +235,10 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
       googleClientId,
       googleClientSecret,
     },
-    Boolean(existing.googleClientSecret),
+    {
+      existingSecret: Boolean(existing.googleClientSecret),
+      instanceGoogleConfigured,
+    },
   );
   if (authError) {
     res.status(400).json({ success: false, message: authError });
@@ -235,19 +250,20 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
     data: {
       passwordLoginEnabled,
       googleLoginEnabled,
-      googleClientId: googleLoginEnabled ? googleClientId : null,
-      googleClientSecret: googleLoginEnabled
-        ? googleClientSecret
-          ? encryptSecret(googleClientSecret)
-          : existing.googleClientSecret
-        : null,
+      googleClientId: googleLoginEnabled && !instanceGoogleConfigured ? googleClientId : null,
+      googleClientSecret:
+        googleLoginEnabled && !instanceGoogleConfigured
+          ? googleClientSecret
+            ? encryptSecret(googleClientSecret)
+            : existing.googleClientSecret
+          : null,
     },
   });
 
   res.json({
     success: true,
     message: "Sign-in methods updated.",
-    data: exposeOrg(updated),
+    data: exposeOrg(updated, instanceGoogleConfigured),
   });
 });
 

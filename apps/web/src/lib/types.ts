@@ -71,6 +71,7 @@ export type OrgSetupProgressStep = {
   complete: boolean;
   locked: boolean;
   href: string;
+  missingFields?: string[];
 };
 
 export type OrgSetupProgress = {
@@ -90,6 +91,7 @@ export type Workspace = {
   access?: MeAccess;
   stats: WorkspaceStats;
   profileComplete?: boolean;
+  personalProfileComplete?: boolean;
   missingProfileFields?: string[];
 };
 

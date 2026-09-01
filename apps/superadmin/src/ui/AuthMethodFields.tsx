@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Button from "./Button";
 
 export type AuthMethodValue = {
@@ -11,6 +12,7 @@ type Props = {
   value: AuthMethodValue;
   onChange: (next: AuthMethodValue) => void;
   googleConfigured?: boolean;
+  instanceGoogleConfigured?: boolean;
   redirectUri: string;
   onOpenGoogleGuide: () => void;
   secretHint?: string;
@@ -20,14 +22,16 @@ export default function AuthMethodFields({
   value,
   onChange,
   googleConfigured,
+  instanceGoogleConfigured,
   redirectUri,
   onOpenGoogleGuide,
   secretHint = "Required if Google is on",
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
+  const useInstanceGoogle = Boolean(instanceGoogleConfigured);
 
   return (
-    <fieldset className="mod-fieldset">
+    <fieldset className="mod-fieldset auth-method-fieldset">
       <legend>How this org signs in</legend>
       <p className="hint">
         Instance admin always uses email and password. Org admins and employees follow this setting.
@@ -48,14 +52,27 @@ export default function AuthMethodFields({
         <input
           type="checkbox"
           checked={value.googleLoginEnabled}
+          disabled={!useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured}
           onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
         />
         <span>
           <strong>Google sign-in</strong>
-          <small>Requires a Google OAuth Client ID and Secret.</small>
+          <small>
+            {useInstanceGoogle
+              ? "Uses the instance Google OAuth client configured in Authentication."
+              : "Requires instance Google OAuth in Authentication settings first."}
+          </small>
         </span>
       </label>
-      {value.googleLoginEnabled ? (
+      {!useInstanceGoogle && !googleConfigured ? (
+        <p className="hint auth-instance-hint">
+          <Link to="../authentication" className="admin-text-link">
+            Set up Google OAuth
+          </Link>{" "}
+          on this instance before enabling Google for organizations.
+        </p>
+      ) : null}
+      {value.googleLoginEnabled && !useInstanceGoogle ? (
         <div className="auth-google-fields">
           <p className="hint">
             Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
@@ -84,6 +101,12 @@ export default function AuthMethodFields({
             />
           </label>
         </div>
+      ) : null}
+      {value.googleLoginEnabled && useInstanceGoogle ? (
+        <p className="hint auth-instance-ready">
+          Google credentials are managed at the instance level. This organization only needs the
+          toggle above.
+        </p>
       ) : null}
     </fieldset>
   );

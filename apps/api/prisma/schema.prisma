@@ -53,6 +53,15 @@ model SmtpSettings {
   @@map("hrms_ce_smtp_settings")
 }
 
+model GoogleOAuthSettings {
+  id           Int      @id @default(1)
+  clientId     String
+  clientSecret String
+  updatedAt    DateTime @updatedAt
+
+  @@map("hrms_ce_google_oauth_settings")
+}
+
 model User {
   id                   String   @id @default(uuid())
   email                String   @unique @db.VarChar(254)
