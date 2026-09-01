@@ -134,3 +134,13 @@ When `STORAGE_DRIVER=s3`, logo URLs point at the bucket/CDN and `/uploads` is no
 - Max logo size: 1.5 MB
 - Allowed types: PNG, JPEG, WebP, SVG
 - User avatars are still external OAuth profile URLs, not uploaded files
+
+## Employee documents
+
+Employee documents (PDF, DOCX, JPG, PNG) use the same `STORAGE_DRIVER` as logos. Files are **not** public URLs — they are downloaded through authenticated API routes.
+
+Object keys:
+
+- `orgs/{organizationId}/employees/{membershipId}/{uuid}.{ext}`
+
+With `STORAGE_DRIVER=local`, blobs live under the same `UPLOAD_ROOT` tree as logos. With `STORAGE_DRIVER=s3`, the API reads and writes private objects in the configured bucket using the same credentials.

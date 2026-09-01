@@ -1,9 +1,7 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { getBlobStorage } from "./storage/create-blob-storage.js";
+import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
-
-const ROOT = path.resolve(process.cwd(), "uploads");
 
 const DOC_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
@@ -52,9 +50,6 @@ export const normalizeDocumentMeta = (input: { documentType?: string; title?: st
   return { ok: true as const, documentType, title };
 };
 
-const documentDir = (organizationId: string, membershipId: string) =>
-  path.join(ROOT, "orgs", organizationId, "employees", membershipId);
-
 export const saveEmployeeDocument = async (input: {
   organizationId: string;
   membershipId: string;
@@ -74,9 +69,8 @@ export const saveEmployeeDocument = async (input: {
   }
   const ext = DOC_TYPES[mime]!;
   const storageKey = `${randomUUID()}.${ext}`;
-  const dir = documentDir(input.organizationId, input.membershipId);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, storageKey), input.buffer);
+  const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
+  await getBlobStorage().putObject(objectKey, input.buffer, mime);
   return prisma.employeeDocument.create({
     data: {
       organizationId: input.organizationId,
@@ -99,25 +93,19 @@ export const readEmployeeDocumentFile = async (input: {
   organizationId: string;
   membershipId: string;
   storageKey: string;
-}) => {
-  const filePath = path.join(
-    documentDir(input.organizationId, input.membershipId),
-    input.storageKey,
+}) =>
+  getBlobStorage().getObject(
+    employeeDocumentObjectKey(input.organizationId, input.membershipId, input.storageKey),
   );
-  return fs.readFile(filePath);
-};
 
 export const deleteEmployeeDocumentFile = async (input: {
   organizationId: string;
   membershipId: string;
   storageKey: string;
-}) => {
-  const filePath = path.join(
-    documentDir(input.organizationId, input.membershipId),
-    input.storageKey,
+}) =>
+  getBlobStorage().deleteObject(
+    employeeDocumentObjectKey(input.organizationId, input.membershipId, input.storageKey),
   );
-  await fs.unlink(filePath).catch(() => undefined);
-};
 
 export const serializeEmployeeDocument = (row: {
   id: string;

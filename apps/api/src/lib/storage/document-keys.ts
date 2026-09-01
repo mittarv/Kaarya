@@ -1,0 +1,7 @@
+import path from "node:path";
+
+export const employeeDocumentObjectKey = (
+  organizationId: string,
+  membershipId: string,
+  storageKey: string,
+) => path.posix.join("orgs", organizationId, "employees", membershipId, storageKey);
