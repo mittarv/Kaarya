@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { parseStorageConfig } from "../lib/storage/storage-env.js";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -65,6 +66,8 @@ const data = parsed.data;
 const smtpUser = data.SMTP_USERNAME || data.SMTP_USER || "";
 const smtpPass = data.SMTP_PASSWORD || data.SMTP_PASS || "";
 
+const storage = parseStorageConfig(process.env);
+
 export const env = {
   ...data,
   nodeEnv: data.NODE_ENV,
@@ -72,6 +75,7 @@ export const env = {
   appUrl: data.APP_URL || data.WEB_APP_URL,
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
+  storage,
   smtp: {
     host: data.SMTP_HOST ?? "smtp.gmail.com",
     port: data.SMTP_PORT ?? 587,
