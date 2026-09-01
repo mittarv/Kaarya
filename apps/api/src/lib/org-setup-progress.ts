@@ -216,9 +216,8 @@ export const buildOrgSetupProgress = (signals: {
     {
       id: "access_reviewed",
       order: 3,
-      title: "Review job position access",
-      description:
-        "Open Access and confirm what each job position can do before you invite anyone.",
+      title: "Review job role access",
+      description: "Open Access and confirm what each job role can do before you invite anyone.",
       complete: signals.accessReviewed,
       href: "/app/access",
     },
@@ -227,7 +226,7 @@ export const buildOrgSetupProgress = (signals: {
       order: 4,
       title: "Invite your first team member",
       description:
-        "Send an invite with a job position. What they can open comes from that position's access.",
+        "Send an invite with a job role. What they can open comes from that role's access.",
       complete: signals.nonAdminOnboarded,
       href: "/app/people",
     },

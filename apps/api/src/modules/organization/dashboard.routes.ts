@@ -224,7 +224,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           breakdown: pendingSetup
             ? [{ label: "Complete company profile", count: 1, href: "/app/onboard" }]
             : incompleteSetupSteps,
-          href: incompleteSetupSteps[0]?.href ?? setupProgress?.nextStep?.href ?? "/app",
+          href: "/app/overview",
           setupComplete: setupProgress?.complete ?? false,
         },
         pendingAccessRequests: canAccessRequests

@@ -23,7 +23,7 @@ export const loadDirectoryViewer = async (req: AuthedRequest): Promise<Directory
       userId: true,
       departmentId: true,
       roleSlug: true,
-      jobPositionId: true,
+      designationId: true,
     },
   });
   if (!row) {
@@ -34,7 +34,7 @@ export const loadDirectoryViewer = async (req: AuthedRequest): Promise<Directory
     userId: row.userId,
     departmentId: row.departmentId,
     roleSlug: row.roleSlug,
-    jobPositionId: row.jobPositionId,
+    designationId: row.designationId,
   };
 };
 

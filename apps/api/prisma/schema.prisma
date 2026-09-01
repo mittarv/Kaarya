@@ -357,7 +357,6 @@ model JobPosition {
   updatedBy    User?        @relation("JobPositionUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   designations  Designation[]
   memberships   Membership[]
-  permissions   JobPositionPermission[]
 
   @@unique([organizationId, departmentId, nameKey])
   @@index([organizationId])
@@ -365,17 +364,17 @@ model JobPosition {
   @@map("hrms_ce_job_positions")
 }
 
-model JobPositionPermission {
+model DesignationPermission {
   id            String @id @default(uuid())
-  jobPositionId String
+  designationId String
   permission    String
   scope         String @default("ORGANIZATION")
 
-  jobPosition JobPosition @relation(fields: [jobPositionId], references: [id], onDelete: Cascade)
+  designation Designation @relation(fields: [designationId], references: [id], onDelete: Cascade)
 
-  @@unique([jobPositionId, permission])
-  @@index([jobPositionId])
-  @@map("hrms_ce_job_position_permissions")
+  @@unique([designationId, permission])
+  @@index([designationId])
+  @@map("hrms_ce_designation_permissions")
 }
 
 model SalaryGrade {
@@ -422,6 +421,7 @@ model Designation {
   createdBy    User?        @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?        @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   memberships  Membership[]
+  permissions  DesignationPermission[]
 
   @@unique([organizationId, parentKey, nameKey])
   @@index([organizationId])

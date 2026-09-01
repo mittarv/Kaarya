@@ -572,6 +572,7 @@ employeesRouter.get(
           jobPositionId: true,
           salaryGradeId: true,
           description: true,
+          jobPosition: { select: { id: true, name: true } },
         },
         orderBy: { name: "asc" },
       }),
@@ -616,7 +617,7 @@ employeesRouter.post(
         lastName: z.string().trim().min(1).max(191),
         employeeNumber: z.string().trim().min(1).max(64),
         departmentId: z.string().trim().min(1),
-        jobPositionId: z.string().trim().min(1),
+        designationId: z.string().trim().min(1),
       })
       .safeParse(req.body);
 
@@ -624,7 +625,7 @@ employeesRouter.post(
       res.status(400).json({
         success: false,
         message:
-          "Email, first name, last name, employee ID, department, and job position are required.",
+          "Email, first name, last name, employee ID, department, and job role are required.",
       });
       return;
     }
@@ -644,7 +645,7 @@ employeesRouter.post(
     const email = parsed.data.email.toLowerCase().trim();
     const employeeNumber = parsed.data.employeeNumber.trim();
     const departmentId = parsed.data.departmentId.trim();
-    const jobPositionId = parsed.data.jobPositionId.trim();
+    const designationId = parsed.data.designationId.trim();
     const organization = await prisma.organization.findUnique({
       where: { id: req.organizationId },
     });
@@ -661,13 +662,14 @@ employeesRouter.post(
       return;
     }
 
-    const jobPosition = await prisma.jobPosition.findFirst({
-      where: { id: jobPositionId, organizationId: req.organizationId, departmentId: department.id },
+    const designation = await prisma.designation.findFirst({
+      where: { id: designationId, organizationId: req.organizationId, departmentId: department.id },
+      select: { id: true, name: true, jobPositionId: true },
     });
-    if (!jobPosition) {
+    if (!designation) {
       res
         .status(400)
-        .json({ success: false, message: "Select a valid job position in that department." });
+        .json({ success: false, message: "Select a valid job role in that department." });
       return;
     }
 
@@ -705,7 +707,8 @@ employeesRouter.post(
       lastName: parsed.data.lastName.trim(),
       employeeNumber,
       departmentId,
-      jobPositionId,
+      designationId,
+      jobPositionId: designation.jobPositionId,
     };
 
     const token = createInviteToken();
@@ -731,7 +734,7 @@ employeesRouter.post(
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${jobPosition.name} job position.`,
+      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job role.`,
       data: { inviteUrl, id: created.id },
     });
   },
@@ -1397,10 +1400,10 @@ employeesRouter.patch(
       return;
     }
 
-    if (nextRole !== "org_admin" && !structure.jobPositionId) {
+    if (nextRole !== "org_admin" && !structure.designationId) {
       res.status(400).json({
         success: false,
-        message: "Select a job position so access can be applied.",
+        message: "Select a job role so access can be applied.",
       });
       return;
     }

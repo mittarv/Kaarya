@@ -152,7 +152,7 @@ function Guard({ children, onboard = false }: { children: ReactNode; onboard?: b
     return <Navigate to={userOrgPath(user, "onboard")} replace />;
   }
   if (!needsOnboard && onboard) {
-    return <Navigate to={userOrgPath(user)} replace />;
+    return <Navigate to={homePath(user)} replace />;
   }
   return children;
 }

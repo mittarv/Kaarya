@@ -1,5 +1,5 @@
 import { badRequest } from "../../lib/errors.js";
-import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-position-access.js";
+import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import { ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
@@ -143,8 +143,8 @@ export const provisionMembership = async (
   const designationId = structure.designationId || existing?.designationId || null;
   const salaryGradeId = structure.salaryGradeId || existing?.salaryGradeId || null;
 
-  if (input.roleSlug !== "org_admin" && !jobPositionId) {
-    throw badRequest("Select a job position so access can be applied.");
+  if (input.roleSlug !== "org_admin" && !designationId) {
+    throw badRequest("Select a job role so access can be applied.");
   }
 
   const membership = existing
@@ -269,7 +269,6 @@ export const permissionsForRole = async (
   organizationId: string,
   membership: {
     roleSlug: string;
-    jobPositionId: string | null;
     designationId: string | null;
   },
 ): Promise<Permission[]> => permissionsForMember(organizationId, membership);

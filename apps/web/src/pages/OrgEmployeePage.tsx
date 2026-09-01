@@ -87,7 +87,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           roleSlug: isAdmin ? form.roleSlug : undefined,
           jobPositionId: isAdmin ? undefined : form.jobPositionId || null,
           departmentId: form.departmentId || null,
-          designationId: form.designationId || null,
+          designationId: isAdmin ? undefined : form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
@@ -171,10 +171,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <h1>{displayName}</h1>
             <p className="lede">
               {pending
-                ? "Inviter sets name, employee ID, department, and job position. Personal details are filled after login · "
+                ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
                 : ""}
               {person.employeeNumber || "No employee ID yet"} ·{" "}
-              {person.jobPosition?.name || person.roleName}
+              {person.designation?.name || person.jobPosition?.name || person.roleName}
               {person.department ? ` · ${person.department.name}` : ""}
             </p>
           </div>
@@ -186,8 +186,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           <h2>Identity and job</h2>
           <p className="hint">
             {pending
-              ? "Inviter sets name, employee ID, department, and job position. Access comes from that position."
-              : "Employee ID, name, department, job position, and optional job role title."}
+              ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
+              : "Employee ID, name, department, job role, and optional profile details."}
           </p>
         </div>
         <div className="grid-2">
@@ -240,17 +240,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             </label>
           ) : (
             <label>
-              Job position
+              Job role
               <select
-                value={form.jobPositionId}
-                onChange={(e) => set("jobPositionId", e.target.value)}
+                value={form.designationId}
+                onChange={(e) => {
+                  const nextRoleId = e.target.value;
+                  const role = options?.designations.find((row) => row.id === nextRoleId);
+                  setForm((prev) => ({
+                    ...prev,
+                    designationId: nextRoleId,
+                    departmentId: role?.departmentId || prev.departmentId,
+                    jobPositionId: role?.jobPositionId || "",
+                  }));
+                }}
                 disabled={!canEdit}
                 required={pending}
               >
-                <option value="">{pending ? "Select job position" : "Unassigned"}</option>
-                {positionOptions.map((row) => (
+                <option value="">{pending ? "Select job role" : "Unassigned"}</option>
+                {titleOptions.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
+                    {row.jobPosition?.name ? ` · ${row.jobPosition.name}` : ""}
                   </option>
                 ))}
               </select>
@@ -263,17 +273,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               onChange={(e) => {
                 const departmentId = e.target.value;
                 const current = options?.designations.find((row) => row.id === form.designationId);
-                const currentPosition = options?.jobPositions.find(
-                  (row) => row.id === form.jobPositionId,
-                );
                 const keep = !current?.departmentId || current.departmentId === departmentId;
-                const keepPosition =
-                  !currentPosition?.departmentId || currentPosition.departmentId === departmentId;
                 setForm((prev) => ({
                   ...prev,
                   departmentId,
                   designationId: keep ? prev.designationId : "",
-                  jobPositionId: keepPosition ? prev.jobPositionId : "",
+                  jobPositionId: keep && current?.jobPositionId ? current.jobPositionId : "",
                 }));
               }}
               disabled={!canEdit}

@@ -224,7 +224,7 @@ export default function OrgHomePage() {
         />
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
-      {section === "overview" ? <OrgOverviewPage /> : null}
+      {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
@@ -602,7 +602,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [lastName, setLastName] = useState("");
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [departmentId, setDepartmentId] = useState("");
-  const [jobPositionId, setJobPositionId] = useState("");
+  const [designationId, setDesignationId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -666,11 +666,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (!departmentId && optionsBody.data.departments[0]) {
       setDepartmentId(optionsBody.data.departments[0].id);
     }
-    const positionsInDept = optionsBody.data.jobPositions.filter(
+    const rolesInDept = optionsBody.data.designations.filter(
       (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
     );
-    if (!jobPositionId && positionsInDept[0]) {
-      setJobPositionId(positionsInDept[0].id);
+    if (!designationId && rolesInDept[0]) {
+      setDesignationId(rolesInDept[0].id);
     }
   };
 
@@ -713,7 +713,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setInviting(true);
     try {
       const department = options?.departments.find((row) => row.id === departmentId);
-      const jobPosition = options?.jobPositions.find((row) => row.id === jobPositionId);
+      const jobRole = options?.designations.find((row) => row.id === designationId);
       const body = await api<{ success: true; message: string; data: { id: string } }>(
         "/api/org/employees/invite",
         {
@@ -724,7 +724,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             lastName,
             employeeNumber,
             departmentId,
-            jobPositionId,
+            designationId,
           }),
         },
       );
@@ -734,7 +734,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         roleSlug: "member",
-        roleName: jobPosition?.name || "Member",
+        roleName: jobRole?.name || "Member",
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -773,11 +773,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, showError);
 
   const hasDepartments = Boolean(options?.departments.length);
-  const positionsForDepartment = (options?.jobPositions || []).filter(
+  const rolesForDepartment = (options?.designations || []).filter(
     (row) => row.departmentId === departmentId,
   );
-  const hasJobPositions = Boolean(options?.jobPositions.length);
-  const canOpenInvite = hasDepartments && hasJobPositions && inviteReady !== false;
+  const hasJobRoles = Boolean(options?.designations.length);
+  const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
   const memberCount = people?.pagination?.total ?? people?.members.length ?? 0;
   const activeTotal = people?.activeTotal ?? memberCount;
   const deactivatedTotal = people?.deactivatedTotal ?? 0;
@@ -837,11 +837,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="struct-empty-panel">
           <h3>Finish Getting Started first</h3>
           <p>
-            Complete steps 1–3 in My Space (legal entity, departments, and access review) before
-            inviting anyone.
+            Complete steps 1–3 on Admin Overview (legal entity, departments, and access review)
+            before inviting anyone.
           </p>
-          <Link to={orgPath(orgSlug, "")}>
-            <Button type="button">Go to My Space</Button>
+          <Link to={orgPath(orgSlug, "overview")}>
+            <Button type="button">Go to Admin Overview</Button>
           </Link>
         </div>
       ) : null}
@@ -1227,10 +1227,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       onChange={(e) => {
                         const nextDept = e.target.value;
                         setDepartmentId(nextDept);
-                        const nextPosition = (options?.jobPositions || []).find(
+                        const nextRole = (options?.designations || []).find(
                           (row) => row.departmentId === nextDept,
                         );
-                        setJobPositionId(nextPosition?.id || "");
+                        setDesignationId(nextRole?.id || "");
                       }}
                       required
                     >
@@ -1243,17 +1243,18 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     </select>
                   </label>
                   <label>
-                    Job position
-                    <span className="field-help">Access comes from this position.</span>
+                    Job role
+                    <span className="field-help">Access comes from this role.</span>
                     <select
-                      value={jobPositionId}
-                      onChange={(e) => setJobPositionId(e.target.value)}
+                      value={designationId}
+                      onChange={(e) => setDesignationId(e.target.value)}
                       required
                     >
-                      <option value="">Select job position</option>
-                      {positionsForDepartment.map((row) => (
+                      <option value="">Select job role</option>
+                      {rolesForDepartment.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.name}
+                          {row.jobPosition?.name ? ` · ${row.jobPosition.name}` : ""}
                         </option>
                       ))}
                     </select>

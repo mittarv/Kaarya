@@ -12,7 +12,7 @@ export type DirectoryViewer = {
   userId: string;
   departmentId: string | null;
   roleSlug: string;
-  jobPositionId: string | null;
+  designationId: string | null;
 };
 
 export type DirectoryMember = {
@@ -24,18 +24,18 @@ export type DirectoryMember = {
 
 export const resolvePermissionScope = async (
   organizationId: string,
-  viewer: Pick<DirectoryViewer, "roleSlug" | "jobPositionId">,
+  viewer: Pick<DirectoryViewer, "roleSlug" | "designationId">,
   permission: string,
 ): Promise<AccessScope> => {
   if (viewer.roleSlug === "org_admin") {
     return "ORGANIZATION";
   }
 
-  if (viewer.jobPositionId) {
-    const row = await prisma.jobPositionPermission.findUnique({
+  if (viewer.designationId) {
+    const row = await prisma.designationPermission.findUnique({
       where: {
-        jobPositionId_permission: {
-          jobPositionId: viewer.jobPositionId,
+        designationId_permission: {
+          designationId: viewer.designationId,
           permission,
         },
       },
