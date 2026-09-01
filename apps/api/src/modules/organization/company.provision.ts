@@ -1,24 +1,9 @@
 import type { Prisma } from "../../lib/prisma.js";
-import { countryByCode } from "../../lib/countries.js";
+import { resolveCountryCode } from "../../lib/countries.js";
 
 type Db = Pick<Prisma.TransactionClient, "company" | "companyAddress">;
 
-const mappedCountry = (value: string | null | undefined) => {
-  const trimmed = value?.trim() || "";
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.length === 2 && countryByCode(trimmed)) {
-    return trimmed.toUpperCase();
-  }
-  const lower = trimmed.toLowerCase();
-  if (lower === "india") return "IN";
-  if (["united states", "usa", "us"].includes(lower)) return "US";
-  if (["united kingdom", "uk", "great britain"].includes(lower)) return "GB";
-  if (["united arab emirates", "uae"].includes(lower)) return "AE";
-  if (lower === "singapore") return "SG";
-  return countryByCode(trimmed) ? trimmed.toUpperCase() : null;
-};
+const mappedCountry = (value: string | null | undefined) => resolveCountryCode(value);
 
 export const ensureDefaultCompany = async (
   db: Db,

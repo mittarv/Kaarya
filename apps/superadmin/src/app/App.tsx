@@ -3,9 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { applyColorScheme } from "@/lib/colors";
 import { orgPath } from "@/lib/paths";
+import PlatformLayout from "@/modules/admin/PlatformLayout";
+import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
+import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
+import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
+import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
-import PlatformPage from "@/pages/PlatformPage";
 import SetupPage from "@/pages/SetupPage";
 
 export default function App() {
@@ -52,7 +56,7 @@ export default function App() {
           path="/"
           element={
             sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform" replace />
+              <Navigate to="/platform/general" replace />
             ) : setupDone ? (
               <Navigate to="/login" replace />
             ) : (
@@ -64,7 +68,7 @@ export default function App() {
           path="/setup"
           element={
             sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform" replace />
+              <Navigate to="/platform/general" replace />
             ) : (
               <SetupPage setupComplete={setupDone} />
             )
@@ -75,10 +79,16 @@ export default function App() {
           path="/platform"
           element={
             <Guard setupDone={setupDone}>
-              <PlatformPage />
+              <PlatformLayout />
             </Guard>
           }
-        />
+        >
+          <Route index element={<Navigate to="general" replace />} />
+          <Route path="general" element={<GeneralSettingsPage />} />
+          <Route path="email" element={<EmailSettingsPage />} />
+          <Route path="authentication" element={<AuthenticationSettingsPage />} />
+          <Route path="organizations" element={<OrganizationsPage />} />
+        </Route>
         <Route path="*" element={<Navigate to={setupDone ? "/login" : "/"} replace />} />
       </Routes>
     </BrowserRouter>

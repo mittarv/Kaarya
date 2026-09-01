@@ -1,12 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { buildOrgSetupProgress, setupPriorInviteStepsComplete } from "./org-setup-progress.js";
+import {
+  buildOrgSetupProgress,
+  evaluateEntitySetup,
+  setupPriorInviteStepsComplete,
+} from "./org-setup-progress.js";
+
+describe("evaluateEntitySetup", () => {
+  it("requires company name, logo, and registered office fields", () => {
+    const result = evaluateEntitySetup({
+      companyName: "Acme",
+      logoUrl: "https://example.com/logo.png",
+      registeredOffice: {
+        addressLine: "221B Baker Street",
+        country: "IN",
+        state: "KA",
+        city: "Bengaluru",
+      },
+      orgAddress: null,
+    });
+    expect(result.complete).toBe(true);
+    expect(result.missingFields).toEqual([]);
+  });
+
+  it("lists missing mandatory fields", () => {
+    const result = evaluateEntitySetup({
+      companyName: "Acme",
+      logoUrl: null,
+      registeredOffice: {
+        addressLine: "",
+        country: "IN",
+        state: null,
+        city: "",
+      },
+      orgAddress: { country: "IN", addressLine1: "Line 1", city: "City" },
+    });
+    expect(result.complete).toBe(false);
+    expect(result.missingFields).toContain("Company logo");
+    expect(result.missingFields).toContain("Registered office state");
+  });
+});
 
 describe("buildOrgSetupProgress", () => {
   it("returns empty steps before onboarding completes", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: false,
       entityComplete: false,
+      entityMissingFields: [],
       departmentCount: 0,
+      jobPositionCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -18,7 +59,9 @@ describe("buildOrgSetupProgress", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
+      entityMissingFields: [],
       departmentCount: 0,
+      jobPositionCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -36,7 +79,9 @@ describe("buildOrgSetupProgress", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
+      entityMissingFields: [],
       departmentCount: 0,
+      jobPositionCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -50,7 +95,9 @@ describe("buildOrgSetupProgress", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
+      entityMissingFields: [],
       departmentCount: 2,
+      jobPositionCount: 1,
       accessReviewed: true,
       nonAdminOnboarded: true,
     });
@@ -58,12 +105,13 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.nextStep).toBeNull();
   });
 
-  it("requires entity, departments, and access review before invites", () => {
+  it("requires entity, departments, job positions, and access review before invites", () => {
     expect(
       setupPriorInviteStepsComplete({
         onboardingComplete: true,
         entityComplete: true,
         departmentCount: 1,
+        jobPositionCount: 1,
         accessReviewed: true,
       }),
     ).toBe(true);
@@ -72,8 +120,34 @@ describe("buildOrgSetupProgress", () => {
         onboardingComplete: true,
         entityComplete: true,
         departmentCount: 0,
+        jobPositionCount: 1,
         accessReviewed: true,
       }),
     ).toBe(false);
+    expect(
+      setupPriorInviteStepsComplete({
+        onboardingComplete: true,
+        entityComplete: true,
+        departmentCount: 1,
+        jobPositionCount: 0,
+        accessReviewed: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("counts only consecutive completed steps from the start", () => {
+    const progress = buildOrgSetupProgress({
+      onboardingComplete: true,
+      entityComplete: false,
+      entityMissingFields: ["Company logo"],
+      departmentCount: 2,
+      jobPositionCount: 1,
+      accessReviewed: true,
+      nonAdminOnboarded: true,
+    });
+    expect(progress.completedCount).toBe(0);
+    expect(progress.nextStep?.id).toBe("entity_registered_office");
+    expect(progress.steps[0].missingFields).toEqual(["Company logo"]);
+    expect(progress.complete).toBe(false);
   });
 });

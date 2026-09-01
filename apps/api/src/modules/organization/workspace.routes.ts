@@ -5,7 +5,7 @@ import { buildColorScheme } from "../../lib/colors.js";
 import { isIndiaCountry } from "../../lib/country-catalog.js";
 import {
   isEmployeeProfileComplete,
-  missingEmployeeProfileFields,
+  missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
@@ -113,19 +113,24 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
   const access = await currentAccess(req);
   const profileComplete =
     req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
-  const missingProfileFields =
-    profileComplete || !membership
-      ? []
-      : missingEmployeeProfileFields({
-          phone: membership.user.phone,
-          dateOfBirth: membership.profile?.dateOfBirth,
-          gender: membership.profile?.gender,
-          addressLine1: membership.profile?.addressLine1,
-          city: membership.profile?.city,
-          country: membership.profile?.country,
-          emergencyContactName: membership.profile?.emergencyContactName,
-          emergencyContactPhone: membership.profile?.emergencyContactPhone,
-        });
+  const personalProfileFields = membership
+    ? {
+        phone: membership.user.phone,
+        dateOfBirth: membership.profile?.dateOfBirth,
+        gender: membership.profile?.gender,
+        addressLine1: membership.profile?.addressLine1,
+        city: membership.profile?.city,
+        country: membership.profile?.country,
+        emergencyContactName: membership.profile?.emergencyContactName,
+        emergencyContactPhone: membership.profile?.emergencyContactPhone,
+      }
+    : null;
+  const personalProfileComplete = personalProfileFields
+    ? isEmployeeProfileComplete(personalProfileFields)
+    : true;
+  const missingProfileFields = personalProfileComplete
+    ? []
+    : missingEmployeeProfileFieldLabels(personalProfileFields!);
   const safeOrg = publicOrg(organization);
   res.json({
     success: true,
@@ -141,6 +146,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       catalog,
       access,
       profileComplete,
+      personalProfileComplete,
       missingProfileFields,
       stats: {
         departments: departmentCount,
@@ -192,7 +198,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       employeeNumber: membership.employeeNumber,
       roleSlug: membership.roleSlug,
       profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
-      missingFields: missingEmployeeProfileFields({
+      missingFields: missingEmployeeProfileFieldLabels({
         phone: fields.phone,
         dateOfBirth: fields.dateOfBirth,
         gender: fields.gender,
