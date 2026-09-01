@@ -364,11 +364,7 @@ export default function OrgShell({
                 className="workspace-user"
                 aria-label={shownName ? `${shownName} menu` : "Account menu"}
                 aria-haspopup="menu"
-                title={
-                  shownName
-                    ? `${shownName}${userRole ? ` · ${userRole}` : ""}`
-                    : "Account"
-                }
+                title={shownName ? `${shownName}${userRole ? ` · ${userRole}` : ""}` : "Account"}
               >
                 <PersonAvatar
                   firstName={sessionUser?.firstName}

@@ -543,8 +543,7 @@ function PersonDirectoryCard({
   highlighted?: boolean;
 }) {
   const orgName = readUser()?.memberships?.[0]?.organization.name;
-  const displayName =
-    personDisplayName(firstName, lastName, orgName, email) || email;
+  const displayName = personDisplayName(firstName, lastName, orgName, email) || email;
   const statusLabel =
     employmentStatus && employmentStatus !== "ACTIVE" ? employmentStatus.replace(/_/g, " ") : null;
 
