@@ -1,0 +1,53 @@
+import { PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { assertLogoBuffer } from "./logo-mime.js";
+import {
+  companyLogoObjectKey,
+  joinPublicUrl,
+  orgLogoObjectKey,
+  withCacheBust,
+} from "./logo-keys.js";
+import type { LogoStorage, S3StorageConfig } from "./types.js";
+
+export const createS3Client = (config: S3StorageConfig) => {
+  const clientConfig: S3ClientConfig = {
+    region: config.region,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+    forcePathStyle: config.forcePathStyle,
+  };
+
+  if (config.endpoint) {
+    clientConfig.endpoint = config.endpoint;
+  }
+
+  return new S3Client(clientConfig);
+};
+
+export const createS3LogoStorage = (
+  config: S3StorageConfig,
+  client: S3Client = createS3Client(config),
+): LogoStorage => {
+  const putLogo = async (objectKey: string, buffer: Buffer, mime: string) => {
+    assertLogoBuffer(buffer, mime);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: objectKey,
+        Body: buffer,
+        ContentType: mime,
+        CacheControl: "public, max-age=86400",
+      }),
+    );
+    return withCacheBust(joinPublicUrl(config.publicUrlBase, objectKey));
+  };
+
+  return {
+    servesUploadsLocally: () => false,
+    saveOrgLogo: (organizationId, buffer, mime) =>
+      putLogo(orgLogoObjectKey(organizationId, mime), buffer, mime),
+    saveCompanyLogo: (organizationId, companyId, buffer, mime) =>
+      putLogo(companyLogoObjectKey(organizationId, companyId, mime), buffer, mime),
+  };
+};
