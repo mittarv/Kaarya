@@ -12,6 +12,7 @@ import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
+import { brandAsset } from "../../lib/brand";
 import { useState } from "react";
 
 export default function OrganizationsPage() {
@@ -112,7 +113,7 @@ export default function OrganizationsPage() {
 
         {!loading && orgs.length === 0 ? (
           <div className="admin-card admin-empty">
-            <img src="/brand/hero-illustration.svg" alt="" />
+            <img src={brandAsset("hero-illustration.svg")} alt="" />
             <h3>No organizations yet</h3>
             <p>Onboard the first company to send an admin invite and start tenant setup.</p>
             <Button

@@ -4,15 +4,19 @@ import { readUser, saveSession, getToken } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
+import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
 import Button from "../ui/Button";
+import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import LogoControl from "../ui/LogoControl";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 
 type SelfProfile = {
   firstName: string;
   lastName: string;
   email: string;
+  avatarUrl?: string | null;
   employeeNumber: string | null;
   roleSlug?: string;
   profileComplete: boolean;
@@ -34,12 +38,29 @@ export default function OrgProfilePage({
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [editing, setEditing] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const orgName = readUser()?.memberships?.[0]?.organization.name;
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
 
   useEffect(() => {
     void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
       .then((body) => {
         setMeta(body.data);
+        setPhotoFile(null);
+        setPhotoRemoved(false);
+        setPhotoError("");
         setForm({
           firstName: body.data.firstName || "",
           lastName: body.data.lastName || "",
@@ -94,6 +115,14 @@ export default function OrgProfilePage({
         }),
       });
 
+      let avatarUrl = photoRemoved ? null : (meta?.avatarUrl ?? null);
+      if (photoFile) {
+        avatarUrl = await uploadProfilePhoto(photoFile);
+      } else if (photoRemoved && meta?.avatarUrl) {
+        await removeProfilePhoto();
+        avatarUrl = null;
+      }
+
       const token = getToken();
       const user = readUser();
       if (token && user) {
@@ -102,6 +131,7 @@ export default function OrgProfilePage({
           firstName: body.data.firstName || form.firstName,
           lastName: body.data.lastName || form.lastName,
           phone: body.data.phone ?? form.phone,
+          avatarUrl,
         };
         saveSession(token, next);
         onUserNameChange?.(personDisplayName(next.firstName, next.lastName, orgName, next.email));
@@ -112,9 +142,13 @@ export default function OrgProfilePage({
               ...current,
               firstName: body.data.firstName || form.firstName,
               lastName: body.data.lastName || form.lastName,
+              avatarUrl,
             }
           : current,
       );
+      setPhotoFile(null);
+      setPhotoRemoved(false);
+      setPhotoError("");
       setSnapshot({ ...form });
       setEditing(false);
       showSuccess(body.message || "Profile saved.");
@@ -125,8 +159,13 @@ export default function OrgProfilePage({
 
   const onCancel = () => {
     setForm({ ...snapshot });
+    setPhotoFile(null);
+    setPhotoRemoved(false);
+    setPhotoError("");
     setEditing(false);
   };
+
+  const shownPhoto = photoRemoved ? null : photoPreview || meta?.avatarUrl || null;
 
   if (loading) {
     return <LoadingMark label="Loading your profile" />;
@@ -136,7 +175,7 @@ export default function OrgProfilePage({
     <div className="org-stack">
       <header className="app-hero">
         <p className="eyebrow">My Space</p>
-        <h1>Profile</h1>
+        <h1>Profile settings</h1>
         <p className="lede">
           {meta
             ? `${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}${
@@ -145,6 +184,14 @@ export default function OrgProfilePage({
             : "View and update your personal details."}
         </p>
       </header>
+
+      {meta?.profileComplete === false && meta.missingFields?.length ? (
+        <Callout title="Complete your profile" items={meta.missingFields}>
+          {editing
+            ? "Fill these required fields, then save."
+            : "A few required details are still empty. Choose Edit to add them."}
+        </Callout>
+      ) : null}
 
       <form
         className={`card ${editing ? "" : "is-readonly"}`}
@@ -159,7 +206,7 @@ export default function OrgProfilePage({
         <div className="company-profile-head">
           <div className="god-section-head">
             <h2>Identity</h2>
-            <p className="hint">Name is shown across the workspace. Email stays as your sign-in.</p>
+            <p className="hint">Photo, name, and email used across the workspace.</p>
           </div>
           {!editing ? (
             <div className="page-header-actions">
@@ -169,30 +216,56 @@ export default function OrgProfilePage({
             </div>
           ) : null}
         </div>
-        <div className="grid-2">
-          <label>
-            <FieldLabel required>First name</FieldLabel>
-            <input
-              value={form.firstName || ""}
-              onChange={(e) => set("firstName", e.target.value)}
-              readOnly={!editing}
-              required
-            />
-          </label>
-          <label>
-            <FieldLabel required>Last name</FieldLabel>
-            <input
-              value={form.lastName || ""}
-              onChange={(e) => set("lastName", e.target.value)}
-              readOnly={!editing}
-              required
-            />
-          </label>
+        <div className="profile-identity">
+          <LogoControl
+            variant="photo"
+            previewUrl={shownPhoto}
+            readOnly={!editing}
+            error={photoError}
+            emptyLabel={editing ? "Add photo" : "No photo"}
+            onPicked={(file) => {
+              setPhotoFile(file);
+              setPhotoRemoved(false);
+              setPhotoError("");
+            }}
+            onRemove={
+              editing
+                ? () => {
+                    setPhotoFile(null);
+                    setPhotoRemoved(true);
+                    setPhotoError("");
+                  }
+                : undefined
+            }
+            onError={setPhotoError}
+          />
+          <div className="profile-identity-fields">
+            <div className="grid-2">
+              <label>
+                <FieldLabel required>First name</FieldLabel>
+                <input
+                  value={form.firstName || ""}
+                  onChange={(e) => set("firstName", e.target.value)}
+                  readOnly={!editing}
+                  required
+                />
+              </label>
+              <label>
+                <FieldLabel required>Last name</FieldLabel>
+                <input
+                  value={form.lastName || ""}
+                  onChange={(e) => set("lastName", e.target.value)}
+                  readOnly={!editing}
+                  required
+                />
+              </label>
+            </div>
+            <label>
+              Email
+              <input value={meta?.email || ""} disabled />
+            </label>
+          </div>
         </div>
-        <label>
-          Email
-          <input value={meta?.email || ""} disabled />
-        </label>
 
         <div className="god-section-head" style={{ marginTop: "0.5rem" }}>
           <h2>Personal details</h2>

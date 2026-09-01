@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { brandAsset } from "../lib/brand";
 import Button from "../ui/Button";
 import SiteHeader from "../ui/SiteHeader";
 
@@ -40,7 +41,7 @@ export default function IntroPage() {
         </div>
         <img
           className="intro-hero-art"
-          src="/brand/hero-illustration.svg"
+          src={brandAsset("hero-illustration.svg")}
           alt="People working together on a laptop"
         />
       </section>

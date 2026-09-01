@@ -2,23 +2,53 @@ import { ApiError, getToken } from "./api";
 
 type UploadLogoResponse = {
   success: true;
-  data: { logoUrl: string };
+  data: { logoUrl?: string; avatarUrl?: string };
   message?: string;
 };
 
 export async function uploadOrgLogo(file: File): Promise<string> {
   const body = await uploadLogoFile("/api/org/profile/logo", file);
-  return body.data.logoUrl;
+  return body.data.logoUrl || "";
 }
 
 export async function uploadCompanyLogo(companyId: string, file: File): Promise<string> {
   const body = await uploadLogoFile(`/api/org/companies/${companyId}/logo`, file);
-  return body.data.logoUrl;
+  return body.data.logoUrl || "";
 }
 
-async function uploadLogoFile(path: string, file: File): Promise<UploadLogoResponse> {
+export async function uploadProfilePhoto(file: File): Promise<string> {
+  const body = await uploadLogoFile("/api/org/me/profile/avatar", file, "avatar");
+  return body.data.logoUrl || body.data.avatarUrl || "";
+}
+
+export async function removeProfilePhoto(): Promise<void> {
+  const headers = new Headers();
+  headers.set("Cache-Control", "no-cache");
+  const token = getToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const organizationId = localStorage.getItem("hrms_org");
+  if (organizationId) {
+    headers.set("x-organization-id", organizationId);
+  }
+  const response = await fetch("/api/org/me/profile/avatar", {
+    method: "DELETE",
+    headers,
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new ApiError("Could not remove photo.", response.status);
+  }
+}
+
+async function uploadLogoFile(
+  path: string,
+  file: File,
+  fieldName = "logo",
+): Promise<UploadLogoResponse> {
   const form = new FormData();
-  form.append("logo", file, file.name || "logo.png");
+  form.append(fieldName, file, file.name || "logo.png");
 
   const headers = new Headers();
   headers.set("Cache-Control", "no-cache");

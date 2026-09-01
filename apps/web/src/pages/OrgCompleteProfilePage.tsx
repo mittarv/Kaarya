@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { readUser, userOrgPath } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
+import { getToken, readUser, saveSession, userOrgPath } from "../lib/auth";
+import { uploadProfilePhoto } from "../lib/upload-logo";
 import Button from "../ui/Button";
+import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import LogoControl from "../ui/LogoControl";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 
 type SelfProfile = {
   firstName: string;
   lastName: string;
   email: string;
+  avatarUrl?: string | null;
   employeeNumber: string | null;
   profileComplete: boolean;
   missingFields: string[];
@@ -39,6 +43,9 @@ export default function OrgCompleteProfilePage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState("");
 
   useEffect(() => {
     void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
@@ -57,6 +64,16 @@ export default function OrgCompleteProfilePage() {
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
       .finally(() => setLoading(false));
   }, [navigate, showError]);
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -84,6 +101,14 @@ export default function OrgCompleteProfilePage() {
           country: form.country,
         }),
       });
+      if (photoFile) {
+        const avatarUrl = await uploadProfilePhoto(photoFile);
+        const token = getToken();
+        const user = readUser();
+        if (token && user) {
+          saveSession(token, { ...user, avatarUrl });
+        }
+      }
       showSuccess("Profile saved.");
       navigate(home, { replace: true });
       window.location.assign(home);
@@ -117,10 +142,38 @@ export default function OrgCompleteProfilePage() {
         </p>
       </header>
       <form className="card" onSubmit={onSave}>
-        <p className="hint">
-          Required fields must be filled. You will see this screen every time until they are
-          complete.
-        </p>
+        {meta?.missingFields?.length ? (
+          <Callout title="Still needed" items={meta.missingFields}>
+            Fill these required fields to finish your profile.
+          </Callout>
+        ) : (
+          <p className="hint">
+            Required fields must be filled. You will see this screen every time until they are
+            complete.
+          </p>
+        )}
+        <div className="profile-identity">
+          <LogoControl
+            variant="photo"
+            previewUrl={photoPreview || meta?.avatarUrl || null}
+            error={photoError}
+            emptyLabel="Add photo"
+            onPicked={(file) => {
+              setPhotoFile(file);
+              setPhotoError("");
+            }}
+            onRemove={
+              photoFile
+                ? () => {
+                    setPhotoFile(null);
+                    setPhotoError("");
+                  }
+                : undefined
+            }
+            onError={setPhotoError}
+          />
+          <p className="hint">Optional. Same file types as the organization logo — max 1.5 MB.</p>
+        </div>
         <div className="grid-2">
           <label>
             <FieldLabel required>Phone</FieldLabel>

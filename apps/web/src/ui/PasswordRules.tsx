@@ -12,7 +12,7 @@ export default function PasswordRules({ password, id = "signup-password-rules" }
       {rules.map((rule) => (
         <li key={rule.id} className={rule.met ? "is-met" : ""}>
           <span className="password-rules-mark" aria-hidden="true">
-            {rule.met ? "✓" : "○"}
+            {rule.met ? "✓" : ""}
           </span>
           {rule.label}
         </li>

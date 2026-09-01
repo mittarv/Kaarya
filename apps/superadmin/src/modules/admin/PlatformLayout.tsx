@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { useSnackbar } from "../../lib/useSnackbar";
 import Snackbar from "../../ui/Snackbar";
+import { brandLogoSrc } from "../../lib/brand";
 import InstanceAdminShell from "./InstanceAdminShell";
 import { PlatformProvider, usePlatform } from "./PlatformContext";
 
@@ -24,7 +25,7 @@ function PlatformOutlet() {
   if (loading) {
     return (
       <div className="boot-screen is-loading">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <img src={brandLogoSrc} alt="Mitt Arv" />
         <p>Loading instance settings…</p>
       </div>
     );

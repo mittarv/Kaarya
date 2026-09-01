@@ -46,7 +46,7 @@ export const parseLogoUpload = (req: LogoUploadRequest, res: Response, next: Nex
   let tooLarge = false;
 
   busboy.on("file", (fieldName, stream, info) => {
-    if (fieldName !== "logo") {
+    if (fieldName !== "logo" && fieldName !== "avatar") {
       stream.resume();
       return;
     }

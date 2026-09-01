@@ -68,6 +68,23 @@ export const saveCompanyLogoBuffer = async (
     mime,
   );
 
+export const saveUserAvatarBuffer = async (userId: string, buffer: Buffer, mime: string) => {
+  const dir = path.join(ROOT, "users", userId);
+  const publicPath = `/uploads/users/${userId}`;
+  const normalizedMime = mime.toLowerCase();
+  const ext = TYPES[normalizedMime];
+  if (!ext) {
+    throw new Error("Photo must be a PNG, JPEG, WebP, or SVG.");
+  }
+  if (buffer.length > 1.5 * 1024 * 1024) {
+    throw new Error("Photo must be under 1.5 MB.");
+  }
+  await fs.mkdir(dir, { recursive: true });
+  const filename = `avatar.${ext}`;
+  await fs.writeFile(path.join(dir, filename), buffer);
+  return `${publicPath}/${filename}?v=${Date.now()}`;
+};
+
 /** Legacy helper — only for migrating inline data URLs already stored in the database. */
 export const saveOrgLogoFromDataUrl = async (organizationId: string, dataUrl: string) => {
   const { mime, buffer } = parseDataUrl(dataUrl);

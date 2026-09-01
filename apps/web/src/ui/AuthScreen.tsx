@@ -22,7 +22,7 @@ export default function AuthScreen({
   title,
   subtitle,
   productLabel = "HRMS",
-  titleWrap = false,
+  titleWrap = true,
   headerAction,
   footer,
   children,

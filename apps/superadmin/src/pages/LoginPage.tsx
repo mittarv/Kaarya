@@ -6,6 +6,7 @@ import { submitHandler } from "../lib/catalog";
 import { useSnackbar } from "../lib/useSnackbar";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
+import PasswordInput from "../ui/PasswordInput";
 import Snackbar from "../ui/Snackbar";
 
 export default function LoginPage() {
@@ -28,7 +29,7 @@ export default function LoginPage() {
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
-        title="Manage your HRMS platform."
+        title="Manage your HRMS platform"
         subtitle="Sign in with your instance administrator account."
         productLabel="Instance console"
       >
@@ -46,8 +47,7 @@ export default function LoginPage() {
           </label>
           <label>
             Password
-            <input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

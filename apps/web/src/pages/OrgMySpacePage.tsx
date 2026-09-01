@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import type { MeAccess, OrgSetupProgress, Workspace } from "../lib/types";
+import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -19,7 +20,7 @@ const SHORT_NAMES: Record<string, string> = {
   company_profile: "Company",
   audit_trail: "Audit",
   org_settings: "Settings",
-  my_profile: "Profile",
+  my_profile: "Profile settings",
 };
 
 const canSeeSetup = (permissions: string[]) =>
@@ -118,23 +119,23 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
       </header>
 
       {isOrgAdmin && setup && !setup.complete ? (
-        <p className="myspace-admin-note">
-          Work through the steps below in order. Step 1 uses the company details you entered at
-          signup; then add departments, review access, and invite your first employee.
-        </p>
+        <Callout tone="info" title="Finish setup in order">
+          Step 1 uses the company details from signup. Then add departments, review access, and
+          invite your first employee.
+        </Callout>
       ) : null}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <p className="myspace-profile-missing">
-          Some required profile fields haven&apos;t been entered:{" "}
-          <span className="setup-missing-analytics">
-            {workspace.missingProfileFields.join(" · ")}
-          </span>
-          .{" "}
-          <Link className="text-btn" to={rewriteNavRoute(slug, "/app/profile")}>
-            Enter them on Profile
-          </Link>
-        </p>
+        <Callout
+          title="Complete your profile"
+          items={workspace.missingProfileFields}
+          action={{
+            label: "Open Profile settings",
+            to: rewriteNavRoute(slug, "/app/profile"),
+          }}
+        >
+          A few required details are still empty.
+        </Callout>
       ) : null}
 
       {setup && seesSetup ? (

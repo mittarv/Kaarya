@@ -4,6 +4,8 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  ChevronsLeft,
+  ChevronsRight,
   ClipboardList,
   Clock3,
   Fingerprint,
@@ -67,7 +69,7 @@ const SHORT_NAMES: Record<string, string> = {
   org_settings: "Settings",
   my_space: "My Space",
   my_space_home: "My Space",
-  my_profile: "Profile",
+  my_profile: "Profile settings",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -145,6 +147,10 @@ export default function OrgShell({
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
+  );
+  const [sessionUser, setSessionUser] = useState(readUser);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const themeResolved = resolvedTheme(themePref);
 
@@ -199,8 +205,13 @@ export default function OrgShell({
 
   useEffect(() => {
     const onTheme = () => setThemePref(readThemePreference());
+    const onAuth = () => setSessionUser(readUser());
     window.addEventListener("hrms-theme-change", onTheme);
-    return () => window.removeEventListener("hrms-theme-change", onTheme);
+    window.addEventListener("hrms-auth-change", onAuth);
+    return () => {
+      window.removeEventListener("hrms-theme-change", onTheme);
+      window.removeEventListener("hrms-auth-change", onAuth);
+    };
   }, []);
 
   useEffect(() => {
@@ -229,7 +240,15 @@ export default function OrgShell({
 
   const ThemeGlyph = themeResolved === "dark" ? Moon : Sun;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
-  const sessionUser = readUser();
+  const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      localStorage.setItem("hrms_sidebar_collapsed", next ? "1" : "0");
+      return next;
+    });
+  };
 
   const renderNavLink = (item: SidebarLink) => {
     const Icon = iconFor(item.id, item.to);
@@ -253,7 +272,9 @@ export default function OrgShell({
   };
 
   return (
-    <div className={`workspace ${mobileOpen ? "is-nav-open" : ""}`}>
+    <div
+      className={`workspace ${mobileOpen ? "is-nav-open" : ""}${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}
+    >
       <button
         type="button"
         className="workspace-scrim"
@@ -265,9 +286,9 @@ export default function OrgShell({
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
           {logoUrl ? (
-            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" />
+            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" title={orgName} />
           ) : (
-            <span className="workspace-org-mark" aria-hidden>
+            <span className="workspace-org-mark" aria-hidden title={orgName}>
               {orgName
                 .split(/\s+/)
                 .filter(Boolean)
@@ -281,6 +302,16 @@ export default function OrgShell({
             <span>Mitt Arv HRMS</span>
           </div>
           <div className="workspace-brand-end">
+            <button
+              type="button"
+              className="workspace-collapse-btn"
+              aria-pressed={sidebarCollapsed}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={toggleSidebar}
+            >
+              <CollapseGlyph size={20} strokeWidth={2.25} />
+            </button>
             <button
               type="button"
               className="workspace-icon-btn workspace-sidebar-close"
@@ -367,7 +398,7 @@ export default function OrgShell({
                     }
                   }}
                 >
-                  Profile
+                  Profile settings
                 </NavLink>
                 <button
                   type="button"

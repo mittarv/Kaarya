@@ -177,6 +177,8 @@ function ColorField({
           disabled={disabled}
           spellCheck={false}
           aria-label={`${label} hex`}
+          size={7}
+          maxLength={7}
           onChange={(event) => {
             const next = event.target.value;
             setHex(next);

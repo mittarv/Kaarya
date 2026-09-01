@@ -71,7 +71,9 @@ const isOnboardingRoute = (req: Request) => {
     key === "GET /api/org/workspace" ||
     key === "PATCH /api/org/profile" ||
     key === "GET /api/org/me/profile" ||
-    key === "PATCH /api/org/me/profile"
+    key === "PATCH /api/org/me/profile" ||
+    key === "POST /api/org/me/profile/avatar" ||
+    key === "DELETE /api/org/me/profile/avatar"
   );
 };
 
