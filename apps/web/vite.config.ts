@@ -15,9 +15,10 @@ export default defineConfig({
     },
   },
   server: {
-    host: "127.0.0.1",
+    host: true,
     port,
     strictPort: true,
+    allowedHosts: [".ngrok-free.app", ".ngrok.io", ".ngrok.app"],
     proxy: {
       "/god": { target: `http://127.0.0.1:${superadminPort}`, changeOrigin: true },
       "/api": { target: `http://localhost:${apiPort}`, changeOrigin: true },

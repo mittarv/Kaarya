@@ -1,28 +1,31 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import AuthMethodsLoading from "../ui/AuthMethodsLoading";
+import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
-import BrandMark from "../ui/BrandMark";
-import HeroArt from "../ui/HeroArt";
 import { GoogleButton } from "../ui/AuthMethodFields";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Methods = {
   role: "instance" | "member";
   password: boolean;
   google: boolean;
   organizationId?: string;
-  organizationName?: string;
 };
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [methods, setMethods] = useState<Methods | null>(null);
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lookupBusy, setLookupBusy] = useState(false);
 
   useEffect(() => {
     void fetch("/api/setup/status")
@@ -33,130 +36,196 @@ export default function LoginPage() {
       .catch(() => setSetupDone(true));
   }, []);
 
+  const resolveMethods = useCallback(
+    async (address: string) => {
+      if (!EMAIL_RE.test(address.trim())) {
+        showError("Enter a valid email address.");
+        return false;
+      }
+      setLookupBusy(true);
+      setMethods(null);
+      setPassword("");
+      const started = Date.now();
+      try {
+        const result = await lookupAuthMethods(address);
+        if (result.data.role === "instance") {
+          showError("Instance administrator accounts sign in from the instance console.");
+          return false;
+        }
+        setMethods(result.data);
+        return true;
+      } catch (err) {
+        showError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
+        return false;
+      } finally {
+        const minMs = 400;
+        const wait = minMs - (Date.now() - started);
+        if (wait > 0) {
+          await new Promise((resolve) => setTimeout(resolve, wait));
+        }
+        setLookupBusy(false);
+      }
+    },
+    [showError],
+  );
+
   const onLookup = submitHandler(async () => {
-    const result = await lookupAuthMethods(email);
-    if (result.data.role === "instance") {
-      setError("Instance superadmin accounts sign in from god mode.");
-      return;
-    }
-    setMethods(result.data);
-  }, setError);
+    await resolveMethods(email);
+  }, showError);
 
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      setError("Instance superadmin accounts sign in from god mode.");
+      showError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
-  }, setError);
+  }, showError);
 
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      setError("Instance superadmin accounts sign in from god mode.");
+      showError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
-  }, setError);
+  }, showError);
 
   const onGoogle = async () => {
-    if (!methods?.organizationId) return;
+    let organizationId = methods?.organizationId;
+    if (!organizationId && EMAIL_RE.test(email.trim())) {
+      setBusy(true);
+      try {
+        const result = await lookupAuthMethods(email);
+        if (result.data.role === "instance") {
+          showError("Instance administrator accounts sign in from the instance console.");
+          return;
+        }
+        setMethods(result.data);
+        organizationId = result.data.organizationId;
+      } catch (err) {
+        showError(err instanceof Error ? err.message : "Google sign-in could not start.");
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    if (!organizationId) {
+      showError("Enter your email and continue first.");
+      return;
+    }
     setBusy(true);
-    setError("");
     try {
-      const url = await startGoogleLogin(methods.organizationId);
+      const url = await startGoogleLogin(organizationId);
       window.location.href = url;
     } catch (err) {
       setBusy(false);
-      setError(err instanceof Error ? err.message : "Google sign-in could not start.");
+      showError(err instanceof Error ? err.message : "Google sign-in could not start.");
     }
   };
 
+  const directLogin = setupDone === false;
   const passwordOnly = Boolean(methods?.password) && !methods?.google;
   const both = Boolean(methods?.password && methods?.google);
-  const directLogin = setupDone === false;
+  const googleOnly = Boolean(methods?.google) && !methods?.password;
+  const methodsReady = Boolean(methods) && !lookupBusy;
+  const showPassword = directLogin || Boolean(methodsReady && methods?.password);
+  const showGoogle = methodsReady && methods?.google;
 
   return (
-    <div className="product-frame product-frame-split">
-      <section className="auth-brand">
-        <div className="brand-lockup">
-          <BrandMark size="lg" />
-          <span className="brand-product">HRMS</span>
-        </div>
-        <h1>
-          Sign in to your
-          <span> Mitt Arv workspace.</span>
-        </h1>
-        <p className="lede">Organizations follow the sign-in methods their admin turned on.</p>
-        <HeroArt />
-      </section>
-      <section className="auth-panel">
-        <form
-          className="card"
-          onSubmit={
-            directLogin
-              ? onDirectPassword
+    <AuthScreen title="Work in one place." subtitle="Welcome back to Mitt Arv HRMS.">
+      <form
+        className="auth-screen-fields"
+        onSubmit={
+          directLogin
+            ? onDirectPassword
+            : googleOnly
+              ? (event) => event.preventDefault()
               : !methods
                 ? onLookup
                 : methods.password
                   ? onPassword
                   : (event) => event.preventDefault()
-          }
-        >
-          <p className="eyebrow">Welcome back</p>
-          <h2>Sign in</h2>
-          {methods?.organizationName ? (
-            <p className="auth-org-note">
-              Signing in to <strong>{methods.organizationName}</strong>
-            </p>
-          ) : null}
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setMethods(null);
-                setPassword("");
-              }}
-              required
-              autoComplete="username"
-            />
-          </label>
-          {directLogin || methods?.password ? (
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required={directLogin || passwordOnly || both}
-                autoComplete="current-password"
-              />
-            </label>
-          ) : null}
-          {methods && !methods.password && methods.google ? (
-            <p className="hint">This organization uses Google sign-in only.</p>
-          ) : null}
-          {methods?.password && methods.google ? (
-            <p className="hint">You can use Google or email and password.</p>
-          ) : null}
-          {error ? <p className="error">{error}</p> : null}
-          {directLogin ? <Button type="submit">Sign in</Button> : null}
-          {!directLogin && !methods ? <Button type="submit">Continue</Button> : null}
-          {!directLogin && methods?.password ? (
-            <Button type="submit">{passwordOnly || both ? "Sign in" : "Continue"}</Button>
-          ) : null}
-          {!directLogin && methods?.google ? (
-            <>
-              {both ? <p className="setup-alt">or</p> : null}
-              <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-            </>
-          ) : null}
-        </form>
-      </section>
-    </div>
+        }
+      >
+        <label>
+          Email
+          <input
+            type="email"
+            placeholder="name@company.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setMethods(null);
+              setPassword("");
+            }}
+            required
+            autoComplete="username"
+            disabled={lookupBusy}
+          />
+        </label>
+
+        {lookupBusy ? <AuthMethodsLoading /> : null}
+
+        {methodsReady ? (
+          <div className="auth-methods-reveal">
+            {showPassword ? (
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required={directLogin || passwordOnly || both}
+                  autoComplete="current-password"
+                  autoFocus
+                />
+              </label>
+            ) : null}
+
+            {googleOnly ? (
+              <p className="hint">This organization uses Google sign-in only.</p>
+            ) : null}
+
+            {methods?.password ? <Button type="submit">Sign in</Button> : null}
+
+            {showGoogle ? (
+              <div className="auth-alt-methods">
+                {!googleOnly ? (
+                  <p className="auth-alt-methods-label">
+                    <span>Other sign-in methods</span>
+                  </p>
+                ) : null}
+                <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!methodsReady && !lookupBusy ? (
+          <>
+            {directLogin ? (
+              <>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                <Button type="submit">Sign in</Button>
+              </>
+            ) : (
+              <Button type="submit" disabled={!email.trim()}>
+                Continue
+              </Button>
+            )}
+          </>
+        ) : null}
+      </form>
+    </AuthScreen>
   );
 }

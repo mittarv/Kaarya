@@ -4,6 +4,7 @@ import {
   defaultScopeForPermission,
   type AccessScope,
 } from "./access-catalog.js";
+import { MEMBER_ROLE_SLUG } from "./job-position-access.js";
 import type { Prisma } from "./prisma.js";
 
 export const PERMISSIONS = ACCESS_PERMISSIONS.map((row) => row.id);
@@ -26,6 +27,7 @@ const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
   "people.edit",
+  "structure.view",
   "structure.manage",
   "leave.view",
   "leave.create",
@@ -49,7 +51,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     slug: "hr",
     name: "HR",
-    description: "Onboard people, manage structure, and operate leave for the organization.",
+    description: "Onboard people, manage structure, and review the directory.",
     isSystem: true,
     permissions: hrPermissions,
   },
@@ -80,15 +82,35 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     },
   },
   {
-    slug: "employee",
-    name: "Employee",
-    description: "Uses My Space and features granted under Access.",
+    slug: MEMBER_ROLE_SLUG,
+    name: "Team member",
+    description: "Access comes from the job position assigned on their profile.",
     isSystem: true,
     permissions: [],
   },
 ];
 
 export const PROTECTED_ROLE_SLUG = "org_admin";
+
+/** Default login role for invited team members (permissions from job position). */
+export const DEFAULT_ACCESS_ROLE_SLUG = MEMBER_ROLE_SLUG;
+
+/** System access roles shown in Access. Team members use job-position permissions instead. */
+export const SHIPPED_ACCESS_ROLE_SLUGS = new Set<string>(["org_admin"]);
+
+export const shippedAccessRoleSlugs = () =>
+  ROLE_TEMPLATES.filter((role) => SHIPPED_ACCESS_ROLE_SLUGS.has(role.slug)).map(
+    (role) => role.slug,
+  );
+
+export const ACCESS_ROLE_SORT = ["org_admin", "hr", "finance", "manager", "employee"] as const;
+
+export const sortAccessRoles = <T extends { slug: string; name: string }>(rows: T[]) =>
+  rows.toSorted((a, b) => {
+    const ai = ACCESS_ROLE_SORT.indexOf(a.slug as (typeof ACCESS_ROLE_SORT)[number]);
+    const bi = ACCESS_ROLE_SORT.indexOf(b.slug as (typeof ACCESS_ROLE_SORT)[number]);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi) || a.name.localeCompare(b.name);
+  });
 
 export const roleName = (slug: string) =>
   ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
@@ -161,11 +183,9 @@ export const seedOrgRoles = async (
 };
 
 export const assignableRoleSlugs = (permissions: string[]) => {
+  const shipped = shippedAccessRoleSlugs();
   if (permissions.includes("roles.manage")) {
-    return ROLE_TEMPLATES.map((role) => role.slug);
-  }
-  if (permissions.includes("people.invite")) {
-    return ["employee"];
+    return shipped;
   }
   return [];
 };

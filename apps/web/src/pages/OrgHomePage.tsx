@@ -1,3 +1,4 @@
+import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -13,11 +14,14 @@ import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { isIndiaCountry } from "../lib/country-options";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
+import { uploadOrgLogo } from "../lib/upload-logo";
 import { orgPath } from "../lib/paths";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { rewriteNavRoute } from "../lib/org-routes";
-import type { PeopleDirectory, PeopleOptions, SalaryGrade, Workspace } from "../lib/types";
+import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
+import { PersonAvatar } from "../ui/PersonAvatar";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -29,7 +33,6 @@ import OrgJobPositionsPage from "./OrgJobPositionsPage";
 import OrgJobRolesPage from "./OrgJobRolesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
-import OrgPlaceholderPage from "./OrgPlaceholderPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
@@ -37,7 +40,7 @@ import { personDisplayName } from "../lib/display-name";
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
-  structure: "structure.manage",
+  structure: "structure.view",
   people: "people.read",
   access: "roles.manage",
   audit: "audit.view",
@@ -64,11 +67,13 @@ export default function OrgHomePage() {
   const inviteId = section === "people" && parts[1] === "invite" ? parts[2] : undefined;
   const personId = section === "people" && parts[1] && parts[1] !== "invite" ? parts[1] : undefined;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [error, setError] = useState("");
+  const { showError } = useAppSnackbar();
   const [accessDirty, setAccessDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
-  const orgId = user?.memberships?.[0]?.organization.id;
+  const orgId = user?.memberships?.[0]?.organization.id ?? "";
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
 
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
@@ -87,7 +92,7 @@ export default function OrgHomePage() {
       localStorage.setItem("hrms_org", storedOrgId);
     }
     void loadWorkspace().catch((err) =>
-      setError(err instanceof Error ? err.message : "Could not load workspace."),
+      showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
     );
   }, [orgId]);
 
@@ -112,10 +117,15 @@ export default function OrgHomePage() {
   }
 
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
+  const canOpenStructure =
+    can(permissions, "structure.view") || can(permissions, "structure.manage");
   if (workspace && section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
   if (workspace && section === "company" && !canOpenCompany) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (workspace && section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -166,6 +176,7 @@ export default function OrgHomePage() {
   ].filter(
     (item, index, all) =>
       item.id !== "tools_config" &&
+      item.id !== "my_profile" &&
       !item.to.endsWith("/tools") &&
       all.findIndex((row) => row.to === item.to) === index,
   );
@@ -191,58 +202,32 @@ export default function OrgHomePage() {
       orgName={org?.name || user?.memberships?.[0]?.organization.name || "Organization"}
       logoUrl={org?.logoUrl}
       userName={resolvedUserName}
+      userRole={workspace?.access?.roleDetail.name || workspace?.role}
       mySpace={mySpace}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
-      {error ? <p className="error">{error}</p> : null}
       {!workspace ? <LoadingMark label="Loading workspace" /> : null}
       {workspace && section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {workspace && section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail.name || workspace.role}
-          onError={setError}
           onUserNameChange={setDisplayName}
         />
       ) : null}
-      {workspace && section === "complete-profile" ? (
-        <OrgCompleteProfilePage onError={setError} />
-      ) : null}
-      {workspace && section === "overview" ? <OrgOverviewPage onError={setError} /> : null}
+      {workspace && section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
+      {workspace && section === "overview" ? <OrgOverviewPage /> : null}
       {workspace && section === "access" ? (
-        <OrgAccessPage
-          permissions={permissions}
-          onError={setError}
-          onDirtyChange={setAccessDirty}
-        />
+        <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
-      {workspace && section === "audit" ? (
-        <OrgAuditPage permissions={permissions} onError={setError} />
-      ) : null}
-      {workspace && section === "leave" ? (
-        <OrgPlaceholderPage
-          title="Leave Management"
-          description="Request, approve, and track leave for the people this role can see."
-        />
-      ) : null}
-      {workspace && section === "attendance" ? (
-        <OrgPlaceholderPage
-          title="Team Attendance"
-          description="Attendance, holidays, and extra work for the people this role can see."
-        />
-      ) : null}
-      {workspace && section === "payroll" ? (
-        <OrgPlaceholderPage
-          title="Payroll"
-          description="Salary configuration, payroll runs, and payslips."
-        />
-      ) : null}
-      {workspace && section === "knowledge" ? (
-        <OrgPlaceholderPage
-          title="Policies & links"
-          description="Company policies and important links for employees."
-        />
+      {workspace && section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
+      {workspace &&
+      (section === "leave" ||
+        section === "attendance" ||
+        section === "payroll" ||
+        section === "knowledge") ? (
+        <Navigate to={navTo("")} replace />
       ) : null}
       {workspace && section === "company" ? (
         <>
@@ -251,12 +236,10 @@ export default function OrgHomePage() {
               workspace={workspace}
               canEdit={can(permissions, "company.manage")}
               onSaved={setWorkspace}
-              onError={setError}
             />
           ) : null}
           <OrgCompanyPage
             permissions={permissions}
-            onError={setError}
             onBrandChange={(brand) => {
               patchStoredOrg({ name: brand.name, logoUrl: brand.logoUrl });
               setWorkspace((current) =>
@@ -281,24 +264,17 @@ export default function OrgHomePage() {
           onOrganizationChange={(organization) =>
             setWorkspace((current) => (current ? { ...current, organization } : current))
           }
-          onError={setError}
         />
       ) : null}
-      {workspace && section === "structure" ? (
-        <StructureTab
-          currency={org?.currency || "INR"}
-          permissions={permissions}
-          onError={setError}
-        />
-      ) : null}
+      {workspace && section === "structure" ? <StructureTab permissions={permissions} /> : null}
       {workspace && section === "people" && inviteId ? (
-        <OrgEmployeePage inviteId={inviteId} permissions={permissions} onError={setError} />
+        <OrgEmployeePage inviteId={inviteId} permissions={permissions} />
       ) : null}
       {workspace && section === "people" && personId ? (
-        <OrgEmployeePage personId={personId} permissions={permissions} onError={setError} />
+        <OrgEmployeePage personId={personId} permissions={permissions} />
       ) : null}
       {workspace && section === "people" && !personId && !inviteId ? (
-        <PeopleTab orgSlug={slug} permissions={permissions} onError={setError} />
+        <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
@@ -323,9 +299,9 @@ export default function OrgHomePage() {
                   const to = pendingLeave;
                   setPendingLeave(null);
                   setAccessDirty(false);
-                  if (to === "/login") {
+                  if (to === "/login" || to === "/") {
                     logout();
-                    navigate("/login");
+                    navigate("/", { replace: true });
                     return;
                   }
                   if (to) {
@@ -347,17 +323,15 @@ function CompanyTab({
   workspace,
   canEdit,
   onSaved,
-  onError,
 }: {
   workspace: Workspace;
   canEdit: boolean;
   onSaved: (workspace: Workspace) => void;
-  onError: (value: string) => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
   const [saved, setSaved] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -373,22 +347,18 @@ function CompanyTab({
 
   const dirty =
     JSON.stringify(companyPayload(form)) !== JSON.stringify(companyPayload(saved)) ||
-    Boolean(form.logoDataUrl);
+    Boolean(form.logoFile);
 
   const startEdit = () => {
     if (!canEdit) {
       return;
     }
-    setNotice("");
-    onError("");
     setEditing(true);
   };
 
   const cancelEdit = () => {
     setForm(saved);
     setEditing(false);
-    setNotice("");
-    onError("");
   };
 
   const onSubmit = submitHandler(async () => {
@@ -396,27 +366,25 @@ function CompanyTab({
       return;
     }
     if (!form.legalName.trim()) {
-      onError("Legal name is required.");
+      showError("Legal name is required.");
       return;
     }
     if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      onError("CIN is required for Indian organizations.");
+      showError("CIN is required for Indian organizations.");
+      return;
+    }
+    if (!form.logoUrl && !form.logoFile) {
+      showError("Organization logo is required.");
       return;
     }
     setSaving(true);
     try {
       let nextForm = form;
-      if (form.logoDataUrl) {
-        const logo = await api<{ success: true; data: { logoUrl: string } }>(
-          "/api/org/profile/logo",
-          {
-            method: "POST",
-            body: JSON.stringify({ dataUrl: form.logoDataUrl }),
-          },
-        );
-        nextForm = { ...form, logoUrl: logo.data.logoUrl, logoDataUrl: null };
+      if (form.logoFile) {
+        const logoUrl = await uploadOrgLogo(form.logoFile);
+        nextForm = { ...form, logoUrl, logoFile: null };
         setForm(nextForm);
-        patchStoredOrg({ logoUrl: logo.data.logoUrl });
+        patchStoredOrg({ logoUrl });
       }
       await api("/api/org/profile", {
         method: "PATCH",
@@ -434,11 +402,11 @@ function CompanyTab({
       setForm(refreshed);
       setSaved(refreshed);
       setEditing(false);
-      setNotice("Organization profile saved.");
+      showSuccess("Organization profile saved.");
     } finally {
       setSaving(false);
     }
-  }, onError);
+  }, showError);
 
   return (
     <form className="card" onSubmit={onSubmit} noValidate>
@@ -462,12 +430,12 @@ function CompanyTab({
         readOnly={!editing}
         onChange={(next) => {
           setForm(next);
-          setNotice("");
         }}
-        onError={onError}
-        required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
+        onError={showError}
+        required={
+          isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
+        }
       />
-      {notice ? <p className="notice">{notice}</p> : null}
       {editing ? (
         <div className="hero-actions">
           <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
@@ -482,79 +450,23 @@ function CompanyTab({
   );
 }
 
-function StructureTab({
-  currency,
-  permissions,
-  onError,
-}: {
-  currency: string;
-  permissions: string[];
-  onError: (value: string) => void;
-}) {
-  const [pane, setPane] = useState<"departments" | "positions" | "roles" | "grades">("departments");
-  const [grades, setGrades] = useState<SalaryGrade[]>([]);
-  const [notice, setNotice] = useState("");
-  const [grade, setGrade] = useState({
-    name: "",
-    code: "",
-    minAmount: "",
-    maxAmount: "",
-    description: "",
-  });
+function StructureTab({ permissions }: { permissions: string[] }) {
+  const [pane, setPane] = useState<"departments" | "positions" | "roles">("departments");
 
-  const load = async () => {
-    const gradeBody = await api<{ success: true; data: SalaryGrade[] }>("/api/org/salary-grades");
-    setGrades(gradeBody.data);
-  };
-
-  useEffect(() => {
-    void load().catch((err) =>
-      onError(err instanceof Error ? err.message : "Could not load structure."),
-    );
-  }, [onError]);
-
-  const after = async (message: string) => {
-    setNotice(message);
-    await load();
-  };
-
-  const switchPane = (next: "departments" | "positions" | "roles" | "grades") => {
+  const switchPane = (next: "departments" | "positions" | "roles") => {
     setPane(next);
-    setNotice("");
   };
-
-  const addGrade = submitHandler(async () => {
-    const body = await api<{ success: true; message: string; data: SalaryGrade }>(
-      "/api/org/salary-grades",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          name: grade.name,
-          code: grade.code || null,
-          minAmount: grade.minAmount ? Number(grade.minAmount) : null,
-          maxAmount: grade.maxAmount ? Number(grade.maxAmount) : null,
-          currency,
-          description: grade.description || null,
-        }),
-      },
-    );
-    setGrade({ name: "", code: "", minAmount: "", maxAmount: "", description: "" });
-    // Keep salary levels local to this pane — do not wait on a full reload to show the row.
-    setGrades((current) =>
-      current.some((row) => row.id === body.data.id) ? current : [...current, body.data],
-    );
-    setNotice(body.message);
-    setPane("grades");
-    await load();
-  }, onError);
 
   return (
     <section className="card">
       <div className="god-section-head">
         <h2>Organization structure</h2>
         <p className="hint">
-          Configure departments, optional job positions, job roles, and salary levels so people and
-          payroll can plug in later.
+          {pane === "departments"
+            ? "Teams and reporting groups in your organization."
+            : pane === "positions"
+              ? "Optional job levels or positions within a department (e.g. Senior, Lead)."
+              : "Job titles assigned to people — separate from system access under Administration → Access."}
         </p>
       </div>
       <div className="struct-tabs" role="tablist">
@@ -579,328 +491,573 @@ function StructureTab({
         >
           Job roles
         </button>
-        <button
-          type="button"
-          className={pane === "grades" ? "is-on" : ""}
-          onClick={() => switchPane("grades")}
-        >
-          Salary levels
-        </button>
       </div>
-      {notice ? <p className="notice">{notice}</p> : null}
 
       {pane === "departments" ? (
-        <OrgDepartmentsPage
-          permissions={permissions}
-          onError={onError}
-          onChanged={() => {
-            void load().catch((err) =>
-              onError(err instanceof Error ? err.message : "Could not load structure."),
-            );
-          }}
-        />
+        <OrgDepartmentsPage permissions={permissions} onChanged={() => {}} />
       ) : null}
       {pane === "positions" ? (
         <OrgJobPositionsPage
           permissions={permissions}
-          onError={onError}
           onConfigureDepartments={() => switchPane("departments")}
         />
       ) : null}
       {pane === "roles" ? (
         <OrgJobRolesPage
           permissions={permissions}
-          onError={onError}
           onConfigureDepartments={() => switchPane("departments")}
           onConfigurePositions={() => switchPane("positions")}
         />
-      ) : null}
-
-      {pane === "grades" ? (
-        <>
-          <form className="inline-add" onSubmit={addGrade}>
-            <div className="grid-2">
-              <label>
-                Level name
-                <input
-                  value={grade.name}
-                  onChange={(e) => setGrade({ ...grade, name: e.target.value })}
-                  placeholder="Level A"
-                  required
-                />
-              </label>
-              <label>
-                Code
-                <input
-                  value={grade.code}
-                  onChange={(e) => setGrade({ ...grade, code: e.target.value })}
-                  placeholder="L1"
-                />
-              </label>
-            </div>
-            <div className="grid-2">
-              <label>
-                Min ({currency})
-                <input
-                  inputMode="numeric"
-                  value={grade.minAmount}
-                  onChange={(e) => setGrade({ ...grade, minAmount: e.target.value })}
-                  placeholder="500000"
-                />
-              </label>
-              <label>
-                Max ({currency})
-                <input
-                  inputMode="numeric"
-                  value={grade.maxAmount}
-                  onChange={(e) => setGrade({ ...grade, maxAmount: e.target.value })}
-                  placeholder="800000"
-                />
-              </label>
-            </div>
-            <label>
-              Description
-              <input
-                value={grade.description}
-                onChange={(e) => setGrade({ ...grade, description: e.target.value })}
-                placeholder="Optional notes"
-              />
-            </label>
-            <Button type="submit">Add salary level</Button>
-          </form>
-          <ul className="org-list">
-            {grades.length === 0 ? <li>No salary levels yet.</li> : null}
-            {grades.map((row) => (
-              <li key={`grade-${row.id}`}>
-                <strong>{row.name}</strong>
-                <span>
-                  {[
-                    row.code || null,
-                    typeof row.minAmount === "number" || typeof row.maxAmount === "number"
-                      ? `${row.currency || currency} ${row.minAmount ?? "—"} – ${row.maxAmount ?? "—"}`
-                      : "Range not set",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <button
-                  type="button"
-                  className="text-btn is-danger"
-                  onClick={() =>
-                    void api(`/api/org/salary-grades/${row.id}`, { method: "DELETE" })
-                      .then(() => after("Salary level removed."))
-                      .catch((err) =>
-                        onError(err instanceof Error ? err.message : "Could not remove."),
-                      )
-                  }
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
       ) : null}
     </section>
   );
 }
 
-function PeopleTab({
+function PersonDirectoryCard({
   orgSlug,
-  permissions,
-  onError,
+  href,
+  firstName,
+  lastName,
+  email,
+  avatarUrl,
+  employeeNumber,
+  roleName,
+  department,
+  designation,
+  pending = false,
+  employmentStatus,
+  highlighted = false,
 }: {
   orgSlug: string;
-  permissions: string[];
-  onError: (value: string) => void;
+  href: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  email: string;
+  avatarUrl?: string | null;
+  employeeNumber: string | null;
+  roleName: string;
+  department: string | null;
+  designation?: string | null;
+  pending?: boolean;
+  employmentStatus?: string;
+  highlighted?: boolean;
 }) {
   const orgName = readUser()?.memberships?.[0]?.organization.name;
+  const displayName =
+    personDisplayName(firstName, lastName, orgName, email) || email;
+  const statusLabel =
+    employmentStatus && employmentStatus !== "ACTIVE" ? employmentStatus.replace(/_/g, " ") : null;
+
+  return (
+    <li>
+      <Link className={`people-card${highlighted ? " is-new" : ""}`} to={orgPath(orgSlug, href)}>
+        <PersonAvatar
+          firstName={firstName}
+          lastName={lastName}
+          email={email}
+          avatarUrl={avatarUrl}
+          size="md"
+        />
+        <div className="people-card-body">
+          <div className="people-card-top">
+            <strong className="people-card-name">{displayName}</strong>
+            <span className={`status-pill${pending ? " is-attention" : ""}`}>
+              {pending ? "Pending" : roleName}
+            </span>
+          </div>
+          <p className="people-card-id">{employeeNumber || "No employee ID"}</p>
+          <p className="people-card-email">{email}</p>
+          <div className="people-card-tags">
+            {department ? <span className="people-tag">{department}</span> : null}
+            {designation ? <span className="people-tag">{designation}</span> : null}
+            {statusLabel ? <span className="people-tag is-muted">{statusLabel}</span> : null}
+          </div>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const canInvite = permissions.includes("people.invite");
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [inviteSuccess, setInviteSuccess] = useState<{
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    employeeNumber: string;
+    department: string | null;
+    roleName: string;
+  } | null>(null);
+  const [highlightInviteId, setHighlightInviteId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [employeeNumber, setEmployeeNumber] = useState("");
-  const [roleSlug, setRoleSlug] = useState("employee");
   const [departmentId, setDepartmentId] = useState("");
-  const [notice, setNotice] = useState("");
+  const [jobPositionId, setJobPositionId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
-  const [people, setPeople] = useState<PeopleDirectory>({ members: [], pendingInvites: [] });
+  const [people, setPeople] = useState<PeopleDirectory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [inviteReady, setInviteReady] = useState<boolean | null>(null);
+
+  const closeInviteModal = () => {
+    if (inviting) {
+      return;
+    }
+    setInviteOpen(false);
+    setInviteSuccess(null);
+  };
 
   const load = async () => {
-    const [peopleBody, optionsBody] = await Promise.all([
+    const requests: [
+      Promise<{ success: true; data: PeopleDirectory }>,
+      Promise<{ success: true; data: PeopleOptions }>,
+      Promise<{ success: true; data: OrgSetupProgress }> | null,
+    ] = [
       api<{ success: true; data: PeopleDirectory }>("/api/org/employees"),
       api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
+      canInvite ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress") : null,
+    ];
+    const [peopleBody, optionsBody, setupBody] = await Promise.all([
+      requests[0],
+      requests[1],
+      requests[2] ?? Promise.resolve(null),
     ]);
     setPeople(peopleBody.data);
     setOptions(optionsBody.data);
-    if (
-      optionsBody.data.roles[0] &&
-      !optionsBody.data.roles.some((role) => role.slug === roleSlug)
-    ) {
-      setRoleSlug(optionsBody.data.roles[0].slug);
+    if (setupBody) {
+      const priorStepsDone = setupBody.data.steps
+        .filter((step) => step.id !== "non_admin_member")
+        .every((step) => step.complete);
+      setInviteReady(priorStepsDone);
+    } else {
+      setInviteReady(null);
     }
     if (!departmentId && optionsBody.data.departments[0]) {
       setDepartmentId(optionsBody.data.departments[0].id);
     }
+    const positionsInDept = optionsBody.data.jobPositions.filter(
+      (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
+    );
+    if (!jobPositionId && positionsInDept[0]) {
+      setJobPositionId(positionsInDept[0].id);
+    }
   };
 
   useEffect(() => {
-    void load().catch((err) =>
-      onError(err instanceof Error ? err.message : "Could not load people."),
-    );
-  }, [onError]);
+    setLoading(true);
+    void load()
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
+      .finally(() => setLoading(false));
+  }, [showError]);
+
+  useEffect(() => {
+    if (!inviteSuccess) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setInviteOpen(false);
+      setInviteSuccess(null);
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [inviteSuccess]);
+
+  useEffect(() => {
+    if (!highlightInviteId) {
+      return;
+    }
+    const timer = window.setTimeout(() => setHighlightInviteId(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [highlightInviteId]);
 
   const onSubmit = submitHandler(async () => {
-    const body = await api<{ success: true; message: string; data: { id: string } }>(
-      "/api/org/employees/invite",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          firstName,
-          lastName,
-          employeeNumber,
-          roleSlug,
-          departmentId,
-        }),
-      },
-    );
-    setNotice(body.message);
-    setEmail("");
-    setFirstName("");
-    setLastName("");
-    setEmployeeNumber("");
-    await load();
-  }, onError);
+    setInviting(true);
+    try {
+      const department = options?.departments.find((row) => row.id === departmentId);
+      const jobPosition = options?.jobPositions.find((row) => row.id === jobPositionId);
+      const body = await api<{ success: true; message: string; data: { id: string } }>(
+        "/api/org/employees/invite",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            firstName,
+            lastName,
+            employeeNumber,
+            departmentId,
+            jobPositionId,
+          }),
+        },
+      );
+      const nextInvite = {
+        id: body.data.id,
+        email: email.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        roleSlug: "member",
+        roleName: jobPosition?.name || "Member",
+        employeeNumber: employeeNumber.trim(),
+        department: department?.name ?? null,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+      setPeople((current) => {
+        if (!current) {
+          return { members: [], pendingInvites: [nextInvite] };
+        }
+        return {
+          ...current,
+          pendingInvites: [
+            nextInvite,
+            ...current.pendingInvites.filter((row) => row.id !== nextInvite.id),
+          ],
+        };
+      });
+      setInviteSuccess({
+        id: nextInvite.id,
+        email: nextInvite.email,
+        firstName: nextInvite.firstName || "",
+        lastName: nextInvite.lastName || "",
+        employeeNumber: nextInvite.employeeNumber || "",
+        department: nextInvite.department,
+        roleName: nextInvite.roleName,
+      });
+      setHighlightInviteId(nextInvite.id);
+      showSuccess(body.message);
+      setEmail("");
+      setFirstName("");
+      setLastName("");
+      setEmployeeNumber("");
+      void load().catch(() => undefined);
+    } finally {
+      setInviting(false);
+    }
+  }, showError);
+
+  const hasDepartments = Boolean(options?.departments.length);
+  const positionsForDepartment = (options?.jobPositions || []).filter(
+    (row) => row.departmentId === departmentId,
+  );
+  const hasJobPositions = Boolean(options?.jobPositions.length);
+  const canOpenInvite = hasDepartments && hasJobPositions && inviteReady !== false;
+  const memberCount = people?.members.length ?? 0;
+  const pendingCount = people?.pendingInvites.length ?? 0;
 
   return (
-    <div className="org-stack">
-      {canInvite ? (
-        <form className="card" onSubmit={onSubmit}>
-          <div className="god-section-head">
-            <h2>Onboard someone</h2>
-            <p className="hint">
-              Invite with first name, last name, employee ID, system access role, and department.
-              Personal details are completed by the person after they join. Tool access comes from
-              their department — configure it under Structure → Departments.
-            </p>
-          </div>
-          <div className="grid-2">
-            <label>
-              First name
-              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
-            </label>
-            <label>
-              Last name
-              <input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
-            </label>
-          </div>
-          <div className="grid-2">
-            <label>
-              Employee ID
-              <input
-                value={employeeNumber}
-                onChange={(e) => setEmployeeNumber(e.target.value)}
-                placeholder="EMP-0001"
-                required
-              />
-            </label>
-            <label>
-              Work email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </label>
-          </div>
-          <div className="grid-2">
-            <label>
-              System access role
-              <select value={roleSlug} onChange={(e) => setRoleSlug(e.target.value)} required>
-                {(options?.roles.length
-                  ? options.roles
-                  : [{ slug: "employee", name: "Employee", description: "" }]
-                ).map((role) => (
-                  <option key={role.slug} value={role.slug}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Department
-              <select
-                value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
-                required
-              >
-                <option value="">Select department</option>
-                {(options?.departments || []).map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {notice ? <p className="notice">{notice}</p> : null}
-          <Button type="submit">Send invite</Button>
-        </form>
-      ) : null}
-      <section className="card">
-        <h2>People</h2>
-        <p className="hint">
-          Open a person to review job details. Pending invites only keep inviter-owned fields;
-          invitees finish personal details after login.
+    <div className="org-stack people-page">
+      <header className="people-page-head">
+        <div>
+          <p className="eyebrow">Directory</p>
+          <h1>People</h1>
+          <p className="lede">
+            {memberCount} employee{memberCount === 1 ? "" : "s"}
+            {pendingCount
+              ? ` · ${pendingCount} pending invite${pendingCount === 1 ? "" : "s"}`
+              : ""}
+          </p>
+        </div>
+        {canInvite ? (
+          <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
+            <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+            Invite employee
+          </Button>
+        ) : null}
+      </header>
+
+      <div className="struct-pane-intro">
+        <p>
+          Each person belongs to a <strong>department</strong> and a <strong>job position</strong>.
+          What they can open in HRMS comes from that position&apos;s access settings. Optional{" "}
+          <strong>job role</strong> titles live on their profile.
         </p>
-        <ul className="org-list">
-          {people.members.map((member) => (
-            <li key={member.id}>
-              <Link className="person-link" to={orgPath(orgSlug, `people/${member.id}`)}>
-                <strong>
-                  {personDisplayName(member.firstName, member.lastName, orgName, member.email)}
-                </strong>
-                <span>
-                  {member.employeeNumber || "No ID"} · {member.email}
-                </span>
-                <span>
-                  {member.roleName}
-                  {member.department ? ` · ${member.department}` : ""}
-                </span>
-              </Link>
-            </li>
-          ))}
-          {people.members.length > 0 && people.pendingInvites.length > 0 ? (
-            <li className="people-split" aria-hidden="true">
-              <span>Pending invites</span>
-            </li>
-          ) : null}
-          {people.pendingInvites.map((invite) => {
-            const name = personDisplayName(
-              invite.firstName,
-              invite.lastName,
-              orgName,
-              invite.email,
-            );
-            return (
-              <li key={invite.id} className="is-pending">
-                <Link className="person-link" to={orgPath(orgSlug, `people/invite/${invite.id}`)}>
-                  <strong>{name || invite.email}</strong>
-                  <span>
-                    {invite.employeeNumber || "No ID"} · Pending invite · {invite.email}
-                  </span>
-                  <span>
-                    {invite.roleName}
-                    {invite.department ? ` · ${invite.department}` : ""}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      </div>
+
+      {canInvite && inviteReady === false ? (
+        <div className="struct-empty-panel">
+          <h3>Finish Getting Started first</h3>
+          <p>
+            Complete steps 1–3 in My Space (legal entity, departments, and access review) before
+            inviting anyone.
+          </p>
+          <Link to={orgPath(orgSlug, "")}>
+            <Button type="button">Go to My Space</Button>
+          </Link>
+        </div>
+      ) : null}
+
+      {canInvite && !hasDepartments && options ? (
+        <div className="struct-empty-panel">
+          <h3>Create a department first</h3>
+          <p>People invites need a department. Add at least one under Structure → Departments.</p>
+          <Link to={orgPath(orgSlug, "structure")}>
+            <Button type="button">Go to Structure</Button>
+          </Link>
+        </div>
+      ) : null}
+
+      <section className="card people-directory">
+        {loading ? (
+          <LoadingMark label="Loading people" />
+        ) : !memberCount && !pendingCount ? (
+          <div className="struct-empty-panel">
+            <h3>No employees yet</h3>
+            <p>
+              {canInvite && canOpenInvite
+                ? "Use Invite employee to add your first team member."
+                : "Complete setup steps, then invite your first employee."}
+            </p>
+            {canInvite && canOpenInvite ? (
+              <Button type="button" onClick={() => setInviteOpen(true)}>
+                <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+                Invite employee
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {memberCount ? (
+              <div className="people-group">
+                <div className="people-group-head">
+                  <h2>Employees</h2>
+                  <span className="people-group-count">{memberCount}</span>
+                </div>
+                <ul className="people-grid">
+                  {people!.members.map((member) => (
+                    <PersonDirectoryCard
+                      key={member.id}
+                      orgSlug={orgSlug}
+                      href={`people/${member.id}`}
+                      firstName={member.firstName}
+                      lastName={member.lastName}
+                      email={member.email}
+                      avatarUrl={member.avatarUrl}
+                      employeeNumber={member.employeeNumber}
+                      roleName={member.roleName}
+                      department={member.department}
+                      designation={member.designation}
+                      employmentStatus={member.employmentStatus}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {pendingCount ? (
+              <div className="people-group">
+                <div className="people-group-head">
+                  <h2>Pending invites</h2>
+                  <span className="people-group-count">{pendingCount}</span>
+                </div>
+                <ul className="people-grid">
+                  {people!.pendingInvites.map((invite) => (
+                    <PersonDirectoryCard
+                      key={invite.id}
+                      orgSlug={orgSlug}
+                      href={`people/invite/${invite.id}`}
+                      firstName={invite.firstName}
+                      lastName={invite.lastName}
+                      email={invite.email}
+                      employeeNumber={invite.employeeNumber}
+                      roleName={invite.roleName}
+                      department={invite.department}
+                      pending
+                      highlighted={invite.id === highlightInviteId}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </>
+        )}
       </section>
+
+      {inviteOpen && canOpenInvite ? (
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !inviting) {
+              closeInviteModal();
+            }
+          }}
+        >
+          {inviteSuccess ? (
+            <div
+              className="guide-modal people-invite-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="people-invite-success-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="people-invite-success">
+                <CheckCircle2
+                  size={44}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="people-invite-success-icon"
+                />
+                <h2 id="people-invite-success-title">Invite sent</h2>
+                <p className="people-invite-success-name">
+                  {[inviteSuccess.firstName, inviteSuccess.lastName].filter(Boolean).join(" ")}
+                </p>
+                <p className="hint">
+                  An email was sent to <strong>{inviteSuccess.email}</strong>. They&apos;ll complete
+                  personal details after joining. Access comes from{" "}
+                  <strong>{inviteSuccess.roleName}</strong>
+                  {inviteSuccess.department ? (
+                    <>
+                      {" "}
+                      in <strong>{inviteSuccess.department}</strong>
+                    </>
+                  ) : null}
+                  .
+                </p>
+                <div className="row-actions people-invite-success-actions">
+                  <Button type="button" onClick={closeInviteModal}>
+                    Done
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <form
+              className={`guide-modal people-invite-modal${inviting ? " is-busy" : ""}`}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="people-invite-title"
+              aria-busy={inviting}
+              onSubmit={onSubmit}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {inviting ? (
+                <div className="people-invite-busy" aria-hidden>
+                  <LoadingMark label="Sending invite" />
+                </div>
+              ) : null}
+              <div className="guide-modal-head">
+                <div>
+                  <h2 id="people-invite-title">Invite employee</h2>
+                  <p className="hint">
+                    They receive an email invite and complete personal details after joining.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="workspace-icon-btn"
+                  aria-label="Close"
+                  disabled={inviting}
+                  onClick={closeInviteModal}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <fieldset className="people-invite-fields" disabled={inviting}>
+                <div className="grid-2">
+                  <label>
+                    First name
+                    <input
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Last name
+                    <input
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                    />
+                  </label>
+                </div>
+                <div className="grid-2">
+                  <label>
+                    Employee ID
+                    <input
+                      value={employeeNumber}
+                      onChange={(e) => setEmployeeNumber(e.target.value)}
+                      placeholder="EMP-0001"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Work email
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </label>
+                </div>
+                <div className="grid-2">
+                  <label>
+                    Department
+                    <select
+                      value={departmentId}
+                      onChange={(e) => {
+                        const nextDept = e.target.value;
+                        setDepartmentId(nextDept);
+                        const nextPosition = (options?.jobPositions || []).find(
+                          (row) => row.departmentId === nextDept,
+                        );
+                        setJobPositionId(nextPosition?.id || "");
+                      }}
+                      required
+                    >
+                      <option value="">Select department</option>
+                      {(options?.departments || []).map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Job position
+                    <span className="field-help">Access comes from this position.</span>
+                    <select
+                      value={jobPositionId}
+                      onChange={(e) => setJobPositionId(e.target.value)}
+                      required
+                    >
+                      <option value="">Select job position</option>
+                      {positionsForDepartment.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
+              <div className="row-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviting}
+                  onClick={closeInviteModal}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
+                  {inviting ? (
+                    <>
+                      <Loader2 size={16} strokeWidth={2.2} className="icon-spin" aria-hidden />
+                      Sending invite…
+                    </>
+                  ) : (
+                    "Send invite"
+                  )}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

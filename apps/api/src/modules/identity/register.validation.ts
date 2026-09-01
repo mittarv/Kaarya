@@ -51,6 +51,8 @@ const passwordMeetsRules = (password: string) =>
   PASSWORD_HAS_LOWER.test(password) &&
   PASSWORD_HAS_NUMBER_OR_SYMBOL.test(password);
 
+export { passwordMeetsRules };
+
 export const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
 export const normalizeOrganizationName = (value: string) => value.trim().replace(/\s+/g, " ");

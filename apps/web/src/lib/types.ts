@@ -36,6 +36,7 @@ export type User = {
   firstName: string;
   lastName: string;
   phone?: string | null;
+  avatarUrl?: string | null;
   isPlatformSuperadmin: boolean;
   colorScheme: ColorScheme | null;
   memberships?: Array<{
@@ -60,6 +61,24 @@ export type WorkspaceStats = {
   salaryGrades: number;
   designations: number;
   people: number;
+};
+
+export type OrgSetupProgressStep = {
+  id: string;
+  order: number;
+  title: string;
+  description: string;
+  complete: boolean;
+  locked: boolean;
+  href: string;
+};
+
+export type OrgSetupProgress = {
+  complete: boolean;
+  completedCount: number;
+  totalCount: number;
+  nextStep: OrgSetupProgressStep | null;
+  steps: OrgSetupProgressStep[];
 };
 
 export type Workspace = {
@@ -115,6 +134,29 @@ export type AccessConfig = {
 };
 
 export type AccessRoleConfig = AccessConfig & { role: AccessRole };
+
+export type AccessStructureContext = {
+  departments: Array<{
+    id: string;
+    name: string;
+    positions: Array<{
+      id: string;
+      name: string;
+      jobRoles: Array<{ id: string; name: string }>;
+    }>;
+    jobRoles: Array<{ id: string; name: string }>;
+  }>;
+  totals: {
+    departments: number;
+    positions: number;
+    jobRoles: number;
+  };
+  recommendations: Array<{
+    permission: string;
+    label: string;
+    reason: string;
+  }>;
+};
 
 export type NavigationChild = { id: string; name: string; to: string };
 
@@ -177,6 +219,7 @@ export type PersonSummary = {
   firstName: string;
   lastName: string;
   phone?: string | null;
+  avatarUrl?: string | null;
   roleSlug: string;
   roleName: string;
   employeeNumber: string | null;
@@ -221,13 +264,16 @@ export type PersonRecord = {
   firstName: string;
   lastName: string;
   phone: string | null;
+  avatarUrl?: string | null;
   roleSlug: string;
   roleName: string;
   employeeNumber: string | null;
   departmentId: string | null;
+  jobPositionId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
   department: { id: string; name: string } | null;
+  jobPosition: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
   employmentType: string | null;
@@ -256,7 +302,7 @@ export type PersonRecord = {
 };
 
 export type PeopleOptions = {
-  roles: Array<{ slug: string; name: string; description: string }>;
+  jobPositions: JobPosition[];
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
@@ -378,8 +424,9 @@ export type AdminOverview = {
     pendingActions: {
       available: true;
       count: number;
-      breakdown: Array<{ label: string; count: number }>;
+      breakdown: Array<{ label: string; count: number; href?: string }>;
       href: string;
+      setupComplete?: boolean;
     };
     pendingAccessRequests: { available: false } | { available: true; count: number; href: string };
     integrations:

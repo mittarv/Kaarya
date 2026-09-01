@@ -1,13 +1,8 @@
-import { LOCKED_PERMISSION_IDS } from "../../lib/access-catalog.js";
 import { badRequest } from "../../lib/errors.js";
+import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-position-access.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
-import {
-  PERMISSIONS,
-  ROLE_TEMPLATES,
-  seedOrgRoles,
-  type Permission,
-} from "../../lib/permissions.js";
+import { ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 
@@ -19,6 +14,7 @@ export type InviteDraft = {
   phone?: string | null;
   employeeNumber?: string | null;
   departmentId?: string | null;
+  jobPositionId?: string | null;
   designationId?: string | null;
   salaryGradeId?: string | null;
   employmentType?: string | null;
@@ -63,6 +59,7 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     phone: text(raw.phone),
     employeeNumber: text(raw.employeeNumber),
     departmentId: text(raw.departmentId),
+    jobPositionId: text(raw.jobPositionId),
     designationId: text(raw.designationId),
     salaryGradeId: text(raw.salaryGradeId),
     employmentType: text(raw.employmentType),
@@ -134,6 +131,7 @@ export const provisionMembership = async (
 
   const structure = await resolveOrgStructureIds(db, input.organizationId, {
     departmentId: draft.departmentId,
+    jobPositionId: draft.jobPositionId,
     designationId: draft.designationId,
     salaryGradeId: draft.salaryGradeId,
   });
@@ -141,8 +139,13 @@ export const provisionMembership = async (
     throw badRequest(structure.message);
   }
   const departmentId = structure.departmentId || existing?.departmentId || null;
+  const jobPositionId = structure.jobPositionId || existing?.jobPositionId || null;
   const designationId = structure.designationId || existing?.designationId || null;
   const salaryGradeId = structure.salaryGradeId || existing?.salaryGradeId || null;
+
+  if (input.roleSlug !== "org_admin" && !jobPositionId) {
+    throw badRequest("Select a job position so access can be applied.");
+  }
 
   const membership = existing
     ? await db.membership.update({
@@ -151,6 +154,7 @@ export const provisionMembership = async (
           roleSlug: input.roleSlug,
           employeeNumber,
           departmentId,
+          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
@@ -166,6 +170,7 @@ export const provisionMembership = async (
           roleSlug: input.roleSlug,
           employeeNumber,
           departmentId,
+          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType || null,
@@ -262,21 +267,13 @@ export const provisionMembership = async (
 
 export const permissionsForRole = async (
   organizationId: string,
-  roleSlug: string,
-): Promise<Permission[]> => {
-  await seedOrgRoles(prisma, organizationId);
-  const role = await prisma.orgRole.findUnique({
-    where: { organizationId_slug: { organizationId, slug: roleSlug } },
-    include: { permissions: true },
-  });
-  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
-  for (const row of role?.permissions ?? []) {
-    granted.add(row.permission);
-  }
-  return [...granted].filter((permission) =>
-    (PERMISSIONS as readonly string[]).includes(permission),
-  ) as Permission[];
-};
+  membership: {
+    roleSlug: string;
+    jobPositionId: string | null;
+    designationId: string | null;
+  },
+): Promise<Permission[]> => permissionsForMember(organizationId, membership);
 
 export const roleLabel = (slug: string) =>
-  ROLE_TEMPLATES.find((role) => role.slug === slug)?.name || slug;
+  ROLE_TEMPLATES.find((role) => role.slug === slug)?.name ||
+  (slug === MEMBER_ROLE_SLUG ? "Team member" : slug);

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { readLogoFile } from "../lib/org";
+import { validateLogoFile } from "../lib/org";
 
 type Props = {
   previewUrl: string | null;
@@ -8,7 +8,7 @@ type Props = {
   error?: string;
   hint?: string;
   emptyLabel?: string;
-  onPicked: (dataUrl: string) => void;
+  onPicked: (file: File) => void;
   onRemove?: () => void;
   onError?: (message: string) => void;
 };
@@ -61,15 +61,15 @@ export default function LogoControl({
     fileRef.current?.click();
   };
 
-  const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) {
       return;
     }
     try {
-      const dataUrl = await readLogoFile(file);
-      onPicked(dataUrl);
+      validateLogoFile(file);
+      onPicked(file);
       onError?.("");
     } catch (err) {
       onError?.(
@@ -153,7 +153,7 @@ export default function LogoControl({
         className="logo-file-input"
         tabIndex={-1}
         aria-hidden
-        onChange={(event) => void onFile(event)}
+        onChange={onFile}
       />
 
       {viewOpen && previewUrl ? (

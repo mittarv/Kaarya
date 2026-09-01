@@ -10,3 +10,6 @@ export const userOrgPath = (user: User | null | undefined, section = "") => {
 };
 
 export const rewriteNavRoute = (slug: string, route: string) => rewriteOrgRoute(slug, route);
+
+/** `/app/company` → `company` for org URLs */
+export const setupStepSection = (href: string) => href.replace(/^\/app\/?/, "");

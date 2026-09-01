@@ -26,11 +26,14 @@ export const countJobPositionDependencies = async (
   organizationId: string,
   jobPositionId: string,
 ) => {
-  const jobRoles = await db.designation.count({ where: { organizationId, jobPositionId } });
+  const [jobRoles, employees] = await Promise.all([
+    db.designation.count({ where: { organizationId, jobPositionId } }),
+    db.membership.count({ where: { organizationId, jobPositionId } }),
+  ]);
   return {
     jobRoles,
-    employees: 0,
-    total: jobRoles,
+    employees,
+    total: jobRoles + employees,
   };
 };
 

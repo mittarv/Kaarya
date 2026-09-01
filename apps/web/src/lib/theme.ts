@@ -1,49 +1,50 @@
 import { reapplyColorScheme } from "./colors";
 
-export type ThemePreference = "light" | "dark" | "system";
+export type ThemePreference = "light" | "dark";
 
 const STORAGE_KEY = "hrms_theme";
 
 export const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; hint: string }> = [
   { id: "light", label: "Light", hint: "Bright and easy to read." },
   { id: "dark", label: "Dark", hint: "Low glare for night use." },
-  { id: "system", label: "System", hint: "Follow your device setting." },
 ];
 
 export const readThemePreference = (): ThemePreference => {
   const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw === "light" || raw === "dark" || raw === "system") {
-    return raw;
+  if (raw === "dark") {
+    return "dark";
   }
-  return "system";
+  if (raw === "light") {
+    return "light";
+  }
+  return "light";
 };
 
 export const resolvedTheme = (
   preference: ThemePreference = readThemePreference(),
 ): "light" | "dark" => {
-  if (preference === "light" || preference === "dark") {
-    return preference;
+  if (preference === "dark") {
+    return "dark";
   }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "light";
 };
 
 export const applyThemePreference = (preference: ThemePreference) => {
-  localStorage.setItem(STORAGE_KEY, preference);
-  const resolved = resolvedTheme(preference);
+  const resolved = preference === "dark" ? "dark" : "light";
+  localStorage.setItem(STORAGE_KEY, resolved);
   document.documentElement.dataset.theme = resolved;
-  document.documentElement.dataset.themePref = preference;
+  document.documentElement.dataset.themePref = resolved;
   reapplyColorScheme();
-  window.dispatchEvent(new CustomEvent("hrms-theme-change", { detail: { preference, resolved } }));
+  window.dispatchEvent(
+    new CustomEvent("hrms-theme-change", { detail: { preference: resolved, resolved } }),
+  );
   return resolved;
 };
 
 export const initTheme = () => {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored === "system") {
+    localStorage.setItem(STORAGE_KEY, "light");
+  }
   applyThemePreference(readThemePreference());
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const onChange = () => {
-    if (readThemePreference() === "system") {
-      applyThemePreference("system");
-    }
-  };
-  media.addEventListener("change", onChange);
 };

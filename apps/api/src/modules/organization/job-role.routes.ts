@@ -13,7 +13,7 @@ import { JOB_ROLE_MESSAGES, validateJobRole } from "./job-role.validation.js";
 import { jobRoleSnapshot, serializeJobRole } from "./serialize-job-role.js";
 
 const jobRoleRouter = Router();
-const roleRead = [requireAuth, requireAnyPermission("structure.manage", "people.read")] as const;
+const roleRead = [requireAuth, requireAnyPermission("structure.view", "structure.manage")] as const;
 const roleWrite = [requireAuth, requirePermission("structure.manage")] as const;
 
 const roleInclude = {

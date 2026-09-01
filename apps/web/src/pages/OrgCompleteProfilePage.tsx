@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { readUser, userOrgPath } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
 import Button from "../ui/Button";
@@ -28,8 +29,9 @@ const required = [
   "emergencyContactPhone",
 ] as const;
 
-export default function OrgCompleteProfilePage({ onError }: { onError: (value: string) => void }) {
+export default function OrgCompleteProfilePage() {
   const navigate = useNavigate();
+  const { showError, showSuccess } = useAppSnackbar();
   const home = userOrgPath(readUser());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,9 +52,9 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
           ),
         );
       })
-      .catch((err) => onError(err instanceof Error ? err.message : "Could not load profile."))
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
       .finally(() => setLoading(false));
-  }, [navigate, onError]);
+  }, [navigate, showError]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -80,12 +82,13 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
           country: form.country,
         }),
       });
+      showSuccess("Profile saved.");
       navigate(home, { replace: true });
       window.location.assign(home);
     } finally {
       setSaving(false);
     }
-  }, onError);
+  }, showError);
 
   if (loading) {
     return <LoadingMark label="Loading your profile" />;
@@ -97,6 +100,10 @@ export default function OrgCompleteProfilePage({ onError }: { onError: (value: s
         <p className="eyebrow">Welcome</p>
         <h1>Complete your profile</h1>
         <p className="lede">
+          You are an employee first — after this you land on My Space. HR or manager tools only
+          appear in the nav if your system access role allows them.
+        </p>
+        <p className="hint">
           {meta
             ? `${personDisplayName(
                 meta.firstName,

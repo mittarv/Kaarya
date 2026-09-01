@@ -1,9 +1,21 @@
 import { Router } from "express";
-import { buildNavigation, serializeAccessCatalog } from "../../lib/access-catalog.js";
+import {
+  buildNavigation,
+  serializeAccessCatalog,
+  trimAccessConfigToCatalog,
+} from "../../lib/access-catalog.js";
+import { loadAccessStructureContext } from "../../lib/access-structure-context.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
-import { PROTECTED_ROLE_SLUG, seedOrgRoles } from "../../lib/permissions.js";
+import {
+  PROTECTED_ROLE_SLUG,
+  SHIPPED_ACCESS_ROLE_SLUGS,
+  seedOrgRoles,
+  sortAccessRoles,
+} from "../../lib/permissions.js";
+import { permissionsForMember } from "../../lib/job-position-access.js";
 import { prisma } from "../../lib/prisma.js";
+import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
 import {
@@ -40,16 +52,12 @@ accessRouter.get("/", ...accessAdmin, async (req: AuthedRequest, res) => {
   const rows = await prisma.orgRole.findMany({
     where: {
       organizationId: req.organizationId,
+      slug: { in: [...SHIPPED_ACCESS_ROLE_SLUGS] },
       ...(search ? { name: { contains: search } } : {}),
     },
     orderBy: { name: "asc" },
   });
-  const order = ["org_admin", "hr", "finance", "manager", "employee"];
-  const sorted = rows.toSorted((a, b) => {
-    const ai = order.indexOf(a.slug);
-    const bi = order.indexOf(b.slug);
-    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi) || a.name.localeCompare(b.name);
-  });
+  const sorted = sortAccessRoles(rows);
   res.json({
     success: true,
     data: sorted.map((row) => serializeAccessRole(row, PROTECTED_ROLE_SLUG)),
@@ -57,22 +65,42 @@ accessRouter.get("/", ...accessAdmin, async (req: AuthedRequest, res) => {
 });
 
 accessRouter.get("/catalog", ...accessAdmin, async (req: AuthedRequest, res) => {
-  const enabled = await enabledProductModuleIds(req.organizationId!);
+  const organizationId = req.organizationId!;
+  const enabled = await enabledProductModuleIds(organizationId);
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { setupAccessReviewedAt: true },
+  });
+  if (!org?.setupAccessReviewedAt) {
+    const signals = await loadOrgSetupSignals(organizationId);
+    if (signals.entityComplete && signals.departmentCount > 0 && signals.jobPositionCount > 0) {
+      await prisma.organization.update({
+        where: { id: organizationId },
+        data: { setupAccessReviewedAt: new Date() },
+      });
+    }
+  }
   res.json({ success: true, data: serializeAccessCatalog(enabled) });
+});
+
+accessRouter.get("/structure-context", ...accessAdmin, async (req: AuthedRequest, res) => {
+  const data = await loadAccessStructureContext(req.organizationId!);
+  res.json({ success: true, data });
 });
 
 accessRouter.get("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, res) => {
   await seedOrgRoles(prisma, req.organizationId!);
   const role = await loadRole(req.organizationId!, String(req.params.roleId));
-  if (!role) {
+  if (!role || !SHIPPED_ACCESS_ROLE_SLUGS.has(role.slug)) {
     notFound(res);
     return;
   }
+  const enabled = await enabledProductModuleIds(req.organizationId!);
   res.json({
     success: true,
     data: {
       role: serializeAccessRole(role, PROTECTED_ROLE_SLUG),
-      ...serializeAccessConfig(role.permissions),
+      ...serializeAccessConfig(role.permissions, undefined, enabled),
     },
   });
 });
@@ -80,11 +108,12 @@ accessRouter.get("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
 accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, res) => {
   await seedOrgRoles(prisma, req.organizationId!);
   const role = await loadRole(req.organizationId!, String(req.params.roleId));
-  if (!role) {
+  if (!role || !SHIPPED_ACCESS_ROLE_SLUGS.has(role.slug)) {
     notFound(res);
     return;
   }
 
+  const enabled = await enabledProductModuleIds(req.organizationId!);
   const parsed = validateAccessConfig(req.body ?? {}, {
     requireRolesManage: role.slug === PROTECTED_ROLE_SLUG,
   });
@@ -97,7 +126,8 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
     return;
   }
 
-  const nextHasManage = parsed.values.permissions.includes("roles.manage");
+  const values = trimAccessConfigToCatalog(parsed.values, enabled);
+  const nextHasManage = values.permissions.includes("roles.manage");
   if (
     await wouldLeaveNoAccessManager(prisma, req.organizationId!, {
       roleSlugHasManage: { slug: role.slug, hasManage: nextHasManage },
@@ -111,13 +141,13 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
     return;
   }
 
-  const before = serializeAccessConfig(role.permissions);
+  const before = serializeAccessConfig(role.permissions, undefined, enabled);
   try {
     const saved = await prisma.$transaction(async (tx) => {
       await tx.orgRolePermission.deleteMany({ where: { roleId: role.id } });
-      if (parsed.values!.grants.length) {
+      if (values.grants.length) {
         await tx.orgRolePermission.createMany({
-          data: parsed.values!.grants.map((grant) => ({
+          data: values.grants.map((grant) => ({
             roleId: role.id,
             permission: grant.permission,
             scope: grant.scope,
@@ -128,10 +158,14 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
         where: { id: role.id, organizationId: req.organizationId },
         include: { permissions: true },
       });
-      const config = serializeAccessConfig(updated?.permissions ?? parsed.values!.grants, {
-        modules: parsed.values!.modules,
-        features: parsed.values!.features,
-      });
+      const config = serializeAccessConfig(
+        updated?.permissions ?? values.grants,
+        {
+          modules: values.modules,
+          features: values.features,
+        },
+        enabled,
+      );
       await writeAuditLog(tx, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
@@ -158,25 +192,63 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
 
 export const currentAccess = async (req: AuthedRequest) => {
   await seedOrgRoles(prisma, req.organizationId!);
-  const role = await prisma.orgRole.findUnique({
+  const membership = await prisma.membership.findUnique({
     where: {
-      organizationId_slug: {
+      userId_organizationId: {
+        userId: req.user!.id,
         organizationId: req.organizationId!,
-        slug: req.membershipRole || "employee",
       },
     },
-    include: { permissions: true },
+    include: {
+      jobPosition: { select: { id: true, name: true } },
+    },
   });
   const enabled = await enabledProductModuleIds(req.organizationId!);
-  const grants = role?.permissions ?? [];
-  const permissions = [
-    ...new Set(["space.view", ...(req.permissions || []), ...grants.map((row) => row.permission)]),
-  ];
+  const permissionIds = membership
+    ? await permissionsForMember(req.organizationId!, {
+        roleSlug: membership.roleSlug,
+        jobPositionId: membership.jobPositionId,
+        designationId: membership.designationId,
+      })
+    : [];
+  const grants =
+    membership?.roleSlug === PROTECTED_ROLE_SLUG
+      ? ((
+          await prisma.orgRole.findUnique({
+            where: {
+              organizationId_slug: {
+                organizationId: req.organizationId!,
+                slug: membership.roleSlug,
+              },
+            },
+            include: { permissions: true },
+          })
+        )?.permissions ?? [])
+      : membership?.jobPositionId
+        ? await prisma.jobPositionPermission.findMany({
+            where: { jobPositionId: membership.jobPositionId },
+          })
+        : [];
+  const role =
+    membership?.roleSlug === PROTECTED_ROLE_SLUG
+      ? await prisma.orgRole.findUnique({
+          where: {
+            organizationId_slug: {
+              organizationId: req.organizationId!,
+              slug: PROTECTED_ROLE_SLUG,
+            },
+          },
+        })
+      : null;
+  const permissions = [...new Set(["space.view", ...permissionIds])];
   return serializeMeAccess({
     role: {
-      id: role?.id || req.membershipRole || "employee",
-      slug: role?.slug || req.membershipRole || "employee",
-      name: role?.name || "Employee",
+      id: role?.id || membership?.jobPosition?.id || membership?.roleSlug || "member",
+      slug: membership?.roleSlug || "member",
+      name:
+        role?.name ||
+        membership?.jobPosition?.name ||
+        (membership?.roleSlug === PROTECTED_ROLE_SLUG ? "Admin" : "Team member"),
     },
     grants: grants.length
       ? grants

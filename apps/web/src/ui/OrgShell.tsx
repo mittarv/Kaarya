@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Monitor,
   Moon,
   Settings2,
   Shield,
@@ -22,7 +21,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
-import { logout } from "../lib/auth";
+import { logout, readUser } from "../lib/auth";
+import { PersonAvatar } from "./PersonAvatar";
 import {
   applyThemePreference,
   readThemePreference,
@@ -38,6 +38,7 @@ type Props = {
   orgName: string;
   logoUrl?: string | null;
   userName?: string;
+  userRole?: string;
   nav?: OrgNavItem[];
   mySpace?: NavigationItem | null;
   orgBase?: string;
@@ -131,6 +132,7 @@ export default function OrgShell({
   orgName,
   logoUrl,
   userName,
+  userRole,
   nav = [],
   mySpace,
   orgBase = "",
@@ -156,12 +158,14 @@ export default function OrgShell({
             end: true,
             group: "space",
           },
-          ...(mySpace.children ?? []).map((child) => ({
-            id: child.id,
-            to: child.to,
-            name: displayName(child.id, child.name),
-            group: groupFor(child.id, child.to, orgBase),
-          })),
+          ...(mySpace.children ?? [])
+            .filter((child) => child.id !== "my_profile")
+            .map((child) => ({
+              id: child.id,
+              to: child.to,
+              name: displayName(child.id, child.name),
+              group: groupFor(child.id, child.to, orgBase),
+            })),
         ]
       : [];
     const fromNav: SidebarLink[] = nav.map((item) => ({
@@ -221,16 +225,9 @@ export default function OrgShell({
     setThemeMenuOpen(false);
   };
 
-  const ThemeGlyph = themePref === "system" ? Monitor : themeResolved === "dark" ? Moon : Sun;
+  const ThemeGlyph = themeResolved === "dark" ? Moon : Sun;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
-
-  const initials =
-    shownName
-      ?.split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() || "")
-      .join("") || "U";
+  const sessionUser = readUser();
 
   return (
     <div className={`workspace ${mobileOpen ? "is-nav-open" : ""}`}>
@@ -315,21 +312,6 @@ export default function OrgShell({
             >
               <Menu size={16} strokeWidth={2.2} />
             </button>
-            <div className="workspace-topbar-org">
-              {logoUrl ? (
-                <img className="workspace-topbar-logo" src={logoUrl} alt="" />
-              ) : (
-                <span className="workspace-topbar-mark" aria-hidden>
-                  {orgName
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((part) => part[0]?.toUpperCase() || "")
-                    .join("") || "ORG"}
-                </span>
-              )}
-              <strong title={orgName}>{orgName}</strong>
-            </div>
           </div>
 
           <div className="workspace-topbar-actions">
@@ -346,7 +328,7 @@ export default function OrgShell({
               <button
                 type="button"
                 className="workspace-icon-btn"
-                aria-label={`Theme: ${themePref}. Hover or focus to choose Light, Dark, or System.`}
+                aria-label={`Theme: ${themePref}. Hover or focus to choose Light or Dark.`}
                 aria-haspopup="listbox"
                 aria-expanded={themeMenuOpen}
                 title="Theme"
@@ -359,8 +341,7 @@ export default function OrgShell({
               </button>
               <div className="workspace-theme-menu" role="listbox" aria-label="Theme">
                 {THEME_OPTIONS.map((option) => {
-                  const OptionIcon =
-                    option.id === "dark" ? Moon : option.id === "light" ? Sun : Monitor;
+                  const OptionIcon = option.id === "dark" ? Moon : Sun;
                   return (
                     <button
                       key={option.id}
@@ -383,12 +364,26 @@ export default function OrgShell({
                 className="workspace-user"
                 aria-label={shownName ? `${shownName} menu` : "Account menu"}
                 aria-haspopup="menu"
-                title={shownName || "Account"}
+                title={
+                  shownName
+                    ? `${shownName}${userRole ? ` · ${userRole}` : ""}`
+                    : "Account"
+                }
               >
-                <span className="workspace-avatar" aria-hidden>
-                  {initials}
-                </span>
-                {shownName ? <span className="workspace-user-name">{shownName}</span> : null}
+                <PersonAvatar
+                  firstName={sessionUser?.firstName}
+                  lastName={sessionUser?.lastName}
+                  email={sessionUser?.email}
+                  avatarUrl={sessionUser?.avatarUrl}
+                  size="sm"
+                  className="workspace-avatar"
+                />
+                {shownName ? (
+                  <span className="workspace-user-meta">
+                    <span className="workspace-user-name">{shownName}</span>
+                    {userRole ? <span className="workspace-user-role">{userRole}</span> : null}
+                  </span>
+                ) : null}
               </button>
               <div className="workspace-account-menu" role="menu" aria-label="Account">
                 <NavLink
@@ -409,7 +404,7 @@ export default function OrgShell({
                   onClick={() =>
                     go("/", () => {
                       logout();
-                      navigate("/");
+                      navigate("/", { replace: true });
                     })
                   }
                 >

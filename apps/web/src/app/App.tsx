@@ -11,6 +11,7 @@ import {
   workspaceScheme,
 } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
+import { AppSnackbarProvider } from "@/lib/app-snackbar";
 import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
@@ -20,11 +21,25 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import SignupPage from "@/pages/SignupPage";
 
+function RootRoute() {
+  const user = readUser();
+  if (!user) {
+    return <LoginPage />;
+  }
+  if (user.isPlatformSuperadmin) {
+    return <Navigate to={godPath("platform")} replace />;
+  }
+  return <Navigate to={homePath(user)} replace />;
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [, setAuthTick] = useState(0);
 
   useEffect(() => {
     initTheme();
+    const onAuthChange = () => setAuthTick((value) => value + 1);
+    window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
         const token = getToken();
@@ -42,6 +57,9 @@ export default function App() {
       }
     };
     void boot();
+    return () => {
+      window.removeEventListener("hrms-auth-change", onAuthChange);
+    };
   }, []);
 
   if (!ready) {
@@ -53,53 +71,40 @@ export default function App() {
     );
   }
 
-  const sessionUser = readUser();
-
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            sessionUser ? (
-              sessionUser.isPlatformSuperadmin ? (
-                <Navigate to={godPath("platform")} replace />
-              ) : (
-                <Navigate to={homePath(sessionUser)} replace />
-              )
-            ) : (
-              <LoginPage />
-            )
-          }
-        />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/login" element={<Navigate to="/" replace />} />
-        <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath("login")} replace />} />
-        <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
-        <Route path="/invite/:token" element={<InvitePage />} />
-        <Route
-          path="/:orgSlug/onboard"
-          element={
-            <OrgSlugGuard>
-              <Guard onboard>
-                <OrgOnboardPage />
-              </Guard>
-            </OrgSlugGuard>
-          }
-        />
-        <Route
-          path="/:orgSlug/*"
-          element={
-            <OrgSlugGuard>
-              <Guard>
-                <OrgHomePage />
-              </Guard>
-            </OrgSlugGuard>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <AppSnackbarProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<RootRoute />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath("login")} replace />} />
+          <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+          <Route path="/invite/:token" element={<InvitePage />} />
+          <Route
+            path="/:orgSlug/onboard"
+            element={
+              <OrgSlugGuard>
+                <Guard onboard>
+                  <OrgOnboardPage />
+                </Guard>
+              </OrgSlugGuard>
+            }
+          />
+          <Route
+            path="/:orgSlug/*"
+            element={
+              <OrgSlugGuard>
+                <Guard>
+                  <OrgHomePage />
+                </Guard>
+              </OrgSlugGuard>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AppSnackbarProvider>
   );
 }
 

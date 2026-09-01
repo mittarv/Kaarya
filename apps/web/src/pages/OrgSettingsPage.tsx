@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme, type ColorScheme } from "../lib/colors";
 import { useColorCatalog } from "../lib/catalog";
 import {
@@ -31,19 +32,17 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
 export default function OrgSettingsPage({
   organization,
   onOrganizationChange,
-  onError,
 }: {
   organization: Organization;
   onOrganizationChange: (organization: Organization) => void;
-  onError: (value: string) => void;
 }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const { catalog, presets, error: catalogError } = useColorCatalog();
   const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference());
   const [colors, setColors] = useState<Record<string, string>>(() =>
     schemeToPicked(organization.colorScheme),
   );
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const baseline = useMemo(
     () => JSON.stringify(schemeToPicked(organization.colorScheme)),
@@ -55,16 +54,10 @@ export default function OrgSettingsPage({
     setColors(schemeToPicked(organization.colorScheme));
   }, [organization.id, baseline]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   const onThemeChange = (next: ThemePreference) => {
     setTheme(next);
     applyThemePreference(next);
-    setToast({ kind: "ok", text: "Theme updated." });
+    showSuccess("Theme updated.");
   };
 
   const onSaveColors = async () => {
@@ -80,11 +73,9 @@ export default function OrgSettingsPage({
       patchStoredOrg({ colorScheme: body.data.colorScheme });
       applyColorScheme(body.data.colorScheme);
       onOrganizationChange(body.data);
-      setToast({ kind: "ok", text: body.message || "Organization colors saved." });
+      showSuccess(body.message || "Organization colors saved.");
     } catch (err) {
-      const message = mapError(err, "Could not save organization colors.");
-      onError(message);
-      setToast({ kind: "err", text: message });
+      showError(mapError(err, "Could not save organization colors."));
     } finally {
       setSaving(false);
     }
@@ -97,11 +88,6 @@ export default function OrgSettingsPage({
 
   return (
     <>
-      {toast ? (
-        <div className={`app-snackbar is-${toast.kind}`} role="status" aria-live="polite">
-          {toast.text}
-        </div>
-      ) : null}
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Settings</h1>
@@ -112,9 +98,7 @@ export default function OrgSettingsPage({
 
       <section className="card">
         <h2>Theme</h2>
-        <p className="hint">
-          Applies on this browser only. Choose light, dark, or match the device.
-        </p>
+        <p className="hint">Applies on this browser only. Light is the default appearance.</p>
         <div className="theme-choice-row" role="radiogroup" aria-label="Theme">
           {THEME_OPTIONS.map((option) => (
             <label
