@@ -4,9 +4,24 @@ import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
+import { orgPath } from "../lib/paths";
 import { rewriteNavRoute } from "../lib/org-routes";
-import type { AdminOverview } from "../lib/types";
+import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
+import LoadingMark from "../ui/LoadingMark";
+import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+
+const canSeeSetup = (permissions: string[]) =>
+  permissions.some((permission) =>
+    [
+      "company.manage",
+      "company.read",
+      "structure.manage",
+      "roles.manage",
+      "people.invite",
+      "people.read",
+    ].includes(permission),
+  );
 
 const greetingFor = (date = new Date()) => {
   const hour = date.getHours();
@@ -26,12 +41,18 @@ const relativeTime = (iso: string) => {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 };
 
-export default function OrgOverviewPage() {
-  const { showError } = useAppSnackbar();
-  const slug = orgSlugFromUser(readUser());
+export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
+  const permissions = workspace.permissions || [];
+  const isOrgAdmin = workspace.role === "org_admin";
+  const seesSetup = isOrgAdmin && canSeeSetup(permissions);
   const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
+  const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
+  const [accessReviewBusy, setAccessReviewBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,11 +66,56 @@ export default function OrgOverviewPage() {
     }
   }, [showError]);
 
+  const loadSetup = useCallback(async () => {
+    if (!seesSetup) {
+      setSetupLoaded(true);
+      return;
+    }
+    try {
+      const body = await api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress");
+      setSetup(body.data);
+    } catch {
+      setSetup(null);
+    } finally {
+      setSetupLoaded(true);
+    }
+  }, [seesSetup]);
+
   useEffect(() => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void loadSetup();
+  }, [loadSetup]);
+
+  const markAccessReviewed = async () => {
+    if (!permissions.includes("roles.manage")) {
+      return;
+    }
+    setAccessReviewBusy(true);
+    try {
+      const body = await api<{ success: true; message: string; data: OrgSetupProgress }>(
+        "/api/org/setup-progress/access-reviewed",
+        { method: "POST" },
+      );
+      setSetup(body.data);
+      showSuccess(body.message);
+      void load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not save.");
+    } finally {
+      setAccessReviewBusy(false);
+    }
+  };
+
   const cards = data?.cards;
+  const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
+  const setupPending = seesSetup && !setupLoaded;
+
+  if (setupPending) {
+    return <LoadingMark label="Loading admin overview…" fullPage showText />;
+  }
 
   return (
     <>
@@ -60,8 +126,9 @@ export default function OrgOverviewPage() {
           {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
         </h1>
         <p className="lede">
-          A quick snapshot of people, recent activity, pending work, and integration health for this
-          organization.
+          {setupInProgress
+            ? "Finish organization setup, then use this dashboard for people, activity, and pending work."
+            : "A quick snapshot of people, recent activity, pending work, and integration health for this organization."}
         </p>
         <div className="row-actions">
           <Button type="button" variant="ghost" onClick={() => void load()} disabled={loading}>
@@ -69,6 +136,57 @@ export default function OrgOverviewPage() {
           </Button>
         </div>
       </header>
+
+      {setup && setupInProgress ? (
+        <>
+          <p className="overview-setup-note">
+            Work through these steps in order. Step 1 uses the company details you entered at
+            signup; then add departments, review access, and invite your first employee.
+          </p>
+          <OrgSetupChecklist
+            orgSlug={slug}
+            progress={setup}
+            onMarkAccessReviewed={
+              permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
+            }
+            accessReviewBusy={accessReviewBusy}
+          />
+        </>
+      ) : null}
+
+      {isOrgAdmin ? (
+        <section className="overview-myspace card" aria-label="My Space shortcut">
+          <div className="overview-myspace-copy">
+            <p className="eyebrow">Personal</p>
+            <h2>My Space</h2>
+            <p className="hint">
+              Your profile, personal shortcuts, and the employee view — separate from admin tasks on
+              this page.
+            </p>
+            {workspace.personalProfileComplete === false &&
+            workspace.missingProfileFields?.length ? (
+              <p className="overview-myspace-profile">
+                Profile fields still needed:{" "}
+                <span className="setup-missing-analytics">
+                  {workspace.missingProfileFields.join(" · ")}
+                </span>
+                .{" "}
+                <Link className="text-btn" to={orgPath(slug, "profile")}>
+                  Complete on Profile
+                </Link>
+              </p>
+            ) : null}
+          </div>
+          <div className="overview-myspace-actions">
+            <Link to={orgPath(slug, "")}>
+              <Button type="button">Go to My Space</Button>
+            </Link>
+            <Link className="text-btn overview-myspace-profile-link" to={orgPath(slug, "profile")}>
+              Open profile
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       <section className="overview-grid" aria-busy={loading}>
         <OverviewCard

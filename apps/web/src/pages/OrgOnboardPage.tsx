@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { api } from "../lib/api";
 import {
+  homePath,
   logout,
   patchStoredOrg,
   readUser,
@@ -10,7 +11,6 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "../lib/auth";
-import { setupStepSection } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme } from "../lib/colors";
 import {
@@ -21,7 +21,7 @@ import {
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
 import { uploadOrgLogo } from "../lib/upload-logo";
 import { isIndiaCountry } from "../lib/country-options";
-import type { OrgSetupProgress, Workspace } from "../lib/types";
+import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
@@ -91,7 +91,7 @@ export default function OrgOnboardPage() {
             : fromOrg,
         );
         if (body.data.role !== "org_admin" || body.data.organization.onboardingComplete) {
-          navigate(userOrgPath(readUser()), { replace: true });
+          navigate(homePath(readUser()!), { replace: true });
         }
       })
       .catch((err) =>
@@ -141,15 +141,7 @@ export default function OrgOnboardPage() {
       clearCompanyDetailsDraft();
       await refreshSession();
       showSuccess("Organization setup complete.");
-      try {
-        const setup = await api<{ success: true; data: OrgSetupProgress }>(
-          "/api/org/setup-progress",
-        );
-        const next = setup.data.nextStep;
-        navigate(userOrgPath(readUser(), next ? setupStepSection(next.href) : ""));
-      } catch {
-        navigate(userOrgPath(readUser()));
-      }
+      navigate(userOrgPath(readUser(), "overview"), { replace: true });
     } finally {
       setSaving(false);
     }

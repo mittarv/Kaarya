@@ -169,12 +169,12 @@ export default function OrgAccessPage({
   const expandRole = async (key: string) => {
     let config = configs[key];
     if (!config) {
-      const isPosition = key.startsWith("pos:");
-      const body = isPosition
+      const isJobRole = key.startsWith("jr:");
+      const body = isJobRole
         ? await api<{
             success: true;
-            data: AccessRoleConfig & { position: { id: string; name: string } };
-          }>(`/api/org/job-positions/${key.slice(4)}/access`)
+            data: AccessRoleConfig & { jobRole: { id: string; name: string } };
+          }>(`/api/org/job-roles/${key.slice(3)}/access`)
         : await api<{ success: true; data: AccessRoleConfig }>(
             `/api/org/access-roles/${key}/access`,
           );
@@ -313,10 +313,10 @@ export default function OrgAccessPage({
         }
       }
 
-      const isPosition = expandedId.startsWith("pos:");
-      const body = isPosition
+      const isJobRole = expandedId.startsWith("jr:");
+      const body = isJobRole
         ? await api<{ success: true; message: string; data: AccessRoleConfig }>(
-            `/api/org/job-positions/${expandedId.slice(4)}/access`,
+            `/api/org/job-roles/${expandedId.slice(3)}/access`,
             {
               method: "PUT",
               body: JSON.stringify({
@@ -403,48 +403,58 @@ export default function OrgAccessPage({
       }));
   }, [catalog, configNeedle]);
 
-  const flatPositions = useMemo(
+  const flatJobRoles = useMemo(
     () =>
-      structureContext?.departments.flatMap((department) =>
-        department.positions.map((position) => ({
-          ...position,
+      structureContext?.departments.flatMap((department) => [
+        ...department.jobRoles.map((role) => ({
+          ...role,
           departmentName: department.name,
+          positionName: null as string | null,
         })),
-      ) ?? [],
+        ...department.positions.flatMap((position) =>
+          position.jobRoles.map((role) => ({
+            ...role,
+            departmentName: department.name,
+            positionName: position.name,
+          })),
+        ),
+      ]) ?? [],
     [structureContext],
   );
 
-  const visiblePositions = useMemo(() => {
+  const visibleJobRoles = useMemo(() => {
     if (!needle) {
-      return flatPositions;
+      return flatJobRoles;
     }
-    return flatPositions.filter((position) =>
-      matches(needle, position.name, position.departmentName),
+    return flatJobRoles.filter((role) =>
+      matches(needle, role.name, role.departmentName, role.positionName),
     );
-  }, [flatPositions, needle]);
+  }, [flatJobRoles, needle]);
 
   const selectedPermissions = new Set(draft?.permissions || []);
   const expandedAdminRole = roles?.find((role) => role.id === expandedId) ?? null;
-  const expandedPosition =
-    expandedId?.startsWith("pos:") && structureContext
-      ? (flatPositions.find((row) => row.id === expandedId.slice(4)) ?? null)
+  const expandedJobRole =
+    expandedId?.startsWith("jr:") && structureContext
+      ? (flatJobRoles.find((row) => row.id === expandedId.slice(3)) ?? null)
       : null;
   const configRole: AccessRole | null = expandedAdminRole
     ? expandedAdminRole
-    : expandedPosition
+    : expandedJobRole
       ? {
           id: expandedId!,
-          slug: "job_position",
-          name: expandedPosition.name,
-          description: expandedPosition.departmentName,
+          slug: "job_role",
+          name: expandedJobRole.name,
+          description: expandedJobRole.positionName
+            ? `${expandedJobRole.positionName} · ${expandedJobRole.departmentName}`
+            : expandedJobRole.departmentName,
           isSystem: false,
           protected: false,
           updatedAt: "",
         }
       : null;
 
-  const openPosition = async (positionId: string) => {
-    const key = `pos:${positionId}`;
+  const openJobRole = async (roleId: string) => {
+    const key = `jr:${roleId}`;
     if (expandedId === key) {
       if (dirty) {
         setPendingRoleId(null);
@@ -586,8 +596,8 @@ export default function OrgAccessPage({
         <h1>Access</h1>
         <p className="lede">
           Configure what <strong>Admin</strong> can open, and set access for each{" "}
-          <strong>job position</strong> under Structure. Invited people get permissions from their
-          position — not a separate Employee role.
+          <strong>job role</strong> under Structure. Invited people get permissions from their role
+          — not a separate Employee role.
         </p>
       </header>
 
@@ -596,9 +606,9 @@ export default function OrgAccessPage({
       {canManage ? (
         <div className="struct-pane-intro">
           <p>
-            Add job positions under <strong>Structure</strong>, then configure access for each one
-            here. When you invite someone, pick their job position — that decides what they can
-            open.
+            Add job positions and roles under <strong>Structure</strong>, then configure access for
+            each job role here. When you invite someone, pick their job role — that decides what
+            they can open.
           </p>
         </div>
       ) : null}
@@ -613,8 +623,8 @@ export default function OrgAccessPage({
               {structureContext!.totals.positions} job position
               {structureContext!.totals.positions === 1 ? "" : "s"},{" "}
               {structureContext!.totals.jobRoles} job role
-              {structureContext!.totals.jobRoles === 1 ? "" : "s"}. Expand each position below to
-              set View / Edit permissions.
+              {structureContext!.totals.jobRoles === 1 ? "" : "s"}. Expand each role below to set
+              View / Edit permissions.
             </p>
           </div>
           {structureTree}
@@ -666,47 +676,51 @@ export default function OrgAccessPage({
 
       <section className="card">
         <div className="god-section-head">
-          <h2>Job positions</h2>
+          <h2>Job roles</h2>
           <p className="hint">
-            Each position controls what people in that slot can open. Assign the position when you
+            Each job role controls what people in that role can open. Assign the role when you
             invite someone.
           </p>
         </div>
         <label>
-          Search job positions
+          Search job roles
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Engineer, Analyst, department…"
           />
         </label>
-        {!structureContext ? <LoadingMark label="Loading job positions" /> : null}
-        {structureContext && !visiblePositions.length ? (
+        {!structureContext ? <LoadingMark label="Loading job roles" /> : null}
+        {structureContext && !visibleJobRoles.length ? (
           <p className="hint">
             {needle
-              ? "No matching job positions."
-              : "No job positions yet. Add them under Structure first."}
+              ? "No matching job roles."
+              : "No job roles yet. Add positions under Structure, then create roles under each position."}
           </p>
         ) : null}
         <div className="access-role-list">
-          {visiblePositions.map((position) => {
-            const key = `pos:${position.id}`;
+          {visibleJobRoles.map((role) => {
+            const key = `jr:${role.id}`;
             const open = expandedId === key;
             return (
-              <section key={position.id} className="struct-accordion">
+              <section key={role.id} className="struct-accordion">
                 <button
                   type="button"
                   className="struct-accordion-head"
                   aria-expanded={open}
                   onClick={() =>
-                    void openPosition(position.id).catch((err) =>
-                      showError(mapError(err, "Could not load job position access.")),
+                    void openJobRole(role.id).catch((err) =>
+                      showError(mapError(err, "Could not load job role access.")),
                     )
                   }
                 >
                   <div className="access-role-title">
-                    <strong>{position.name}</strong>
-                    <em>{position.departmentName}</em>
+                    <strong>{role.name}</strong>
+                    <em>
+                      {role.positionName
+                        ? `${role.positionName} · ${role.departmentName}`
+                        : role.departmentName}
+                    </em>
                   </div>
                   <span className="access-role-action">{open ? "Close" : "Configure"}</span>
                 </button>

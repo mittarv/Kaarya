@@ -101,6 +101,9 @@ export const homePath = (user: User) => {
   if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
     return userOrgPath(user, "onboard");
   }
+  if (membership?.roleSlug === "org_admin") {
+    return userOrgPath(user, "overview");
+  }
   return userOrgPath(user);
 };
 

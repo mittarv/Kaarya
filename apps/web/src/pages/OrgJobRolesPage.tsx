@@ -50,6 +50,7 @@ export default function OrgJobRolesPage({
     null,
   );
   const [createDepartmentId, setCreateDepartmentId] = useState("");
+  const [createPositionId, setCreatePositionId] = useState("");
   const [editing, setEditing] = useState<Designation | null>(null);
   const [name, setName] = useState("");
   const [baseline, setBaseline] = useState("");
@@ -115,6 +116,7 @@ export default function OrgJobRolesPage({
   const openCreate = (parent: Parent) => {
     setModal({ mode: "create", parent });
     setCreateDepartmentId(parent.department.id);
+    setCreatePositionId(parent.position?.id || "");
     setEditing(null);
     setName("");
     setBaseline("");
@@ -128,6 +130,7 @@ export default function OrgJobRolesPage({
     }
     setModal({ mode: "create", parent: null });
     setCreateDepartmentId(options.departments[0]?.id ?? "");
+    setCreatePositionId("");
     setEditing(null);
     setName("");
     setBaseline("");
@@ -190,8 +193,17 @@ export default function OrgJobRolesPage({
     }
     const departmentId =
       modal.mode === "create" ? modal.parent?.department.id || createDepartmentId : null;
+    const jobPositionId =
+      modal.mode === "create"
+        ? modal.parent?.position?.id || (usesPositions ? createPositionId : null)
+        : null;
     if (modal.mode === "create" && !departmentId) {
       setFields({ departmentId: "Pick a department for this job role." });
+      showError("Please correct the highlighted fields.");
+      return;
+    }
+    if (modal.mode === "create" && usesPositions && !jobPositionId) {
+      setFields({ jobPositionId: "Pick a job position for this role." });
       showError("Please correct the highlighted fields.");
       return;
     }
@@ -208,7 +220,7 @@ export default function OrgJobRolesPage({
           ...(modal.mode === "create"
             ? {
                 departmentId,
-                jobPositionId: modal.parent?.position?.id || null,
+                jobPositionId,
               }
             : {}),
         }),
@@ -314,13 +326,13 @@ export default function OrgJobRolesPage({
           <p>
             You have {options!.departments.length} department
             {options!.departments.length === 1 ? "" : "s"} (
-            {options!.departments.map((d) => d.name).join(", ")}) but no job titles yet. That does
-            not affect Access — <strong>Employee</strong> is the default system access role when you
-            invite people (configured under Administration → Access).
+            {options!.departments.map((d) => d.name).join(", ")}) but no job roles yet. Create a
+            role under a job position, then configure its access under Administration → Access
+            before inviting people.
           </p>
           <p className="hint">
-            Optional. You can invite people without job roles and add titles later from their
-            profile.
+            Job positions are structural slots; job roles under them control what people can open in
+            HRMS.
           </p>
           {canManage ? <Button onClick={openCreateFirst}>Add first job role</Button> : null}
         </div>
@@ -515,25 +527,53 @@ export default function OrgJobRolesPage({
               }}
             >
               {modal.mode === "create" && !modal.parent ? (
-                <label>
-                  Department
-                  <select
-                    value={createDepartmentId}
-                    onChange={(event) => setCreateDepartmentId(event.target.value)}
-                    required
-                    aria-invalid={Boolean(fields.departmentId)}
-                  >
-                    <option value="">Select department</option>
-                    {options?.departments.map((department) => (
-                      <option key={department.id} value={department.id}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
-                  {fields.departmentId ? (
-                    <span className="field-error">{fields.departmentId}</span>
+                <>
+                  <label>
+                    Department
+                    <select
+                      value={createDepartmentId}
+                      onChange={(event) => {
+                        setCreateDepartmentId(event.target.value);
+                        setCreatePositionId("");
+                      }}
+                      required
+                      aria-invalid={Boolean(fields.departmentId)}
+                    >
+                      <option value="">Select department</option>
+                      {options?.departments.map((department) => (
+                        <option key={department.id} value={department.id}>
+                          {department.name}
+                        </option>
+                      ))}
+                    </select>
+                    {fields.departmentId ? (
+                      <span className="field-error">{fields.departmentId}</span>
+                    ) : null}
+                  </label>
+                  {usesPositions ? (
+                    <label>
+                      Job position
+                      <select
+                        value={createPositionId}
+                        onChange={(event) => setCreatePositionId(event.target.value)}
+                        required
+                        aria-invalid={Boolean(fields.jobPositionId)}
+                      >
+                        <option value="">Select job position</option>
+                        {(options?.positions || [])
+                          .filter((row) => row.departmentId === createDepartmentId)
+                          .map((position) => (
+                            <option key={position.id} value={position.id}>
+                              {position.name}
+                            </option>
+                          ))}
+                      </select>
+                      {fields.jobPositionId ? (
+                        <span className="field-error">{fields.jobPositionId}</span>
+                      ) : null}
+                    </label>
                   ) : null}
-                </label>
+                </>
               ) : (
                 <p className="hint">
                   Department · {modal.parent?.department.name}

@@ -13,7 +13,7 @@ import {
   seedOrgRoles,
   sortAccessRoles,
 } from "../../lib/permissions.js";
-import { permissionsForMember } from "../../lib/job-position-access.js";
+import { permissionsForMember } from "../../lib/job-role-access.js";
 import { prisma } from "../../lib/prisma.js";
 import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -200,14 +200,15 @@ export const currentAccess = async (req: AuthedRequest) => {
       },
     },
     include: {
-      jobPosition: { select: { id: true, name: true } },
+      designation: {
+        select: { id: true, name: true, jobPosition: { select: { id: true, name: true } } },
+      },
     },
   });
   const enabled = await enabledProductModuleIds(req.organizationId!);
   const permissionIds = membership
     ? await permissionsForMember(req.organizationId!, {
         roleSlug: membership.roleSlug,
-        jobPositionId: membership.jobPositionId,
         designationId: membership.designationId,
       })
     : [];
@@ -224,9 +225,9 @@ export const currentAccess = async (req: AuthedRequest) => {
             include: { permissions: true },
           })
         )?.permissions ?? [])
-      : membership?.jobPositionId
-        ? await prisma.jobPositionPermission.findMany({
-            where: { jobPositionId: membership.jobPositionId },
+      : membership?.designationId
+        ? await prisma.designationPermission.findMany({
+            where: { designationId: membership.designationId },
           })
         : [];
   const role =
@@ -243,11 +244,11 @@ export const currentAccess = async (req: AuthedRequest) => {
   const permissions = [...new Set(["space.view", ...permissionIds])];
   return serializeMeAccess({
     role: {
-      id: role?.id || membership?.jobPosition?.id || membership?.roleSlug || "member",
+      id: role?.id || membership?.designation?.id || membership?.roleSlug || "member",
       slug: membership?.roleSlug || "member",
       name:
         role?.name ||
-        membership?.jobPosition?.name ||
+        membership?.designation?.name ||
         (membership?.roleSlug === PROTECTED_ROLE_SLUG ? "Admin" : "Team member"),
     },
     grants: grants.length
