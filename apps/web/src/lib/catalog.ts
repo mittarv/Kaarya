@@ -42,6 +42,7 @@ export function useColorCatalog() {
       .catch(() => {
         setCatalog(FALLBACK_COLOR_CATALOG);
         setPresets(ELEGANT_COLOR_PRESETS);
+        setError("Could not load color catalog.");
       });
   }, []);
 
