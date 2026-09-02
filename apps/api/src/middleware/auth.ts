@@ -124,7 +124,6 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   req.membershipRole = membership.roleSlug;
   req.permissions = await permissionsForRole(organizationId, {
     roleSlug: membership.roleSlug,
-    jobPositionId: membership.jobPositionId,
     designationId: membership.designationId,
   });
 

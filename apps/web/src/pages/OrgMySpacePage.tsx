@@ -41,7 +41,8 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
-  const seesSetup = canSeeSetup(permissions);
+  const isOrgAdmin = workspace.role === "org_admin";
+  const seesSetup = canSeeSetup(permissions) && !isOrgAdmin;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);
@@ -96,7 +97,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const staff = permissions.some(
     (permission) => permission !== "space.view" && !permission.startsWith("space."),
   );
-  const isOrgAdmin = workspace.role === "org_admin";
   const setupPending = seesSetup && !setupLoaded;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
 
@@ -118,11 +118,14 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         ) : null}
       </header>
 
-      {isOrgAdmin && setup && !setup.complete ? (
-        <Callout tone="info" title="Finish setup in order">
-          Step 1 uses the company details from signup. Then add departments, review access, and
-          invite your first employee.
-        </Callout>
+      {isOrgAdmin ? (
+        <p className="myspace-admin-note">
+          Organization setup and admin tasks live on{" "}
+          <Link className="text-btn" to={rewriteNavRoute(slug, "/app/overview")}>
+            Admin Overview
+          </Link>
+          . My Space is your personal profile and shortcuts.
+        </p>
       ) : null}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (

@@ -1,0 +1,228 @@
+import { Router } from "express";
+import path from "node:path";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  deleteEmployeeDocumentFile,
+  normalizeDocumentMeta,
+  readEmployeeDocumentFile,
+  saveEmployeeDocument,
+  serializeEmployeeDocument,
+} from "../../lib/employee-documents.js";
+import { prisma } from "../../lib/prisma.js";
+import {
+  parseDocumentUpload,
+  type DocumentUploadRequest,
+} from "../../middleware/parse-document-upload.js";
+import { ensureMemberAccessible } from "../../lib/employee-access.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+
+const router = Router({ mergeParams: true });
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const loadMembership = async (organizationId: string, userId: string) =>
+  prisma.membership.findFirst({
+    where: { organizationId, userId },
+    select: {
+      id: true,
+      userId: true,
+      departmentId: true,
+      reportsToMembershipId: true,
+    },
+  });
+
+const ensureDocumentAccess = async (
+  req: AuthedRequest,
+  res: import("express").Response,
+  permission: "people.read" | "people.edit",
+) => {
+  const membership = await loadMembership(req.organizationId!, paramId(req.params.userId));
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return null;
+  }
+  const access = await ensureMemberAccessible(req, res, membership, permission);
+  if (!access) {
+    return null;
+  }
+  return membership;
+};
+
+router.get("/", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
+  const membership = await ensureDocumentAccess(req, res, "people.read");
+  if (!membership) {
+    return;
+  }
+  const rows = await prisma.employeeDocument.findMany({
+    where: { organizationId: req.organizationId!, membershipId: membership.id },
+    include: {
+      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ success: true, data: rows.map(serializeEmployeeDocument) });
+});
+
+router.post(
+  "/",
+  requireAuth,
+  requirePermission("people.edit"),
+  parseDocumentUpload,
+  async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "people.edit");
+    if (!membership) {
+      return;
+    }
+    const upload = req.documentUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a document file." });
+      return;
+    }
+    const meta = normalizeDocumentMeta({
+      documentType: upload.documentType,
+      title: upload.title,
+    });
+    if (!meta.ok) {
+      res.status(400).json({ success: false, message: meta.message });
+      return;
+    }
+    try {
+      const row = await saveEmployeeDocument({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        uploadedByUserId: req.user!.id,
+        documentType: meta.documentType,
+        title: meta.title,
+        fileName: upload.fileName,
+        mimeType: upload.mime,
+        buffer: upload.buffer,
+      });
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "CREATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Uploaded document ${meta.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          documentType: meta.documentType,
+          title: meta.title,
+          fileName: row.fileName,
+        },
+      });
+      res.status(201).json({
+        success: true,
+        message: "Document uploaded.",
+        data: serializeEmployeeDocument(row),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not upload document.",
+      });
+    }
+  },
+);
+
+router.get(
+  "/:documentId/download",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "people.read");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const buffer = await readEmployeeDocumentFile({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      storageKey: row.storageKey,
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "EXPORT",
+      entityType: "employee_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `Downloaded document ${row.title}.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: row.title,
+        documentType: row.documentType,
+        fileName: row.fileName,
+      },
+    });
+    const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+    const ext = path.extname(row.fileName) || "";
+    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
+    );
+    res.send(buffer);
+  },
+);
+
+router.delete(
+  "/:documentId",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "people.read");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    await deleteEmployeeDocumentFile({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      storageKey: row.storageKey,
+    });
+    await prisma.employeeDocument.delete({ where: { id: row.id } });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DELETE",
+      entityType: "employee_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `Deleted document ${row.title}.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: row.title,
+        documentType: row.documentType,
+        fileName: row.fileName,
+      },
+    });
+    res.json({ success: true, message: "Document deleted." });
+  },
+);
+
+export default router;

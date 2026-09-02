@@ -12,6 +12,7 @@ type Props = {
   required?: boolean;
   id?: string;
   name?: string;
+  className?: string;
 };
 
 export default function Select({
@@ -23,6 +24,7 @@ export default function Select({
   required = false,
   id,
   name,
+  className,
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
@@ -72,7 +74,7 @@ export default function Select({
       />
       <button
         type="button"
-        className="custom-select-trigger"
+        className={className ? `custom-select-trigger ${className}` : "custom-select-trigger"}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}

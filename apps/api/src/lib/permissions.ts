@@ -4,8 +4,10 @@ import {
   defaultScopeForPermission,
   type AccessScope,
 } from "./access-catalog.js";
-import { MEMBER_ROLE_SLUG } from "./job-position-access.js";
 import type { Prisma } from "./prisma.js";
+
+/** Invited employees; effective permissions come from job role, not this role row. */
+export const MEMBER_ROLE_SLUG = "member";
 
 export const PERMISSIONS = ACCESS_PERMISSIONS.map((row) => row.id);
 
@@ -27,6 +29,7 @@ const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
   "people.edit",
+  "people.reveal_sensitive",
   "structure.view",
   "structure.manage",
   "leave.view",
@@ -38,6 +41,7 @@ const hrPermissions: Permission[] = [
   "knowledge.view",
   "audit.view",
   "audit.export",
+  "sensitivity.manage",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
@@ -84,7 +88,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     slug: MEMBER_ROLE_SLUG,
     name: "Team member",
-    description: "Access comes from the job position assigned on their profile.",
+    description: "Access comes from the job role assigned on their profile.",
     isSystem: true,
     permissions: [],
   },
@@ -92,10 +96,10 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
 
 export const PROTECTED_ROLE_SLUG = "org_admin";
 
-/** Default login role for invited team members (permissions from job position). */
+/** Default login role for invited team members (permissions from job role). */
 export const DEFAULT_ACCESS_ROLE_SLUG = MEMBER_ROLE_SLUG;
 
-/** System access roles shown in Access. Team members use job-position permissions instead. */
+/** System access roles shown in Access. Team members use job-role permissions instead. */
 export const SHIPPED_ACCESS_ROLE_SLUGS = new Set<string>(["org_admin"]);
 
 export const shippedAccessRoleSlugs = () =>

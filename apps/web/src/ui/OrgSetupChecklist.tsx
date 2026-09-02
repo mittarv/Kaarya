@@ -64,7 +64,10 @@ export default function OrgSetupChecklist({
                   <Callout
                     title="Complete company details"
                     items={step.missingFields}
-                    action={{ label: "Enter them on Company", to: route(step.href) }}
+                    action={{
+                      label: "Enter them on Company",
+                      to: route(`${step.href}?setup=entity`),
+                    }}
                   >
                     A few required company fields are still empty.
                   </Callout>

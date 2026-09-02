@@ -1,27 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { uploadCompanyLogo } from "../lib/upload-logo";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { FALLBACK_COUNTRIES } from "../lib/country-options";
-import type { CompanyAddress, CompanyEntity, CountryOption } from "../lib/types";
+import { countryCatalogFallback } from "../lib/country-catalog-fallback";
+import type { CompanyAddress, CompanyEntity, CountryOption, OrgSetupProgress } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
 import Select from "../ui/Select";
 
-const catalogFallback = (): CountryOption[] =>
-  FALLBACK_COUNTRIES.map((country) => ({
-    code: country.code,
-    name: country.name,
-    currencyCode: country.currencyCode,
-    defaultTimezone: country.defaultTimezone,
-    timezones: country.timezones,
-    states: [],
-    postalLabel: "ZIP/Postal code",
-    postalHint: null,
-    postalPattern: null,
-  }));
+const catalogFallback = countryCatalogFallback;
 
 const resolveCountry = (countries: CountryOption[], value: string) => {
   const raw = value.trim();
@@ -194,9 +184,11 @@ export default function OrgCompanyPage({
   onBrandChange?: (brand: { name: string; logoUrl: string | null }) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canEdit = permissions.includes("company.manage");
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
   const [countries, setCountries] = useState<CountryOption[]>(catalogFallback);
+  const [entitySetupGap, setEntitySetupGap] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<CompanyEntity | null>(null);
   const [form, setForm] = useState<EntityForm | null>(null);
   const [readOnly, setReadOnly] = useState(false);
@@ -212,20 +204,42 @@ export default function OrgCompanyPage({
   const confirmRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  const setupAutoOpenRef = useRef(false);
 
-  const load = async () => {
-    const companyBody = await api<{ success: true; data: CompanyEntity[] }>("/api/org/companies");
-    const rows = Array.isArray(companyBody.data) ? companyBody.data : [];
-    setCompanies(rows);
+  const loadCountries = async () => {
     try {
       const countryBody = await api<{ success: true; data: CountryOption[] }>(
         "/api/catalog/countries",
       );
       if (Array.isArray(countryBody.data) && countryBody.data.length > 0) {
         setCountries(countryBody.data);
+        return countryBody.data;
       }
     } catch {
       setCountries(catalogFallback());
+    }
+    return catalogFallback();
+  };
+
+  const load = async () => {
+    const companyBody = await api<{ success: true; data: CompanyEntity[] }>("/api/org/companies");
+    const rows = Array.isArray(companyBody.data) ? companyBody.data : [];
+    setCompanies(rows);
+    await loadCountries();
+    try {
+      const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
+        "/api/org/setup-progress",
+      );
+      const entityStep = progressBody.data.steps.find(
+        (step) => step.id === "entity_registered_office",
+      );
+      setEntitySetupGap(
+        entityStep && !entityStep.complete && entityStep.missingFields?.length
+          ? entityStep.missingFields
+          : null,
+      );
+    } catch {
+      setEntitySetupGap(null);
     }
     return rows;
   };
@@ -254,6 +268,7 @@ export default function OrgCompanyPage({
     }
     setOpeningId(company.id);
     try {
+      const loadedCountries = await loadCountries();
       const body = await api<{ success: true; data: CompanyEntity }>(
         `/api/org/companies/${company.id}`,
       );
@@ -261,7 +276,7 @@ export default function OrgCompanyPage({
       setEditing(body.data);
       setForm(next);
       setReadOnly(mode === "view" || !canEdit);
-      setBaseline(snapshot(next, countries));
+      setBaseline(snapshot(next, loadedCountries));
       setFields({});
       setConfirmClose(false);
     } catch (err) {
@@ -270,6 +285,22 @@ export default function OrgCompanyPage({
       setOpeningId(null);
     }
   };
+
+  useEffect(() => {
+    if (
+      setupAutoOpenRef.current ||
+      searchParams.get("setup") !== "entity" ||
+      !canEdit ||
+      !companies?.length
+    ) {
+      return;
+    }
+    setupAutoOpenRef.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("setup");
+    setSearchParams(nextParams, { replace: true });
+    void openModal(companies[0]!, "edit");
+  }, [canEdit, companies, searchParams, setSearchParams]);
 
   const dirty = Boolean(form && !readOnly && snapshot(form, countries) !== baseline);
   dirtyRef.current = dirty;
@@ -414,6 +445,32 @@ export default function OrgCompanyPage({
           logo, parent company, and at least the <strong>registered office</strong> address.
         </p>
       </div>
+      {entitySetupGap ? (
+        <div className="myspace-admin-note company-setup-gap">
+          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Edit your default
+          company below and complete the <strong>Registered office</strong> section
+          {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
+            <>
+              {" "}
+              — choose a <strong>State</strong> from the dropdown for your country
+            </>
+          ) : null}
+          .
+          {canEdit && companies?.length ? (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="text-btn"
+                disabled={Boolean(openingId)}
+                onClick={() => void openModal(companies[0]!, "edit")}
+              >
+                Edit registered office
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {loadFailed ? (
         <div className="company-load-error">
           <Button
@@ -586,6 +643,7 @@ export default function OrgCompanyPage({
                   countries={countries}
                   fields={fields}
                   readOnly={readOnly}
+                  highlightMissing={Boolean(entitySetupGap?.length)}
                   onChange={(registeredOffice) => setForm({ ...form, registeredOffice })}
                 />
                 <AddressSection
@@ -654,6 +712,7 @@ function AddressSection({
   countries,
   fields,
   readOnly,
+  highlightMissing = false,
   onChange,
 }: {
   title: string;
@@ -662,12 +721,14 @@ function AddressSection({
   countries: CountryOption[];
   fields: Record<string, string>;
   readOnly: boolean;
+  highlightMissing?: boolean;
   onChange: (value: AddressForm) => void;
 }) {
   const country = resolveCountry(countries, value.country);
   const countrySelectValue = country?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !country ? value.country.trim() : null;
   const states = stateChoices(country?.states ?? []);
+  const stateRequired = states.length > 0;
   const error = (key: string) => fields[`${prefix}.${key}`];
   const stateValues = new Set(states.map((row) => row.code));
   if (value.state && !stateValues.has(value.state)) {
@@ -707,13 +768,19 @@ function AddressSection({
           {error("country") ? <span className="field-error">{error("country")}</span> : null}
         </label>
         <label>
-          State
-          {states.length ? (
+          <FieldLabel required={stateRequired && !readOnly}>State</FieldLabel>
+          {stateRequired ? (
             <Select
               value={value.state}
               onChange={(next) => onChange({ ...value, state: next })}
               disabled={readOnly}
+              required={!readOnly}
               placeholder="Select state"
+              className={
+                highlightMissing && prefix === "registeredOffice" && !value.state.trim()
+                  ? "field-attention"
+                  : undefined
+              }
               options={[
                 { value: "", label: "Select state" },
                 ...states.map((state) => ({ value: state.code, label: state.name })),
@@ -723,11 +790,15 @@ function AddressSection({
             <input
               value={value.state}
               onChange={(event) => onChange({ ...value, state: event.target.value })}
+              placeholder="Optional"
               readOnly={readOnly}
               aria-invalid={Boolean(error("state"))}
             />
           )}
           {error("state") ? <span className="field-error">{error("state")}</span> : null}
+          {stateRequired && !value.country.trim() ? (
+            <span className="hint">Select a country first to choose a state.</span>
+          ) : null}
         </label>
       </div>
       <div className="grid-2">

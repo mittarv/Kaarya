@@ -803,8 +803,8 @@ input[type="color"] {
 }
 
 .boot-screen img {
-  width: 2.875rem;
-  height: 2.875rem;
+  height: 3.45rem;
+  width: auto;
 }
 
 .boot-screen.is-loading img {

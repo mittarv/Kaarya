@@ -24,6 +24,7 @@ import CompanyFields from "../ui/CompanyFields";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -36,6 +37,7 @@ import OrgJobRolesPage from "./OrgJobRolesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
+import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
 import { personDisplayName } from "../lib/display-name";
@@ -224,15 +226,13 @@ export default function OrgHomePage() {
         />
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
-      {section === "overview" ? <OrgOverviewPage /> : null}
+      {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
-      {section === "leave" ||
-      section === "attendance" ||
-      section === "payroll" ||
-      section === "knowledge" ? (
+      {section === "leave" ? <OrgPoliciesPage permissions={permissions} /> : null}
+      {section === "attendance" || section === "payroll" || section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
       {section === "company" ? (
@@ -267,6 +267,7 @@ export default function OrgHomePage() {
       {section === "settings" ? (
         <OrgSettingsPage
           organization={workspace.organization}
+          permissions={permissions}
           onOrganizationChange={(organization) =>
             setWorkspace((current) => (current ? { ...current, organization } : current))
           }
@@ -603,11 +604,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [lastName, setLastName] = useState("");
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [departmentId, setDepartmentId] = useState("");
-  const [jobPositionId, setJobPositionId] = useState("");
+  const [designationId, setDesignationId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
+  const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [jobPositionFilter, setJobPositionFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [employmentTypeFilter, setEmploymentTypeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [roster, setRoster] = useState<"active" | "deactivated">("active");
+  const [directoryScope, setDirectoryScope] = useState<string | null>(null);
 
   const closeInviteModal = () => {
     if (inviting) {
@@ -618,12 +627,25 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   };
 
   const load = async () => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("search", search.trim());
+    if (departmentFilter) params.set("departmentId", departmentFilter);
+    if (jobPositionFilter) params.set("jobPositionId", jobPositionFilter);
+    if (statusFilter) params.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter) params.set("employmentType", employmentTypeFilter);
+    params.set("roster", roster);
+    params.set("page", String(page));
+    params.set("perPage", "20");
+    const query = params.toString();
+
     const requests: [
       Promise<{ success: true; data: PeopleDirectory }>,
       Promise<{ success: true; data: PeopleOptions }>,
       Promise<{ success: true; data: OrgSetupProgress }> | null,
     ] = [
-      api<{ success: true; data: PeopleDirectory }>("/api/org/employees"),
+      api<{ success: true; data: PeopleDirectory }>(
+        `/api/org/employees${query ? `?${query}` : ""}`,
+      ),
       api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
       canInvite ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress") : null,
     ];
@@ -633,6 +655,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       requests[2] ?? Promise.resolve(null),
     ]);
     setPeople(peopleBody.data);
+    setDirectoryScope(peopleBody.data.directoryScope ?? null);
     setOptions(optionsBody.data);
     if (setupBody) {
       const priorStepsDone = setupBody.data.steps
@@ -645,11 +668,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (!departmentId && optionsBody.data.departments[0]) {
       setDepartmentId(optionsBody.data.departments[0].id);
     }
-    const positionsInDept = optionsBody.data.jobPositions.filter(
+    const rolesInDept = optionsBody.data.designations.filter(
       (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
     );
-    if (!jobPositionId && positionsInDept[0]) {
-      setJobPositionId(positionsInDept[0].id);
+    if (!designationId && rolesInDept[0]) {
+      setDesignationId(rolesInDept[0].id);
     }
   };
 
@@ -658,7 +681,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     void load()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
       .finally(() => setLoading(false));
-  }, [showError]);
+  }, [
+    showError,
+    search,
+    departmentFilter,
+    jobPositionFilter,
+    statusFilter,
+    employmentTypeFilter,
+    page,
+    roster,
+  ]);
 
   useEffect(() => {
     if (!inviteSuccess) {
@@ -683,7 +715,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setInviting(true);
     try {
       const department = options?.departments.find((row) => row.id === departmentId);
-      const jobPosition = options?.jobPositions.find((row) => row.id === jobPositionId);
+      const jobRole = options?.designations.find((row) => row.id === designationId);
       const body = await api<{ success: true; message: string; data: { id: string } }>(
         "/api/org/employees/invite",
         {
@@ -694,7 +726,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             lastName,
             employeeNumber,
             departmentId,
-            jobPositionId,
+            designationId,
           }),
         },
       );
@@ -704,7 +736,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         roleSlug: "member",
-        roleName: jobPosition?.name || "Member",
+        roleName: jobRole?.name || "Member",
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -743,13 +775,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, showError);
 
   const hasDepartments = Boolean(options?.departments.length);
-  const positionsForDepartment = (options?.jobPositions || []).filter(
+  const rolesForDepartment = (options?.designations || []).filter(
     (row) => row.departmentId === departmentId,
   );
-  const hasJobPositions = Boolean(options?.jobPositions.length);
-  const canOpenInvite = hasDepartments && hasJobPositions && inviteReady !== false;
-  const memberCount = people?.members.length ?? 0;
-  const pendingCount = people?.pendingInvites.length ?? 0;
+  const hasJobRoles = Boolean(options?.designations.length);
+  const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
+  const memberCount = people?.pagination?.total ?? people?.members.length ?? 0;
+  const activeTotal = people?.activeTotal ?? memberCount;
+  const deactivatedTotal = people?.deactivatedTotal ?? 0;
+  const pendingCount = roster === "active" ? (people?.pendingInvites.length ?? 0) : 0;
+  const totalPages = people?.pagination?.totalPages ?? 1;
+  const canRevealPhone = Boolean(
+    people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
+  );
 
   return (
     <div className="org-stack people-page">
@@ -758,13 +796,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           <p className="eyebrow">Directory</p>
           <h1>People</h1>
           <p className="lede">
-            {memberCount} employee{memberCount === 1 ? "" : "s"}
+            {roster === "active"
+              ? `${activeTotal} active employee${activeTotal === 1 ? "" : "s"}`
+              : `${deactivatedTotal} deactivated employee${deactivatedTotal === 1 ? "" : "s"}`}
+            {roster === "active" && deactivatedTotal ? ` · ${deactivatedTotal} deactivated` : ""}
             {pendingCount
               ? ` · ${pendingCount} pending invite${pendingCount === 1 ? "" : "s"}`
               : ""}
           </p>
         </div>
-        {canInvite ? (
+        {canInvite && roster === "active" ? (
           <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
             Invite employee
@@ -780,15 +821,29 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </p>
       </div>
 
+      {directoryScope && directoryScope !== "ORGANIZATION" ? (
+        <div className="directory-scope-banner" role="status">
+          Showing{" "}
+          {directoryScope === "TEAM"
+            ? "your direct reports"
+            : directoryScope === "DEPARTMENT"
+              ? "people in your department"
+              : directoryScope === "SELF"
+                ? "only your profile"
+                : "a limited directory view"}{" "}
+          based on your access scope.
+        </div>
+      ) : null}
+
       {canInvite && inviteReady === false ? (
         <div className="struct-empty-panel">
           <h3>Finish Getting Started first</h3>
           <p>
-            Complete steps 1–3 in My Space (legal entity, departments, and access review) before
-            inviting anyone.
+            Complete steps 1–3 on Admin Overview (legal entity, departments, and access review)
+            before inviting anyone.
           </p>
-          <Link to={orgPath(orgSlug, "")}>
-            <Button type="button">Go to My Space</Button>
+          <Link to={orgPath(orgSlug, "overview")}>
+            <Button type="button">Go to Admin Overview</Button>
           </Link>
         </div>
       ) : null}
@@ -804,17 +859,112 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       ) : null}
 
       <section className="card people-directory">
+        <div className="people-roster-tabs" role="tablist" aria-label="Employee roster">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={roster === "active"}
+            className={`policy-tab${roster === "active" ? " is-active" : ""}`}
+            onClick={() => {
+              setPage(1);
+              setRoster("active");
+              setStatusFilter("");
+            }}
+          >
+            Active{activeTotal ? ` (${activeTotal})` : ""}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={roster === "deactivated"}
+            className={`policy-tab${roster === "deactivated" ? " is-active" : ""}`}
+            onClick={() => {
+              setPage(1);
+              setRoster("deactivated");
+              setStatusFilter("");
+            }}
+          >
+            Deactivated{deactivatedTotal ? ` (${deactivatedTotal})` : ""}
+          </button>
+        </div>
+        <div className="people-directory-toolbar">
+          <input
+            type="search"
+            placeholder="Search by name, email, or employee ID"
+            value={search}
+            onChange={(event) => {
+              setPage(1);
+              setSearch(event.target.value);
+            }}
+          />
+          <select
+            value={departmentFilter}
+            onChange={(event) => {
+              setPage(1);
+              setDepartmentFilter(event.target.value);
+            }}
+          >
+            <option value="">All departments</option>
+            {options?.departments.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={jobPositionFilter}
+            onChange={(event) => {
+              setPage(1);
+              setJobPositionFilter(event.target.value);
+            }}
+          >
+            <option value="">All positions</option>
+            {options?.jobPositions.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+          {roster === "active" ? (
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setPage(1);
+                setStatusFilter(event.target.value);
+              }}
+            >
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="on_leave">On leave</option>
+            </select>
+          ) : null}
+          <select
+            value={employmentTypeFilter}
+            onChange={(event) => {
+              setPage(1);
+              setEmploymentTypeFilter(event.target.value);
+            }}
+          >
+            <option value="">All employment types</option>
+            <option value="full_time">Full time</option>
+            <option value="part_time">Part time</option>
+            <option value="intern">Intern</option>
+            <option value="contract">Contract</option>
+          </select>
+        </div>
         {loading ? (
           <LoadingMark label="Loading people" />
         ) : !memberCount && !pendingCount ? (
           <div className="struct-empty-panel">
-            <h3>No employees yet</h3>
+            <h3>{roster === "deactivated" ? "No deactivated employees" : "No employees yet"}</h3>
             <p>
-              {canInvite && canOpenInvite
-                ? "Use Invite employee to add your first team member."
-                : "Complete setup steps, then invite your first employee."}
+              {roster === "deactivated"
+                ? "Offboarded employees appear here and are excluded from active headcount."
+                : canInvite && canOpenInvite
+                  ? "Use Invite employee to add your first team member."
+                  : "Complete setup steps, then invite your first employee."}
             </p>
-            {canInvite && canOpenInvite ? (
+            {roster === "active" && canInvite && canOpenInvite ? (
               <Button type="button" onClick={() => setInviteOpen(true)}>
                 <UserPlus size={16} strokeWidth={2.2} aria-hidden />
                 Invite employee
@@ -829,24 +979,97 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <h2>Employees</h2>
                   <span className="people-group-count">{memberCount}</span>
                 </div>
-                <ul className="people-grid">
-                  {people!.members.map((member) => (
-                    <PersonDirectoryCard
-                      key={member.id}
-                      orgSlug={orgSlug}
-                      href={`people/${member.id}`}
-                      firstName={member.firstName}
-                      lastName={member.lastName}
-                      email={member.email}
-                      avatarUrl={member.avatarUrl}
-                      employeeNumber={member.employeeNumber}
-                      roleName={member.roleName}
-                      department={member.department}
-                      designation={member.designation}
-                      employmentStatus={member.employmentStatus}
-                    />
-                  ))}
-                </ul>
+                <div className="data-table-wrap">
+                  <table className="data-table people-directory-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>ID</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Department</th>
+                        <th>Position</th>
+                        <th>Manager</th>
+                        <th>Status</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {people!.members.map((member) => (
+                        <tr key={member.id}>
+                          <td>
+                            <span className="people-table-name">
+                              <PersonAvatar
+                                firstName={member.firstName}
+                                lastName={member.lastName}
+                                email={member.email}
+                                avatarUrl={member.avatarUrl}
+                                size="sm"
+                              />
+                              {[member.firstName, member.lastName].filter(Boolean).join(" ") ||
+                                member.email}
+                            </span>
+                          </td>
+                          <td>{member.employeeNumber || "—"}</td>
+                          <td>{member.email}</td>
+                          <td>
+                            {member.phone ? (
+                              <SensitiveField
+                                compact
+                                fieldKey="phone"
+                                label="Phone"
+                                value={member.phone}
+                                masked={fieldIsMasked(member.maskedFields, "phone")}
+                                userId={member.id}
+                                canReveal={canRevealPhone}
+                              />
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td>{member.department || "—"}</td>
+                          <td>{member.jobPosition || member.roleName}</td>
+                          <td>{member.reportsTo?.name || "—"}</td>
+                          <td>
+                            {member.employmentStatus === "exited" ? (
+                              <span className="status-pill is-attention">Deactivated</span>
+                            ) : (
+                              member.employmentStatus.replace(/_/g, " ")
+                            )}
+                          </td>
+                          <td>
+                            <Link className="text-btn" to={orgPath(orgSlug, `people/${member.id}`)}>
+                              View
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {totalPages > 1 ? (
+                  <div className="people-pagination">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={page <= 1}
+                      onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span>
+                      Page {page} of {totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((current) => current + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -1005,10 +1228,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       value={departmentId}
                       onChange={(nextDept) => {
                         setDepartmentId(nextDept);
-                        const nextPosition = (options?.jobPositions || []).find(
+                        const nextRole = (options?.designations || []).find(
                           (row) => row.departmentId === nextDept,
                         );
-                        setJobPositionId(nextPosition?.id || "");
+                        setDesignationId(nextRole?.id || "");
                       }}
                       required
                       placeholder="Select department"
@@ -1022,18 +1245,20 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Job position</FieldLabel>
-                    <span className="field-help">Access comes from this position.</span>
+                    <FieldLabel required>Job role</FieldLabel>
+                    <span className="field-help">Access comes from this role.</span>
                     <Select
-                      value={jobPositionId}
-                      onChange={setJobPositionId}
+                      value={designationId}
+                      onChange={setDesignationId}
                       required
-                      placeholder="Select job position"
+                      placeholder="Select job role"
                       options={[
-                        { value: "", label: "Select job position" },
-                        ...positionsForDepartment.map((row) => ({
+                        { value: "", label: "Select job role" },
+                        ...rolesForDepartment.map((row) => ({
                           value: row.id,
-                          label: row.name,
+                          label: row.jobPosition?.name
+                            ? `${row.name} · ${row.jobPosition.name}`
+                            : row.name,
                         })),
                       ]}
                     />
