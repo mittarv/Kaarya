@@ -107,46 +107,54 @@ const consecutiveCompletedCount = (steps: Array<{ complete: boolean }>) => {
 };
 
 export const loadOrgSetupSignals = async (organizationId: string) => {
-  const [org, company, departmentCount, jobPositionCount, nonAdminMembers, nonAdminInvites] =
-    await Promise.all([
-      prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: {
-          onboardingComplete: true,
-          setupAccessReviewedAt: true,
-          legalName: true,
-          logoUrl: true,
-          country: true,
-          addressLine1: true,
-          addressLine2: true,
-          city: true,
-          postalCode: true,
+  const [
+    org,
+    company,
+    departmentCount,
+    jobPositionCount,
+    jobRoleCount,
+    nonAdminMembers,
+    nonAdminInvites,
+  ] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: {
+        onboardingComplete: true,
+        setupAccessReviewedAt: true,
+        legalName: true,
+        logoUrl: true,
+        country: true,
+        addressLine1: true,
+        addressLine2: true,
+        city: true,
+        postalCode: true,
+      },
+    }),
+    prisma.company.findFirst({
+      where: { organizationId, status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+      include: {
+        addresses: {
+          where: { addressType: "REGISTERED_OFFICE" },
+          take: 1,
         },
-      }),
-      prisma.company.findFirst({
-        where: { organizationId, status: "ACTIVE" },
-        orderBy: { createdAt: "asc" },
-        include: {
-          addresses: {
-            where: { addressType: "REGISTERED_OFFICE" },
-            take: 1,
-          },
-        },
-      }),
-      prisma.department.count({ where: { organizationId } }),
-      prisma.jobPosition.count({ where: { organizationId } }),
-      prisma.membership.count({
-        where: { organizationId, roleSlug: { not: "org_admin" } },
-      }),
-      prisma.invite.count({
-        where: {
-          organizationId,
-          roleSlug: { not: "org_admin" },
-          acceptedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.department.count({ where: { organizationId } }),
+    prisma.jobPosition.count({ where: { organizationId } }),
+    prisma.designation.count({ where: { organizationId } }),
+    prisma.membership.count({
+      where: { organizationId, roleSlug: { not: "org_admin" } },
+    }),
+    prisma.invite.count({
+      where: {
+        organizationId,
+        roleSlug: { not: "org_admin" },
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    }),
+  ]);
 
   const registeredOffice = company?.addresses[0] ?? null;
   const entityStatus = evaluateEntitySetup({
@@ -169,6 +177,7 @@ export const loadOrgSetupSignals = async (organizationId: string) => {
     entityMissingFields: entityStatus.missingFields,
     departmentCount,
     jobPositionCount,
+    jobRoleCount,
     accessReviewed: Boolean(org?.setupAccessReviewedAt),
     nonAdminOnboarded: nonAdminMembers + nonAdminInvites > 0,
   };
@@ -180,6 +189,7 @@ export const buildOrgSetupProgress = (signals: {
   entityMissingFields: string[];
   departmentCount: number;
   jobPositionCount: number;
+  jobRoleCount: number;
   accessReviewed: boolean;
   nonAdminOnboarded: boolean;
 }): OrgSetupProgress => {
@@ -207,10 +217,11 @@ export const buildOrgSetupProgress = (signals: {
     {
       id: "departments",
       order: 2,
-      title: "Create departments",
+      title: "Create departments and job roles",
       description:
-        "Add at least one team (for example HR or Engineering). Invites cannot start without a department.",
-      complete: signals.departmentCount > 0,
+        "Add at least one department, a job position under Structure, and a job role under Job roles. Invites need a role to assign.",
+      complete:
+        signals.departmentCount > 0 && signals.jobPositionCount > 0 && signals.jobRoleCount > 0,
       href: "/app/structure",
     },
     {
@@ -286,6 +297,7 @@ export const setupPriorInviteStepsComplete = (signals: {
   entityComplete: boolean;
   departmentCount: number;
   jobPositionCount: number;
+  jobRoleCount: number;
   accessReviewed: boolean;
 }) => {
   if (!signals.onboardingComplete) {
@@ -295,15 +307,21 @@ export const setupPriorInviteStepsComplete = (signals: {
     signals.entityComplete &&
     signals.departmentCount > 0 &&
     signals.jobPositionCount > 0 &&
+    signals.jobRoleCount > 0 &&
     signals.accessReviewed
   );
 };
 
 export const markOrgAccessReviewed = async (organizationId: string) => {
   const signals = await loadOrgSetupSignals(organizationId);
-  if (!signals.entityComplete || signals.departmentCount === 0 || signals.jobPositionCount === 0) {
+  if (
+    !signals.entityComplete ||
+    signals.departmentCount === 0 ||
+    signals.jobPositionCount === 0 ||
+    signals.jobRoleCount === 0
+  ) {
     throw new Error(
-      "Complete the legal entity, create a department, and add a job position before reviewing access.",
+      "Complete the legal entity, create a department, add a job position, and create at least one job role before reviewing access.",
     );
   }
   await prisma.organization.update({

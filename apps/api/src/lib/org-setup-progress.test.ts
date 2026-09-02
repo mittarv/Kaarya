@@ -48,6 +48,7 @@ describe("buildOrgSetupProgress", () => {
       entityMissingFields: [],
       departmentCount: 0,
       jobPositionCount: 0,
+      jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -62,6 +63,7 @@ describe("buildOrgSetupProgress", () => {
       entityMissingFields: [],
       departmentCount: 0,
       jobPositionCount: 0,
+      jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -82,6 +84,7 @@ describe("buildOrgSetupProgress", () => {
       entityMissingFields: [],
       departmentCount: 0,
       jobPositionCount: 0,
+      jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
@@ -98,6 +101,7 @@ describe("buildOrgSetupProgress", () => {
       entityMissingFields: [],
       departmentCount: 2,
       jobPositionCount: 1,
+      jobRoleCount: 1,
       accessReviewed: true,
       nonAdminOnboarded: true,
     });
@@ -105,13 +109,14 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.nextStep).toBeNull();
   });
 
-  it("requires entity, departments, job positions, and access review before invites", () => {
+  it("requires entity, departments, job positions, job roles, and access review before invites", () => {
     expect(
       setupPriorInviteStepsComplete({
         onboardingComplete: true,
         entityComplete: true,
         departmentCount: 1,
         jobPositionCount: 1,
+        jobRoleCount: 1,
         accessReviewed: true,
       }),
     ).toBe(true);
@@ -121,6 +126,7 @@ describe("buildOrgSetupProgress", () => {
         entityComplete: true,
         departmentCount: 0,
         jobPositionCount: 1,
+        jobRoleCount: 1,
         accessReviewed: true,
       }),
     ).toBe(false);
@@ -130,6 +136,17 @@ describe("buildOrgSetupProgress", () => {
         entityComplete: true,
         departmentCount: 1,
         jobPositionCount: 0,
+        jobRoleCount: 1,
+        accessReviewed: true,
+      }),
+    ).toBe(false);
+    expect(
+      setupPriorInviteStepsComplete({
+        onboardingComplete: true,
+        entityComplete: true,
+        departmentCount: 1,
+        jobPositionCount: 1,
+        jobRoleCount: 0,
         accessReviewed: true,
       }),
     ).toBe(false);
@@ -142,6 +159,7 @@ describe("buildOrgSetupProgress", () => {
       entityMissingFields: ["Company logo"],
       departmentCount: 2,
       jobPositionCount: 1,
+      jobRoleCount: 1,
       accessReviewed: true,
       nonAdminOnboarded: true,
     });
