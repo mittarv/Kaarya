@@ -1006,9 +1006,7 @@ employeesRouter.post(
   requireAuth,
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
-    const parsed = offboardBodySchema.safeParse(
-      normalizeEmployeeUpdateBody(req.body ?? {}),
-    );
+    const parsed = offboardBodySchema.safeParse(normalizeEmployeeUpdateBody(req.body ?? {}));
     if (!parsed.success) {
       res
         .status(400)

@@ -128,10 +128,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           maritalStatus: form.maritalStatus || null,
           personalEmail: fieldValue("personalEmail", "profile.personalEmail"),
           bloodGroup: form.bloodGroup || null,
-          emergencyContactName: fieldValue(
-            "emergencyContactName",
-            "profile.emergencyContactName",
-          ),
+          emergencyContactName: fieldValue("emergencyContactName", "profile.emergencyContactName"),
           emergencyContactPhone: fieldValue(
             "emergencyContactPhone",
             "profile.emergencyContactPhone",
@@ -739,14 +736,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   {sensitivityPolicies
                     .filter((row) => row.custom)
                     .map((row) => {
-                      const slug = row.key.replace(/^custom\./, "");
-                      const formKey = `custom:${slug}`;
+                      const fieldSlug = row.key.replace(/^custom\./, "");
+                      const formKey = `custom:${fieldSlug}`;
                       return (
                         <SensitiveField
                           key={row.key}
                           fieldKey={row.key}
                           label={row.label}
-                          value={form[formKey] ?? person.customFields?.[slug] ?? ""}
+                          value={form[formKey] ?? person.customFields?.[fieldSlug] ?? ""}
                           masked={fieldIsMasked(masked, row.key)}
                           userId={person.id}
                           canReveal={canReveal}
@@ -914,7 +911,7 @@ function toDateOnly(value: string | null | undefined) {
   if (value === undefined) {
     return undefined;
   }
-  if (value == null || !value.trim()) {
+  if (value === null || !value.trim()) {
     return null;
   }
   const trimmed = value.trim();
