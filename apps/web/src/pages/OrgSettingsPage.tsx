@@ -4,17 +4,12 @@ import { patchStoredOrg } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme, type ColorScheme } from "../lib/colors";
 import { useColorCatalog } from "../lib/catalog";
-import {
-  applyThemePreference,
-  readThemePreference,
-  THEME_OPTIONS,
-  type ThemePreference,
-} from "../lib/theme";
 import type { Organization } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import ColorPalette from "../ui/ColorPalette";
 import OrgFieldSensitivityPanel from "../ui/OrgFieldSensitivityPanel";
+import SettingsFold from "../ui/SettingsFold";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
@@ -41,7 +36,6 @@ export default function OrgSettingsPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const { catalog, presets, error: catalogError } = useColorCatalog();
-  const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference());
   const [colors, setColors] = useState<Record<string, string>>(() =>
     schemeToPicked(organization.colorScheme),
   );
@@ -56,12 +50,6 @@ export default function OrgSettingsPage({
   useEffect(() => {
     setColors(schemeToPicked(organization.colorScheme));
   }, [organization.id, baseline]);
-
-  const onThemeChange = (next: ThemePreference) => {
-    setTheme(next);
-    applyThemePreference(next);
-    showSuccess("Theme updated.");
-  };
 
   const onSaveColors = async () => {
     setSaving(true);
@@ -94,39 +82,13 @@ export default function OrgSettingsPage({
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Settings</h1>
-        <p className="lede">
-          Appearance for this device, and the organization color scheme used across the workspace.
-        </p>
+        <p className="lede">Organization palette and field-sensitivity rules used across HRMS.</p>
       </header>
 
-      <section className="card">
-        <h2>Theme</h2>
-        <p className="hint">Applies on this browser only. Light is the default appearance.</p>
-        <div className="theme-choice-row" role="radiogroup" aria-label="Theme">
-          {THEME_OPTIONS.map((option) => (
-            <label
-              key={option.id}
-              className={`theme-choice ${theme === option.id ? "is-active" : ""}`}
-            >
-              <input
-                type="radio"
-                name="theme"
-                value={option.id}
-                checked={theme === option.id}
-                onChange={() => onThemeChange(option.id)}
-              />
-              <strong>{option.label}</strong>
-              <span>{option.hint}</span>
-            </label>
-          ))}
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>Organization colors</h2>
-        <p className="hint">
-          Brand palette for this organization. Changes apply for everyone here.
-        </p>
+      <SettingsFold
+        title="Brand colors"
+        hint="Choose a palette for this organization. Changes apply for everyone here."
+      >
         {catalogError ? <p className="error">{catalogError}</p> : null}
         {catalog.length ? (
           <ColorPalette
@@ -148,10 +110,10 @@ export default function OrgSettingsPage({
             disabled={!dirty || saving}
             onClick={() => void onSaveColors()}
           >
-            {saving ? "Saving…" : "Save colors"}
+            {saving ? "Saving…" : "Save changes"}
           </Button>
         </div>
-      </section>
+      </SettingsFold>
 
       {permissions.includes("people.read") ? (
         <OrgFieldSensitivityPanel canManage={permissions.includes("sensitivity.manage")} />

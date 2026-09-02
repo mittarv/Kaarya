@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { buildColorScheme, COLOR_PRESETS } from "../../lib/colors.js";
+import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { slugify } from "../../lib/crypto.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { hashPassword } from "../../lib/password.js";
@@ -90,9 +90,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
   }
 
   const passwordHash = await hashPassword(password);
-  const colorScheme = buildColorScheme(
-    COLOR_PRESETS[0]?.values ?? { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" },
-  );
+  const colorScheme = buildColorScheme(DEFAULT_ORG_COLORS);
   const modules = resolveEnabledModules();
 
   try {

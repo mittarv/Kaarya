@@ -346,8 +346,9 @@ export default function OrgJobRolesPage({
       {options &&
       options.departments.length > 0 &&
       totalRoles > 0 &&
-      (!searching || filtered.length > 0)
-        ? options.departments
+      (!searching || filtered.length > 0) ? (
+        <div className="struct-card-grid">
+          {options.departments
             .filter((department) => {
               if (!searching) {
                 return true;
@@ -486,8 +487,9 @@ export default function OrgJobRolesPage({
                   ) : null}
                 </section>
               );
-            })
-        : null}
+            })}
+        </div>
+      ) : null}
 
       {orphanRoles.length ? (
         <section className="struct-accordion">

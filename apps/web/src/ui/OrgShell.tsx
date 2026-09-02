@@ -9,11 +9,12 @@ import {
   ClipboardList,
   Clock3,
   Fingerprint,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
-  Settings2,
+  Settings,
   Shield,
   Sun,
   UserRound,
@@ -67,6 +68,7 @@ const SHORT_NAMES: Record<string, string> = {
   company_profile: "Company",
   audit_trail: "Audit",
   org_settings: "Settings",
+  admin_overview: "Overview",
   my_space: "My Space",
   my_space_home: "My Space",
   my_profile: "Profile settings",
@@ -76,12 +78,13 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   my_space: LayoutDashboard,
   my_space_home: LayoutDashboard,
   my_profile: UserRound,
+  admin_overview: Gauge,
   company_profile: Building2,
   people_directory: Users,
   org_structure: ClipboardList,
   access_permissions: Shield,
   audit_trail: Fingerprint,
-  org_settings: Settings2,
+  org_settings: Settings,
   leave_management: CalendarDays,
   knowledge_base: BookOpen,
   team_attendance: Clock3,
@@ -93,7 +96,8 @@ const ADMIN_IDS = new Set(["company_profile", "access_permissions", "audit_trail
 const iconFor = (id: string, to: string): LucideIcon => {
   if (ICON_BY_ID[id]) return ICON_BY_ID[id];
   if (to.includes("profile")) return UserRound;
-  if (to.includes("settings")) return Settings2;
+  if (to.includes("settings")) return Settings;
+  if (to.includes("overview")) return Gauge;
   if (to.includes("people")) return Users;
   if (to.includes("company")) return Building2;
   if (to.includes("access")) return Shield;
@@ -194,7 +198,13 @@ export default function OrgShell({
   const groups = useMemo(() => {
     const rest = links.filter((item) => !isSettingsLink(item));
     const space = rest.filter((item) => item.group === "space");
-    const work = rest.filter((item) => item.group === "work");
+    const work = rest
+      .filter((item) => item.group === "work")
+      .sort((a, b) => {
+        const score = (item: typeof a) =>
+          item.id === "admin_overview" || item.to.includes("/overview") ? 1 : 0;
+        return score(b) - score(a);
+      });
     const admin = rest.filter((item) => item.group === "admin");
     return [
       { id: "space", label: null as string | null, items: space },
@@ -238,7 +248,7 @@ export default function OrgShell({
     applyThemePreference(next);
   };
 
-  const ThemeGlyph = themeResolved === "dark" ? Moon : Sun;
+  const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
   const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
 
@@ -301,27 +311,25 @@ export default function OrgShell({
             <strong title={orgName}>{orgName}</strong>
             <span>Mitt Arv HRMS</span>
           </div>
-          <div className="workspace-brand-end">
-            <button
-              type="button"
-              className="workspace-collapse-btn"
-              aria-pressed={sidebarCollapsed}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              onClick={toggleSidebar}
-            >
-              <CollapseGlyph size={20} strokeWidth={2.25} />
-            </button>
-            <button
-              type="button"
-              className="workspace-icon-btn workspace-sidebar-close"
-              aria-label="Close navigation"
-              onClick={() => setMobileOpen(false)}
-            >
-              <X size={16} strokeWidth={2.2} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="workspace-icon-btn workspace-sidebar-close"
+            aria-label="Close navigation"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X size={16} strokeWidth={2.2} />
+          </button>
         </div>
+        <button
+          type="button"
+          className="workspace-collapse-btn"
+          aria-pressed={sidebarCollapsed}
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={toggleSidebar}
+        >
+          <CollapseGlyph size={16} strokeWidth={2.3} />
+        </button>
 
         <nav className="workspace-nav">
           {groups.map((group) => (
@@ -351,20 +359,17 @@ export default function OrgShell({
           </div>
 
           <div className="workspace-topbar-actions">
-            <div className="workspace-theme">
-              <button
-                type="button"
-                className="workspace-icon-btn"
-                aria-label={
-                  themeResolved === "dark" ? "Switch to light theme" : "Switch to dark theme"
-                }
-                title={themeResolved === "dark" ? "Light" : "Dark"}
-                onClick={toggleTheme}
-              >
-                <ThemeGlyph size={16} />
-              </button>
-              {/* Hover Light/Dark dropdown removed — click the button to toggle. */}
-            </div>
+            <button
+              type="button"
+              className="workspace-icon-btn"
+              aria-label={
+                themeResolved === "dark" ? "Switch to light theme" : "Switch to dark theme"
+              }
+              title={themeResolved === "dark" ? "Light" : "Dark"}
+              onClick={toggleTheme}
+            >
+              <ThemeGlyph size={16} />
+            </button>
             <div className="workspace-account">
               <button
                 type="button"

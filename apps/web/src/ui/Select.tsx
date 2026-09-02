@@ -10,6 +10,7 @@ type Props = {
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  compact?: boolean;
   id?: string;
   name?: string;
   className?: string;
@@ -22,6 +23,7 @@ export default function Select({
   placeholder = "Select",
   disabled = false,
   required = false,
+  compact = false,
   id,
   name,
   className,
@@ -31,11 +33,26 @@ export default function Select({
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
     [options, value],
   );
+
+  const searchable = options.length > 12;
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return options;
+    return options.filter(
+      (option) =>
+        option.label.toLowerCase().includes(term) || option.value.toLowerCase().includes(term),
+    );
+  }, [options, query]);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +78,10 @@ export default function Select({
   };
 
   return (
-    <div className={`custom-select${open ? " is-open" : ""}`} ref={rootRef}>
+    <div
+      className={`custom-select${open ? " is-open" : ""}${compact ? " is-compact" : ""}`}
+      ref={rootRef}
+    >
       <input
         className="sr-only"
         id={fieldId}
@@ -87,23 +107,47 @@ export default function Select({
         <span className={selected?.value ? "" : "is-placeholder"}>
           {selected?.label || placeholder}
         </span>
-        <ChevronDown size={16} strokeWidth={2.2} aria-hidden />
+        <span className="custom-select-chevron" aria-hidden>
+          <ChevronDown size={16} strokeWidth={2.2} />
+        </span>
       </button>
       {open ? (
         <ul className="custom-select-menu" role="listbox" id={listId} aria-labelledby={fieldId}>
-          {options.map((option) => (
-            <li key={option.value || "empty"}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={option.value === value}
-                className={option.value === value ? "is-on" : ""}
-                onClick={() => pick(option.value)}
-              >
-                {option.label}
+          {searchable ? (
+            <li>
+              <input
+                className="custom-select-search"
+                type="search"
+                value={query}
+                placeholder="Search"
+                aria-label="Search options"
+                onChange={(event) => setQuery(event.target.value)}
+                onMouseDown={(event) => event.stopPropagation()}
+                autoFocus
+              />
+            </li>
+          ) : null}
+          {visible.length ? (
+            visible.map((option) => (
+              <li key={option.value || "empty"}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  className={option.value === value ? "is-on" : ""}
+                  onClick={() => pick(option.value)}
+                >
+                  {option.label}
+                </button>
+              </li>
+            ))
+          ) : (
+            <li>
+              <button type="button" disabled>
+                No matches
               </button>
             </li>
-          ))}
+          )}
         </ul>
       ) : null}
     </div>

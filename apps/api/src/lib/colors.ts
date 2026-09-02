@@ -28,36 +28,108 @@ export const MAX_PICKED_COLORS = 4;
 
 export const COLOR_PRESETS: { id: string; name: string; values: Record<string, string> }[] = [
   {
-    id: "slate",
-    name: "Slate",
-    values: { primary: "#0f172a", secondary: "#2563eb", accent: "#38bdf8" },
+    id: "arctic-blue",
+    name: "Arctic Blue",
+    values: {
+      primary: "#245a73",
+      secondary: "#dceaf2",
+      accent: "#245a73",
+      surface: "#f7fafc",
+    },
   },
   {
-    id: "blue",
-    name: "Blue",
-    values: { primary: "#1d4ed8", secondary: "#0284c7", accent: "#38bdf8" },
+    id: "soft-indigo",
+    name: "Soft Indigo",
+    values: {
+      primary: "#4a568a",
+      secondary: "#e0e4f5",
+      accent: "#4a568a",
+      surface: "#f8f9fd",
+    },
   },
   {
-    id: "indigo",
-    name: "Indigo",
-    values: { primary: "#4f46e5", secondary: "#6366f1", accent: "#22d3ee" },
+    id: "cool-mint",
+    name: "Cool Mint",
+    values: {
+      primary: "#287067",
+      secondary: "#d9ece7",
+      accent: "#287067",
+      surface: "#f5faf8",
+    },
   },
   {
-    id: "violet",
-    name: "Violet",
-    values: { primary: "#6d28d9", secondary: "#7c3aed", accent: "#c084fc" },
+    id: "cloud-blue",
+    name: "Cloud Blue",
+    values: {
+      primary: "#35658a",
+      secondary: "#dceaf7",
+      accent: "#35658a",
+      surface: "#fafcff",
+    },
   },
   {
-    id: "teal",
-    name: "Teal",
-    values: { primary: "#0f766e", secondary: "#0ea5e9", accent: "#2dd4bf" },
+    id: "pale-sage",
+    name: "Pale Sage",
+    values: {
+      primary: "#4f6854",
+      secondary: "#dde8da",
+      accent: "#4f6854",
+      surface: "#f8faf7",
+    },
   },
   {
-    id: "green",
-    name: "Green",
-    values: { primary: "#047857", secondary: "#16a34a", accent: "#86efac" },
+    id: "midnight-blue",
+    name: "Midnight Blue",
+    values: {
+      primary: "#172f3d",
+      secondary: "#bfd5e2",
+      accent: "#172f3d",
+      surface: "#f5f8fa",
+    },
+  },
+  {
+    id: "slate-ice",
+    name: "Slate & Ice",
+    values: {
+      primary: "#263a44",
+      secondary: "#cbd7dd",
+      accent: "#263a44",
+      surface: "#f6f8f9",
+    },
+  },
+  {
+    id: "indigo-night",
+    name: "Indigo Night",
+    values: {
+      primary: "#252b52",
+      secondary: "#cdd3eb",
+      accent: "#252b52",
+      surface: "#f7f8fc",
+    },
+  },
+  {
+    id: "deep-teal",
+    name: "Deep Teal",
+    values: {
+      primary: "#163f3d",
+      secondary: "#c6deda",
+      accent: "#163f3d",
+      surface: "#f4f9f8",
+    },
+  },
+  {
+    id: "graphite-ocean",
+    name: "Graphite Ocean",
+    values: {
+      primary: "#1d3544",
+      secondary: "#c8d8e1",
+      accent: "#1d3544",
+      surface: "#f7f9fa",
+    },
   },
 ];
+
+export const DEFAULT_ORG_COLORS = COLOR_PRESETS[0].values;
 
 const HEX = /^#([0-9a-fA-F]{6})$/;
 

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
-import { buildColorScheme } from "../../lib/colors.js";
+import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { prisma } from "../../lib/prisma.js";
 import { hashPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
@@ -68,11 +68,7 @@ setupRouter.post("/complete", async (req, res) => {
         lastName: lastName.trim(),
         phone: phone?.trim() || null,
         isPlatformSuperadmin: true,
-        colorScheme: buildColorScheme({
-          primary: "#0f766e",
-          secondary: "#0284c7",
-          accent: "#36d399",
-        }),
+        colorScheme: buildColorScheme(DEFAULT_ORG_COLORS),
       },
     });
 

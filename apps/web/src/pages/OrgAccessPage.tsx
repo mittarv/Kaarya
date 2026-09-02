@@ -630,7 +630,7 @@ export default function OrgAccessPage({
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Access</h1>
-        <p className="lede">
+        <p className="lede is-single-line">
           Configure what <strong>Admin</strong> can open, and set access for each{" "}
           <strong>job role</strong> under Structure. Invited people get permissions from their role
           — not a separate Employee role.

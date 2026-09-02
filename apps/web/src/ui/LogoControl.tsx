@@ -8,6 +8,8 @@ type Props = {
   error?: string;
   hint?: string;
   emptyLabel?: string;
+  caption?: string;
+  showUpdateAction?: boolean;
   viewTitle?: string;
   variant?: "logo" | "photo";
   onPicked: (file: File) => void;
@@ -22,6 +24,8 @@ export default function LogoControl({
   error,
   hint = "PNG · JPEG · WebP · SVG · max 1.5 MB",
   emptyLabel,
+  caption,
+  showUpdateAction = false,
   viewTitle,
   variant = "logo",
   onPicked,
@@ -122,6 +126,12 @@ export default function LogoControl({
           </span>
         )}
       </button>
+      {caption ? <span className="logo-caption">{caption}</span> : null}
+      {showUpdateAction && !readOnly ? (
+        <button type="button" className="text-btn logo-update-link" onClick={openFilePicker}>
+          {hasLogo ? "Update logo" : "Add logo"}
+        </button>
+      ) : null}
 
       {menuOpen && hasLogo && !readOnly ? (
         <div className="logo-menu" role="menu" id={menuId}>

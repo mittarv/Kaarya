@@ -5,8 +5,8 @@ export type ThemePreference = "light" | "dark";
 const STORAGE_KEY = "hrms_theme";
 
 export const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; hint: string }> = [
-  { id: "light", label: "Light", hint: "Bright and easy to read." },
-  { id: "dark", label: "Dark", hint: "Low glare for night use." },
+  { id: "light", label: "Light", hint: "Bright workspace for daytime use." },
+  { id: "dark", label: "Dark", hint: "Lower glare for evening work." },
 ];
 
 export const readThemePreference = (): ThemePreference => {

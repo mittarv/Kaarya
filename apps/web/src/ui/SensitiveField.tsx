@@ -4,6 +4,9 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
 
+const shownValue = (locked: boolean, revealed: boolean, displayValue: string, value: string) =>
+  locked || revealed ? displayValue : value;
+
 type Props = {
   fieldKey: string;
   label: string;
@@ -96,11 +99,16 @@ export default function SensitiveField({
 
   const actionButtons =
     isLocked && canReveal ? (
-      <Button
+      <button
         type="button"
-        variant="ghost"
         className="sensitive-reveal-btn"
-        onClick={startReveal}
+        aria-label="Reveal"
+        title="Reveal"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          startReveal();
+        }}
         disabled={busy}
       >
         {busy ? (
@@ -108,25 +116,28 @@ export default function SensitiveField({
         ) : (
           <Eye size={14} aria-hidden />
         )}
-        Reveal
-      </Button>
+      </button>
     ) : revealed && masked ? (
-      <Button
+      <button
         type="button"
-        variant="ghost"
         className="sensitive-reveal-btn"
-        onClick={hideValue}
+        aria-label="Hide"
+        title="Hide"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          hideValue();
+        }}
         disabled={busy}
       >
         <EyeOff size={14} aria-hidden />
-        Hide
-      </Button>
+      </button>
     ) : null;
 
   if (compact) {
     return (
       <span className="sensitive-field-compact">
-        <span>{isLocked ? displayValue : value || "—"}</span>
+        <span>{shownValue(isLocked, revealed, displayValue, value) || "—"}</span>
         {actionButtons}
         {reasonOpen ? (
           <RevealReasonForm
@@ -150,7 +161,7 @@ export default function SensitiveField({
         <span className="sensitive-field-label">{label}</span>
         <div className="sensitive-field-row">
           <div className="sensitive-field-input">
-            {children(isLocked ? displayValue : value, editable)}
+            {children(shownValue(isLocked, revealed, displayValue, value), editable)}
           </div>
           {actionButtons}
         </div>
@@ -176,7 +187,7 @@ export default function SensitiveField({
       <div className="sensitive-field-row">
         <input
           className="sensitive-field-input"
-          value={isLocked ? displayValue : value}
+          value={shownValue(isLocked, revealed, displayValue, value)}
           disabled={!editable}
           readOnly={isLocked}
           aria-label={label}

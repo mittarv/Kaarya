@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "./prisma.js";
-import { COUNTRY_SEEDS, countryByCode, type CountryDef } from "./countries.js";
+import { COUNTRY_SEEDS, type CountryDef } from "./countries.js";
 
 export type CountryDto = {
   code: string;
@@ -7,6 +7,7 @@ export type CountryDto = {
   currencyCode: string;
   defaultTimezone: string;
   timezones: string[];
+  dialCode: string | null;
   states: Array<{ code: string; name: string }>;
   postalLabel: string;
   postalHint: string | null;
@@ -24,6 +25,7 @@ const toDto = (country: CountryDef): CountryDto => ({
   currencyCode: country.currencyCode,
   defaultTimezone: country.defaultTimezone,
   timezones: country.timezones,
+  dialCode: country.dialCode ?? null,
   states: country.states ?? [],
   postalLabel: country.postalLabel,
   postalHint: country.postalHint ?? null,
@@ -57,30 +59,26 @@ export const seedCountries = async (): Promise<CountryDto[]> => {
   return listCountries();
 };
 
-/** Read the country catalog. Relies on migrations + seed — does not mutate schema. */
+/** Read the country catalog. Seeded rows overlay the in-code catalog so new countries appear without re-seed. */
 export const listCountries = async (): Promise<CountryDto[]> => {
   const rows = await prisma.country.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
+  const dbByCode = new Map(rows.map((row) => [row.code, row]));
 
-  if (rows.length === 0) {
-    return COUNTRY_SEEDS.map(toDto);
-  }
-
-  return rows.map((row) => {
-    const meta = countryByCode(row.code);
+  return COUNTRY_SEEDS.map((country) => {
+    const row = dbByCode.get(country.code);
+    const base = toDto(country);
+    if (!row) return base;
+    const zones = asTimezones(row.timezones);
     return {
-      code: row.code,
+      ...base,
       name: row.name,
       currencyCode: row.currencyCode,
       defaultTimezone: row.defaultTimezone,
-      timezones: asTimezones(row.timezones),
-      states: meta?.states ?? [],
-      postalLabel: meta?.postalLabel ?? "ZIP/Postal code",
-      postalHint: meta?.postalHint ?? null,
-      postalPattern: meta?.postalPattern ?? null,
+      timezones: zones.length ? zones : country.timezones,
     };
-  });
+  }).toSorted((left, right) => left.name.localeCompare(right.name));
 };
 
 export const isIndiaCountry = (country: string | null | undefined): boolean => {

@@ -424,7 +424,11 @@ export default function OrgDepartmentsPage({
                       {row.status === "inactive" ? "Inactive" : "Active"}
                     </span>
                   </td>
-                  {showCompany ? <td>{row.company?.name || "—"}</td> : null}
+                  {showCompany ? (
+                    <td className={row.company?.name ? undefined : "is-empty-cell"}>
+                      {row.company?.name || "—"}
+                    </td>
+                  ) : null}
                   {canManage ? (
                     <td>
                       <div className="row-actions">

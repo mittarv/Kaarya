@@ -1,8 +1,10 @@
+import { CalendarOff, Clock3, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { HolidayCalendar, LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import CountrySelect from "../ui/CountrySelect";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -341,8 +343,8 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         <p className="eyebrow">Operations</p>
         <h1>Attendance &amp; leave policies</h1>
         <p className="lede">
-          Configure leave types, holiday calendars, and shift types. Leave requests and attendance
-          tracking will use these rules later.
+          Leave types, holiday calendars, and shift types used when people request time off and
+          record attendance.
         </p>
       </header>
 
@@ -363,20 +365,24 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       {tab === "leave" ? (
         <section className="card">
-          <div className="god-section-head">
-            <h2>Leave types</h2>
-            {canEdit ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setLeaveForm(emptyLeave());
-                  setEditingLeaveId(null);
-                  setLeaveModal(true);
-                }}
-              >
-                Add leave type
-              </Button>
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Leave types</h2>
+            </div>
+            {canEdit && leaveTypes.length ? (
+              <div className="section-head-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setLeaveForm(emptyLeave());
+                    setEditingLeaveId(null);
+                    setLeaveModal(true);
+                  }}
+                >
+                  Add leave type
+                </Button>
+              </div>
             ) : null}
           </div>
           {leaveTypes.length ? (
@@ -445,10 +451,21 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             </div>
           ) : (
             <div className="struct-empty-panel">
+              <CalendarOff size={28} strokeWidth={1.6} aria-hidden />
               <h3>No leave types yet</h3>
-              <p>Add paid or unpaid leave types with annual allowances.</p>
+              <p>
+                Add paid or unpaid leave types with annual allowances to start managing employee
+                time off.
+              </p>
               {canEdit ? (
-                <Button type="button" onClick={() => setLeaveModal(true)}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setLeaveForm(emptyLeave());
+                    setEditingLeaveId(null);
+                    setLeaveModal(true);
+                  }}
+                >
                   Add leave type
                 </Button>
               ) : null}
@@ -459,19 +476,23 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       {tab === "holidays" ? (
         <section className="card">
-          <div className="god-section-head">
-            <h2>Holiday calendars</h2>
-            {canEdit ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setCalendarForm(emptyCalendar());
-                  setCalendarModal(true);
-                }}
-              >
-                Add calendar
-              </Button>
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Holiday calendars</h2>
+            </div>
+            {canEdit && calendars.length ? (
+              <div className="section-head-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setCalendarForm(emptyCalendar());
+                    setCalendarModal(true);
+                  }}
+                >
+                  Add calendar
+                </Button>
+              </div>
             ) : null}
           </div>
           {calendars.length ? (
@@ -538,10 +559,17 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             ))
           ) : (
             <div className="struct-empty-panel">
+              <Sun size={28} strokeWidth={1.6} aria-hidden />
               <h3>No holiday calendars yet</h3>
-              <p>Create a calendar for each year or region.</p>
+              <p>Create a calendar for each year or region so public holidays are shared.</p>
               {canEdit ? (
-                <Button type="button" onClick={() => setCalendarModal(true)}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setCalendarForm(emptyCalendar());
+                    setCalendarModal(true);
+                  }}
+                >
                   Add calendar
                 </Button>
               ) : null}
@@ -552,19 +580,23 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       {tab === "shifts" ? (
         <section className="card">
-          <div className="god-section-head">
-            <h2>Shift types</h2>
-            {canEdit ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setShiftForm(emptyShift());
-                  setShiftModal(true);
-                }}
-              >
-                Add shift
-              </Button>
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Shift types</h2>
+            </div>
+            {canEdit && shifts.length ? (
+              <div className="section-head-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShiftForm(emptyShift());
+                    setShiftModal(true);
+                  }}
+                >
+                  Add shift
+                </Button>
+              </div>
             ) : null}
           </div>
           {shifts.length ? (
@@ -619,10 +651,17 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             </div>
           ) : (
             <div className="struct-empty-panel">
+              <Clock3 size={28} strokeWidth={1.6} aria-hidden />
               <h3>No shift types yet</h3>
-              <p>Define standard working hours and break times.</p>
+              <p>Define standard working hours and break times for attendance.</p>
               {canEdit ? (
-                <Button type="button" onClick={() => setShiftModal(true)}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setShiftForm(emptyShift());
+                    setShiftModal(true);
+                  }}
+                >
                   Add shift
                 </Button>
               ) : null}
@@ -765,11 +804,9 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           </label>
           <label>
             Country / region
-            <input
+            <CountrySelect
               value={calendarForm.country}
-              onChange={(event) =>
-                setCalendarForm((current) => ({ ...current, country: event.target.value }))
-              }
+              onChange={(next) => setCalendarForm((current) => ({ ...current, country: next }))}
               placeholder="Optional"
             />
           </label>

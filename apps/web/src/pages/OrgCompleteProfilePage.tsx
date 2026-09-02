@@ -12,6 +12,7 @@ import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
+import CountrySelect from "../ui/CountrySelect";
 
 type SelfProfile = {
   firstName: string;
@@ -247,9 +248,9 @@ export default function OrgCompleteProfilePage() {
           </label>
           <label>
             <FieldLabel required>Country</FieldLabel>
-            <input
+            <CountrySelect
               value={form.country || ""}
-              onChange={(e) => set("country", e.target.value)}
+              onChange={(next) => set("country", next)}
               required
             />
           </label>

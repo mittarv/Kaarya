@@ -4,6 +4,9 @@ export type CountryOption = {
   currencyCode: string;
   defaultTimezone: string;
   timezones: string[];
+  dialCode?: string | null;
+  postalLabel?: string;
+  postalHint?: string | null;
 };
 
 /** E.164 country calling codes for phone placeholders / prefixes. */
@@ -166,6 +169,7 @@ export const dialCodeForCountry = (
 ): string | null => {
   const match = findCountryOption(countries, value);
   if (!match) return null;
+  if (match.dialCode) return match.dialCode;
   return COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
 };
 
