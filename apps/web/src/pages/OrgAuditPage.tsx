@@ -119,7 +119,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   };
 
   return (
-    <div className="org-stack">
+    <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Audit Trail</h1>
@@ -130,8 +130,8 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       </header>
 
       {canManage ? (
-        <section className="card">
-          <div className="section-head">
+        <section className="card card-compact">
+          <div className="section-head section-head-tight">
             <div className="section-head-copy">
               <h2>Retention</h2>
               <p className="hint">Changing retention is itself audited.</p>

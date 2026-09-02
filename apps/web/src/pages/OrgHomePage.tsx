@@ -1,5 +1,5 @@
 import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
@@ -20,10 +20,7 @@ import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
 import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
-import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
-import OrgJobPositionsPage from "./OrgJobPositionsPage";
-import OrgJobRolesPage from "./OrgJobRolesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
@@ -31,6 +28,10 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
 import { personDisplayName } from "../lib/display-name";
+
+const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
+const OrgJobPositionsPage = lazy(() => import("./OrgJobPositionsPage"));
+const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -329,60 +330,69 @@ function StructureTab({ permissions }: { permissions: string[] }) {
   };
 
   return (
-    <section className="card">
-      <div className="god-section-head">
-        <h2>Organization structure</h2>
-        <p className="hint">
-          {pane === "departments"
-            ? "Teams and reporting groups in your organization."
-            : pane === "positions"
-              ? "Optional job levels or positions within a department (e.g. Senior, Lead)."
-              : "Job titles assigned to people — separate from system access under Administration → Access."}
+    <div className="org-stack org-stack-compact">
+      <header className="app-hero">
+        <p className="eyebrow">Operations</p>
+        <h1>Organization structure</h1>
+        <p className="lede">
+          Departments, optional job positions, and job roles used when assigning people in your
+          organization.
         </p>
-      </div>
-      <div className="struct-tabs" role="tablist">
+      </header>
+
+      <div className="policy-tabs" role="tablist" aria-label="Structure sections">
         <button
           type="button"
-          className={pane === "departments" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "departments"}
+          className={`policy-tab${pane === "departments" ? " is-active" : ""}`}
           onClick={() => switchPane("departments")}
         >
           Departments
         </button>
         <button
           type="button"
-          className={pane === "positions" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "positions"}
+          className={`policy-tab${pane === "positions" ? " is-active" : ""}`}
           onClick={() => switchPane("positions")}
         >
           Job positions
         </button>
         <button
           type="button"
-          className={pane === "roles" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "roles"}
+          className={`policy-tab${pane === "roles" ? " is-active" : ""}`}
           onClick={() => switchPane("roles")}
         >
           Job roles
         </button>
       </div>
 
-      {pane === "departments" ? (
-        <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-      ) : null}
-      {pane === "positions" ? (
-        <OrgJobPositionsPage
-          permissions={permissions}
-          onConfigureDepartments={() => switchPane("departments")}
-          onChanged={notifyOrgDataChanged}
-        />
-      ) : null}
-      {pane === "roles" ? (
-        <OrgJobRolesPage
-          permissions={permissions}
-          onConfigureDepartments={() => switchPane("departments")}
-          onConfigurePositions={() => switchPane("positions")}
-          onChanged={notifyOrgDataChanged}
-        />
-      ) : null}
-    </section>
+      <section className="card card-compact">
+        <Suspense fallback={<LoadingMark label="Loading structure" />}>
+          {pane === "departments" ? (
+            <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+          {pane === "positions" ? (
+            <OrgJobPositionsPage
+              permissions={permissions}
+              onConfigureDepartments={() => switchPane("departments")}
+              onChanged={notifyOrgDataChanged}
+            />
+          ) : null}
+          {pane === "roles" ? (
+            <OrgJobRolesPage
+              permissions={permissions}
+              onConfigureDepartments={() => switchPane("departments")}
+              onConfigurePositions={() => switchPane("positions")}
+              onChanged={notifyOrgDataChanged}
+            />
+          ) : null}
+        </Suspense>
+      </section>
+    </div>
   );
 }
 
