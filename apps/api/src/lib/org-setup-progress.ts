@@ -95,6 +95,37 @@ export const evaluateEntitySetup = (input: {
 const hasOrgRegisteredOffice = (org: OrgAddressFields | null | undefined) =>
   Boolean(org?.country?.trim() && org?.addressLine1?.trim());
 
+const departmentStepCopy = (signals: {
+  departmentCount: number;
+  jobPositionCount: number;
+  jobRoleCount: number;
+}) => {
+  if (signals.departmentCount === 0) {
+    return {
+      title: "Create departments",
+      description: "Add at least one department under Structure.",
+    };
+  }
+  if (signals.jobPositionCount === 0) {
+    return {
+      title: "Add job positions",
+      description:
+        "Add a job position under Structure. Roles sit on a position within a department.",
+    };
+  }
+  if (signals.jobRoleCount === 0) {
+    return {
+      title: "Create job roles",
+      description: "Add at least one job role. Invites need a role to assign.",
+    };
+  }
+  return {
+    title: "Create departments and job roles",
+    description:
+      "Add at least one department, a job position under Structure, and a job role under Job roles.",
+  };
+};
+
 const consecutiveCompletedCount = (steps: Array<{ complete: boolean }>) => {
   let count = 0;
   for (const step of steps) {
@@ -217,9 +248,7 @@ export const buildOrgSetupProgress = (signals: {
     {
       id: "departments",
       order: 2,
-      title: "Create departments and job roles",
-      description:
-        "Add at least one department, a job position under Structure, and a job role under Job roles. Invites need a role to assign.",
+      ...departmentStepCopy(signals),
       complete:
         signals.departmentCount > 0 && signals.jobPositionCount > 0 && signals.jobRoleCount > 0,
       href: "/app/structure",

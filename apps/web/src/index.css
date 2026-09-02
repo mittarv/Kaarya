@@ -1,5 +1,5 @@
 :root {
-  --cream: #f3f1ec;
+  --cream: #f4eee6;
   --navy: #033348;
   --navy-deep: #024a68;
   --teal: #12b9b4;
@@ -7,8 +7,8 @@
   --magenta: #cc3366;
   --ink: #1b2a4a;
   --muted-ink: #5c6b7a;
-  --line: #ddd4c8;
-  --bg: #efebe3;
+  --line: #e4d9cb;
+  --bg: #f4eee6;
   --surface: #ffffff;
   --text: var(--ink);
   --muted: var(--muted-ink);
@@ -76,6 +76,7 @@ body {
     var(--bg);
   color: var(--text);
   overflow-x: clip;
+  overflow-y: auto;
 }
 
 img,
@@ -601,12 +602,17 @@ h3 {
   width: 100%;
 }
 
-label,
-legend {
+label {
   display: grid;
   gap: 0.35rem;
   font-size: 0.92rem;
   font-weight: 600;
+}
+
+legend {
+  font-size: 0.92rem;
+  font-weight: 700;
+  padding: 0;
 }
 
 .field-help {
@@ -3130,8 +3136,8 @@ textarea[aria-invalid="true"] {
 
 /* Workspace chrome: sidebar + top bar */
 .workspace {
-  --workspace-sidebar: 14.5rem;
-  --workspace-rail: 4.5rem;
+  --workspace-sidebar: 17.25rem;
+  --workspace-rail: 4.75rem;
   min-height: 100svh;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -3167,23 +3173,25 @@ textarea[aria-invalid="true"] {
 
 .workspace-brand {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.55rem;
   min-height: var(--workspace-chrome-height);
-  height: var(--workspace-chrome-height);
-  padding: 0 0.2rem;
+  height: auto;
+  padding: 0.35rem 0.2rem;
   border-bottom: 1px solid var(--line);
+  overflow: visible;
 }
 
 .workspace-org-logo {
   width: 2rem;
   height: 2rem;
   border-radius: 0.55rem;
-  object-fit: cover;
+  object-fit: contain;
   border: 1px solid var(--line);
   background: var(--surface);
   flex-shrink: 0;
+  padding: 0.12rem;
 }
 
 .workspace-org-logo,
@@ -3222,9 +3230,9 @@ textarea[aria-invalid="true"] {
   display: grid;
   gap: 0.05rem;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   opacity: 1;
-  max-width: 12rem;
+  max-width: none;
   transition:
     opacity 0.22s ease,
     max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
@@ -3238,12 +3246,14 @@ textarea[aria-invalid="true"] {
 }
 
 .workspace-brand-copy strong {
-  font-size: 0.9rem;
-  line-height: 1.15;
+  font-size: 0.84rem;
+  line-height: 1.2;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .workspace-brand-copy span {
@@ -3464,11 +3474,11 @@ textarea[aria-invalid="true"] {
 
 .workspace-frame {
   min-width: 0;
-  display: grid;
-  grid-template-rows: auto 1fr;
   min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto auto;
   background: var(--bg);
-  overflow-x: clip;
+  overflow: visible;
 }
 
 .workspace-topbar {
@@ -3654,18 +3664,22 @@ button.workspace-user:hover,
   }
 
   .workspace.is-sidebar-collapsed .workspace-brand {
-    grid-template-columns: 1fr;
+    display: flex;
     align-items: center;
-    justify-items: center;
-    padding-inline: 0;
-    gap: 0;
+    justify-content: center;
+    grid-template-columns: none;
+    padding: 0.4rem 0;
+    height: var(--workspace-chrome-height);
+    min-height: var(--workspace-chrome-height);
+    overflow: visible;
   }
 
   .workspace.is-sidebar-collapsed .workspace-org-logo.is-lead,
   .workspace.is-sidebar-collapsed .workspace-org-mark {
-    width: 2rem;
-    height: 2rem;
+    width: 2.15rem;
+    height: 2.15rem;
     opacity: 1;
+    flex-shrink: 0;
   }
 
   .workspace.is-sidebar-collapsed .workspace-collapse-btn {
@@ -3682,7 +3696,10 @@ button.workspace-user:hover,
     display: none;
   }
 
-  .workspace.is-sidebar-collapsed .workspace-brand-copy,
+  .workspace.is-sidebar-collapsed .workspace-brand-copy {
+    display: none;
+  }
+
   .workspace.is-sidebar-collapsed .workspace-nav-link span {
     max-width: 0;
     opacity: 0;
@@ -3793,6 +3810,7 @@ button.workspace-user:hover,
   align-content: start;
   gap: clamp(0.75rem, 2vw, 1rem);
   min-width: 0;
+  overflow: visible;
   color: var(--text);
 }
 
@@ -3807,6 +3825,12 @@ button.workspace-user:hover,
 .org-stack .card {
   width: 100%;
   max-width: none;
+}
+
+.workspace-content .card.profile-settings-form,
+.org-stack .card.profile-settings-form {
+  width: min(42rem, 100%);
+  max-width: 42rem;
 }
 
 form.card:has(.company-fields) {
@@ -3832,27 +3856,40 @@ form.card:has(.company-fields) {
 }
 
 .myspace {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  width: 100%;
+  max-width: none;
+  min-height: calc(100svh - var(--workspace-chrome-height) - 2.25rem);
 }
 
 .myspace-head {
   display: flex;
   align-items: end;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.85rem;
   flex-wrap: wrap;
+}
+
+.myspace-head .eyebrow {
+  color: var(--teal-deep);
+  margin-bottom: 0.25rem;
 }
 
 .myspace-head h1 {
   margin: 0;
-  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
-  letter-spacing: -0.03em;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  letter-spacing: -0.04em;
   color: var(--text);
 }
 
 .myspace-role {
   margin: 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--muted);
   font-size: 0.86rem;
 }
@@ -3864,55 +3901,76 @@ form.card:has(.company-fields) {
 .myspace-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.85rem;
 }
 
-.myspace-stats div {
+.myspace-stats article {
   display: grid;
-  gap: 0.15rem;
-  padding: 0.65rem 0.75rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 6.25rem;
+  padding: 1.15rem 1.25rem;
   border: 1px solid var(--line);
-  border-radius: 0.7rem;
+  border-radius: 1rem;
   background: var(--surface);
 }
 
-.myspace-stats span {
+.myspace-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+  color: var(--primary);
+}
+
+.myspace-stats article > div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.myspace-stats article > div span {
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .myspace-stats strong {
-  font-size: 1.25rem;
-  letter-spacing: -0.03em;
+  font-size: clamp(1.6rem, 2.4vw, 2rem);
+  letter-spacing: -0.04em;
   color: var(--text);
 }
 
 .myspace-access {
   display: grid;
-  gap: 0.55rem;
-  padding: 0.75rem;
+  align-content: start;
+  gap: 0.9rem;
+  flex: 1 1 auto;
+  padding: 1.15rem 1.2rem 1.25rem;
   border: 1px solid var(--line);
-  border-radius: 0.8rem;
+  border-radius: 1.05rem;
   background: var(--surface);
 }
 
 .myspace-access-head {
   display: grid;
-  gap: 0.1rem;
+  gap: 0.2rem;
 }
 
 .myspace-access-head h2 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 1.15rem;
 }
 
 .myspace-access-head p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.88rem;
 }
 
 .myspace-grid {
@@ -3920,27 +3978,52 @@ form.card:has(.company-fields) {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: 0.4rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .myspace-link {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 2.35rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 0.55rem;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  gap: 0.75rem;
+  min-height: 4.35rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
   color: var(--text);
   text-decoration: none;
   font-weight: 600;
-  font-size: 0.84rem;
+  font-size: 0.95rem;
+}
+
+.myspace-link-icon {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.65rem;
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.myspace-link-label {
+  min-width: 0;
+}
+
+.myspace-link-arrow {
+  color: var(--muted);
+  font-weight: 700;
 }
 
 .myspace-link:hover {
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--line));
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+}
+
+.myspace-link:hover .myspace-link-arrow {
+  color: var(--text);
 }
 
 .loading-mark {
@@ -3989,6 +4072,11 @@ form.card:has(.company-fields) {
   min-width: 0;
 }
 
+.org-stack:has(.profile-settings-form) {
+  gap: 0.75rem;
+  max-width: 42rem;
+}
+
 .company-fields-grid {
   margin: 0;
   padding: 0;
@@ -4004,46 +4092,62 @@ form.card:has(.company-fields) {
 
 .company-block {
   margin: 0;
-  padding: 0.55rem 0.85rem 0.7rem;
+  padding: 0.85rem 1rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.95rem;
-  background: color-mix(in srgb, var(--cream) 38%, var(--surface));
-  display: grid;
-  gap: 0.45rem;
+  border-radius: 0.75rem;
+  background: transparent;
+  display: block;
   min-width: 0;
+  min-inline-size: 0;
 }
 
 .company-block legend {
-  display: block;
-  padding: 0 0.25rem;
-  margin: 0;
-  line-height: 1.25;
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--primary);
+  display: inline-block;
+  float: none;
+  width: auto;
+  max-width: calc(100% - 1.5rem);
+  padding: 0 0.4rem;
+  margin: 0 0 0 0.35rem;
+  line-height: 1.2;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--text);
+  background: var(--surface);
 }
 
 .company-block > .grid-2,
 .company-block > .grid-3,
 .company-block > .grid-4,
-.company-block > label {
-  margin: 0;
+.company-block > label,
+.company-block > .company-address-head {
+  margin: 0.55rem 0 0;
+}
+
+.company-block > .grid-2:first-of-type,
+.company-block > .grid-3:first-of-type,
+.company-block > label:first-of-type,
+.company-block > .company-address-head:first-of-type {
+  margin-top: 0.15rem;
 }
 
 .company-block input:not([type="checkbox"]):not([type="color"]):not([type="file"]),
 .company-block textarea,
 .company-block .custom-select-trigger {
-  border: 0;
+  border: 1px solid var(--line);
   box-shadow: none;
-  background: color-mix(in srgb, var(--surface) 78%, white);
+  background: var(--surface);
+  border-radius: 0.65rem;
 }
 
 .company-block input:not([type="checkbox"]):not([type="color"]):not([type="file"]):focus,
 .company-block textarea:focus,
-.company-block .custom-select-trigger:focus {
-  border: 0;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent);
+.company-block .custom-select-trigger:focus,
+.company-block input:not([type="checkbox"]):not([type="color"]):not([type="file"]):focus-visible,
+.company-block textarea:focus-visible,
+.company-block .custom-select-trigger:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
 }
 
 .company-block-with-logo {
@@ -4290,14 +4394,47 @@ form .hero-actions {
 .profile-identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 1.1rem 1.35rem;
+  gap: 0.75rem 1rem;
   align-items: start;
 }
 
 .profile-identity-fields {
   display: grid;
-  gap: 0.85rem;
+  gap: 0.55rem;
   min-width: 0;
+}
+
+.profile-settings-form {
+  width: min(42rem, 100%);
+  max-width: 42rem;
+  gap: 0.65rem;
+}
+
+.profile-settings-form .grid-2,
+.profile-settings-form .grid-3 {
+  gap: 0.55rem 0.75rem;
+}
+
+.profile-settings-form input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.profile-settings-form select,
+.profile-settings-form textarea,
+.profile-settings-form .custom-select-trigger {
+  min-height: 2.35rem;
+  padding: 0.45rem 0.75rem;
+}
+
+.profile-settings-form .god-section-head {
+  margin-top: 0.15rem;
+  margin-bottom: 0;
+  gap: 0.1rem;
+}
+
+.profile-settings-form .god-section-head h2 {
+  font-size: 1rem;
+}
+
+.profile-settings-form .hint {
+  font-size: 0.82rem;
 }
 
 @media (max-width: 640px) {
@@ -4598,6 +4735,10 @@ form .hero-actions {
   .myspace-stats {
     grid-template-columns: 1fr;
   }
+
+  .myspace-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1100px) {
@@ -4781,6 +4922,59 @@ form .hero-actions {
   flex: 1;
 }
 
+.company-page {
+  overflow: visible;
+  max-height: none;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--navy) 6%, transparent);
+}
+
+.company-page-form {
+  display: grid;
+  margin-top: 0;
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+  gap: 0.85rem;
+}
+
+.company-page-form .company-fields {
+  gap: 0.85rem;
+}
+
+.company-page-form .company-edit-scroll {
+  overflow: visible;
+  flex: none;
+  min-height: auto;
+  gap: 0.85rem;
+}
+
+.company-page-form .company-edit-actions {
+  position: static;
+}
+
+.company-address-block {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.company-address-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+}
+
+.company-address-head .company-edit-section-label {
+  margin: 0;
+}
+
+.company-same-as {
+  min-height: auto;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
 .company-edit-scroll {
   display: grid;
   gap: 1.1rem;
@@ -4821,7 +5015,7 @@ form .hero-actions {
   border: 0;
 }
 
-.company-edit-form fieldset {
+.company-edit-form fieldset:not(.company-block) {
   margin: 0;
   padding: 0.9rem 0 0;
   border: 0;
@@ -4830,7 +5024,7 @@ form .hero-actions {
   gap: 0.75rem;
 }
 
-.company-edit-form legend {
+.company-edit-form fieldset:not(.company-block) legend {
   padding: 0 0.4rem 0 0;
   font-weight: 700;
 }
@@ -4917,12 +5111,22 @@ form .hero-actions {
 
 .myspace-admin-note {
   margin: 0;
-  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.8rem 1rem;
   border-radius: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--teal) 30%, var(--line));
-  background: color-mix(in srgb, var(--teal) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
+  background: color-mix(in srgb, var(--teal) 7%, var(--surface));
   font-size: 0.9rem;
-  line-height: 1.5;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.myspace-admin-note svg {
+  flex: 0 0 auto;
+  margin-top: 0.12rem;
+  color: var(--teal-deep);
 }
 
 .setup-checklist {
@@ -5117,6 +5321,27 @@ form .hero-actions {
   justify-content: center;
   gap: 0.75rem;
   margin-top: 1rem;
+  color: var(--text);
+}
+
+.people-pagination span {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.people-pagination .btn {
+  border-radius: 999px;
+  min-height: 2.2rem;
+  padding: 0.35rem 1rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.people-pagination .btn:disabled {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
 }
 
 .policy-tabs {
@@ -6277,7 +6502,7 @@ html[data-theme="dark"] .workspace-topbar {
   color: var(--text);
 }
 
-html[data-theme="dark"] .myspace-stats div,
+html[data-theme="dark"] .myspace-stats article,
 html[data-theme="dark"] .myspace-access,
 html[data-theme="dark"] .myspace-link,
 html[data-theme="dark"] .workspace-icon-btn,
@@ -6945,7 +7170,45 @@ html[data-theme="dark"] .hint,
 html[data-theme="dark"] .lede,
 html[data-theme="dark"] .struct-empty-panel .hint,
 html[data-theme="dark"] .people-tag.is-muted {
-  color: var(--muted);
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .field-error {
+  color: #fecdd3;
+}
+
+html[data-theme="dark"] .password-rules {
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .password-rules li.is-met {
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .people-pagination span,
+html[data-theme="dark"] .people-pagination .btn {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .people-pagination .btn:disabled {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .myspace-link,
+html[data-theme="dark"] .myspace-role,
+html[data-theme="dark"] .myspace-access-head p,
+html[data-theme="dark"] .company-same-as {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .myspace-link-arrow {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .myspace-stat-icon,
+html[data-theme="dark"] .myspace-link-icon {
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  color: var(--text);
 }
 
 html[data-theme="dark"] input::placeholder,

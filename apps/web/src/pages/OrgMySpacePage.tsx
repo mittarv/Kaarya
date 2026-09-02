@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  Building2,
+  CalendarDays,
+  ClipboardList,
+  Fingerprint,
+  Gauge,
+  Info,
+  LayoutDashboard,
+  Settings,
+  Shield,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
+import { ORG_DATA_EVENT } from "../lib/org-events";
 import type { MeAccess, OrgSetupProgress, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
@@ -22,6 +36,20 @@ const SHORT_NAMES: Record<string, string> = {
   org_settings: "Settings",
   admin_overview: "Overview",
   my_profile: "Profile settings",
+};
+
+const SHORTCUT_ICONS: Record<string, LucideIcon> = {
+  access_permissions: Shield,
+  people_directory: Users,
+  org_structure: ClipboardList,
+  leave_management: CalendarDays,
+  knowledge_base: LayoutDashboard,
+  team_attendance: CalendarDays,
+  payroll_admin: LayoutDashboard,
+  company_profile: Building2,
+  audit_trail: Fingerprint,
+  org_settings: Settings,
+  admin_overview: Gauge,
 };
 
 const canSeeSetup = (permissions: string[]) =>
@@ -66,6 +94,12 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   useEffect(() => {
     void loadSetup();
   }, [loadSetup, location.pathname]);
+
+  useEffect(() => {
+    const refresh = () => void loadSetup();
+    window.addEventListener(ORG_DATA_EVENT, refresh);
+    return () => window.removeEventListener(ORG_DATA_EVENT, refresh);
+  }, [loadSetup]);
 
   const markAccessReviewed = async () => {
     if (!permissions.includes("roles.manage")) {
@@ -121,11 +155,14 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
 
       {isOrgAdmin ? (
         <p className="myspace-admin-note">
-          Organization setup and admin tasks live on{" "}
-          <Link className="text-btn" to={rewriteNavRoute(slug, "/app/overview")}>
-            Admin Overview
-          </Link>
-          . My Space is your personal profile and shortcuts.
+          <Info size={18} strokeWidth={2.2} aria-hidden />
+          <span>
+            Organization setup and admin tasks live on{" "}
+            <Link className="text-btn" to={rewriteNavRoute(slug, "/app/overview")}>
+              Admin Overview
+            </Link>
+            . My Space is your personal profile and shortcuts.
+          </span>
         </p>
       ) : null}
 
@@ -155,18 +192,33 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
 
       {!setupInProgress && staff && workspace.stats ? (
         <section className="myspace-stats" aria-label="Organization snapshot">
-          <div>
-            <span>People</span>
-            <strong>{workspace.stats.people}</strong>
-          </div>
-          <div>
-            <span>Departments</span>
-            <strong>{workspace.stats.departments}</strong>
-          </div>
-          <div>
-            <span>Job roles</span>
-            <strong>{workspace.stats.designations}</strong>
-          </div>
+          <article>
+            <span className="myspace-stat-icon" aria-hidden>
+              <Users size={20} strokeWidth={2.1} />
+            </span>
+            <div>
+              <span>People</span>
+              <strong>{workspace.stats.people}</strong>
+            </div>
+          </article>
+          <article>
+            <span className="myspace-stat-icon" aria-hidden>
+              <Building2 size={20} strokeWidth={2.1} />
+            </span>
+            <div>
+              <span>Departments</span>
+              <strong>{workspace.stats.departments}</strong>
+            </div>
+          </article>
+          <article>
+            <span className="myspace-stat-icon" aria-hidden>
+              <ClipboardList size={20} strokeWidth={2.1} />
+            </span>
+            <div>
+              <span>Job roles</span>
+              <strong>{workspace.stats.designations}</strong>
+            </div>
+          </article>
         </section>
       ) : null}
 
@@ -178,13 +230,24 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           </div>
           {shortcuts.length ? (
             <ul className="myspace-grid">
-              {shortcuts.map((item) => (
-                <li key={item.id}>
-                  <Link className="myspace-link" to={rewriteNavRoute(slug, item.to)}>
-                    {SHORT_NAMES[item.id] || item.name}
-                  </Link>
-                </li>
-              ))}
+              {shortcuts.map((item) => {
+                const Icon = SHORTCUT_ICONS[item.id] || LayoutDashboard;
+                return (
+                  <li key={item.id}>
+                    <Link className="myspace-link" to={rewriteNavRoute(slug, item.to)}>
+                      <span className="myspace-link-icon" aria-hidden>
+                        <Icon size={18} strokeWidth={2.1} />
+                      </span>
+                      <span className="myspace-link-label">
+                        {SHORT_NAMES[item.id] || item.name}
+                      </span>
+                      <span className="myspace-link-arrow" aria-hidden>
+                        →
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="hint">Ask an administrator if you need access to more features.</p>

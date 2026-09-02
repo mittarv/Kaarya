@@ -94,6 +94,21 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.steps.find((step) => step.id === "non_admin_member")?.locked).toBe(true);
   });
 
+  it("changes the departments step title as structure is filled in", () => {
+    const afterDepartments = buildOrgSetupProgress({
+      onboardingComplete: true,
+      entityComplete: true,
+      entityMissingFields: [],
+      departmentCount: 1,
+      jobPositionCount: 0,
+      jobRoleCount: 0,
+      accessReviewed: false,
+      nonAdminOnboarded: false,
+    });
+    expect(afterDepartments.nextStep?.id).toBe("departments");
+    expect(afterDepartments.nextStep?.title).toBe("Add job positions");
+  });
+
   it("marks complete when all signals are satisfied", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,

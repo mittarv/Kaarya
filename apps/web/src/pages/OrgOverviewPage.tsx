@@ -6,6 +6,7 @@ import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
+import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
 import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
@@ -84,11 +85,21 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadSetup();
+  }, [load, loadSetup]);
 
   useEffect(() => {
-    void loadSetup();
-  }, [loadSetup]);
+    const refresh = () => {
+      void load();
+      void loadSetup();
+    };
+    window.addEventListener(ORG_DATA_EVENT, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener(ORG_DATA_EVENT, refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load, loadSetup]);
 
   const markAccessReviewed = async () => {
     if (!permissions.includes("roles.manage")) {
@@ -138,7 +149,10 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           className={`overview-refresh${loading ? " is-busy" : ""}`}
           aria-label="Refresh"
           title="Refresh"
-          onClick={() => void load()}
+          onClick={() => {
+            void load();
+            void loadSetup();
+          }}
           disabled={loading}
         >
           <RefreshCw size={18} strokeWidth={2.25} aria-hidden />

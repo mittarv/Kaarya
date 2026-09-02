@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
+import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
@@ -29,6 +30,19 @@ export default function LoginPage() {
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  const reportError = useCallback(
+    (message: string) => {
+      setAuthError(message);
+      showError(message);
+    },
+    [showError],
+  );
+
+  useEffect(() => {
+    resetInstanceTheme();
+  }, []);
 
   useEffect(() => {
     void fetch("/api/setup/status")
@@ -42,7 +56,7 @@ export default function LoginPage() {
   const resolveMethods = useCallback(
     async (address: string) => {
       if (!EMAIL_RE.test(address.trim())) {
-        showError("Enter a valid email address.");
+        reportError("Enter a valid email address.");
         return false;
       }
       setLookupBusy(true);
@@ -52,13 +66,13 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(address);
         if (result.data.role === "instance") {
-          showError("Instance administrator accounts sign in from the instance console.");
+          reportError("Instance administrator accounts sign in from the instance console.");
           return false;
         }
         setMethods(result.data);
         return true;
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
+        reportError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
         return false;
       } finally {
         const minMs = 400;
@@ -69,30 +83,30 @@ export default function LoginPage() {
         setLookupBusy(false);
       }
     },
-    [showError],
+    [reportError],
   );
 
   const onLookup = submitHandler(async () => {
     await resolveMethods(email);
-  }, showError);
+  }, reportError);
 
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      showError("Instance administrator accounts sign in from the instance console.");
+      reportError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
-  }, showError);
+  }, reportError);
 
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      showError("Instance administrator accounts sign in from the instance console.");
+      reportError("Instance administrator accounts sign in from the instance console.");
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
-  }, showError);
+  }, reportError);
 
   const onGoogle = async () => {
     let organizationId = methods?.organizationId;
@@ -101,20 +115,20 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(email);
         if (result.data.role === "instance") {
-          showError("Instance administrator accounts sign in from the instance console.");
+          reportError("Instance administrator accounts sign in from the instance console.");
           return;
         }
         setMethods(result.data);
         organizationId = result.data.organizationId;
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Google sign-in could not start.");
+        reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
         return;
       } finally {
         setBusy(false);
       }
     }
     if (!organizationId) {
-      showError("Enter your email and continue first.");
+      reportError("Enter your email and continue first.");
       return;
     }
     setBusy(true);
@@ -123,7 +137,7 @@ export default function LoginPage() {
       window.location.href = url;
     } catch (err) {
       setBusy(false);
-      showError(err instanceof Error ? err.message : "Google sign-in could not start.");
+      reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
     }
   };
 
@@ -165,11 +179,17 @@ export default function LoginPage() {
               setEmail(e.target.value);
               setMethods(null);
               setPassword("");
+              setAuthError("");
             }}
             required
             autoComplete="username"
             disabled={lookupBusy}
           />
+          {authError && !showPassword ? (
+            <span className="field-error" role="alert">
+              {authError}
+            </span>
+          ) : null}
         </label>
 
         {lookupBusy ? <AuthMethodsLoading /> : null}
@@ -183,11 +203,19 @@ export default function LoginPage() {
                   value={password}
                   revealed={passwordVisible}
                   onRevealedChange={setPasswordVisible}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setAuthError("");
+                  }}
                   required={directLogin || passwordOnly || both}
                   autoComplete="current-password"
                   autoFocus
                 />
+                {authError ? (
+                  <span className="field-error" role="alert">
+                    {authError}
+                  </span>
+                ) : null}
               </label>
             ) : null}
 
@@ -220,10 +248,18 @@ export default function LoginPage() {
                     value={password}
                     revealed={passwordVisible}
                     onRevealedChange={setPasswordVisible}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setAuthError("");
+                    }}
                     required
                     autoComplete="current-password"
                   />
+                  {authError ? (
+                    <span className="field-error" role="alert">
+                      {authError}
+                    </span>
+                  ) : null}
                 </label>
                 <Button type="submit">Sign in</Button>
               </>

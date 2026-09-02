@@ -33,6 +33,7 @@ export default function InvitePage() {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [confirmTouched, setConfirmTouched] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -81,11 +82,15 @@ export default function InvitePage() {
       return;
     }
     if (!passwordMeetsAllRules(form.password)) {
-      showError("Password must meet all requirements below.");
+      const message = "Password must meet all requirements below.";
+      setPasswordError(message);
+      showError(message);
       return;
     }
     if (!passwordsMatch) {
-      showError("Passwords do not match.");
+      const message = "Passwords do not match.";
+      setPasswordError(message);
+      showError(message);
       return;
     }
 
@@ -105,7 +110,9 @@ export default function InvitePage() {
       showSuccess("Welcome aboard.");
       navigate(acceptSession(body.data.token, body.data.user));
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Something went wrong.");
+      const message = err instanceof Error ? err.message : "Something went wrong.";
+      setPasswordError(message);
+      showError(message);
     } finally {
       setBusy(false);
     }
@@ -208,13 +215,21 @@ export default function InvitePage() {
                   revealed={showPassword}
                   onRevealedChange={setShowPassword}
                   value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, password: e.target.value });
+                    setPasswordError("");
+                  }}
                   autoComplete="new-password"
                   placeholder="Create a strong password"
                   aria-describedby="invite-password-rules"
                   required
                   autoFocus={nameLocked}
                 />
+                {passwordError ? (
+                  <span className="field-error" role="alert">
+                    {passwordError}
+                  </span>
+                ) : null}
               </label>
 
               <label htmlFor="invite-confirm-password">

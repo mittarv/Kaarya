@@ -4,6 +4,16 @@ export const ELEGANT_COLOR_PRESETS: {
   values: Record<string, string>;
 }[] = [
   {
+    id: "linen-navy",
+    name: "Linen Navy",
+    values: {
+      primary: "#033348",
+      secondary: "#cc3366",
+      accent: "#12b9b4",
+      surface: "#f4eee6",
+    },
+  },
+  {
     id: "arctic-blue",
     name: "Arctic Blue",
     values: {

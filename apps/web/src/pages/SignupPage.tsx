@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { track } from "../lib/analytics";
 import { ApiError } from "../lib/api";
 import { acceptSession, readUser, registerRequest } from "../lib/auth";
+import { resetInstanceTheme } from "../lib/colors";
 import { passwordMeetsAllRules } from "../lib/password-rules";
 import { clearSignupDraft, readSignupDraft, writeSignupDraft } from "../lib/signup-draft";
 import { SIGNUP_MESSAGES, validateSignup } from "../lib/signup-validation";
@@ -23,9 +24,11 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState(draft?.organizationName ?? "");
   const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState("");
   const submitting = useRef(false);
 
   useEffect(() => {
+    resetInstanceTheme();
     track("admin_signup_page_viewed");
   }, []);
 
@@ -45,8 +48,10 @@ export default function SignupPage() {
 
     const result = validateSignup({ email, password, organizationName });
     if (result.errors.length) {
-      showError(result.errors[0]!.message);
-      track("admin_signup_validation_error", { error_type: result.errors[0]?.field });
+      const first = result.errors[0]!;
+      setFieldError(first.field === "password" ? first.message : "");
+      showError(first.message);
+      track("admin_signup_validation_error", { error_type: first.field });
       return;
     }
 
@@ -72,6 +77,9 @@ export default function SignupPage() {
         showError(SIGNUP_MESSAGES.orgExists);
         track("admin_signup_duplicate_organization", { error_type: "duplicate_organization" });
       } else if (error.code === "validation_error" && error.message) {
+        if (error.field === "password") {
+          setFieldError(error.message);
+        }
         showError(error.message);
         track("admin_signup_validation_error", { error_type: error.field || "validation" });
       } else if (error.code === "rate_limited" || error.status === 429) {
@@ -123,10 +131,16 @@ export default function SignupPage() {
             onChange={(event) => {
               markStarted();
               setPassword(event.target.value);
+              setFieldError("");
             }}
             aria-describedby="signup-password-rules"
             required
           />
+          {fieldError ? (
+            <span className="field-error" role="alert">
+              {fieldError}
+            </span>
+          ) : null}
           <PasswordRules password={password} />
         </label>
 

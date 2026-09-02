@@ -1,15 +1,44 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
-import { uploadCompanyLogo } from "../lib/upload-logo";
+import { patchStoredOrg, refreshSession } from "../lib/auth";
+import { isIndiaCountry } from "../lib/country-options";
+import { notifyOrgDataChanged } from "../lib/org-events";
+import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
+import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { countryCatalogFallback } from "../lib/country-catalog-fallback";
-import type { CompanyAddress, CompanyEntity, CountryOption, OrgSetupProgress } from "../lib/types";
+import {
+  addressHasContent,
+  applyRegisteredOfficeMirrors,
+  copyAddress,
+  emptyAddress,
+  shouldMirrorRegisteredOffice,
+  type AddressForm,
+} from "../lib/company-address";
+import type {
+  CompanyAddress,
+  CompanyEntity,
+  CountryOption,
+  Organization,
+  OrgSetupProgress,
+} from "../lib/types";
 import Button from "../ui/Button";
+import CompanyFields from "../ui/CompanyFields";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
-import LogoControl from "../ui/LogoControl";
 import Select from "../ui/Select";
+
+type EntityForm = {
+  name: string;
+  parentCompanyName: string;
+  logoUrl: string | null;
+  logoFile: File | null;
+  removeLogo: boolean;
+  registeredOffice: AddressForm;
+  headquarters: AddressForm;
+  corporate: AddressForm;
+};
 
 const catalogFallback = countryCatalogFallback;
 
@@ -24,33 +53,6 @@ const resolveCountry = (countries: CountryOption[], value: string) => {
     null
   );
 };
-
-type AddressForm = {
-  addressLine: string;
-  country: string;
-  state: string;
-  city: string;
-  postalCode: string;
-};
-
-type EntityForm = {
-  name: string;
-  parentCompanyName: string;
-  logoUrl: string | null;
-  logoFile: File | null;
-  removeLogo: boolean;
-  registeredOffice: AddressForm;
-  headquarters: AddressForm;
-  corporate: AddressForm;
-};
-
-const emptyAddress = (): AddressForm => ({
-  addressLine: "",
-  country: "",
-  state: "",
-  city: "",
-  postalCode: "",
-});
 
 const addressFrom = (value: CompanyAddress | null): AddressForm =>
   value
@@ -104,21 +106,6 @@ const snapshot = (form: EntityForm, countries: CountryOption[] = []) =>
     headquarters: payloadAddress(form.headquarters, countries),
     corporate: payloadAddress(form.corporate, countries),
   });
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-
-const formatAddress = (address: CompanyAddress | null) => {
-  if (!address) {
-    return "Not set";
-  }
-  return [address.city, address.state, address.country].filter(Boolean).join(", ") || "On file";
-};
 
 const stateChoices = (states: CountryOption["states"]) =>
   states.map((state) => (typeof state === "string" ? { code: state, name: state } : state));
@@ -178,9 +165,13 @@ const focusableSelector =
 
 export default function OrgCompanyPage({
   permissions,
+  organization,
+  onOrganizationChange,
   onBrandChange,
 }: {
   permissions: string[];
+  organization: Organization;
+  onOrganizationChange?: (organization: Organization) => void;
   onBrandChange?: (brand: { name: string; logoUrl: string | null }) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -198,9 +189,15 @@ export default function OrgCompanyPage({
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [orgForm, setOrgForm] = useState<CompanyForm>(() => companyFormFromOrg(organization));
+  const [orgBaseline, setOrgBaseline] = useState(() =>
+    JSON.stringify(companyPayload(companyFormFromOrg(organization))),
+  );
+  const [sameAsRegistered, setSameAsRegistered] = useState({
+    headquarters: false,
+    corporate: false,
+  });
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
@@ -252,16 +249,6 @@ export default function OrgCompanyPage({
     });
   }, [showError]);
 
-  useEffect(() => {
-    if (!form?.logoFile) {
-      setLogoPreviewUrl(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(form.logoFile);
-    setLogoPreviewUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [form?.logoFile]);
-
   const openModal = async (company: CompanyEntity, mode: "edit" | "view") => {
     if (mode === "edit" && !canEdit) {
       return;
@@ -275,7 +262,14 @@ export default function OrgCompanyPage({
       const next = formFromCompany(body.data);
       setEditing(body.data);
       setForm(next);
+      setSameAsRegistered({
+        headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+        corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+      });
       setReadOnly(mode === "view" || !canEdit);
+      const nextOrg = companyFormFromOrg(organization);
+      setOrgForm(nextOrg);
+      setOrgBaseline(JSON.stringify(companyPayload(nextOrg)));
       setBaseline(snapshot(next, loadedCountries));
       setFields({});
       setConfirmClose(false);
@@ -287,86 +281,41 @@ export default function OrgCompanyPage({
   };
 
   useEffect(() => {
-    if (
-      setupAutoOpenRef.current ||
-      searchParams.get("setup") !== "entity" ||
-      !canEdit ||
-      !companies?.length
-    ) {
+    if (setupAutoOpenRef.current || !companies?.length) {
       return;
     }
     setupAutoOpenRef.current = true;
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete("setup");
-    setSearchParams(nextParams, { replace: true });
-    void openModal(companies[0]!, "edit");
+    if (searchParams.get("setup") === "entity") {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("setup");
+      setSearchParams(nextParams, { replace: true });
+    }
+    void openModal(
+      companies[0]!,
+      searchParams.get("setup") === "entity" && canEdit ? "edit" : "view",
+    );
   }, [canEdit, companies, searchParams, setSearchParams]);
 
-  const dirty = Boolean(form && !readOnly && snapshot(form, countries) !== baseline);
+  const orgDirty =
+    JSON.stringify(companyPayload(orgForm)) !== orgBaseline || Boolean(orgForm.logoFile);
+  const dirty = Boolean(form && !readOnly && (snapshot(form, countries) !== baseline || orgDirty));
   dirtyRef.current = dirty;
   savingRef.current = saving;
 
-  const forceClose = useCallback(() => {
-    setConfirmClose(false);
-    setEditing(null);
-    setForm(null);
-    setReadOnly(false);
-    setFields({});
-  }, []);
-
-  const closeModal = useCallback(() => {
-    if (savingRef.current) {
-      return;
-    }
-    if (dirtyRef.current) {
-      setConfirmClose(true);
-      return;
-    }
-    forceClose();
-  }, [forceClose]);
-
   useEffect(() => {
-    if (!editing) {
+    if (!confirmClose) {
       return;
     }
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
-    const root = confirmClose ? confirmRef.current : dialogRef.current;
+    const root = confirmRef.current;
     const focusTarget = root?.querySelector<HTMLElement>(focusableSelector);
     focusTarget?.focus();
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        // Logo view overlay handles its own Escape; ignore if still open in DOM.
-        if (document.querySelector(".logo-view-overlay")) {
-          return;
-        }
         event.preventDefault();
-        if (confirmClose) {
-          setConfirmClose(false);
-          return;
-        }
-        closeModal();
-        return;
-      }
-      if (event.key !== "Tab" || !root) {
-        return;
-      }
-      const focusable = Array.from(root.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-        (node) => node.offsetParent !== null || node === document.activeElement,
-      );
-      if (focusable.length === 0) {
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
+        setConfirmClose(false);
       }
     };
 
@@ -375,13 +324,52 @@ export default function OrgCompanyPage({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [editing, confirmClose, closeModal]);
+  }, [confirmClose]);
+
+  const startEdit = () => {
+    if (!canEdit) {
+      return;
+    }
+    setReadOnly(false);
+  };
+
+  const cancelEdit = () => {
+    if (!editing) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    void openModal(editing, "view");
+  };
 
   const onSave = async () => {
     if (!editing || !form || saving || readOnly) {
       return;
     }
-    const nextFields = validateClient(form, countries);
+    if (!orgForm.legalName.trim()) {
+      showError("Legal name is required.");
+      return;
+    }
+    if (isIndiaCountry(orgForm.country) && !orgForm.cin.trim()) {
+      showError("CIN is required for Indian organizations.");
+      return;
+    }
+    if (!orgForm.logoUrl && !orgForm.logoFile) {
+      showError("Organization logo is required.");
+      return;
+    }
+    const nextFields = validateClient(
+      {
+        ...form,
+        name: orgForm.legalName.trim() || form.name,
+        logoUrl: orgForm.logoUrl || form.logoUrl,
+        logoFile: orgForm.logoFile || form.logoFile,
+        removeLogo: false,
+      },
+      countries,
+    );
     if (Object.keys(nextFields).length) {
       setFields(nextFields);
       showError("Please correct the highlighted fields.");
@@ -389,6 +377,25 @@ export default function OrgCompanyPage({
     }
     setSaving(true);
     try {
+      let nextOrgForm = orgForm;
+      if (orgForm.logoFile) {
+        const logoUrl = await uploadOrgLogo(orgForm.logoFile);
+        nextOrgForm = { ...orgForm, logoUrl, logoFile: null };
+        setOrgForm(nextOrgForm);
+        patchStoredOrg({ logoUrl });
+      }
+      const profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
+        method: "PATCH",
+        body: JSON.stringify(companyPayload(nextOrgForm)),
+      });
+      onOrganizationChange?.(profileBody.data);
+      patchStoredOrg({
+        cin: nextOrgForm.cin.trim(),
+        legalName: nextOrgForm.legalName.trim(),
+        logoUrl: nextOrgForm.logoUrl,
+      });
+      await refreshSession();
+
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
       }
@@ -397,7 +404,7 @@ export default function OrgCompanyPage({
         {
           method: "PUT",
           body: JSON.stringify({
-            name: form.name.trim(),
+            name: nextOrgForm.legalName.trim() || form.name.trim(),
             parentCompanyName: form.parentCompanyName.trim() || null,
             removeLogo: form.removeLogo,
             registeredOffice: payloadAddress(form.registeredOffice, countries),
@@ -409,9 +416,24 @@ export default function OrgCompanyPage({
       showSuccess(body.message || "Company information saved.");
       onBrandChange?.({
         name: body.data.name,
-        logoUrl: body.data.logoUrl,
+        logoUrl: body.data.logoUrl || nextOrgForm.logoUrl,
       });
-      forceClose();
+      const next = formFromCompany({
+        ...body.data,
+        name: nextOrgForm.legalName.trim() || body.data.name,
+      });
+      setEditing(body.data);
+      setForm(next);
+      setBaseline(snapshot(next, countries));
+      setOrgForm({ ...nextOrgForm, logoFile: null });
+      setOrgBaseline(JSON.stringify(companyPayload({ ...nextOrgForm, logoFile: null })));
+      setSameAsRegistered({
+        headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+        corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+      });
+      setFields({});
+      setReadOnly(true);
+      notifyOrgDataChanged();
       await load();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -435,20 +457,62 @@ export default function OrgCompanyPage({
     }
   };
 
+  const updateRegisteredOffice = (registeredOffice: AddressForm) => {
+    if (!form) {
+      return;
+    }
+    setForm({
+      ...form,
+      registeredOffice,
+      ...applyRegisteredOfficeMirrors(registeredOffice, form, sameAsRegistered),
+    });
+  };
+
+  const setAddressMirror = (key: "headquarters" | "corporate", enabled: boolean) => {
+    if (!form) {
+      return;
+    }
+    setSameAsRegistered((current) => ({ ...current, [key]: enabled }));
+    if (enabled) {
+      setForm({ ...form, [key]: copyAddress(form.registeredOffice) });
+    }
+  };
+
+  const setAllAddressMirrors = (enabled: boolean) => {
+    if (!form) {
+      return;
+    }
+    setSameAsRegistered({ headquarters: enabled, corporate: enabled });
+    if (enabled) {
+      setForm({
+        ...form,
+        headquarters: copyAddress(form.registeredOffice),
+        corporate: copyAddress(form.registeredOffice),
+      });
+    }
+  };
+
+  const allMirrored = sameAsRegistered.headquarters && sameAsRegistered.corporate;
+
   return (
-    <section className="card">
-      <div className="god-section-head">
-        <h2>Companies / entities</h2>
-        <p className="hint">
-          This is the <strong>legal employer</strong> — not your workspace profile from onboarding.
-          Payroll, leave calendars, and contracts attach here. Confirm the default entity name,
-          logo, parent company, and at least the <strong>registered office</strong> address.
-        </p>
+    <section className="card company-page">
+      <div className="god-section-head company-profile-head">
+        <div>
+          <h2>Organization profile</h2>
+          <p className="hint">
+            Legal name, contact, location, and entity addresses for this organization.
+          </p>
+        </div>
+        {canEdit && readOnly && form ? (
+          <Button type="button" variant="ghost" onClick={startEdit}>
+            Edit
+          </Button>
+        ) : null}
       </div>
       {entitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
-          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Edit your default
-          company below and complete the <strong>Registered office</strong> section
+          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
+          <strong>Registered office</strong> section
           {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
             <>
               {" "}
@@ -456,19 +520,6 @@ export default function OrgCompanyPage({
             </>
           ) : null}
           .
-          {canEdit && companies?.length ? (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="text-btn"
-                disabled={Boolean(openingId)}
-                onClick={() => void openModal(companies[0]!, "edit")}
-              >
-                Edit registered office
-              </button>
-            </>
-          ) : null}
         </div>
       ) : null}
       {loadFailed ? (
@@ -479,6 +530,7 @@ export default function OrgCompanyPage({
             onClick={() => {
               setLoadFailed(false);
               setCompanies(null);
+              setupAutoOpenRef.current = false;
               void load().catch((err) => {
                 setCompanies([]);
                 setLoadFailed(true);
@@ -490,194 +542,140 @@ export default function OrgCompanyPage({
           </Button>
         </div>
       ) : null}
-      {companies === null ? <LoadingMark label="Loading companies" /> : null}
-      {companies && companies.length === 0 ? (
-        <p className="empty-state">No companies/entities have been configured yet.</p>
+      {companies === null || (companies.length > 0 && !form) ? (
+        <LoadingMark label="Loading company" />
       ) : null}
-      {companies && companies.length ? (
-        <ul className="company-grid">
-          {companies.map((company) => {
-            const preview = company.logoUrl;
-            const busy = openingId === company.id;
-            return (
-              <li key={company.id} className="company-card">
-                {preview ? (
-                  <img className="company-card-logo" src={preview} alt={`${company.name} logo`} />
-                ) : (
-                  <span className="company-card-logo is-placeholder" aria-hidden>
-                    {initials(company.name) || "Co"}
-                  </span>
-                )}
-                <div className="company-card-body">
-                  <div className="company-card-title">
-                    <strong>{company.name}</strong>
-                    <span
-                      className={`status-pill ${company.status === "INACTIVE" ? "is-inactive" : ""}`}
-                      role="status"
-                      title="Status is set by the system and cannot be changed here."
-                    >
-                      {company.status === "ACTIVE" ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-                  <span>
-                    {company.parentCompanyName
-                      ? `Parent: ${company.parentCompanyName}`
-                      : "No parent company"}
-                  </span>
-                  <span>Registered office · {formatAddress(company.registeredOffice)}</span>
-                  <span>Headquarters · {formatAddress(company.headquarters)}</span>
-                  <span>Corporate · {formatAddress(company.corporate)}</span>
-                </div>
-                <div className="company-card-actions">
-                  {canEdit ? (
-                    <Button
-                      variant="ghost"
-                      disabled={Boolean(openingId)}
-                      onClick={() => void openModal(company, "edit")}
-                    >
-                      {busy ? "Opening…" : "Edit"}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      disabled={Boolean(openingId)}
-                      onClick={() => void openModal(company, "view")}
-                    >
-                      {busy ? "Opening…" : "View"}
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {companies && companies.length === 0 ? (
+        <p className="empty-state">No company has been configured yet.</p>
       ) : null}
 
       {editing && form ? (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
-          <div
-            ref={dialogRef}
-            className="guide-modal company-edit-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-company-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="guide-modal-head">
-              <h2 id="edit-company-title">
-                {readOnly ? "View company / entity" : "Edit company / entity"}
-              </h2>
-              <button type="button" className="text-btn" onClick={closeModal}>
-                Close
-              </button>
-            </div>
-            <form
-              className="company-edit-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!readOnly) {
-                  void onSave();
-                }
-              }}
-            >
-              <div className="company-edit-scroll">
-                <div className="company-edit-basics">
-                  <p className="company-edit-section-label">Basic information</p>
-                  <LogoControl
-                    previewUrl={
-                      logoPreviewUrl || (!form.removeLogo && form.logoUrl ? form.logoUrl : null)
+        <form
+          className="company-edit-form company-page-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!readOnly) {
+              void onSave();
+            }
+          }}
+        >
+          <div className="company-edit-scroll">
+            {companies && companies.length > 1 ? (
+              <label>
+                Company
+                <Select
+                  value={editing.id}
+                  onChange={(nextId) => {
+                    const next = companies.find((row) => row.id === nextId);
+                    if (!next || next.id === editing.id) {
+                      return;
                     }
-                    alt="Company logo"
+                    if (dirty) {
+                      setConfirmClose(true);
+                      return;
+                    }
+                    void openModal(next, canEdit ? "edit" : "view");
+                  }}
+                  disabled={Boolean(openingId)}
+                  options={companies.map((row) => ({ value: row.id, label: row.name }))}
+                />
+              </label>
+            ) : null}
+            <CompanyFields
+              value={orgForm}
+              readOnly={readOnly}
+              onChange={setOrgForm}
+              onError={showError}
+              required={
+                isIndiaCountry(orgForm.country)
+                  ? ["cin", "legalName", "logo"]
+                  : ["legalName", "logo"]
+              }
+              detailsExtra={
+                <label>
+                  Parent company
+                  <input
+                    value={form.parentCompanyName}
+                    onChange={(event) =>
+                      setForm({ ...form, parentCompanyName: event.target.value })
+                    }
+                    placeholder="Optional"
                     readOnly={readOnly}
-                    error={fields.logo}
-                    onPicked={(file) => {
-                      setForm({ ...form, logoFile: file, removeLogo: false });
-                      setFields((current) => ({ ...current, logo: "" }));
-                    }}
-                    onRemove={
-                      readOnly
-                        ? undefined
-                        : () => setForm({ ...form, logoFile: null, removeLogo: true })
-                    }
-                    onError={(message) =>
-                      setFields((current) => ({
-                        ...current,
-                        logo: message,
-                      }))
-                    }
+                    aria-invalid={Boolean(fields.parentCompanyName)}
                   />
-                  <fieldset disabled={readOnly}>
-                    <legend className="sr-only">Company identity</legend>
-                    <label>
-                      Company name
-                      <input
-                        value={form.name}
-                        onChange={(event) => setForm({ ...form, name: event.target.value })}
-                        required={!readOnly}
-                        readOnly={readOnly}
-                        aria-invalid={Boolean(fields.name)}
-                      />
-                      {fields.name ? <span className="field-error">{fields.name}</span> : null}
-                    </label>
-                    <label>
-                      Parent company
-                      <input
-                        value={form.parentCompanyName}
-                        onChange={(event) =>
-                          setForm({ ...form, parentCompanyName: event.target.value })
-                        }
-                        placeholder="Optional"
-                        readOnly={readOnly}
-                        aria-invalid={Boolean(fields.parentCompanyName)}
-                      />
-                      {fields.parentCompanyName ? (
-                        <span className="field-error">{fields.parentCompanyName}</span>
-                      ) : null}
-                    </label>
-                  </fieldset>
-                </div>
-                <AddressSection
-                  title="Registered office"
-                  prefix="registeredOffice"
-                  value={form.registeredOffice}
-                  countries={countries}
-                  fields={fields}
-                  readOnly={readOnly}
-                  highlightMissing={Boolean(entitySetupGap?.length)}
-                  onChange={(registeredOffice) => setForm({ ...form, registeredOffice })}
+                  {fields.parentCompanyName ? (
+                    <span className="field-error">{fields.parentCompanyName}</span>
+                  ) : null}
+                </label>
+              }
+            />
+            <AddressSection
+              title="Registered office"
+              prefix="registeredOffice"
+              value={form.registeredOffice}
+              countries={countries}
+              fields={fields}
+              readOnly={readOnly}
+              highlightMissing={Boolean(entitySetupGap?.length)}
+              onChange={updateRegisteredOffice}
+            />
+            {!readOnly ? (
+              <label className="checkbox-row company-same-as">
+                <input
+                  type="checkbox"
+                  checked={allMirrored}
+                  onChange={(event) => setAllAddressMirrors(event.target.checked)}
+                  disabled={!addressHasContent(form.registeredOffice)}
                 />
-                <AddressSection
-                  title="Headquarters"
-                  prefix="headquarters"
-                  value={form.headquarters}
-                  countries={countries}
-                  fields={fields}
-                  readOnly={readOnly}
-                  onChange={(headquarters) => setForm({ ...form, headquarters })}
-                />
-                <AddressSection
-                  title="Corporate address"
-                  prefix="corporate"
-                  value={form.corporate}
-                  countries={countries}
-                  fields={fields}
-                  readOnly={readOnly}
-                  onChange={(corporate) => setForm({ ...form, corporate })}
-                />
-              </div>
-              <div className="company-edit-actions hero-actions">
-                <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
-                  {readOnly ? "Close" : "Cancel"}
-                </Button>
-                {!readOnly ? (
-                  <Button type="submit" disabled={saving}>
-                    {saving ? "Saving…" : "Save"}
-                  </Button>
-                ) : null}
-              </div>
-            </form>
+                Use registered office for headquarters and corporate address
+              </label>
+            ) : null}
+            <AddressSection
+              title="Headquarters"
+              prefix="headquarters"
+              value={form.headquarters}
+              countries={countries}
+              fields={fields}
+              readOnly={readOnly || sameAsRegistered.headquarters}
+              sameAsRegistered={sameAsRegistered.headquarters}
+              onSameAsRegisteredChange={
+                readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
+              }
+              onChange={(headquarters) => {
+                setSameAsRegistered((current) => ({ ...current, headquarters: false }));
+                setForm({ ...form, headquarters });
+              }}
+            />
+            <AddressSection
+              title="Corporate address"
+              prefix="corporate"
+              value={form.corporate}
+              countries={countries}
+              fields={fields}
+              readOnly={readOnly || sameAsRegistered.corporate}
+              sameAsRegistered={sameAsRegistered.corporate}
+              onSameAsRegisteredChange={
+                readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
+              }
+              onChange={(corporate) => {
+                setSameAsRegistered((current) => ({ ...current, corporate: false }));
+                setForm({ ...form, corporate });
+              }}
+            />
           </div>
-        </div>
+          <div className="company-edit-actions hero-actions">
+            {!readOnly ? (
+              <>
+                <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving || Boolean(openingId)}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </form>
       ) : null}
 
       {confirmClose ? (
@@ -696,7 +694,16 @@ export default function OrgCompanyPage({
               <Button variant="ghost" onClick={() => setConfirmClose(false)}>
                 Continue editing
               </Button>
-              <Button onClick={forceClose}>Discard changes</Button>
+              <Button
+                onClick={() => {
+                  setConfirmClose(false);
+                  if (editing) {
+                    void openModal(editing, "view");
+                  }
+                }}
+              >
+                Discard changes
+              </Button>
             </div>
           </div>
         </div>
@@ -713,6 +720,8 @@ function AddressSection({
   fields,
   readOnly,
   highlightMissing = false,
+  sameAsRegistered = false,
+  onSameAsRegisteredChange,
   onChange,
 }: {
   title: string;
@@ -722,6 +731,8 @@ function AddressSection({
   fields: Record<string, string>;
   readOnly: boolean;
   highlightMissing?: boolean;
+  sameAsRegistered?: boolean;
+  onSameAsRegisteredChange?: (enabled: boolean) => void;
   onChange: (value: AddressForm) => void;
 }) {
   const country = resolveCountry(countries, value.country);
@@ -738,10 +749,22 @@ function AddressSection({
     }
   }
   return (
-    <fieldset disabled={readOnly}>
+    <fieldset className="company-block" disabled={readOnly}>
       <legend>{title}</legend>
+      {onSameAsRegisteredChange ? (
+        <div className="company-address-head">
+          <label className="checkbox-row company-same-as">
+            <input
+              type="checkbox"
+              checked={sameAsRegistered}
+              onChange={(event) => onSameAsRegisteredChange(event.target.checked)}
+            />
+            Same as registered office
+          </label>
+        </div>
+      ) : null}
       <label>
-        Complete address
+        <FieldLabel required>Complete address</FieldLabel>
         <textarea
           value={value.addressLine}
           onChange={(event) => onChange({ ...value, addressLine: event.target.value })}
@@ -803,7 +826,7 @@ function AddressSection({
       </div>
       <div className="grid-2">
         <label>
-          City
+          <FieldLabel required>City</FieldLabel>
           <input
             value={value.city}
             onChange={(event) => onChange({ ...value, city: event.target.value })}

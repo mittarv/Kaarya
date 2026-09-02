@@ -2,25 +2,15 @@ import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import {
-  logout,
-  orgSlugFromUser,
-  patchStoredOrg,
-  readUser,
-  refreshSession,
-  workspaceScheme,
-} from "../lib/auth";
+import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
-import { isIndiaCountry } from "../lib/country-options";
-import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
-import { uploadOrgLogo } from "../lib/upload-logo";
+import { notifyOrgDataChanged, ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { rewriteNavRoute } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
-import CompanyFields from "../ui/CompanyFields";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -103,6 +93,16 @@ export default function OrgHomePage() {
       )
       .finally(() => setWorkspaceLoading(false));
   }, [orgId]);
+
+  useEffect(() => {
+    const onOrgData = () => {
+      void loadWorkspace().catch(() => {
+        /* keep current workspace if a background refresh fails */
+      });
+    };
+    window.addEventListener(ORG_DATA_EVENT, onOrgData);
+    return () => window.removeEventListener(ORG_DATA_EVENT, onOrgData);
+  }, []);
 
   const allowNav = useCallback(
     (to: string) => {
@@ -236,33 +236,28 @@ export default function OrgHomePage() {
         <Navigate to={navTo("")} replace />
       ) : null}
       {section === "company" ? (
-        <>
-          {can(permissions, "company.manage") || can(permissions, "company.read") ? (
-            <CompanyTab
-              workspace={workspace}
-              canEdit={can(permissions, "company.manage")}
-              onSaved={setWorkspace}
-            />
-          ) : null}
-          <OrgCompanyPage
-            permissions={permissions}
-            onBrandChange={(brand) => {
-              patchStoredOrg({ name: brand.name, logoUrl: brand.logoUrl });
-              setWorkspace((current) =>
-                current
-                  ? {
-                      ...current,
-                      organization: {
-                        ...current.organization,
-                        name: brand.name,
-                        logoUrl: brand.logoUrl,
-                      },
-                    }
-                  : current,
-              );
-            }}
-          />
-        </>
+        <OrgCompanyPage
+          permissions={permissions}
+          organization={workspace.organization}
+          onOrganizationChange={(organization) =>
+            setWorkspace((current) => (current ? { ...current, organization } : current))
+          }
+          onBrandChange={(brand) => {
+            patchStoredOrg({ name: brand.name, logoUrl: brand.logoUrl });
+            setWorkspace((current) =>
+              current
+                ? {
+                    ...current,
+                    organization: {
+                      ...current.organization,
+                      name: brand.name,
+                      logoUrl: brand.logoUrl,
+                    },
+                  }
+                : current,
+            );
+          }}
+        />
       ) : null}
       {section === "settings" ? (
         <OrgSettingsPage
@@ -326,137 +321,6 @@ export default function OrgHomePage() {
   );
 }
 
-function CompanyTab({
-  workspace,
-  canEdit,
-  onSaved,
-}: {
-  workspace: Workspace;
-  canEdit: boolean;
-  onSaved: (workspace: Workspace) => void;
-}) {
-  const { showError, showSuccess } = useAppSnackbar();
-  const [form, setForm] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
-  const [saved, setSaved] = useState<CompanyForm>(companyFormFromOrg(workspace.organization));
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const editingRef = useRef(editing);
-  editingRef.current = editing;
-
-  useEffect(() => {
-    if (editingRef.current) {
-      return;
-    }
-    const next = companyFormFromOrg(workspace.organization);
-    setForm(next);
-    setSaved(next);
-  }, [workspace.organization]);
-
-  const dirty =
-    JSON.stringify(companyPayload(form)) !== JSON.stringify(companyPayload(saved)) ||
-    Boolean(form.logoFile);
-
-  const startEdit = () => {
-    if (!canEdit) {
-      return;
-    }
-    setEditing(true);
-  };
-
-  const cancelEdit = () => {
-    setForm(saved);
-    setEditing(false);
-  };
-
-  const onSubmit = submitHandler(async () => {
-    if (!editing || !canEdit) {
-      return;
-    }
-    if (!form.legalName.trim()) {
-      showError("Legal name is required.");
-      return;
-    }
-    if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
-      return;
-    }
-    if (!form.logoUrl && !form.logoFile) {
-      showError("Organization logo is required.");
-      return;
-    }
-    setSaving(true);
-    try {
-      let nextForm = form;
-      if (form.logoFile) {
-        const logoUrl = await uploadOrgLogo(form.logoFile);
-        nextForm = { ...form, logoUrl, logoFile: null };
-        setForm(nextForm);
-        patchStoredOrg({ logoUrl });
-      }
-      await api("/api/org/profile", {
-        method: "PATCH",
-        body: JSON.stringify(companyPayload(nextForm)),
-      });
-      patchStoredOrg({
-        onboardingComplete: true,
-        cin: nextForm.cin.trim(),
-        legalName: nextForm.legalName.trim(),
-      });
-      await refreshSession();
-      const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
-      onSaved(body.data);
-      const refreshed = companyFormFromOrg(body.data.organization);
-      setForm(refreshed);
-      setSaved(refreshed);
-      setEditing(false);
-      showSuccess("Organization profile saved.");
-    } finally {
-      setSaving(false);
-    }
-  }, showError);
-
-  return (
-    <form className="card" onSubmit={onSubmit} noValidate>
-      <div className="god-section-head company-profile-head">
-        <div>
-          <h2>Organization profile</h2>
-          <p className="hint">
-            Workspace-level settings (legal name
-            {isIndiaCountry(form.country) ? ", CIN" : ""}, country, currency). Legal entities below
-            have their own names and addresses.
-          </p>
-        </div>
-        {canEdit && !editing ? (
-          <Button type="button" variant="ghost" onClick={startEdit}>
-            Edit
-          </Button>
-        ) : null}
-      </div>
-      <CompanyFields
-        value={form}
-        readOnly={!editing}
-        onChange={(next) => {
-          setForm(next);
-        }}
-        onError={showError}
-        required={
-          isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
-        }
-      />
-      {editing ? (
-        <div className="hero-actions">
-          <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving || !dirty}>
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      ) : null}
-    </form>
-  );
-}
-
 function StructureTab({ permissions }: { permissions: string[] }) {
   const [pane, setPane] = useState<"departments" | "positions" | "roles">("departments");
 
@@ -501,12 +365,13 @@ function StructureTab({ permissions }: { permissions: string[] }) {
       </div>
 
       {pane === "departments" ? (
-        <OrgDepartmentsPage permissions={permissions} onChanged={() => {}} />
+        <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
       ) : null}
       {pane === "positions" ? (
         <OrgJobPositionsPage
           permissions={permissions}
           onConfigureDepartments={() => switchPane("departments")}
+          onChanged={notifyOrgDataChanged}
         />
       ) : null}
       {pane === "roles" ? (
@@ -514,6 +379,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
           permissions={permissions}
           onConfigureDepartments={() => switchPane("departments")}
           onConfigurePositions={() => switchPane("positions")}
+          onChanged={notifyOrgDataChanged}
         />
       ) : null}
     </section>
@@ -1081,9 +947,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     >
                       Previous
                     </Button>
-                    <span>
-                      Page {page} of {totalPages}
-                    </span>
+                    <span>Page {page}</span>
                     <Button
                       type="button"
                       variant="ghost"

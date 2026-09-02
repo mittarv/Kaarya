@@ -263,7 +263,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           </div>
         ) : null}
         {list && list.total > list.pageSize ? (
-          <div className="row-actions">
+          <div className="people-pagination">
             <Button
               variant="ghost"
               type="button"
@@ -272,9 +272,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             >
               Previous
             </Button>
-            <span className="hint">
-              Page {list.page} · {list.total} events
-            </span>
+            <span>Page {list.page}</span>
             <Button
               variant="ghost"
               type="button"
