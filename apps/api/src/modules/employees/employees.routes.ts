@@ -26,7 +26,11 @@ import {
   resolvePermissionScope,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
+import {
+  assignableRoleSlugs,
+  DEFAULT_ACCESS_ROLE_SLUG,
+  PROTECTED_ROLE_SLUG,
+} from "../../lib/permissions.js";
 import { EMPLOYEE_DOCUMENT_TYPES } from "../../lib/employee-documents.js";
 import {
   loadOrgSetupSignals,
@@ -407,10 +411,15 @@ employeesRouter.get(
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
     const scopeFilter = directoryScopeFilter(directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const setupSignals = await loadOrgSetupSignals(req.organizationId!);
+    const hideOrgAdminUntilSetup = !setupPriorInviteStepsComplete(setupSignals);
+    const orgAdminExclusion: Prisma.MembershipWhereInput = hideOrgAdminUntilSetup
+      ? { roleSlug: { not: PROTECTED_ROLE_SLUG } }
+      : {};
 
     const where: Prisma.MembershipWhereInput = scopeFilter
-      ? { organizationId: req.organizationId!, ...scopeFilter }
-      : { organizationId: req.organizationId! };
+      ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
+      : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
     if (jobPositionId) where.jobPositionId = jobPositionId;
     if (employmentStatus) {
@@ -435,8 +444,8 @@ employeesRouter.get(
     }
 
     const countBase: Prisma.MembershipWhereInput = scopeFilter
-      ? { organizationId: req.organizationId!, ...scopeFilter }
-      : { organizationId: req.organizationId! };
+      ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
+      : { organizationId: req.organizationId!, ...orgAdminExclusion };
 
     const [total, members, pending, policies, activeTotal, deactivatedTotal] = await Promise.all([
       prisma.membership.count({ where }),
