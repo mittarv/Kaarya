@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { OrgSetupProgress } from "../lib/types";
 import { rewriteNavRoute } from "../lib/org-routes";
 import Button from "../ui/Button";
+import Callout from "../ui/Callout";
 
 type Props = {
   orgSlug: string;
@@ -60,16 +61,16 @@ export default function OrgSetupChecklist({
               <div className="setup-checklist-step-copy">
                 <strong>{step.title}</strong>
                 {entityMissing ? (
-                  <p className="setup-entity-missing">
-                    Some required fields haven&apos;t been entered:{" "}
-                    <span className="setup-missing-analytics">
-                      {step.missingFields!.join(" · ")}
-                    </span>
-                    .
-                    <Link className="text-btn" to={route(`${step.href}?setup=entity`)}>
-                      Enter them on Company
-                    </Link>
-                  </p>
+                  <Callout
+                    title="Complete company details"
+                    items={step.missingFields}
+                    action={{
+                      label: "Enter them on Company",
+                      to: route(`${step.href}?setup=entity`),
+                    }}
+                  >
+                    A few required company fields are still empty.
+                  </Callout>
                 ) : !compact && !step.complete ? (
                   <p>{step.description}</p>
                 ) : null}

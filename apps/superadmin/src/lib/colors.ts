@@ -148,15 +148,20 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
     dark,
   );
   const bg = dark ? mix("#020617", primary, 0.28) : mix(surface, primary, 0.18);
-  const ink = inkFor(surface);
-  const navy = isLight(primary) ? mix(primary, LIGHT_INK, 0.5) : primary;
+  const ink = dark ? DARK_INK : inkFor(surface);
+  const muted = dark ? mix("#e2e8f0", surface, 0.16) : mutedOn(surface);
+  const navy = dark
+    ? mix("#020617", primary, 0.2)
+    : isLight(primary)
+      ? mix(primary, LIGHT_INK, 0.5)
+      : primary;
   root.style.setProperty("--bg", bg);
   root.style.setProperty("--surface", surface);
   root.style.setProperty("--text", ink);
   root.style.setProperty("--ink", ink);
   root.style.setProperty("--on-surface", ink);
-  root.style.setProperty("--muted", mutedOn(surface));
-  root.style.setProperty("--muted-ink", mutedOn(surface));
+  root.style.setProperty("--muted", muted);
+  root.style.setProperty("--muted-ink", muted);
   root.style.setProperty(
     "--line",
     dark ? mix("#1e293b", primary, 0.28) : mix(surface, LIGHT_INK, 0.16),
@@ -165,7 +170,10 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
   root.style.setProperty("--primary", primary);
   root.style.setProperty("--on-primary", inkFor(primary));
   root.style.setProperty("--navy", navy);
-  root.style.setProperty("--navy-deep", mix(navy, LIGHT_INK, 0.18));
+  root.style.setProperty(
+    "--navy-deep",
+    dark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18),
+  );
   root.style.setProperty("--teal", accent);
   root.style.setProperty("--teal-deep", readableOn(accent, dark));
   root.style.setProperty("--magenta", secondary);

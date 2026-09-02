@@ -30,6 +30,7 @@ export interface LogoStorage {
     buffer: Buffer,
     mime: string,
   ): Promise<string>;
+  saveUserAvatar(userId: string, buffer: Buffer, mime: string): Promise<string>;
 }
 
 /** Private file blobs (employee documents). Served only through authenticated API routes. */

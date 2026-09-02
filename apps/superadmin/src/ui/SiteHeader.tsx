@@ -15,7 +15,7 @@ export default function SiteHeader({ links = [], cta, badge }: Props) {
   return (
     <header className={`site-header ${open ? "is-open" : ""}`}>
       <div className="site-header-bar">
-        <a className="brand-lockup" href="/">
+        <a className="brand-lockup" href={import.meta.env.BASE_URL}>
           <BrandMark />
           <span className="brand-product">HRMS</span>
         </a>

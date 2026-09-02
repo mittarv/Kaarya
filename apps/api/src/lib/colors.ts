@@ -28,24 +28,34 @@ export const MAX_PICKED_COLORS = 4;
 
 export const COLOR_PRESETS: { id: string; name: string; values: Record<string, string> }[] = [
   {
-    id: "ocean",
-    name: "Ocean",
-    values: { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" },
+    id: "slate",
+    name: "Slate",
+    values: { primary: "#0f172a", secondary: "#2563eb", accent: "#38bdf8" },
+  },
+  {
+    id: "blue",
+    name: "Blue",
+    values: { primary: "#1d4ed8", secondary: "#0284c7", accent: "#38bdf8" },
   },
   {
     id: "indigo",
     name: "Indigo",
-    values: { primary: "#3730a3", secondary: "#4f46e5", accent: "#22d3ee" },
+    values: { primary: "#4f46e5", secondary: "#6366f1", accent: "#22d3ee" },
   },
   {
-    id: "ember",
-    name: "Ember",
-    values: { primary: "#9a3412", secondary: "#ea580c", accent: "#fbbf24" },
+    id: "violet",
+    name: "Violet",
+    values: { primary: "#6d28d9", secondary: "#7c3aed", accent: "#c084fc" },
   },
   {
-    id: "forest",
-    name: "Forest",
-    values: { primary: "#14532d", secondary: "#15803d", accent: "#84cc16" },
+    id: "teal",
+    name: "Teal",
+    values: { primary: "#0f766e", secondary: "#0ea5e9", accent: "#2dd4bf" },
+  },
+  {
+    id: "green",
+    name: "Green",
+    values: { primary: "#047857", secondary: "#16a34a", accent: "#86efac" },
   },
 ];
 

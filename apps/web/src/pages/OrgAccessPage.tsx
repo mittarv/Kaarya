@@ -103,6 +103,7 @@ export default function OrgAccessPage({
   const [structureContext, setStructureContext] = useState<AccessStructureContext | null>(null);
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [openDeptIds, setOpenDeptIds] = useState<string[]>([]);
   const [configs, setConfigs] = useState<Record<string, AccessRoleConfig>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
@@ -122,6 +123,7 @@ export default function OrgAccessPage({
     setRoles(rolesBody.data);
     setCatalog(catalogBody.data);
     setStructureContext(structureBody?.data ?? null);
+    setOpenDeptIds(structureBody?.data?.departments.map((department) => department.id) ?? []);
   };
 
   useEffect(() => {
@@ -557,35 +559,69 @@ export default function OrgAccessPage({
 
   const structureTree = structureHasItems(structureContext) ? (
     <ul className="access-structure-tree">
-      {structureContext!.departments.map((department) => (
-        <li key={department.id} className="access-structure-dept">
-          <strong>{department.name}</strong>
-          {department.positions.length ? (
-            <ul className="access-structure-positions">
-              {department.positions.map((position) => (
-                <li key={position.id}>
-                  <strong>{position.name}</strong>
-                  {position.jobRoles.length
-                    ? ` · ${position.jobRoles.map((role) => role.name).join(", ")}`
-                    : " · no job roles yet"}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {department.jobRoles.length ? (
-            <ul className="access-structure-roles">
-              {department.jobRoles.map((role) => (
-                <li key={role.id}>
-                  Job role: <strong>{role.name}</strong>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {!department.positions.length && !department.jobRoles.length ? (
-            <p className="hint">No job positions or roles in this department yet.</p>
-          ) : null}
-        </li>
-      ))}
+      {structureContext!.departments.map((department) => {
+        const open = openDeptIds.includes(department.id);
+        return (
+          <li key={department.id} className={`access-structure-dept${open ? " is-open" : ""}`}>
+            <button
+              type="button"
+              className="access-structure-dept-head"
+              aria-expanded={open}
+              onClick={() =>
+                setOpenDeptIds((current) =>
+                  current.includes(department.id)
+                    ? current.filter((id) => id !== department.id)
+                    : [...current, department.id],
+                )
+              }
+            >
+              <span>
+                <strong>{department.name}</strong>
+                <em>
+                  {department.positions.length} position
+                  {department.positions.length === 1 ? "" : "s"}
+                  {department.jobRoles.length
+                    ? ` · ${department.jobRoles.length} role${department.jobRoles.length === 1 ? "" : "s"}`
+                    : ""}
+                </em>
+              </span>
+              {open ? (
+                <ChevronUp size={18} strokeWidth={2.2} aria-hidden />
+              ) : (
+                <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+              )}
+            </button>
+            {open ? (
+              <div className="access-structure-dept-body">
+                {department.positions.length ? (
+                  <ul className="access-structure-positions">
+                    {department.positions.map((position) => (
+                      <li key={position.id}>
+                        <strong>{position.name}</strong>
+                        {position.jobRoles.length
+                          ? ` · ${position.jobRoles.map((role) => role.name).join(", ")}`
+                          : " · no job roles yet"}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {department.jobRoles.length ? (
+                  <ul className="access-structure-roles">
+                    {department.jobRoles.map((role) => (
+                      <li key={role.id}>
+                        Job role: <strong>{role.name}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {!department.positions.length && !department.jobRoles.length ? (
+                  <p className="hint">No job positions or roles in this department yet.</p>
+                ) : null}
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
     </ul>
   ) : null;
 

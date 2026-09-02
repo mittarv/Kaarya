@@ -142,16 +142,25 @@ export const seedOrgRoles = async (
         description: template.description,
         isSystem: template.isSystem,
       },
-      update: {
-        name: template.name,
-        description: template.description,
-        isSystem: template.isSystem,
-      },
+      update: template.isSystem
+        ? {
+            name: template.name,
+            description: template.description,
+            isSystem: template.isSystem,
+          }
+        : {},
     });
 
-    if (template.permissions.length) {
+    if (!template.permissions.length) {
+      continue;
+    }
+
+    const current = await tx.orgRolePermission.findMany({ where: { roleId: role.id } });
+    const have = new Set(current.map((row) => row.permission));
+    const missing = template.permissions.filter((permission) => !have.has(permission));
+    if (missing.length) {
       await tx.orgRolePermission.createMany({
-        data: template.permissions.map((permission) => ({
+        data: missing.map((permission) => ({
           roleId: role.id,
           permission,
           scope: seedScope(template, permission),

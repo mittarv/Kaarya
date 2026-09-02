@@ -4,6 +4,7 @@ import {
   companyLogoObjectKey,
   joinPublicUrl,
   orgLogoObjectKey,
+  userAvatarObjectKey,
   withCacheBust,
 } from "./logo-keys.js";
 import type { LogoStorage, S3StorageConfig } from "./types.js";
@@ -49,5 +50,7 @@ export const createS3LogoStorage = (
       putLogo(orgLogoObjectKey(organizationId, mime), buffer, mime),
     saveCompanyLogo: (organizationId, companyId, buffer, mime) =>
       putLogo(companyLogoObjectKey(organizationId, companyId, mime), buffer, mime),
+    saveUserAvatar: (userId, buffer, mime) =>
+      putLogo(userAvatarObjectKey(userId, mime), buffer, mime),
   };
 };

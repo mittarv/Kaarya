@@ -6,8 +6,10 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { countryCatalogFallback } from "../lib/country-catalog-fallback";
 import type { CompanyAddress, CompanyEntity, CountryOption, OrgSetupProgress } from "../lib/types";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
+import Select from "../ui/Select";
 
 const catalogFallback = countryCatalogFallback;
 
@@ -751,51 +753,39 @@ function AddressSection({
       </label>
       <div className="grid-2">
         <label>
-          Country
-          <select
+          <FieldLabel required>Country</FieldLabel>
+          <Select
             value={countrySelectValue}
-            onChange={(event) => onChange({ ...value, country: event.target.value, state: "" })}
+            onChange={(next) => onChange({ ...value, country: next, state: "" })}
             disabled={readOnly}
-            aria-invalid={Boolean(error("country"))}
-          >
-            <option value="">Select country</option>
-            {orphanCountry ? <option value={orphanCountry}>{orphanCountry}</option> : null}
-            {countries.map((row) => (
-              <option key={row.code} value={row.code}>
-                {row.name}
-              </option>
-            ))}
-          </select>
+            placeholder="Select country"
+            options={[
+              { value: "", label: "Select country" },
+              ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+              ...countries.map((row) => ({ value: row.code, label: row.name })),
+            ]}
+          />
           {error("country") ? <span className="field-error">{error("country")}</span> : null}
         </label>
         <label>
-          State
-          {stateRequired && !readOnly ? (
-            <span className="req" aria-hidden="true">
-              *
-            </span>
-          ) : null}
+          <FieldLabel required={stateRequired && !readOnly}>State</FieldLabel>
           {stateRequired ? (
-            <select
+            <Select
               value={value.state}
-              onChange={(event) => onChange({ ...value, state: event.target.value })}
+              onChange={(next) => onChange({ ...value, state: next })}
               disabled={readOnly}
               required={!readOnly}
-              aria-invalid={Boolean(error("state"))}
-              aria-required={!readOnly}
+              placeholder="Select state"
               className={
                 highlightMissing && prefix === "registeredOffice" && !value.state.trim()
                   ? "field-attention"
                   : undefined
               }
-            >
-              <option value="">Select state</option>
-              {states.map((state) => (
-                <option key={state.code} value={state.code}>
-                  {state.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Select state" },
+                ...states.map((state) => ({ value: state.code, label: state.name })),
+              ]}
+            />
           ) : (
             <input
               value={value.state}

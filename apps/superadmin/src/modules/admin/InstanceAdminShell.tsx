@@ -1,9 +1,9 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { logout, readUser } from "../../lib/auth";
 import { resetInstanceTheme } from "../../lib/colors";
 import BrandMark from "../../ui/BrandMark";
-import { IconSignOut } from "./icons";
+import { IconChevronsLeft, IconChevronsRight, IconSignOut } from "./icons";
 import { adminNav } from "./nav";
 
 type Props = {
@@ -21,6 +21,10 @@ export default function InstanceAdminShell({ children }: Props) {
     .slice(0, 2)
     .toUpperCase();
 
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem("hrms_admin_sidebar_collapsed") === "1",
+  );
+
   useEffect(() => {
     resetInstanceTheme();
     document.body.classList.add("is-instance-admin");
@@ -28,7 +32,7 @@ export default function InstanceAdminShell({ children }: Props) {
   }, []);
 
   return (
-    <div className="instance-admin">
+    <div className={`instance-admin${collapsed ? " is-sidebar-collapsed" : ""}`}>
       <aside className="instance-admin-sidebar" aria-label="Instance admin">
         <div className="instance-admin-sidebar-top">
           <div className="instance-admin-brand">
@@ -37,6 +41,26 @@ export default function InstanceAdminShell({ children }: Props) {
               <strong>Instance admin</strong>
               <span>Mitt Arv HRMS</span>
             </div>
+            <button
+              type="button"
+              className="instance-admin-collapse"
+              aria-pressed={collapsed}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => {
+                setCollapsed((current) => {
+                  const next = !current;
+                  localStorage.setItem("hrms_admin_sidebar_collapsed", next ? "1" : "0");
+                  return next;
+                });
+              }}
+            >
+              {collapsed ? (
+                <IconChevronsRight width={20} height={20} strokeWidth={2.25} />
+              ) : (
+                <IconChevronsLeft width={20} height={20} strokeWidth={2.25} />
+              )}
+            </button>
           </div>
         </div>
 
@@ -46,6 +70,7 @@ export default function InstanceAdminShell({ children }: Props) {
               key={id}
               to={path}
               end={id === "general"}
+              title={label}
               className={({ isActive }) => `instance-admin-nav-item${isActive ? " is-active" : ""}`}
             >
               <span className="instance-admin-nav-icon">

@@ -1,3 +1,5 @@
+import { brandLogoSrc } from "../lib/brand";
+
 type Props = {
   size?: "sm" | "md" | "lg";
 };
@@ -5,7 +7,7 @@ type Props = {
 export default function BrandMark({ size = "md" }: Props) {
   return (
     <span className={`brand-mark brand-mark-${size}`}>
-      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <img src={brandLogoSrc} alt="Mitt Arv" />
     </span>
   );
 }

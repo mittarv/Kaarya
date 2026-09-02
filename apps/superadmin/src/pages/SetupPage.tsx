@@ -6,6 +6,7 @@ import type { User } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
 import GuideModal, { SmtpGuide } from "../ui/GuideModal";
+import PasswordInput from "../ui/PasswordInput";
 import ProductFrame from "../ui/ProductFrame";
 
 const STEPS = [
@@ -266,11 +267,28 @@ function AccountStep({
     <section className="setup-account">
       <div className="setup-account-copy">
         <p className="eyebrow">Instance setup</p>
-        <h1>{isLogin ? "Sign in as Instance Superadmin." : "Create the Instance Superadmin."}</h1>
+        <h1>{isLogin ? "Sign in as Instance Superadmin" : "Create the Instance Superadmin"}</h1>
         <p className="lede">
           {isLogin
             ? "Instance admin always uses email and password — never Google."
             : "Email and password for whoever ran this install. Next you will add SMTP so this instance can send mail."}
+        </p>
+        <p className="setup-alt">
+          {isLogin ? (
+            <>
+              Need to create the first account?{" "}
+              <button type="button" className="text-btn" onClick={onShowCreate}>
+                Create Instance Superadmin
+              </button>
+            </>
+          ) : (
+            <>
+              Already an instance superadmin?{" "}
+              <button type="button" className="text-btn" onClick={onShowLogin}>
+                Sign in
+              </button>
+            </>
+          )}
         </p>
       </div>
       {isLogin ? (
@@ -287,8 +305,7 @@ function AccountStep({
           </label>
           <label>
             Password
-            <input
-              type="password"
+            <PasswordInput
               value={login.password}
               onChange={(e) => setLogin({ ...login, password: e.target.value })}
               required
@@ -342,8 +359,7 @@ function AccountStep({
           </label>
           <label>
             Password
-            <input
-              type="password"
+            <PasswordInput
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               minLength={8}
@@ -367,23 +383,6 @@ function AccountStep({
           </div>
         </form>
       )}
-      <p className="setup-alt">
-        {isLogin ? (
-          <>
-            Need to create the first account?{" "}
-            <button type="button" className="text-btn" onClick={onShowCreate}>
-              Create Instance Superadmin
-            </button>
-          </>
-        ) : (
-          <>
-            Already an instance superadmin?{" "}
-            <button type="button" className="text-btn" onClick={onShowLogin}>
-              Sign in
-            </button>
-          </>
-        )}
-      </p>
     </section>
   );
 }
@@ -445,8 +444,7 @@ function MailStep({
         </label>
         <label>
           Password / app password
-          <input
-            type="password"
+          <PasswordInput
             value={form.smtpPassword}
             onChange={(e) => setForm({ ...form, smtpPassword: e.target.value })}
             required

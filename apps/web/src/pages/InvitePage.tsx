@@ -8,6 +8,8 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Organization, User } from "../lib/types";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
+import PasswordInput from "../ui/PasswordInput";
 import PasswordRules from "../ui/PasswordRules";
 
 type InvitePayload = {
@@ -175,7 +177,7 @@ export default function InvitePage() {
               <h2 className="invite-panel-title">Your name</h2>
               <div className="invite-name-grid">
                 <label>
-                  First name
+                  <FieldLabel required>First name</FieldLabel>
                   <input
                     value={form.firstName}
                     onChange={(e) => setForm({ ...form, firstName: e.target.value })}
@@ -184,7 +186,7 @@ export default function InvitePage() {
                   />
                 </label>
                 <label>
-                  Last name
+                  <FieldLabel required>Last name</FieldLabel>
                   <input
                     value={form.lastName}
                     onChange={(e) => setForm({ ...form, lastName: e.target.value })}
@@ -200,49 +202,38 @@ export default function InvitePage() {
             <h2 className="invite-panel-title">Set your password</h2>
             <div className="invite-password-fields">
               <label htmlFor="invite-password">
-                Password
-                <div className="password-field">
-                  <input
-                    id="invite-password"
-                    type={showPassword ? "text" : "password"}
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    autoComplete="new-password"
-                    placeholder="Create a strong password"
-                    aria-describedby="invite-password-rules"
-                    required
-                    autoFocus={nameLocked}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() => setShowPassword((value) => !value)}
-                    aria-pressed={showPassword}
-                    aria-label={showPassword ? "Hide passwords" : "Show passwords"}
-                  >
-                    {showPassword ? "Hide" : "Show"}
-                  </button>
-                </div>
+                <FieldLabel required>Password</FieldLabel>
+                <PasswordInput
+                  id="invite-password"
+                  revealed={showPassword}
+                  onRevealedChange={setShowPassword}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  autoComplete="new-password"
+                  placeholder="Create a strong password"
+                  aria-describedby="invite-password-rules"
+                  required
+                  autoFocus={nameLocked}
+                />
               </label>
 
               <label htmlFor="invite-confirm-password">
-                Confirm password
-                <div className="password-field">
-                  <input
-                    id="invite-confirm-password"
-                    type={showPassword ? "text" : "password"}
-                    value={form.confirmPassword}
-                    onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                    onBlur={() => setConfirmTouched(true)}
-                    autoComplete="new-password"
-                    placeholder="Re-enter your password"
-                    aria-invalid={confirmMismatch}
-                    aria-describedby={
-                      confirmMismatch ? "invite-confirm-error" : "invite-password-rules"
-                    }
-                    required
-                  />
-                </div>
+                <FieldLabel required>Confirm password</FieldLabel>
+                <PasswordInput
+                  id="invite-confirm-password"
+                  revealed={showPassword}
+                  onRevealedChange={setShowPassword}
+                  value={form.confirmPassword}
+                  onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                  onBlur={() => setConfirmTouched(true)}
+                  autoComplete="new-password"
+                  placeholder="Re-enter your password"
+                  aria-invalid={confirmMismatch}
+                  aria-describedby={
+                    confirmMismatch ? "invite-confirm-error" : "invite-password-rules"
+                  }
+                  required
+                />
                 {confirmMismatch ? (
                   <span id="invite-confirm-error" className="field-error" role="alert">
                     Passwords do not match.

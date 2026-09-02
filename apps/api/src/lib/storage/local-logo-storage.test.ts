@@ -20,11 +20,17 @@ describe("local logo storage", () => {
     );
     expect(companyUrl).toMatch(/^\/uploads\/orgs\/org-1\/companies\/company-1\/logo\.webp\?v=\d+$/);
 
+    const avatarUrl = await storage.saveUserAvatar("user-1", Buffer.from("jpg"), "image/jpeg");
+    expect(avatarUrl).toMatch(/^\/uploads\/users\/user-1\/avatar\.jpg\?v=\d+$/);
+
     await expect(
       fs.access(path.join(tempRoot, "orgs", "org-1", "logo.png")),
     ).resolves.toBeUndefined();
     await expect(
       fs.access(path.join(tempRoot, "orgs", "org-1", "companies", "company-1", "logo.webp")),
+    ).resolves.toBeUndefined();
+    await expect(
+      fs.access(path.join(tempRoot, "users", "user-1", "avatar.jpg")),
     ).resolves.toBeUndefined();
 
     expect(storage.servesUploadsLocally()).toBe(true);

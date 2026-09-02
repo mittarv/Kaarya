@@ -15,6 +15,9 @@ export const saveCompanyLogoBuffer = async (
   mime: string,
 ) => getLogoStorage().saveCompanyLogo(organizationId, companyId, buffer, mime);
 
+export const saveUserAvatarBuffer = async (userId: string, buffer: Buffer, mime: string) =>
+  getLogoStorage().saveUserAvatar(userId, buffer, mime);
+
 /** Legacy helper — only for migrating inline data URLs already stored in the database. */
 export const saveOrgLogoFromDataUrl = async (organizationId: string, dataUrl: string) => {
   const { mime, buffer } = parseInlineLogoDataUrl(dataUrl);

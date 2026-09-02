@@ -4,7 +4,9 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Designation } from "../lib/types";
 import RoleTypesExplainer from "../ui/RoleTypesExplainer";
 import Button from "../ui/Button";
+import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 type RoleOptions = {
   usesJobPositions: boolean;
@@ -529,45 +531,45 @@ export default function OrgJobRolesPage({
               {modal.mode === "create" && !modal.parent ? (
                 <>
                   <label>
-                    Department
-                    <select
+                    <FieldLabel required>Department</FieldLabel>
+                    <Select
                       value={createDepartmentId}
-                      onChange={(event) => {
-                        setCreateDepartmentId(event.target.value);
+                      onChange={(next) => {
+                        setCreateDepartmentId(next);
                         setCreatePositionId("");
                       }}
                       required
-                      aria-invalid={Boolean(fields.departmentId)}
-                    >
-                      <option value="">Select department</option>
-                      {options?.departments.map((department) => (
-                        <option key={department.id} value={department.id}>
-                          {department.name}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select department"
+                      options={[
+                        { value: "", label: "Select department" },
+                        ...(options?.departments || []).map((department) => ({
+                          value: department.id,
+                          label: department.name,
+                        })),
+                      ]}
+                    />
                     {fields.departmentId ? (
                       <span className="field-error">{fields.departmentId}</span>
                     ) : null}
                   </label>
                   {usesPositions ? (
                     <label>
-                      Job position
-                      <select
+                      <FieldLabel required>Job position</FieldLabel>
+                      <Select
                         value={createPositionId}
-                        onChange={(event) => setCreatePositionId(event.target.value)}
+                        onChange={setCreatePositionId}
                         required
-                        aria-invalid={Boolean(fields.jobPositionId)}
-                      >
-                        <option value="">Select job position</option>
-                        {(options?.positions || [])
-                          .filter((row) => row.departmentId === createDepartmentId)
-                          .map((position) => (
-                            <option key={position.id} value={position.id}>
-                              {position.name}
-                            </option>
-                          ))}
-                      </select>
+                        placeholder="Select job position"
+                        options={[
+                          { value: "", label: "Select job position" },
+                          ...(options?.positions || [])
+                            .filter((row) => row.departmentId === createDepartmentId)
+                            .map((position) => ({
+                              value: position.id,
+                              label: position.name,
+                            })),
+                        ]}
+                      />
                       {fields.jobPositionId ? (
                         <span className="field-error">{fields.jobPositionId}</span>
                       ) : null}

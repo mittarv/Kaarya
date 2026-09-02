@@ -4,7 +4,7 @@ import { SIGNUP_MESSAGES, validateSignup } from "./register.validation.js";
 describe("validateSignup", () => {
   const valid = {
     email: "Admin@Company.COM",
-    password: "secret123",
+    password: "Secret123",
     organizationName: "  Acme  Industries  ",
   };
 

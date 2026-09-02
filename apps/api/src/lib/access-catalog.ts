@@ -94,8 +94,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_profile",
     moduleId: "my_space",
-    name: "Profile",
-    description: "View and edit your own profile.",
+    name: "Profile settings",
+    description: "View and edit your own profile and photo.",
     locked: true,
     route: "/app/profile",
     productModuleId: null,

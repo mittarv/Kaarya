@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { applyColorScheme } from "@/lib/colors";
+import { brandLogoSrc } from "@/lib/brand";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
@@ -41,7 +42,7 @@ export default function App() {
   if (!ready) {
     return (
       <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
+        <img src={brandLogoSrc} alt="Mitt Arv" height="28" />
         <p>Loading Mitt Arv Superadmin…</p>
       </div>
     );

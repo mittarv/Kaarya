@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Building2,
   CalendarDays,
+  ChevronsLeft,
+  ChevronsRight,
   ClipboardList,
   Clock3,
   Fingerprint,
@@ -27,7 +29,6 @@ import {
   applyThemePreference,
   readThemePreference,
   resolvedTheme,
-  THEME_OPTIONS,
   type ThemePreference,
 } from "../lib/theme";
 import type { NavigationItem } from "../lib/types";
@@ -68,7 +69,7 @@ const SHORT_NAMES: Record<string, string> = {
   org_settings: "Settings",
   my_space: "My Space",
   my_space_home: "My Space",
-  my_profile: "Profile",
+  my_profile: "Profile settings",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -107,6 +108,9 @@ const iconFor = (id: string, to: string): LucideIcon => {
 
 const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
 
+const isSettingsLink = (item: SidebarLink) =>
+  item.id === "org_settings" || /(^|\/)settings\/?$/.test(item.to);
+
 const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
   const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
   if (
@@ -143,9 +147,11 @@ export default function OrgShell({
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
+  );
+  const [sessionUser, setSessionUser] = useState(readUser);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  const themeLockRef = useRef(false);
   const themeResolved = resolvedTheme(themePref);
 
   const links = useMemo<SidebarLink[]>(() => {
@@ -183,10 +189,13 @@ export default function OrgShell({
     });
   }, [mySpace, nav]);
 
+  const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
+
   const groups = useMemo(() => {
-    const space = links.filter((item) => item.group === "space");
-    const work = links.filter((item) => item.group === "work");
-    const admin = links.filter((item) => item.group === "admin");
+    const rest = links.filter((item) => !isSettingsLink(item));
+    const space = rest.filter((item) => item.group === "space");
+    const work = rest.filter((item) => item.group === "work");
+    const admin = rest.filter((item) => item.group === "admin");
     return [
       { id: "space", label: null as string | null, items: space },
       { id: "work", label: work.length ? "Work" : null, items: work },
@@ -196,8 +205,13 @@ export default function OrgShell({
 
   useEffect(() => {
     const onTheme = () => setThemePref(readThemePreference());
+    const onAuth = () => setSessionUser(readUser());
     window.addEventListener("hrms-theme-change", onTheme);
-    return () => window.removeEventListener("hrms-theme-change", onTheme);
+    window.addEventListener("hrms-auth-change", onAuth);
+    return () => {
+      window.removeEventListener("hrms-theme-change", onTheme);
+      window.removeEventListener("hrms-auth-change", onAuth);
+    };
   }, []);
 
   useEffect(() => {
@@ -218,19 +232,49 @@ export default function OrgShell({
     action();
   };
 
-  const setTheme = (next: ThemePreference) => {
+  const toggleTheme = () => {
+    const next: ThemePreference = themeResolved === "dark" ? "light" : "dark";
     setThemePref(next);
     applyThemePreference(next);
-    themeLockRef.current = true;
-    setThemeMenuOpen(false);
   };
 
   const ThemeGlyph = themeResolved === "dark" ? Moon : Sun;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
-  const sessionUser = readUser();
+  const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      localStorage.setItem("hrms_sidebar_collapsed", next ? "1" : "0");
+      return next;
+    });
+  };
+
+  const renderNavLink = (item: SidebarLink) => {
+    const Icon = iconFor(item.id, item.to);
+    return (
+      <NavLink
+        key={item.id}
+        to={item.to}
+        end={item.end}
+        title={item.name}
+        className={({ isActive }) => `workspace-nav-link ${isActive ? "is-active" : ""}`}
+        onClick={(event) => {
+          if (onNavigate && !onNavigate(item.to)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <Icon size={16} strokeWidth={2.15} aria-hidden />
+        <span>{item.name}</span>
+      </NavLink>
+    );
+  };
 
   return (
-    <div className={`workspace ${mobileOpen ? "is-nav-open" : ""}`}>
+    <div
+      className={`workspace ${mobileOpen ? "is-nav-open" : ""}${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}
+    >
       <button
         type="button"
         className="workspace-scrim"
@@ -242,9 +286,9 @@ export default function OrgShell({
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
           {logoUrl ? (
-            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" />
+            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" title={orgName} />
           ) : (
-            <span className="workspace-org-mark" aria-hidden>
+            <span className="workspace-org-mark" aria-hidden title={orgName}>
               {orgName
                 .split(/\s+/)
                 .filter(Boolean)
@@ -260,6 +304,16 @@ export default function OrgShell({
           <div className="workspace-brand-end">
             <button
               type="button"
+              className="workspace-collapse-btn"
+              aria-pressed={sidebarCollapsed}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={toggleSidebar}
+            >
+              <CollapseGlyph size={20} strokeWidth={2.25} />
+            </button>
+            <button
+              type="button"
               className="workspace-icon-btn workspace-sidebar-close"
               aria-label="Close navigation"
               onClick={() => setMobileOpen(false)}
@@ -273,31 +327,13 @@ export default function OrgShell({
           {groups.map((group) => (
             <div key={group.id} className="workspace-nav-group">
               {group.label ? <p className="workspace-nav-label">{group.label}</p> : null}
-              {group.items.map((item) => {
-                const Icon = iconFor(item.id, item.to);
-                return (
-                  <NavLink
-                    key={item.id}
-                    to={item.to}
-                    end={item.end}
-                    title={item.name}
-                    className={({ isActive }) =>
-                      `workspace-nav-link ${isActive ? "is-active" : ""}`
-                    }
-                    onClick={(event) => {
-                      if (onNavigate && !onNavigate(item.to)) {
-                        event.preventDefault();
-                      }
-                    }}
-                  >
-                    <Icon size={16} strokeWidth={2.15} aria-hidden />
-                    <span>{item.name}</span>
-                  </NavLink>
-                );
-              })}
+              {group.items.map(renderNavLink)}
             </div>
           ))}
         </nav>
+        {settingsLinks.length ? (
+          <div className="workspace-nav-foot">{settingsLinks.map(renderNavLink)}</div>
+        ) : null}
       </aside>
 
       <div className="workspace-frame">
@@ -315,48 +351,19 @@ export default function OrgShell({
           </div>
 
           <div className="workspace-topbar-actions">
-            <div
-              className={`workspace-theme ${themeMenuOpen ? "is-open" : ""}`}
-              onMouseEnter={() => {
-                if (!themeLockRef.current) setThemeMenuOpen(true);
-              }}
-              onMouseLeave={() => {
-                themeLockRef.current = false;
-                setThemeMenuOpen(false);
-              }}
-            >
+            <div className="workspace-theme">
               <button
                 type="button"
                 className="workspace-icon-btn"
-                aria-label={`Theme: ${themePref}. Hover or focus to choose Light or Dark.`}
-                aria-haspopup="listbox"
-                aria-expanded={themeMenuOpen}
-                title="Theme"
-                onClick={() => {
-                  if (themeLockRef.current) return;
-                  setThemeMenuOpen((open) => !open);
-                }}
+                aria-label={
+                  themeResolved === "dark" ? "Switch to light theme" : "Switch to dark theme"
+                }
+                title={themeResolved === "dark" ? "Light" : "Dark"}
+                onClick={toggleTheme}
               >
                 <ThemeGlyph size={16} />
               </button>
-              <div className="workspace-theme-menu" role="listbox" aria-label="Theme">
-                {THEME_OPTIONS.map((option) => {
-                  const OptionIcon = option.id === "dark" ? Moon : Sun;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="option"
-                      aria-selected={themePref === option.id}
-                      className={themePref === option.id ? "is-on" : ""}
-                      onClick={() => setTheme(option.id)}
-                    >
-                      <OptionIcon size={14} />
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Hover Light/Dark dropdown removed — click the button to toggle. */}
             </div>
             <div className="workspace-account">
               <button
@@ -391,7 +398,7 @@ export default function OrgShell({
                     }
                   }}
                 >
-                  Profile
+                  Profile settings
                 </NavLink>
                 <button
                   type="button"

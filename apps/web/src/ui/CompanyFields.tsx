@@ -11,6 +11,8 @@ import {
 } from "../lib/country-options";
 import { MONTHS, type CompanyForm } from "../lib/org";
 import LogoControl from "./LogoControl";
+import FieldLabel from "./FieldLabel";
+import Select from "./Select";
 
 type Props = {
   value: CompanyForm;
@@ -213,21 +215,19 @@ export default function CompanyFields({
             />
           </label>
           <label>
-            Country
-            <select
+            <FieldLabel required={!readOnly}>Country</FieldLabel>
+            <Select
               value={countrySelectValue}
-              onChange={(e) => onCountryChange(e.target.value)}
+              onChange={onCountryChange}
               required={!readOnly}
               disabled={readOnly}
-            >
-              <option value="">Select country</option>
-              {orphanCountry ? <option value={orphanCountry}>{orphanCountry}</option> : null}
-              {countries.map((country) => (
-                <option key={country.code} value={country.code}>
-                  {country.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Select country"
+              options={[
+                { value: "", label: "Select country" },
+                ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                ...countries.map((country) => ({ value: country.code, label: country.name })),
+              ]}
+            />
           </label>
         </div>
         <div className="grid-2">
@@ -270,53 +270,47 @@ export default function CompanyFields({
         </label>
         <div className="grid-2">
           <label>
-            Timezone
-            <select
+            <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
+            <Select
               value={value.timezone}
-              onChange={(e) => set({ timezone: e.target.value })}
+              onChange={(next) => set({ timezone: next })}
               required={!readOnly && Boolean(value.country)}
               disabled={readOnly}
-            >
-              <option value="">Select timezone</option>
-              {timezoneOptions.map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </select>
+              placeholder="Select timezone"
+              options={[
+                { value: "", label: "Select timezone" },
+                ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
+              ]}
+            />
           </label>
           <label>
-            Currency
-            <select
+            <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
+            <Select
               value={value.currency}
-              onChange={(e) => set({ currency: e.target.value })}
+              onChange={(next) => set({ currency: next })}
               required={!readOnly && Boolean(value.country)}
               disabled={readOnly}
-            >
-              <option value="">Select currency</option>
-              {currencyOptions.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
+              placeholder="Select currency"
+              options={[
+                { value: "", label: "Select currency" },
+                ...currencyOptions.map((code) => ({ value: code, label: code })),
+              ]}
+            />
           </label>
         </div>
         <div className="grid-2">
           <label>
             Fiscal year starts
-            <select
+            <Select
               value={value.fiscalYearStartMonth}
-              onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
+              onChange={(next) => set({ fiscalYearStartMonth: next })}
               disabled={readOnly}
-            >
-              <option value="">Not set</option>
-              {MONTHS.map((month, index) => (
-                <option key={month} value={String(index + 1)}>
-                  {month}
-                </option>
-              ))}
-            </select>
+              placeholder="Not set"
+              options={[
+                { value: "", label: "Not set" },
+                ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
+              ]}
+            />
           </label>
           <label>
             Tax / GST ID

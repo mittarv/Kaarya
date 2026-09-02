@@ -267,34 +267,7 @@ const saveDepartment = async (
             include: departmentInclude,
           });
 
-      const allowedTools = new Set(
-        parsed.values!.tools.filter((moduleId) => !EMPLOYEE_LOCKED_MODULE_IDS.has(moduleId)),
-      );
-      await tx.departmentModule.deleteMany({
-        where: {
-          departmentId: row.id,
-          ...(allowedTools.size ? { moduleId: { notIn: [...allowedTools] } } : {}),
-        },
-      });
-      if (allowedTools.size) {
-        await Promise.all(
-          [...allowedTools].map((moduleId) =>
-            tx.departmentModule.upsert({
-              where: {
-                departmentId_moduleId: { departmentId: row.id, moduleId },
-              },
-              create: { departmentId: row.id, moduleId, allowed: true },
-              update: { allowed: true },
-            }),
-          ),
-        );
-      }
-
-      const refreshed = await tx.department.findUniqueOrThrow({
-        where: { id: row.id },
-        include: departmentInclude,
-      });
-      const serialized = serializeDepartment(refreshed);
+      const serialized = serializeDepartment(row);
       const before = existing ? departmentSnapshot(serializeDepartment(existing)) : null;
       const after = departmentSnapshot(serialized);
       const diff = snapshotDiff(before ?? {}, after);

@@ -109,12 +109,13 @@ export const companyPayload = (form: CompanyForm) => ({
   fiscalYearStartMonth: form.fiscalYearStartMonth ? Number(form.fiscalYearStartMonth) : null,
 });
 
-export const validateLogoFile = (file: File) => {
+export const validateLogoFile = (file: File, kind: "logo" | "photo" = "logo") => {
+  const noun = kind === "photo" ? "Photo" : "Logo";
   if (file.size > 1.5 * 1024 * 1024) {
-    throw new Error("Logo must be under 1.5 MB.");
+    throw new Error(`${noun} must be under 1.5 MB.`);
   }
   const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
   if (!allowed.includes(file.type)) {
-    throw new Error("Logo must be a PNG, JPEG, WebP, or SVG.");
+    throw new Error(`${noun} must be a PNG, JPEG, WebP, or SVG.`);
   }
 };

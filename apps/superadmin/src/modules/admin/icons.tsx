@@ -61,3 +61,21 @@ export function IconSignOut(props: IconProps) {
     </svg>
   );
 }
+
+export function IconChevronsLeft(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M11 17 6 12l5-5" />
+      <path d="M18 17l-5-5 5-5" />
+    </svg>
+  );
+}
+
+export function IconChevronsRight(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m13 17 5-5-5-5" />
+      <path d="m6 17 5-5-5-5" />
+    </svg>
+  );
+}

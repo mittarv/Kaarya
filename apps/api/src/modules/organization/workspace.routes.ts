@@ -10,7 +10,7 @@ import {
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
-import { saveOrgLogoBuffer } from "../../lib/uploads.js";
+import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -195,6 +195,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       firstName: membership.user.firstName,
       lastName: membership.user.lastName,
       email: membership.user.email,
+      avatarUrl: membership.user.avatarUrl,
       employeeNumber: membership.employeeNumber,
       roleSlug: membership.roleSlug,
       profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
@@ -342,8 +343,48 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
       lastName: fresh?.user.lastName,
       email: fresh?.user.email,
       phone: fresh?.user.phone,
+      avatarUrl: fresh?.user.avatarUrl ?? null,
     },
   });
+});
+
+workspaceRouter.post(
+  "/me/profile/avatar",
+  ...member,
+  parseLogoUpload,
+  async (req: AuthedRequest & LogoUploadRequest, res) => {
+    const upload = req.logoUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a photo." });
+      return;
+    }
+    try {
+      const avatarUrl = await saveUserAvatarBuffer(req.user!.id, upload.buffer, upload.mime);
+      const user = await prisma.user.update({
+        where: { id: req.user!.id },
+        data: { avatarUrl },
+        select: { avatarUrl: true },
+      });
+      res.json({
+        success: true,
+        message: "Photo saved.",
+        data: { avatarUrl: user.avatarUrl },
+      });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Could not save photo.",
+      });
+    }
+  },
+);
+
+workspaceRouter.delete("/me/profile/avatar", ...member, async (req: AuthedRequest, res) => {
+  await prisma.user.update({
+    where: { id: req.user!.id },
+    data: { avatarUrl: null },
+  });
+  res.json({ success: true, message: "Photo removed.", data: { avatarUrl: null } });
 });
 
 workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, res) => {
