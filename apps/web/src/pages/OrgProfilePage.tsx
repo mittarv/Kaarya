@@ -195,7 +195,7 @@ export default function OrgProfilePage({
       ) : null}
 
       <form
-        className={`card ${editing ? "" : "is-readonly"}`}
+        className={`card profile-settings-form ${editing ? "" : "is-readonly"}`}
         onSubmit={(event) => {
           if (!editing) {
             event.preventDefault();
@@ -268,7 +268,7 @@ export default function OrgProfilePage({
           </div>
         </div>
 
-        <div className="god-section-head" style={{ marginTop: "0.5rem" }}>
+        <div className="god-section-head">
           <h2>Personal details</h2>
           <p className="hint">Keep these current so HR and emergencies can reach you.</p>
         </div>

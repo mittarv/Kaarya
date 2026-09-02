@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, orgSlugFromUser } from "../lib/auth";
+import { resetInstanceTheme } from "../lib/colors";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import { useSnackbar } from "../lib/useSnackbar";
@@ -14,6 +15,16 @@ export default function LoginPage() {
   const { snackbar, showError } = useSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  useEffect(() => {
+    resetInstanceTheme();
+  }, []);
+
+  const reportError = (message: string) => {
+    setAuthError(message);
+    showError(message);
+  };
 
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
@@ -23,7 +34,7 @@ export default function LoginPage() {
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
-  }, showError);
+  }, reportError);
 
   return (
     <>
@@ -40,7 +51,10 @@ export default function LoginPage() {
               type="email"
               placeholder="name@company.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setAuthError("");
+              }}
               required
               autoComplete="username"
             />
@@ -49,10 +63,18 @@ export default function LoginPage() {
             Password
             <PasswordInput
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setAuthError("");
+              }}
               required
               autoComplete="current-password"
             />
+            {authError ? (
+              <span className="field-error" role="alert">
+                {authError}
+              </span>
+            ) : null}
           </label>
           <Button type="submit">Continue</Button>
         </form>

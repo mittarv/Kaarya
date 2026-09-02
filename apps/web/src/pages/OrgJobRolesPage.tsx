@@ -36,10 +36,12 @@ export default function OrgJobRolesPage({
   permissions,
   onConfigureDepartments,
   onConfigurePositions,
+  onChanged,
 }: {
   permissions: string[];
   onConfigureDepartments: () => void;
   onConfigurePositions: () => void;
+  onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("structure.manage");
@@ -237,6 +239,7 @@ export default function OrgJobRolesPage({
       setModal(null);
       setEditing(null);
       await load();
+      onChanged?.();
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
@@ -262,6 +265,7 @@ export default function OrgJobRolesPage({
       showSuccess(body.message);
       setRemoving(null);
       await load();
+      onChanged?.();
     } catch (err) {
       showError(mapError(err, "Could not remove job role."));
       setRemoving(null);

@@ -41,9 +41,11 @@ const mapRemoveError = (err: unknown) => {
 export default function OrgJobPositionsPage({
   permissions,
   onConfigureDepartments,
+  onChanged,
 }: {
   permissions: string[];
   onConfigureDepartments: () => void;
+  onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("structure.manage");
@@ -185,6 +187,7 @@ export default function OrgJobPositionsPage({
       setEditing(null);
       setExpanded((current) => ({ ...current, [modal.department.id]: true }));
       await load();
+      onChanged?.();
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
@@ -214,6 +217,7 @@ export default function OrgJobPositionsPage({
       showSuccess(body.message);
       setRemoving(null);
       await load();
+      onChanged?.();
     } catch (err) {
       setRemoveError(mapRemoveError(err));
     } finally {

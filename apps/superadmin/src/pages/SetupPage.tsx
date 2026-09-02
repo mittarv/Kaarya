@@ -1,7 +1,8 @@
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { acceptSession, loginRequest } from "../lib/auth";
+import { resetInstanceTheme } from "../lib/colors";
 import type { User } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
@@ -55,6 +56,10 @@ export default function SetupPage({ setupComplete = false }: { setupComplete?: b
     smtpFromName: "MittArv HRMS",
   });
   const [login, setLogin] = useState({ email: "", password: "" });
+
+  useEffect(() => {
+    resetInstanceTheme();
+  }, []);
 
   const goTo = (next: StepId) => {
     setStep(next);

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import {
@@ -20,6 +21,7 @@ type Props = {
   onError?: (message: string) => void;
   required?: Array<"cin" | "legalName" | "logo">;
   readOnly?: boolean;
+  detailsExtra?: ReactNode;
 };
 
 export default function CompanyFields({
@@ -28,6 +30,7 @@ export default function CompanyFields({
   onError,
   required = [],
   readOnly = false,
+  detailsExtra,
 }: Props) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -123,7 +126,7 @@ export default function CompanyFields({
             previewUrl={preview}
             alt="Organization logo"
             readOnly={readOnly}
-            caption={!readOnly && requireLogo ? "Organization logo *" : "Organization logo"}
+            caption={requireLogo ? "Organization logo *" : "Organization logo"}
             emptyLabel="Add"
             hint=""
             showUpdateAction={!readOnly}
@@ -139,7 +142,7 @@ export default function CompanyFields({
           <label>
             <span className="field-label">
               Legal name
-              {!readOnly && requireLegal ? (
+              {requireLegal ? (
                 <span className="req" aria-hidden="true">
                   *
                 </span>
@@ -157,7 +160,7 @@ export default function CompanyFields({
           <label>
             <span className="field-label">
               {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
-              {!readOnly && requireCin ? (
+              {requireCin ? (
                 <span className="req" aria-hidden="true">
                   *
                 </span>
@@ -186,6 +189,7 @@ export default function CompanyFields({
             readOnly={readOnly}
           />
         </label>
+        {detailsExtra}
       </fieldset>
 
       <fieldset className="company-block" disabled={readOnly}>
@@ -218,7 +222,7 @@ export default function CompanyFields({
         <legend>Location</legend>
         <div className="grid-3">
           <label>
-            <FieldLabel required={!readOnly}>Country</FieldLabel>
+            <FieldLabel required>Country</FieldLabel>
             <Select
               value={countrySelectValue}
               onChange={onCountryChange}
@@ -233,7 +237,7 @@ export default function CompanyFields({
             />
           </label>
           <label>
-            <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
+            <FieldLabel required={Boolean(value.country)}>Timezone</FieldLabel>
             <Select
               value={value.timezone}
               onChange={(next) => set({ timezone: next })}
@@ -291,7 +295,7 @@ export default function CompanyFields({
         <legend>Financial details</legend>
         <div className="grid-3">
           <label>
-            <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
+            <FieldLabel required={Boolean(value.country)}>Currency</FieldLabel>
             <Select
               value={value.currency}
               onChange={(next) => set({ currency: next })}

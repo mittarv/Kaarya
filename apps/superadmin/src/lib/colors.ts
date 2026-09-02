@@ -147,9 +147,9 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
     pickedSurface || (dark ? mix("#0f172a", primary, 0.22) : deriveSurface(primary)),
     dark,
   );
-  const bg = dark ? mix("#020617", primary, 0.28) : mix(surface, primary, 0.18);
+  const bg = dark ? mix("#0b1220", primary, 0.1) : mix(surface, "#ffffff", 0.1);
   const ink = dark ? DARK_INK : inkFor(surface);
-  const muted = dark ? mix("#e2e8f0", surface, 0.16) : mutedOn(surface);
+  const muted = dark ? "#e2e8f0" : mutedOn(surface);
   const navy = dark
     ? mix("#020617", primary, 0.2)
     : isLight(primary)

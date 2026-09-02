@@ -28,6 +28,16 @@ export const MAX_PICKED_COLORS = 4;
 
 export const COLOR_PRESETS: { id: string; name: string; values: Record<string, string> }[] = [
   {
+    id: "linen-navy",
+    name: "Linen Navy",
+    values: {
+      primary: "#033348",
+      secondary: "#cc3366",
+      accent: "#12b9b4",
+      surface: "#f4eee6",
+    },
+  },
+  {
     id: "arctic-blue",
     name: "Arctic Blue",
     values: {
