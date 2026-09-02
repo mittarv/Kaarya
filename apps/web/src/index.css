@@ -5513,6 +5513,98 @@ form .hero-actions {
   justify-self: end;
 }
 
+.audit-event-modal {
+  width: min(44rem, 100%);
+}
+
+.audit-event-meta {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+}
+
+.audit-event-meta > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.8rem 0.9rem;
+  background: color-mix(in srgb, var(--surface) 72%, var(--cream));
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.audit-event-meta dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.audit-event-meta dd {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.audit-event-meta dd small {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.audit-event-copy {
+  margin: 1rem 0 0;
+  color: var(--text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.audit-event-changes {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.audit-event-changes li {
+  min-width: 0;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.audit-event-changes span {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.audit-event-modal .row-actions {
+  margin-top: 1rem;
+  justify-content: end;
+}
+
+@media (min-width: 640px) {
+  .audit-event-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .audit-filters {
   display: grid;
   grid-template-columns: minmax(12rem, 1.4fr) repeat(4, minmax(8rem, 1fr));
