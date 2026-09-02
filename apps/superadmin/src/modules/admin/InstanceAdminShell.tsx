@@ -41,27 +41,27 @@ export default function InstanceAdminShell({ children }: Props) {
               <strong>Instance admin</strong>
               <span>Mitt Arv HRMS</span>
             </div>
-            <button
-              type="button"
-              className="instance-admin-collapse"
-              aria-pressed={collapsed}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              onClick={() => {
-                setCollapsed((current) => {
-                  const next = !current;
-                  localStorage.setItem("hrms_admin_sidebar_collapsed", next ? "1" : "0");
-                  return next;
-                });
-              }}
-            >
-              {collapsed ? (
-                <IconChevronsRight width={20} height={20} strokeWidth={2.25} />
-              ) : (
-                <IconChevronsLeft width={20} height={20} strokeWidth={2.25} />
-              )}
-            </button>
           </div>
+          <button
+            type="button"
+            className="instance-admin-collapse"
+            aria-pressed={collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => {
+              setCollapsed((current) => {
+                const next = !current;
+                localStorage.setItem("hrms_admin_sidebar_collapsed", next ? "1" : "0");
+                return next;
+              });
+            }}
+          >
+            {collapsed ? (
+              <IconChevronsRight width={14} height={14} strokeWidth={2.4} />
+            ) : (
+              <IconChevronsLeft width={14} height={14} strokeWidth={2.25} />
+            )}
+          </button>
         </div>
 
         <nav className="instance-admin-nav" aria-label="Settings">

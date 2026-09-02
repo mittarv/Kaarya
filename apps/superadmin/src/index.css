@@ -41,10 +41,18 @@ body,
 html {
   scroll-behavior: smooth;
   color-scheme: light;
+  font-family: var(--sans);
 }
 
 html[data-theme="light"] {
   color-scheme: light;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--sans);
 }
 
 body {
@@ -548,6 +556,17 @@ select {
   border-radius: 0.9rem;
   padding: 0.75rem 0.9rem;
   font: inherit;
+  font-family: var(--sans);
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.4rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235c6b7a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 1rem;
 }
 
 input:focus-visible,
@@ -1966,6 +1985,7 @@ body.is-instance-admin {
 
 .instance-admin {
   --admin-sidebar: 15.5rem;
+  --admin-rail: 4.5rem;
   --admin-border: #e4e4e7;
   --admin-muted: #71717a;
   --admin-text: #18181b;
@@ -1977,7 +1997,7 @@ body.is-instance-admin {
   --admin-primary-hover: #1d4ed8;
   min-height: 100svh;
   display: grid;
-  grid-template-columns: var(--admin-sidebar) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   background: var(--admin-surface);
   color: var(--admin-text);
   font-size: 0.875rem;
@@ -1994,12 +2014,20 @@ body.is-instance-admin {
 .instance-admin-sidebar {
   display: grid;
   grid-template-rows: auto 1fr auto;
+  width: var(--admin-sidebar);
+  min-width: var(--admin-sidebar);
+  max-width: var(--admin-sidebar);
   border-right: 1px solid var(--admin-border);
   background: var(--admin-surface);
   min-height: 100svh;
   position: sticky;
   top: 0;
   height: 100svh;
+  overflow: visible;
+  transition:
+    width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .instance-admin-sidebar-top {
@@ -2099,40 +2127,47 @@ body.is-instance-admin {
 }
 
 .instance-admin-collapse {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 6;
   flex-shrink: 0;
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.4rem;
+  height: 1.4rem;
   display: grid;
   place-items: center;
-  margin: 0 0 0 auto;
+  margin: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 12%);
   appearance: none;
   color: var(--admin-muted);
   line-height: 0;
   cursor: pointer;
+  transform: translate(50%, -50%);
 }
 
 .instance-admin-collapse svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 0.9rem;
+  height: 0.9rem;
   display: block;
 }
 
 .instance-admin-collapse:hover,
 .instance-admin-collapse:focus-visible {
   color: var(--admin-text);
-  background: transparent;
-  box-shadow: none;
+  background: var(--admin-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
   outline: none;
 }
 
 @media (min-width: 960px) {
-  .instance-admin.is-sidebar-collapsed {
-    --admin-sidebar: 4.6rem;
+  .instance-admin.is-sidebar-collapsed .instance-admin-sidebar {
+    width: var(--admin-rail);
+    min-width: var(--admin-rail);
+    max-width: var(--admin-rail);
   }
 
   .instance-admin.is-sidebar-collapsed .instance-admin-brand-copy,
@@ -2143,8 +2178,19 @@ body.is-instance-admin {
   }
 
   .instance-admin.is-sidebar-collapsed .instance-admin-brand {
-    justify-content: space-between;
-    gap: 0.15rem;
+    justify-content: center;
+    align-items: center;
+    gap: 0;
+  }
+
+  .instance-admin.is-sidebar-collapsed .instance-admin-collapse {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+
+  .instance-admin.is-sidebar-collapsed .instance-admin-collapse svg {
+    width: 0.9rem;
+    height: 0.9rem;
   }
 
   .instance-admin.is-sidebar-collapsed .instance-admin-user,
@@ -2152,9 +2198,19 @@ body.is-instance-admin {
     justify-content: center;
   }
 
+  .instance-admin.is-sidebar-collapsed .instance-admin-nav {
+    justify-items: center;
+    gap: 0.18rem;
+  }
+
   .instance-admin.is-sidebar-collapsed .instance-admin-nav-item {
     grid-template-columns: 1fr;
     justify-items: center;
+    width: 2.35rem;
+    min-height: 2.35rem;
+    height: 2.35rem;
+    padding: 0;
+    border-radius: 0.7rem;
   }
 }
 
@@ -3131,6 +3187,12 @@ body.is-instance-admin {
     grid-template-columns: 1fr;
   }
 
+  .instance-admin-sidebar {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
   .instance-admin-collapse {
     display: none;
   }
@@ -3209,5 +3271,9 @@ body.is-instance-admin {
 
   .instance-admin-nav-copy small {
     display: block;
+  }
+
+  .admin-stats-strip {
+    grid-template-columns: 1fr;
   }
 }

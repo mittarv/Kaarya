@@ -6,6 +6,7 @@ import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 const downloadName = (row: EmployeeDocument) => {
   const ext = row.fileName.includes(".") ? row.fileName.slice(row.fileName.lastIndexOf(".")) : "";
@@ -167,7 +168,9 @@ export default function OrgEmployeeDocuments({
                   <td className="muted">{row.fileName}</td>
                   <td>{Math.round(row.fileSize / 1024)} KB</td>
                   <td>{new Date(row.uploadedAt).toLocaleString()}</td>
-                  <td>{row.uploadedBy?.name || "—"}</td>
+                  <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
+                    {row.uploadedBy?.name || "—"}
+                  </td>
                   <td className="row-actions">
                     <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
                       View
@@ -207,13 +210,11 @@ export default function OrgEmployeeDocuments({
       >
         <label>
           Document type
-          <select value={documentType} onChange={(event) => setDocumentType(event.target.value)}>
-            {documentTypes.map((type) => (
-              <option key={type.key} value={type.key}>
-                {type.label}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={documentType}
+            onChange={setDocumentType}
+            options={documentTypes.map((type) => ({ value: type.key, label: type.label }))}
+          />
         </label>
         <label>
           Document name

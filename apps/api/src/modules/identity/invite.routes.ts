@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { buildColorScheme } from "../../lib/colors.js";
+import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { hashInviteToken } from "../../lib/crypto.js";
 import { hashPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
@@ -33,7 +33,7 @@ const defaultInviteColors = (scheme: unknown) => {
   if (Object.keys(picked).length >= 3) {
     return picked;
   }
-  return { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" };
+  return { ...DEFAULT_ORG_COLORS };
 };
 
 inviteRouter.get("/:token", async (req, res) => {

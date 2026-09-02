@@ -5,6 +5,8 @@ import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../l
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
+import SettingsFold from "./SettingsFold";
 
 type Row = FieldSensitivityPolicy;
 
@@ -142,24 +144,20 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
   return (
     <>
-      <section className="card">
-        <div className="god-section-head">
-          <h2>Data sensitivity &amp; masking</h2>
-          <p className="hint">
-            Sensitive employee fields are always masked in the directory and employee record. Users
-            with reveal permission must explicitly reveal each field; every reveal is audited.
-          </p>
-        </div>
-        <div className="data-table-wrap">
-          <table className="data-table">
+      <SettingsFold
+        title="Data sensitivity & masking"
+        hint="Sensitive employee fields are always masked in the directory and employee record. Users with reveal permission must explicitly reveal each field; every reveal is audited."
+      >
+        <div className="data-table-wrap sensitivity-table-wrap">
+          <table className="data-table sensitivity-table">
             <thead>
               <tr>
                 <th>Field</th>
-                <th>Sensitive</th>
+                <th className="is-check">Sensitive</th>
                 <th>Level</th>
                 <th>Mask pattern</th>
                 <th>First N</th>
-                <th>Reason on reveal</th>
+                <th className="is-check">Reason on reveal</th>
               </tr>
             </thead>
             <tbody>
@@ -169,41 +167,32 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                     {row.label}
                     {row.custom ? <span className="hint"> · custom</span> : null}
                   </td>
-                  <td>
+                  <td className="is-check">
                     <input
                       type="checkbox"
                       checked={row.sensitive}
                       disabled={!canManage}
                       onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
+                      aria-label={`${row.label} sensitive`}
                     />
                   </td>
                   <td>
-                    <select
+                    <Select
+                      compact
                       value={row.sensitivityLevel}
                       disabled={!canManage || !row.sensitive}
-                      onChange={(event) =>
-                        setRow(row.key, { sensitivityLevel: event.target.value })
-                      }
-                    >
-                      {LEVEL_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setRow(row.key, { sensitivityLevel: next })}
+                      options={LEVEL_OPTIONS}
+                    />
                   </td>
                   <td>
-                    <select
+                    <Select
+                      compact
                       value={row.maskPattern}
                       disabled={!canManage || !row.sensitive}
-                      onChange={(event) => setRow(row.key, { maskPattern: event.target.value })}
-                    >
-                      {MASK_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setRow(row.key, { maskPattern: next })}
+                      options={MASK_OPTIONS}
+                    />
                   </td>
                   <td>
                     <input
@@ -219,7 +208,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       }
                     />
                   </td>
-                  <td>
+                  <td className="is-check">
                     <input
                       type="checkbox"
                       checked={row.revealRequiresReason}
@@ -227,6 +216,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       onChange={(event) =>
                         setRow(row.key, { revealRequiresReason: event.target.checked })
                       }
+                      aria-label={`${row.label} reason on reveal`}
                     />
                   </td>
                 </tr>
@@ -234,23 +224,19 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
             </tbody>
           </table>
         </div>
-        {canManage ? (
-          <Button type="button" disabled={saving} onClick={() => void onSave()}>
-            {saving ? "Saving…" : "Save sensitivity settings"}
-          </Button>
-        ) : null}
-      </section>
-
-      <section className="card">
-        <div className="god-section-head">
-          <h2>Custom employee fields</h2>
-          <p className="hint">
-            Define additional profile fields that participate in the same masking and reveal rules.
-          </p>
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h3>Custom employee fields</h3>
+            <p className="hint">
+              Additional profile fields that use the same masking and reveal rules.
+            </p>
+          </div>
           {canManage ? (
-            <Button type="button" variant="ghost" onClick={() => setCustomModal(true)}>
-              Add custom field
-            </Button>
+            <div className="section-head-actions">
+              <Button type="button" variant="ghost" onClick={() => setCustomModal(true)}>
+                Add custom field
+              </Button>
+            </div>
           ) : null}
         </div>
         {customDefinitions.length ? (
@@ -293,7 +279,14 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         ) : (
           <p className="hint">No custom fields yet.</p>
         )}
-      </section>
+        {canManage ? (
+          <div className="settings-fold-actions">
+            <Button type="button" disabled={saving} onClick={() => void onSave()}>
+              {saving ? "Saving…" : "Save settings"}
+            </Button>
+          </div>
+        ) : null}
+      </SettingsFold>
 
       <FormModal
         open={customModal}
@@ -315,6 +308,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 setCustomForm((current) => ({ ...current, fieldKey: event.target.value }))
               }
               placeholder="passport_number"
+              required
             />
           </label>
           <label>
@@ -325,6 +319,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 setCustomForm((current) => ({ ...current, label: event.target.value }))
               }
               placeholder="Passport number"
+              required
             />
           </label>
         </div>

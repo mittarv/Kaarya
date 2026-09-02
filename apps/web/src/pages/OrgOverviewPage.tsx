@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
@@ -119,22 +120,29 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   return (
     <>
-      <header className="app-hero">
-        <p className="eyebrow">Admin Overview</p>
-        <h1>
-          {greetingFor()},{" "}
-          {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
-        </h1>
-        <p className="lede">
-          {setupInProgress
-            ? "Finish organization setup, then use this dashboard for people, activity, and pending work."
-            : "A quick snapshot of people, recent activity, pending work, and integration health for this organization."}
-        </p>
-        <div className="row-actions">
-          <Button type="button" variant="ghost" onClick={() => void load()} disabled={loading}>
-            Refresh
-          </Button>
+      <header className="app-hero overview-hero">
+        <div className="overview-hero-copy">
+          <p className="eyebrow">Admin Overview</p>
+          <h1>
+            {greetingFor()},{" "}
+            {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
+          </h1>
+          <p className="lede">
+            {setupInProgress
+              ? "Finish organization setup, then use this dashboard for people, activity, and pending work."
+              : "A quick snapshot of people, recent activity, pending work, and integration health for this organization."}
+          </p>
         </div>
+        <button
+          type="button"
+          className={`overview-refresh${loading ? " is-busy" : ""}`}
+          aria-label="Refresh"
+          title="Refresh"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          <RefreshCw size={18} strokeWidth={2.25} aria-hidden />
+        </button>
       </header>
 
       {setup && setupInProgress ? (
@@ -178,7 +186,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             ) : null}
           </div>
           <div className="overview-myspace-actions">
-            <Link to={orgPath(slug, "")}>
+            <Link className="overview-myspace-cta" to={orgPath(slug, "")}>
               <Button type="button">Go to My Space</Button>
             </Link>
             <Link className="text-btn overview-myspace-profile-link" to={orgPath(slug, "profile")}>

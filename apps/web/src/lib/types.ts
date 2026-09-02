@@ -515,6 +515,7 @@ export type CountryOption = {
   currencyCode?: string;
   defaultTimezone?: string;
   timezones?: string[];
+  dialCode?: string | null;
   states: Array<string | { code: string; name: string }>;
   postalLabel: string;
   postalHint: string | null;

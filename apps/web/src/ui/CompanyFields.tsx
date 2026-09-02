@@ -74,11 +74,11 @@ export default function CompanyFields({
   }, [selectedCountry, value.timezone]);
 
   const currencyOptions = useMemo(() => {
-    const codes = new Set<string>(countries.map((country) => country.currencyCode));
-    if (selectedCountry) codes.add(selectedCountry.currencyCode);
+    const codes = new Set<string>();
+    if (selectedCountry?.currencyCode) codes.add(selectedCountry.currencyCode);
     if (value.currency) codes.add(value.currency);
     return Array.from(codes).toSorted();
-  }, [countries, selectedCountry, value.currency]);
+  }, [selectedCountry, value.currency]);
 
   const set = (patch: Partial<CompanyForm>) => onChange({ ...value, ...patch });
 
@@ -99,7 +99,7 @@ export default function CompanyFields({
       return;
     }
     const previousDial = dialCodeForCountry(countries, value.country);
-    const nextDial = COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
+    const nextDial = match.dialCode || COUNTRY_DIAL_CODES[match.code.toUpperCase()] || null;
     set({
       country: match.name,
       currency: match.currencyCode,
@@ -116,30 +116,25 @@ export default function CompanyFields({
 
   return (
     <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
-      <div className="logo-field">
-        {!readOnly && requireLogo ? (
-          <span className="field-label">
-            Organization logo
-            <span className="req" aria-hidden="true">
-              *
-            </span>
-          </span>
-        ) : null}
-        <LogoControl
-          previewUrl={preview}
-          alt="Organization logo"
-          readOnly={readOnly}
-          emptyLabel={requireLogo && !readOnly ? "Add logo *" : undefined}
-          onPicked={(file) => {
-            set({ logoFile: file, logoUrl: null });
-            onError?.("");
-          }}
-          onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
-          onError={(message) => onError?.(message)}
-        />
-      </div>
-      <fieldset className="company-fields-grid" disabled={readOnly}>
-        <legend className="sr-only">Organization profile fields</legend>
+      <fieldset className="company-block company-block-with-logo" disabled={readOnly}>
+        <legend>Company details</legend>
+        <aside className="company-logo-col">
+          <LogoControl
+            previewUrl={preview}
+            alt="Organization logo"
+            readOnly={readOnly}
+            caption={!readOnly && requireLogo ? "Organization logo *" : "Organization logo"}
+            emptyLabel="Add"
+            hint=""
+            showUpdateAction={!readOnly}
+            onPicked={(file) => {
+              set({ logoFile: file, logoUrl: null });
+              onError?.("");
+            }}
+            onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
+            onError={(message) => onError?.(message)}
+          />
+        </aside>
         <div className="grid-2">
           <label>
             <span className="field-label">
@@ -182,16 +177,20 @@ export default function CompanyFields({
             />
           </label>
         </div>
+        <label>
+          Industry
+          <input
+            value={value.industry}
+            onChange={(e) => set({ industry: e.target.value })}
+            placeholder="Software, healthcare…"
+            readOnly={readOnly}
+          />
+        </label>
+      </fieldset>
+
+      <fieldset className="company-block" disabled={readOnly}>
+        <legend>Contact information</legend>
         <div className="grid-2">
-          <label>
-            Industry
-            <input
-              value={value.industry}
-              onChange={(e) => set({ industry: e.target.value })}
-              placeholder="Software, healthcare…"
-              readOnly={readOnly}
-            />
-          </label>
           <label>
             Website
             <input
@@ -201,8 +200,6 @@ export default function CompanyFields({
               readOnly={readOnly}
             />
           </label>
-        </div>
-        <div className="grid-2">
           <label>
             Phone
             <input
@@ -214,6 +211,12 @@ export default function CompanyFields({
               readOnly={readOnly}
             />
           </label>
+        </div>
+      </fieldset>
+
+      <fieldset className="company-block" disabled={readOnly}>
+        <legend>Location</legend>
+        <div className="grid-3">
           <label>
             <FieldLabel required={!readOnly}>Country</FieldLabel>
             <Select
@@ -229,46 +232,6 @@ export default function CompanyFields({
               ]}
             />
           </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            City
-            <input
-              value={value.city}
-              onChange={(e) => set({ city: e.target.value })}
-              placeholder="Bengaluru"
-              readOnly={readOnly}
-            />
-          </label>
-          <label>
-            Postal code
-            <input
-              value={value.postalCode}
-              onChange={(e) => set({ postalCode: e.target.value })}
-              placeholder="560001"
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-        <label>
-          Address
-          <input
-            value={value.addressLine1}
-            onChange={(e) => set({ addressLine1: e.target.value })}
-            placeholder="Line 1"
-            readOnly={readOnly}
-          />
-        </label>
-        <label>
-          Address line 2
-          <input
-            value={value.addressLine2}
-            onChange={(e) => set({ addressLine2: e.target.value })}
-            placeholder="Optional"
-            readOnly={readOnly}
-          />
-        </label>
-        <div className="grid-2">
           <label>
             <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
             <Select
@@ -284,6 +247,50 @@ export default function CompanyFields({
             />
           </label>
           <label>
+            City
+            <input
+              value={value.city}
+              onChange={(e) => set({ city: e.target.value })}
+              placeholder="City"
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
+        <div className="grid-3">
+          <label>
+            {selectedCountry?.postalLabel || "Postal code"}
+            <input
+              value={value.postalCode}
+              onChange={(e) => set({ postalCode: e.target.value })}
+              placeholder={selectedCountry?.postalHint || "Postal code"}
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            Address
+            <input
+              value={value.addressLine1}
+              onChange={(e) => set({ addressLine1: e.target.value })}
+              placeholder="Line 1"
+              readOnly={readOnly}
+            />
+          </label>
+          <label>
+            Address line 2
+            <input
+              value={value.addressLine2}
+              onChange={(e) => set({ addressLine2: e.target.value })}
+              placeholder="Optional"
+              readOnly={readOnly}
+            />
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset className="company-block" disabled={readOnly}>
+        <legend>Financial details</legend>
+        <div className="grid-3">
+          <label>
             <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
             <Select
               value={value.currency}
@@ -297,8 +304,6 @@ export default function CompanyFields({
               ]}
             />
           </label>
-        </div>
-        <div className="grid-2">
           <label>
             Fiscal year starts
             <Select

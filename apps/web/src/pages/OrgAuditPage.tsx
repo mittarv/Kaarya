@@ -123,7 +123,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Audit Trail</h1>
-        <p className="lede">
+        <p className="lede is-single-line">
           Shared history of who changed what across the organization. Features write here through
           one audit service — not their own private logs.
         </p>
@@ -131,33 +131,49 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
       {canManage ? (
         <section className="card">
-          <div className="god-section-head">
-            <h2>Retention</h2>
-            <p className="hint">Changing retention is itself audited.</p>
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Retention</h2>
+              <p className="hint">Changing retention is itself audited.</p>
+            </div>
           </div>
-          <label>
-            Keep audit logs for
-            <Select
-              value={String(retentionYears)}
-              onChange={(next) => setRetentionYears(Number(next))}
-              options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
-                value: String(years),
-                label: `${years} year${years === 1 ? "" : "s"}`,
-              }))}
-            />
-          </label>
-          <Button type="button" onClick={() => void onSaveRetention()}>
-            Save retention
-          </Button>
+          <div className="audit-retention-field">
+            <label>
+              Keep audit logs for
+              <Select
+                value={String(retentionYears)}
+                onChange={(next) => setRetentionYears(Number(next))}
+                options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
+                  value: String(years),
+                  label: `${years} year${years === 1 ? "" : "s"}`,
+                }))}
+              />
+            </label>
+            <Button type="button" onClick={() => void onSaveRetention()}>
+              Save retention
+            </Button>
+          </div>
         </section>
       ) : null}
 
       <section className="card">
-        <div className="god-section-head">
-          <h2>Events</h2>
-          <p className="hint">Filter, search, open a row for before/after detail.</p>
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>Events</h2>
+            <p className="hint">Filter, search, open a row for before/after detail.</p>
+          </div>
+          <div className="section-head-actions">
+            <Button type="button" onClick={() => void onSearch()}>
+              Apply filters
+            </Button>
+            {canExport ? (
+              <Button variant="ghost" type="button" onClick={() => void onExport()}>
+                Export CSV
+              </Button>
+            ) : null}
+          </div>
         </div>
-        <div className="grid-2">
+        <div className="audit-filters">
           <label>
             Search
             <input
@@ -210,16 +226,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               ]}
             />
           </label>
-        </div>
-        <div className="row-actions">
-          <Button type="button" onClick={() => void onSearch()}>
-            Apply filters
-          </Button>
-          {canExport ? (
-            <Button variant="ghost" type="button" onClick={() => void onExport()}>
-              Export CSV
-            </Button>
-          ) : null}
         </div>
 
         {loading && !list ? <LoadingMark label="Loading audit events" /> : null}

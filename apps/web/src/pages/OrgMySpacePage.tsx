@@ -20,6 +20,7 @@ const SHORT_NAMES: Record<string, string> = {
   company_profile: "Company",
   audit_trail: "Audit",
   org_settings: "Settings",
+  admin_overview: "Overview",
   my_profile: "Profile settings",
 };
 

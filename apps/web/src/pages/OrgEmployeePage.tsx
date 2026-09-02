@@ -15,6 +15,7 @@ import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
+import CountrySelect from "../ui/CountrySelect";
 
 type Props = {
   personId?: string;
@@ -404,21 +405,23 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <div className="grid-2">
               <label>
                 Reports to
-                <select
+                <Select
                   value={form.reportsToMembershipId}
-                  onChange={(e) => set("reportsToMembershipId", e.target.value)}
+                  onChange={(next) => set("reportsToMembershipId", next)}
                   disabled={!canEdit}
-                >
-                  <option value="">No manager</option>
-                  {(options?.managers ?? [])
-                    .filter((row) => row.userId !== person.id)
-                    .map((row) => (
-                      <option key={row.membershipId} value={row.membershipId}>
-                        {row.name}
-                        {row.employeeNumber ? ` · ${row.employeeNumber}` : ""}
-                      </option>
-                    ))}
-                </select>
+                  placeholder="No manager"
+                  options={[
+                    { value: "", label: "No manager" },
+                    ...(options?.managers ?? [])
+                      .filter((row) => row.userId !== person.id)
+                      .map((row) => ({
+                        value: row.membershipId,
+                        label: row.employeeNumber
+                          ? `${row.name} · ${row.employeeNumber}`
+                          : row.name,
+                      })),
+                  ]}
+                />
               </label>
               <label>
                 Status
@@ -772,9 +775,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </label>
               <label>
                 Country
-                <input
+                <CountrySelect
                   value={form.country}
-                  onChange={(e) => set("country", e.target.value)}
+                  onChange={(next) => set("country", next)}
                   disabled={locked}
                 />
               </label>

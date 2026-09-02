@@ -449,7 +449,7 @@ function CompanyTab({
             Cancel
           </Button>
           <Button type="submit" disabled={saving || !dirty}>
-            {saving ? "Saving…" : dirty ? "Save" : "Saved"}
+            {saving ? "Saving…" : "Save"}
           </Button>
         </div>
       ) : null}
@@ -897,60 +897,60 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               setSearch(event.target.value);
             }}
           />
-          <select
+          <Select
             value={departmentFilter}
-            onChange={(event) => {
+            onChange={(next) => {
               setPage(1);
-              setDepartmentFilter(event.target.value);
+              setDepartmentFilter(next);
             }}
-          >
-            <option value="">All departments</option>
-            {options?.departments.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-          <select
+            placeholder="All departments"
+            options={[
+              { value: "", label: "All departments" },
+              ...(options?.departments.map((row) => ({ value: row.id, label: row.name })) ?? []),
+            ]}
+          />
+          <Select
             value={jobPositionFilter}
-            onChange={(event) => {
+            onChange={(next) => {
               setPage(1);
-              setJobPositionFilter(event.target.value);
+              setJobPositionFilter(next);
             }}
-          >
-            <option value="">All positions</option>
-            {options?.jobPositions.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
+            placeholder="All positions"
+            options={[
+              { value: "", label: "All positions" },
+              ...(options?.jobPositions.map((row) => ({ value: row.id, label: row.name })) ?? []),
+            ]}
+          />
           {roster === "active" ? (
-            <select
+            <Select
               value={statusFilter}
-              onChange={(event) => {
+              onChange={(next) => {
                 setPage(1);
-                setStatusFilter(event.target.value);
+                setStatusFilter(next);
               }}
-            >
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="on_leave">On leave</option>
-            </select>
+              placeholder="All statuses"
+              options={[
+                { value: "", label: "All statuses" },
+                { value: "active", label: "Active" },
+                { value: "on_leave", label: "On leave" },
+              ]}
+            />
           ) : null}
-          <select
+          <Select
             value={employmentTypeFilter}
-            onChange={(event) => {
+            onChange={(next) => {
               setPage(1);
-              setEmploymentTypeFilter(event.target.value);
+              setEmploymentTypeFilter(next);
             }}
-          >
-            <option value="">All employment types</option>
-            <option value="full_time">Full time</option>
-            <option value="part_time">Part time</option>
-            <option value="intern">Intern</option>
-            <option value="contract">Contract</option>
-          </select>
+            placeholder="All employment types"
+            options={[
+              { value: "", label: "All employment types" },
+              { value: "full_time", label: "Full time" },
+              { value: "part_time", label: "Part time" },
+              { value: "intern", label: "Intern" },
+              { value: "contract", label: "Contract" },
+            ]}
+          />
         </div>
         {loading ? (
           <LoadingMark label="Loading people" />
@@ -1010,9 +1010,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 member.email}
                             </span>
                           </td>
-                          <td>{member.employeeNumber || "—"}</td>
+                          <td className={member.employeeNumber ? undefined : "is-empty-cell"}>
+                            {member.employeeNumber || "—"}
+                          </td>
                           <td>{member.email}</td>
-                          <td>
+                          <td className={member.phone ? undefined : "is-empty-cell"}>
                             {member.phone ? (
                               <SensitiveField
                                 compact
@@ -1022,14 +1024,43 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 masked={fieldIsMasked(member.maskedFields, "phone")}
                                 userId={member.id}
                                 canReveal={canRevealPhone}
+                                onRevealed={(next) => {
+                                  setPeople((current) => {
+                                    if (!current) return current;
+                                    return {
+                                      ...current,
+                                      members: current.members.map((row) =>
+                                        row.id === member.id
+                                          ? {
+                                              ...row,
+                                              phone: next,
+                                              maskedFields: (row.maskedFields || []).filter(
+                                                (key) => key !== "phone",
+                                              ),
+                                            }
+                                          : row,
+                                      ),
+                                    };
+                                  });
+                                }}
                               />
                             ) : (
                               "—"
                             )}
                           </td>
-                          <td>{member.department || "—"}</td>
-                          <td>{member.jobPosition || member.roleName}</td>
-                          <td>{member.reportsTo?.name || "—"}</td>
+                          <td className={member.department ? undefined : "is-empty-cell"}>
+                            {member.department || "—"}
+                          </td>
+                          <td
+                            className={
+                              member.jobPosition || member.roleName ? undefined : "is-empty-cell"
+                            }
+                          >
+                            {member.jobPosition || member.roleName || "—"}
+                          </td>
+                          <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
+                            {member.reportsTo?.name || "—"}
+                          </td>
                           <td>
                             {member.employmentStatus === "exited" ? (
                               <span className="status-pill is-attention">Deactivated</span>
