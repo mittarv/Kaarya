@@ -8,6 +8,7 @@ import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { normalizeEmployeeUpdateBody } from "../../lib/date-only.js";
 import {
   applyFieldMasking,
   loadCustomFieldValues,
@@ -89,7 +90,7 @@ const resolveAssignableRole = async (
 };
 const dateOnly = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date.")
   .optional()
   .nullable();
 
@@ -773,7 +774,7 @@ employeesRouter.patch(
   async (req: AuthedRequest, res) => {
     const parsed = updateSchema
       .extend({ email: z.string().email().optional() })
-      .safeParse(req.body);
+      .safeParse(normalizeEmployeeUpdateBody(req.body));
     if (!parsed.success) {
       res.status(400).json({
         success: false,
@@ -964,7 +965,7 @@ employeesRouter.use("/:userId/documents", employeeDocumentsRouter);
 const offboardBodySchema = z.object({
   lastWorkingDay: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date.")
     .optional(),
   note: z.string().trim().max(500).optional(),
 });
@@ -1005,7 +1006,9 @@ employeesRouter.post(
   requireAuth,
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
-    const parsed = offboardBodySchema.safeParse(req.body ?? {});
+    const parsed = offboardBodySchema.safeParse(
+      normalizeEmployeeUpdateBody(req.body ?? {}),
+    );
     if (!parsed.success) {
       res
         .status(400)
@@ -1251,27 +1254,6 @@ employeesRouter.post(
       res.status(400).json({ success: false, message: "That field is not marked sensitive." });
       return;
     }
-    if (policy.revealRequiresReason && !parsed.data.reason?.trim()) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "REVEAL_DENIED",
-        entityType: "employee_field",
-        entityId: `${membership.id}:${parsed.data.fieldKey}`,
-        feature: "employee_records",
-        description: `Reveal denied for ${parsed.data.fieldKey} (reason required).`,
-        metadata: {
-          membershipId: membership.id,
-          fieldKey: parsed.data.fieldKey,
-        },
-      });
-      res
-        .status(400)
-        .json({ success: false, message: "A reason is required to reveal this field." });
-      return;
-    }
-
     const [modules, departmentTools, customFields] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -1358,7 +1340,7 @@ employeesRouter.patch(
   requireAuth,
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
-    const parsed = updateSchema.safeParse(req.body);
+    const parsed = updateSchema.safeParse(normalizeEmployeeUpdateBody(req.body));
     if (!parsed.success) {
       res.status(400).json({
         success: false,

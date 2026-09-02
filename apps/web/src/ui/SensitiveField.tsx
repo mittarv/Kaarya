@@ -2,17 +2,13 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import Button from "./Button";
-
-const shownValue = (locked: boolean, revealed: boolean, displayValue: string, value: string) =>
-  locked || revealed ? displayValue : value;
+import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display";
 
 type Props = {
   fieldKey: string;
   label: string;
   value: string;
   masked: boolean;
-  revealRequiresReason?: boolean;
   userId: string;
   canReveal: boolean;
   disabled?: boolean;
@@ -27,7 +23,6 @@ export default function SensitiveField({
   label,
   value,
   masked,
-  revealRequiresReason = false,
   userId,
   canReveal,
   disabled = false,
@@ -38,21 +33,42 @@ export default function SensitiveField({
 }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const [revealed, setRevealed] = useState(false);
-  const [displayValue, setDisplayValue] = useState(value);
-  const [reasonOpen, setReasonOpen] = useState(false);
-  const [reason, setReason] = useState("");
+  const [plainValue, setPlainValue] = useState<string | null>(null);
+  const [maskedOriginal, setMaskedOriginal] = useState(value);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!revealed) {
-      setDisplayValue(value);
-    }
-  }, [value, revealed]);
+    setRevealed(false);
+    setPlainValue(null);
+    setMaskedOriginal(value);
+  }, [userId, fieldKey]);
+
+  useEffect(() => {
+    setMaskedOriginal((current) =>
+      nextMaskedOriginal({
+        masked,
+        revealed,
+        value,
+        plainValue,
+        current,
+      }),
+    );
+  }, [masked, value, revealed, plainValue]);
 
   const isLocked = masked && !revealed;
   const editable = !disabled && !isLocked;
+  const visibleValue = sensitiveVisibleValue({
+    masked,
+    revealed,
+    value,
+    maskedOriginal,
+    plainValue,
+  });
 
-  const applyReveal = async (nextReason?: string) => {
+  const applyReveal = async () => {
+    if (!canReveal || busy) {
+      return;
+    }
     setBusy(true);
     try {
       const body = await api<{
@@ -61,16 +77,11 @@ export default function SensitiveField({
         data: { fieldKey: string; value: string | null; salaryGradeId?: string | null };
       }>(`/api/org/employees/${userId}/reveal-field`, {
         method: "POST",
-        body: JSON.stringify({
-          fieldKey,
-          ...(nextReason?.trim() ? { reason: nextReason.trim() } : {}),
-        }),
+        body: JSON.stringify({ fieldKey }),
       });
       const next = body.data.value ?? "";
-      setDisplayValue(next);
+      setPlainValue(next);
       setRevealed(true);
-      setReasonOpen(false);
-      setReason("");
       onRevealed?.(next, { salaryGradeId: body.data.salaryGradeId });
       showSuccess(body.message || "Field revealed.");
     } catch (err) {
@@ -82,19 +93,7 @@ export default function SensitiveField({
 
   const hideValue = () => {
     setRevealed(false);
-    setDisplayValue(value);
     onHidden?.();
-  };
-
-  const startReveal = () => {
-    if (!canReveal) {
-      return;
-    }
-    if (revealRequiresReason) {
-      setReasonOpen(true);
-      return;
-    }
-    void applyReveal();
   };
 
   const actionButtons =
@@ -107,7 +106,7 @@ export default function SensitiveField({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          startReveal();
+          void applyReveal();
         }}
         disabled={busy}
       >
@@ -137,20 +136,8 @@ export default function SensitiveField({
   if (compact) {
     return (
       <span className="sensitive-field-compact">
-        <span>{shownValue(isLocked, revealed, displayValue, value) || "—"}</span>
+        <span>{visibleValue || "—"}</span>
         {actionButtons}
-        {reasonOpen ? (
-          <RevealReasonForm
-            reason={reason}
-            busy={busy}
-            onReasonChange={setReason}
-            onCancel={() => {
-              setReasonOpen(false);
-              setReason("");
-            }}
-            onConfirm={() => void applyReveal(reason)}
-          />
-        ) : null}
       </span>
     );
   }
@@ -160,23 +147,9 @@ export default function SensitiveField({
       <label className="sensitive-field-wrap">
         <span className="sensitive-field-label">{label}</span>
         <div className="sensitive-field-row">
-          <div className="sensitive-field-input">
-            {children(shownValue(isLocked, revealed, displayValue, value), editable)}
-          </div>
+          <div className="sensitive-field-input">{children(visibleValue, editable)}</div>
           {actionButtons}
         </div>
-        {reasonOpen ? (
-          <RevealReasonForm
-            reason={reason}
-            busy={busy}
-            onReasonChange={setReason}
-            onCancel={() => {
-              setReasonOpen(false);
-              setReason("");
-            }}
-            onConfirm={() => void applyReveal(reason)}
-          />
-        ) : null}
       </label>
     );
   }
@@ -187,63 +160,14 @@ export default function SensitiveField({
       <div className="sensitive-field-row">
         <input
           className="sensitive-field-input"
-          value={shownValue(isLocked, revealed, displayValue, value)}
+          value={visibleValue}
           disabled={!editable}
           readOnly={isLocked}
           aria-label={label}
         />
         {actionButtons}
       </div>
-      {reasonOpen ? (
-        <RevealReasonForm
-          reason={reason}
-          busy={busy}
-          onReasonChange={setReason}
-          onCancel={() => {
-            setReasonOpen(false);
-            setReason("");
-          }}
-          onConfirm={() => void applyReveal(reason)}
-        />
-      ) : null}
     </label>
-  );
-}
-
-function RevealReasonForm({
-  reason,
-  busy,
-  onReasonChange,
-  onCancel,
-  onConfirm,
-}: {
-  reason: string;
-  busy: boolean;
-  onReasonChange: (value: string) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="sensitive-reveal-reason">
-      <label>
-        Reason for reveal
-        <textarea
-          value={reason}
-          onChange={(event) => onReasonChange(event.target.value)}
-          rows={2}
-          placeholder="Why do you need to view this field?"
-          required
-        />
-      </label>
-      <div className="row-actions">
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={onConfirm} disabled={busy || !reason.trim()}>
-          {busy ? "Revealing…" : "Confirm reveal"}
-        </Button>
-      </div>
-    </div>
   );
 }
 
