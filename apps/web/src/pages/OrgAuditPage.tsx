@@ -288,12 +288,26 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       </section>
 
       {selected ? (
-        <div className="guide-overlay" role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true">
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelected(null);
+            }
+          }}
+        >
+          <div
+            className="guide-modal audit-event-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="audit-event-title"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="guide-modal-head">
-              <h2>Audit event</h2>
+              <h2 id="audit-event-title">Audit event</h2>
             </div>
-            <dl className="god-stats">
+            <dl className="audit-event-meta">
               <div>
                 <dt>When</dt>
                 <dd>{new Date(selected.createdAt).toLocaleString()}</dd>
@@ -305,17 +319,19 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               <div>
                 <dt>Module / feature</dt>
                 <dd>
-                  {selected.module} · {selected.feature}
+                  <span>{selected.module}</span>
+                  <small>{selected.feature}</small>
                 </dd>
               </div>
               <div>
                 <dt>Action</dt>
-                <dd>{selected.action}</dd>
+                <dd>{selected.action.replace(/_/g, " ")}</dd>
               </div>
               <div>
                 <dt>Entity</dt>
                 <dd>
-                  {selected.entityType} — {selected.entityId}
+                  <span>{selected.entityType}</span>
+                  {selected.entityId ? <small>{selected.entityId}</small> : null}
                 </dd>
               </div>
               <div>
@@ -323,9 +339,11 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 <dd>{selected.status}</dd>
               </div>
             </dl>
-            <p>{selected.description}</p>
+            {selected.description ? (
+              <p className="audit-event-copy">{selected.description}</p>
+            ) : null}
             {selected.changedFields.length ? (
-              <ul className="org-list">
+              <ul className="audit-event-changes">
                 {selected.changedFields.map((field) => (
                   <li key={field}>
                     <strong>{field}</strong>
@@ -337,9 +355,11 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 ))}
               </ul>
             ) : null}
-            <Button type="button" onClick={() => setSelected(null)}>
-              Close
-            </Button>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setSelected(null)}>
+                Close
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
