@@ -73,7 +73,12 @@ accessRouter.get("/catalog", ...accessAdmin, async (req: AuthedRequest, res) => 
   });
   if (!org?.setupAccessReviewedAt) {
     const signals = await loadOrgSetupSignals(organizationId);
-    if (signals.entityComplete && signals.departmentCount > 0 && signals.jobPositionCount > 0) {
+    if (
+      signals.entityComplete &&
+      signals.departmentCount > 0 &&
+      signals.jobPositionCount > 0 &&
+      signals.jobRoleCount > 0
+    ) {
       await prisma.organization.update({
         where: { id: organizationId },
         data: { setupAccessReviewedAt: new Date() },

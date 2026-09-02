@@ -815,9 +815,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       <div className="struct-pane-intro">
         <p>
-          Each person belongs to a <strong>department</strong> and a <strong>job position</strong>.
-          What they can open in HRMS comes from that position&apos;s access settings. Optional{" "}
-          <strong>job role</strong> titles live on their profile.
+          Each person belongs to a <strong>department</strong> and a <strong>job role</strong> under
+          a job position. What they can open in HRMS comes from that role&apos;s access settings.
         </p>
       </div>
 
@@ -839,8 +838,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="struct-empty-panel">
           <h3>Finish Getting Started first</h3>
           <p>
-            Complete steps 1–3 on Admin Overview (legal entity, departments, and access review)
-            before inviting anyone.
+            Complete steps 1–3 on Admin Overview (legal entity, departments and job roles, and
+            access review) before inviting anyone.
           </p>
           <Link to={orgPath(orgSlug, "overview")}>
             <Button type="button">Go to Admin Overview</Button>
@@ -854,6 +853,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           <p>People invites need a department. Add at least one under Structure → Departments.</p>
           <Link to={orgPath(orgSlug, "structure")}>
             <Button type="button">Go to Structure</Button>
+          </Link>
+        </div>
+      ) : null}
+
+      {canInvite && hasDepartments && !hasJobRoles && options ? (
+        <div className="struct-empty-panel">
+          <h3>Create a job role first</h3>
+          <p>
+            Invites need a job role to assign. Add a job position under Structure, then create a job
+            role under Job roles.
+          </p>
+          <Link to={orgPath(orgSlug, "job-roles")}>
+            <Button type="button">Go to Job roles</Button>
           </Link>
         </div>
       ) : null}

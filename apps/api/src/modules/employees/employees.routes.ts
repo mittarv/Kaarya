@@ -643,7 +643,7 @@ employeesRouter.post(
     if (!setupPriorInviteStepsComplete(setupSignals)) {
       res.status(403).json({
         success: false,
-        message: "Finish Getting Started in My Space (steps 1–3) before inviting people.",
+        message: "Finish Getting Started on Admin Overview (steps 1–3) before inviting people.",
       });
       return;
     }
