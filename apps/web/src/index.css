@@ -5266,14 +5266,6 @@ form .hero-actions {
   cursor: wait;
 }
 
-.sensitive-reveal-reason {
-  margin-top: 0.35rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--surface) 80%, var(--cream));
-}
-
 .sensitive-field-compact {
   display: inline-flex;
   align-items: center;

@@ -41,6 +41,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
+  const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
 
@@ -55,6 +56,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
     setForm(next);
     setSnapshot(next);
     setEditing(false);
+    setRevealedFields(new Set());
   };
 
   useEffect(() => {
@@ -75,11 +77,29 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
       .catch(() => setSensitivityPolicies([]));
   }, [person?.maskedFields?.length, personId]);
 
-  const policyFor = (key: string) => sensitivityPolicies.find((row) => row.key === key);
   const masked = person?.maskedFields;
   const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const markRevealed = (key: string) =>
+    setRevealedFields((current) => {
+      if (current.has(key)) {
+        return current;
+      }
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  const fieldValue = (formKey: string, maskedKey?: string) => {
+    if (maskedKey && fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
+      return undefined;
+    }
+    const value = form[formKey] ?? "";
+    if (value.includes("*")) {
+      return undefined;
+    }
+    return value || null;
+  };
 
   const onSave = submitHandler(async () => {
     setSaving(true);
@@ -90,7 +110,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           email: pending ? form.email : undefined,
           firstName: form.firstName,
           lastName: form.lastName,
-          phone: form.phone || null,
+          phone: fieldValue("phone", "phone"),
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
           jobPositionId: isAdmin ? undefined : form.jobPositionId || null,
@@ -100,28 +120,39 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
-          joinedOn: form.joinedOn || null,
+          joinedOn: toDateOnly(form.joinedOn),
           workLocation: form.workLocation || null,
-          dateOfBirth: form.dateOfBirth || null,
+          dateOfBirth: toDateOnly(fieldValue("dateOfBirth", "profile.dateOfBirth")),
           gender: form.gender || null,
           nationality: form.nationality || null,
           maritalStatus: form.maritalStatus || null,
-          personalEmail: form.personalEmail || null,
+          personalEmail: fieldValue("personalEmail", "profile.personalEmail"),
           bloodGroup: form.bloodGroup || null,
-          emergencyContactName: form.emergencyContactName || null,
-          emergencyContactPhone: form.emergencyContactPhone || null,
+          emergencyContactName: fieldValue("emergencyContactName", "profile.emergencyContactName"),
+          emergencyContactPhone: fieldValue(
+            "emergencyContactPhone",
+            "profile.emergencyContactPhone",
+          ),
           emergencyContactRelation: form.emergencyContactRelation || null,
-          addressLine1: form.addressLine1 || null,
-          addressLine2: form.addressLine2 || null,
-          city: form.city || null,
-          state: form.state || null,
-          postalCode: form.postalCode || null,
-          bankAccountNumber: form.bankAccountNumber || null,
-          governmentId: form.governmentId || null,
-          taxIdentifier: form.taxIdentifier || null,
+          addressLine1: fieldValue("addressLine1", "profile.addressLine1"),
+          addressLine2: fieldValue("addressLine2", "profile.addressLine2"),
+          city: fieldValue("city", "profile.city"),
+          state: fieldValue("state", "profile.state"),
+          postalCode: fieldValue("postalCode", "profile.postalCode"),
+          country: form.country || null,
+          bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
+          governmentId: fieldValue("governmentId", "profile.governmentId"),
+          taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
           customFields: Object.fromEntries(
             Object.entries(form)
               .filter(([key]) => key.startsWith("custom:"))
+              .filter(([key, value]) => {
+                const maskedKey = `custom.${key.slice("custom:".length)}`;
+                if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
+                  return false;
+                }
+                return !value.includes("*");
+              })
               .map(([key, value]) => [key.slice("custom:".length), value]),
           ),
         }),
@@ -131,6 +162,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
       setForm(next);
       setSnapshot(next);
       setEditing(false);
+      setRevealedFields(new Set());
       showSuccess(body.message);
     } finally {
       setSaving(false);
@@ -140,6 +172,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   const onCancel = () => {
     setForm({ ...snapshot });
     setEditing(false);
+    setRevealedFields(new Set());
   };
 
   if (!person) {
@@ -318,11 +351,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Phone"
                 value={form.phone}
                 masked={fieldIsMasked(masked, "phone")}
-                revealRequiresReason={policyFor("phone")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("phone", value)}
+                onRevealed={(value) => {
+                  markRevealed("phone");
+                  set("phone", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -356,11 +391,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   "—"
                 }
                 masked={fieldIsMasked(masked, "salaryGrade")}
-                revealRequiresReason={policyFor("salaryGrade")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
                 onRevealed={(_value, extra) => {
+                  markRevealed("salaryGrade");
                   if (extra?.salaryGradeId) {
                     set("salaryGradeId", extra.salaryGradeId);
                   }
@@ -482,11 +517,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Date of birth"
                 value={form.dateOfBirth}
                 masked={fieldIsMasked(masked, "profile.dateOfBirth")}
-                revealRequiresReason={policyFor("profile.dateOfBirth")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("dateOfBirth", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.dateOfBirth");
+                  set("dateOfBirth", dateInputValue(value) || value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -542,11 +579,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Personal email"
                 value={form.personalEmail}
                 masked={fieldIsMasked(masked, "profile.personalEmail")}
-                revealRequiresReason={policyFor("profile.personalEmail")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("personalEmail", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.personalEmail");
+                  set("personalEmail", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -572,13 +611,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Emergency contact"
                 value={form.emergencyContactName}
                 masked={fieldIsMasked(masked, "profile.emergencyContactName")}
-                revealRequiresReason={
-                  policyFor("profile.emergencyContactName")?.revealRequiresReason
-                }
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("emergencyContactName", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.emergencyContactName");
+                  set("emergencyContactName", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -593,13 +632,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Emergency phone"
                 value={form.emergencyContactPhone}
                 masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
-                revealRequiresReason={
-                  policyFor("profile.emergencyContactPhone")?.revealRequiresReason
-                }
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("emergencyContactPhone", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.emergencyContactPhone");
+                  set("emergencyContactPhone", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -627,11 +666,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Bank account number"
                 value={form.bankAccountNumber}
                 masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
-                revealRequiresReason={policyFor("profile.bankAccountNumber")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("bankAccountNumber", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.bankAccountNumber");
+                  set("bankAccountNumber", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -646,11 +687,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Government ID"
                 value={form.governmentId}
                 masked={fieldIsMasked(masked, "profile.governmentId")}
-                revealRequiresReason={policyFor("profile.governmentId")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("governmentId", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.governmentId");
+                  set("governmentId", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -667,11 +710,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 label="Tax identifier"
                 value={form.taxIdentifier}
                 masked={fieldIsMasked(masked, "profile.taxIdentifier")}
-                revealRequiresReason={policyFor("profile.taxIdentifier")?.revealRequiresReason}
                 userId={person.id}
                 canReveal={canReveal}
                 disabled={locked}
-                onRevealed={(value) => set("taxIdentifier", value)}
+                onRevealed={(value) => {
+                  markRevealed("profile.taxIdentifier");
+                  set("taxIdentifier", value);
+                }}
               >
                 {(current, editable) => (
                   <input
@@ -691,20 +736,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   {sensitivityPolicies
                     .filter((row) => row.custom)
                     .map((row) => {
-                      const slug = row.key.replace(/^custom\./, "");
-                      const formKey = `custom:${slug}`;
+                      const fieldSlug = row.key.replace(/^custom\./, "");
+                      const formKey = `custom:${fieldSlug}`;
                       return (
                         <SensitiveField
                           key={row.key}
                           fieldKey={row.key}
                           label={row.label}
-                          value={form[formKey] ?? person.customFields?.[slug] ?? ""}
+                          value={form[formKey] ?? person.customFields?.[fieldSlug] ?? ""}
                           masked={fieldIsMasked(masked, row.key)}
-                          revealRequiresReason={row.revealRequiresReason}
                           userId={person.id}
                           canReveal={canReveal}
                           disabled={locked}
-                          onRevealed={(value) => set(formKey, value)}
+                          onRevealed={(value) => {
+                            markRevealed(row.key);
+                            set(formKey, value);
+                          }}
                         >
                           {(current, editable) => (
                             <input
@@ -724,11 +771,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               label="Address"
               value={form.addressLine1}
               masked={fieldIsMasked(masked, "profile.addressLine1")}
-              revealRequiresReason={policyFor("profile.addressLine1")?.revealRequiresReason}
               userId={person.id}
               canReveal={canReveal}
               disabled={locked}
-              onRevealed={(value) => set("addressLine1", value)}
+              onRevealed={(value) => {
+                markRevealed("profile.addressLine1");
+                set("addressLine1", value);
+              }}
             >
               {(current, editable) => (
                 <input
@@ -803,6 +852,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               onChanged={(next) => {
                 setPerson(next);
                 setForm(formFrom(next));
+                setRevealedFields(new Set());
               }}
             />
           ) : null}
@@ -827,9 +877,11 @@ function formFrom(person: PersonRecord): Record<string, string> {
     reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",
-    joinedOn: blank(person.joinedOn),
+    joinedOn: dateInputValue(person.joinedOn),
     workLocation: blank(person.workLocation),
-    dateOfBirth: blank(person.profile.dateOfBirth),
+    dateOfBirth: looksMasked(person.profile.dateOfBirth)
+      ? blank(person.profile.dateOfBirth)
+      : dateInputValue(person.profile.dateOfBirth),
     gender: blank(person.profile.gender),
     nationality: blank(person.profile.nationality),
     maritalStatus: blank(person.profile.maritalStatus),
@@ -851,4 +903,35 @@ function formFrom(person: PersonRecord): Record<string, string> {
       Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
     ),
   };
+}
+
+const looksMasked = (value: string | null | undefined) => Boolean(value?.includes("*"));
+
+function toDateOnly(value: string | null | undefined) {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || !value.trim()) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (trimmed.includes("*")) {
+    return undefined;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const dmy = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(trimmed);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    return trimmed.slice(0, 10);
+  }
+  return trimmed;
+}
+
+function dateInputValue(value: string | null | undefined) {
+  const next = toDateOnly(value);
+  return typeof next === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next) ? next : "";
 }

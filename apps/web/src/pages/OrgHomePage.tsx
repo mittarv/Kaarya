@@ -1036,25 +1036,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 masked={fieldIsMasked(member.maskedFields, "phone")}
                                 userId={member.id}
                                 canReveal={canRevealPhone}
-                                onRevealed={(next) => {
-                                  setPeople((current) => {
-                                    if (!current) return current;
-                                    return {
-                                      ...current,
-                                      members: current.members.map((row) =>
-                                        row.id === member.id
-                                          ? {
-                                              ...row,
-                                              phone: next,
-                                              maskedFields: (row.maskedFields || []).filter(
-                                                (key) => key !== "phone",
-                                              ),
-                                            }
-                                          : row,
-                                      ),
-                                    };
-                                  });
-                                }}
                               />
                             ) : (
                               "—"
