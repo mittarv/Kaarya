@@ -601,17 +601,28 @@ const gradeSchema = z.object({
   description: optionalText,
 });
 
-const getLevels = async (req: AuthedRequest, res: any) => {
+const serializeSalaryGrade = (grade: any) => ({
+  id: grade.id,
+  name: grade.name,
+  code: grade.code,
+  minAmount: grade.minAmount,
+  maxAmount: grade.maxAmount,
+  currency: grade.currency,
+  description: grade.description,
+  sortOrder: grade.sortOrder,
+});
+
+const getLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const rows = await prisma.salaryGrade.findMany({
     where: { organizationId: req.organizationId },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
-  res.json({ success: true, data: rows });
+  res.json({ success: true, data: rows.map(serializeSalaryGrade) });
 };
 workspaceRouter.get("/salary-grades", ...structureRead, getLevels);
 workspaceRouter.get("/levels", ...structureRead, getLevels);
 
-const postLevels = async (req: AuthedRequest, res: any) => {
+const postLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const parsed = gradeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -633,12 +644,12 @@ const postLevels = async (req: AuthedRequest, res: any) => {
       sortOrder: count,
     },
   });
-  res.status(201).json({ success: true, message: "Level added.", data: row });
+  res.status(201).json({ success: true, message: "Level added.", data: serializeSalaryGrade(row) });
 };
 workspaceRouter.post("/salary-grades", ...structureAdmin, postLevels);
 workspaceRouter.post("/levels", ...structureAdmin, postLevels);
 
-const patchLevels = async (req: AuthedRequest, res: any) => {
+const patchLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const parsed = gradeSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, message: "Invalid level." });
@@ -657,7 +668,7 @@ const patchLevels = async (req: AuthedRequest, res: any) => {
 workspaceRouter.patch("/salary-grades/:id", ...structureAdmin, patchLevels);
 workspaceRouter.patch("/levels/:id", ...structureAdmin, patchLevels);
 
-const deleteLevels = async (req: AuthedRequest, res: any) => {
+const deleteLevels = async (req: AuthedRequest, res: import("express").Response) => {
   await prisma.salaryGrade.deleteMany({
     where: { id: String(req.params.id), organizationId: req.organizationId },
   });

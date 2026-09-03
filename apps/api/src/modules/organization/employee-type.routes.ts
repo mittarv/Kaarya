@@ -46,7 +46,15 @@ const employeeTypeSchema = z.object({
   isDefault: z.boolean().optional(),
 });
 
-employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res) => {
+const serializeEmployeeType = (type: any) => ({
+  id: type.id,
+  name: type.name,
+  code: type.code,
+  description: type.description,
+  isDefault: type.isDefault,
+});
+
+employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: import("express").Response) => {
   const organizationId = req.organizationId!;
   await ensureDefaultEmployeeTypes(organizationId);
 
@@ -55,10 +63,10 @@ employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res) => {
     orderBy: [{ isDefault: "desc" }, { name: "asc" }],
   });
 
-  res.json({ success: true, data: types });
+  res.json({ success: true, data: types.map(serializeEmployeeType) });
 });
 
-employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res) => {
+employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
   const organizationId = req.organizationId!;
   const parsed = employeeTypeSchema.safeParse(req.body);
 
@@ -73,8 +81,9 @@ employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res) => 
   const existing = await prisma.employeeType.findFirst({
     where: { organizationId, name: parsed.data.name },
   });
+
   if (existing) {
-    res.status(409).json({
+    res.status(400).json({
       success: false,
       message: "An employee type with this name already exists.",
     });
@@ -88,24 +97,24 @@ employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res) => 
     });
   }
 
-  const created = await prisma.employeeType.create({
+  const result = await prisma.employeeType.create({
     data: {
       organizationId,
       name: parsed.data.name,
-      code: parsed.data.code || null,
-      description: parsed.data.description || null,
+      code: parsed.data.code,
+      description: parsed.data.description,
       isDefault: parsed.data.isDefault ?? false,
     },
   });
 
-  res.status(201).json({
+  res.json({
     success: true,
     message: "Employee type created.",
-    data: created,
+    data: serializeEmployeeType(result),
   });
 });
 
-employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res) => {
+employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
   const organizationId = req.organizationId!;
   const id = String(req.params.id);
   const parsed = employeeTypeSchema.partial().safeParse(req.body);
@@ -160,11 +169,11 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res)
   res.json({
     success: true,
     message: "Employee type updated.",
-    data: updated,
+    data: serializeEmployeeType(updated),
   });
 });
 
-employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res) => {
+employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
   const organizationId = req.organizationId!;
   const id = String(req.params.id);
 
