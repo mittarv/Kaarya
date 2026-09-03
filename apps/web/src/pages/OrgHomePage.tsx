@@ -219,12 +219,25 @@ export default function OrgHomePage() {
       profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
-      {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {section === "home" || section === "profile" ? (
+        <OrgMySpacePage workspace={workspace} />
+      ) : null}
       {section === "profile" ? (
-        <OrgProfilePage
-          roleName={workspace.access?.roleDetail.name || workspace.role}
-          onUserNameChange={setDisplayName}
-        />
+        <div
+          className="profile-route-modal"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              navigate(navTo(""));
+            }
+          }}
+        >
+          <OrgProfilePage
+            roleName={workspace.access?.roleDetail.name || workspace.role}
+            onUserNameChange={setDisplayName}
+            onClose={() => navigate(navTo(""))}
+          />
+        </div>
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
@@ -332,7 +345,6 @@ function StructureTab({ permissions }: { permissions: string[] }) {
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <p className="eyebrow">Operations</p>
         <h1>Organization structure</h1>
         <p className="lede">
           Departments, optional job positions, and job roles used when assigning people in your
@@ -669,7 +681,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
-          <p className="eyebrow">Directory</p>
           <h1>People</h1>
           <p className="lede">
             {roster === "active"

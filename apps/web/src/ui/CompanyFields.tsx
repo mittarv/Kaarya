@@ -180,16 +180,18 @@ export default function CompanyFields({
             />
           </label>
         </div>
-        <label>
-          Industry
-          <input
-            value={value.industry}
-            onChange={(e) => set({ industry: e.target.value })}
-            placeholder="Software, healthcare…"
-            readOnly={readOnly}
-          />
-        </label>
-        {detailsExtra}
+        <div className="company-details-row">
+          <label>
+            Industry
+            <input
+              value={value.industry}
+              onChange={(e) => set({ industry: e.target.value })}
+              placeholder="Software, healthcare…"
+              readOnly={readOnly}
+            />
+          </label>
+          {detailsExtra}
+        </div>
       </fieldset>
 
       <fieldset className="company-block" disabled={readOnly}>

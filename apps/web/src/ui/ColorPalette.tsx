@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   applyColorScheme,
   inkFor,
+  isLightColor,
   liveScheme,
   type ColorScheme,
   type ColorTokenDef,
@@ -56,7 +57,8 @@ export default function ColorPalette({
 
   const applyPreset = (preset: Preset) => {
     const next = { ...preset.values };
-    if (!manualOverride) {
+    const keepSurface = Boolean(next.surface && !isLightColor(next.surface));
+    if (!manualOverride && !keepSurface) {
       const { surface: _surface, ...picked } = next;
       onChange(picked);
       if (applyToDocument) {

@@ -1294,7 +1294,7 @@ input.color-hex {
 
 .people-page-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
@@ -1750,10 +1750,16 @@ input.color-hex {
   margin-left: 0.15rem;
 }
 
+/* Required fields retain their marker when their input is wrapped by a
+   component such as the password reveal control. */
 label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
-    > input[required],
-    > textarea[required],
-    > select[required]
+    :is(input, textarea, select)[required]
+  ):not(:has(.req)) {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
+    :is(input, textarea, select)[required]
   ):not(:has(.req))::after {
   content: "*";
   color: #b42346;
@@ -1763,12 +1769,10 @@ label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
   line-height: 1.2;
 }
 
-label:not(.checkbox-row):not(.color-field):has(
-    > input[required],
-    > textarea[required],
-    > select[required]
+label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
+    :is(input, textarea, select)[required]
   ):not(:has(.req))
-  > :is(input, textarea, select, .custom-select) {
+  > :is(input, textarea, select, .custom-select, .password-field) {
   grid-column: 1 / -1;
 }
 
@@ -4178,7 +4182,9 @@ form.card:has(.company-fields) {
 .company-block > .grid-3,
 .company-block > .grid-4,
 .company-block > label,
-.company-block > .company-address-head {
+.company-block > .company-address-head,
+.company-block > .company-details-row,
+.company-block > .company-address-block {
   margin: 0.55rem 0 0;
 }
 
@@ -4235,7 +4241,7 @@ form.card:has(.company-fields) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 8.25rem;
+  width: 10.25rem;
   margin: 0 0 0.35rem 1rem;
 }
 
@@ -4245,9 +4251,9 @@ form.card:has(.company-fields) {
 }
 
 .company-fields .logo-picker {
-  width: 6.8rem;
-  height: 6.8rem;
-  border-radius: 999px;
+  width: 9.5rem;
+  height: 9.5rem;
+  border-radius: 1.1rem;
 }
 
 .company-fields .logo-caption {
@@ -4267,7 +4273,7 @@ form.card:has(.company-fields) {
 }
 
 .company-fields .logo-menu {
-  top: calc(6.8rem + 0.35rem);
+  top: calc(9.5rem + 0.35rem);
   left: 50%;
   right: auto;
   transform: translateX(-50%);
@@ -5505,22 +5511,23 @@ form .hero-actions {
 }
 
 .sensitive-field-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.5rem;
+  position: relative;
+  display: block;
 }
 
-.sensitive-field-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.sensitive-field-input input,
-.sensitive-field-input select {
+.sensitive-field-row > input,
+.sensitive-field-row .sensitive-field-input > input,
+.sensitive-field-row .sensitive-field-input > .custom-select .custom-select-trigger {
   width: 100%;
+  padding-right: 2.8rem;
 }
 
 .sensitive-reveal-btn {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0.55rem;
+  transform: translateY(-50%);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -5529,10 +5536,10 @@ form .hero-actions {
   height: 1.9rem;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -5557,6 +5564,8 @@ form .hero-actions {
 }
 
 .sensitive-field-compact .sensitive-reveal-btn {
+  position: static;
+  transform: none;
   width: 1.7rem;
   height: 1.7rem;
 }
@@ -5640,12 +5649,46 @@ form .hero-actions {
 }
 
 .role-types-explainer {
-  display: grid;
+  display: flex;
+  justify-content: flex-end;
   gap: 0.85rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.role-types-explainer.is-open {
+  display: grid;
+  justify-content: stretch;
   padding: 1rem 1.1rem;
   border: 1px solid color-mix(in srgb, var(--navy) 18%, var(--line));
   border-radius: 1rem;
   background: color-mix(in srgb, var(--cream) 40%, var(--surface));
+}
+
+.role-types-icon-btn {
+  width: 2.45rem;
+  height: 2.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.role-types-explainer.is-open .role-types-icon-btn {
+  justify-self: end;
+}
+
+.role-types-icon-btn:hover,
+.role-types-icon-btn:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  color: var(--primary);
 }
 
 .role-types-explainer h3 {
@@ -5902,10 +5945,13 @@ form .hero-actions {
 
 .struct-table-wrap {
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .struct-table {
   width: 100%;
+  min-width: 42rem;
   border-collapse: collapse;
 }
 
@@ -6117,6 +6163,39 @@ form .hero-actions {
 .access-role-list {
   display: grid;
   gap: 0.75rem;
+}
+
+.access-page {
+  gap: 0.85rem;
+}
+
+.access-page .role-types-explainer,
+.access-page .struct-pane-intro,
+.access-page .access-structure-sync {
+  margin: 0;
+}
+
+.access-role-sections {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.access-role-sections > .card {
+  min-width: 0;
+  padding: 1rem;
+}
+
+@media (min-width: 1100px) {
+  .access-role-sections {
+    grid-template-columns: minmax(18rem, 0.8fr) minmax(0, 1.2fr);
+    align-items: start;
+  }
+
+  .access-role-sections > .card:last-child {
+    max-height: calc(100svh - 8rem);
+    overflow: auto;
+  }
 }
 
 .access-config {
@@ -6411,6 +6490,7 @@ form .hero-actions {
 
 .data-table {
   width: 100%;
+  min-width: 44rem;
   border-collapse: collapse;
   font-size: 0.92rem;
 }
@@ -6576,6 +6656,46 @@ html[data-theme="dark"] .workspace-icon-btn {
   color: var(--text);
   background: color-mix(in srgb, var(--surface) 88%, var(--bg));
   border-color: var(--line);
+}
+
+/* Navigation glyphs need explicit contrast; otherwise the Settings control can
+   disappear when a dark custom colour scheme supplies a low-contrast muted tone. */
+html[data-theme="dark"] .workspace-nav-link svg,
+html[data-theme="dark"] .workspace-collapse-btn svg,
+html[data-theme="dark"] .workspace-icon-btn svg {
+  color: #dbeafe;
+  stroke: currentColor;
+}
+
+html[data-theme="dark"] .workspace-nav-link.is-active svg {
+  color: #5eead4;
+}
+
+html[data-theme="dark"] .workspace-nav-link,
+html[data-theme="dark"] .workspace-collapse-btn,
+html[data-theme="dark"] .data-table th,
+html[data-theme="dark"] .data-table td,
+html[data-theme="dark"] .struct-accordion-head,
+html[data-theme="dark"] .access-feature-card,
+html[data-theme="dark"] .guide-modal,
+html[data-theme="dark"] .custom-select-trigger {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .data-table th,
+html[data-theme="dark"] .data-table td,
+html[data-theme="dark"] .access-feature-card,
+html[data-theme="dark"] .struct-accordion,
+html[data-theme="dark"] .guide-modal,
+html[data-theme="dark"] .custom-select-trigger {
+  border-color: color-mix(in srgb, var(--text) 18%, var(--line));
+}
+
+html[data-theme="dark"] .access-feature-card,
+html[data-theme="dark"] .struct-accordion-head,
+html[data-theme="dark"] .guide-modal,
+html[data-theme="dark"] .custom-select-trigger {
+  background: color-mix(in srgb, var(--surface) 88%, #000);
 }
 
 html[data-theme="dark"] .workspace-user,
@@ -7302,4 +7422,200 @@ html[data-theme="dark"] .color-hex {
 
 html[data-theme="dark"] .palette-preset.is-active {
   background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+}
+
+.company-details-row {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .company-details-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.company-block-with-logo .logo-control {
+  --logo-picker-size: 9.5rem;
+}
+
+.company-fields .logo-picker {
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+.company-fields .logo-menu {
+  top: calc(9.5rem + 0.35rem);
+}
+
+.company-block > .company-address-block {
+  margin: 0.55rem 0 0;
+}
+
+/* Address fields belong under their parent location heading; avoid turning each
+   address into another visual card. */
+.company-address-block {
+  padding: 0.45rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.company-address-block legend {
+  margin-left: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.role-types-icon-btn {
+  width: 2.45rem;
+}
+
+.employee-education-toggle {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.employee-education-toggle.is-open,
+.employee-education-toggle:hover {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+}
+
+.employee-documents-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.profile-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.profile-route-modal .app-hero > .btn {
+  position: static;
+}
+
+.profile-route-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow: auto;
+  background: color-mix(in srgb, var(--navy) 45%, transparent);
+}
+
+.profile-route-modal > .org-stack {
+  width: min(54rem, 100%);
+  max-height: calc(100svh - 2rem);
+  overflow: auto;
+  padding: 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--navy) 30%, transparent);
+}
+
+.profile-route-modal .app-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+@media (max-width: 639px) {
+  .profile-route-modal {
+    padding: 0;
+  }
+
+  .profile-route-modal > .org-stack {
+    min-height: 100svh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* Tables must contain their wide data at every viewport width, not only on
+   phones. This prevents a directory table from widening the whole workspace. */
+.data-table-wrap,
+.table-wrap,
+.sensitivity-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.employee-documents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.employee-documents-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Compact structure controls on phones while retaining a readable, scrollable
+   table instead of letting columns collapse into each other. */
+@media (max-width: 639px) {
+  .org-stack.org-stack-compact {
+    gap: 0.75rem;
+  }
+
+  .org-stack .card,
+  .org-stack .card-compact {
+    padding: 0.75rem;
+  }
+
+  .policy-tabs {
+    gap: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .policy-tab {
+    flex: 0 0 auto;
+    padding-inline: 0.65rem;
+  }
+
+  .struct-toolbar {
+    align-items: stretch;
+  }
+
+  .struct-toolbar .struct-search,
+  .struct-toolbar .btn {
+    flex: 1 1 100%;
+  }
+
+  .struct-toolbar .btn {
+    width: 100%;
+  }
+
+  .struct-pane-intro {
+    padding: 0.75rem;
+  }
 }

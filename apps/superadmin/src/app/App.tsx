@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
-import { applyColorScheme } from "@/lib/colors";
+import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { brandLogoSrc } from "@/lib/brand";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
@@ -13,12 +13,19 @@ import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
 import SetupPage from "@/pages/SetupPage";
 
+// Reset before the first React paint as this host can also serve a themed
+// organization workspace during local development.
+resetInstanceTheme();
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
 
   useEffect(() => {
     const boot = async () => {
+      // The instance app must never briefly inherit an organization colour scheme
+      // left on the shared domain by the workspace app.
+      resetInstanceTheme();
       try {
         const status = await fetch("/api/setup/status").then((res) => res.json());
         setSetupDone(Boolean(status.data?.completed));
@@ -27,7 +34,11 @@ export default function App() {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            applyColorScheme(me.colorScheme);
+            if (me.isPlatformSuperadmin) {
+              resetInstanceTheme();
+            } else {
+              applyColorScheme(me.colorScheme);
+            }
           }
         }
       } catch {

@@ -113,6 +113,36 @@ export const ELEGANT_COLOR_PRESETS: {
       surface: "#f7f9fa",
     },
   },
+  {
+    id: "obsidian-teal",
+    name: "Obsidian Teal",
+    values: {
+      primary: "#5eead4",
+      secondary: "#a78bfa",
+      accent: "#2dd4bf",
+      surface: "#101c22",
+    },
+  },
+  {
+    id: "midnight-violet",
+    name: "Midnight Violet",
+    values: {
+      primary: "#c4b5fd",
+      secondary: "#f472b6",
+      accent: "#8b5cf6",
+      surface: "#171526",
+    },
+  },
+  {
+    id: "charcoal-copper",
+    name: "Charcoal Copper",
+    values: {
+      primary: "#fbbf24",
+      secondary: "#fb7185",
+      accent: "#f59e0b",
+      surface: "#1d1b17",
+    },
+  },
 ];
 
 const CURRENT_PRESET_IDS = new Set(ELEGANT_COLOR_PRESETS.map((preset) => preset.id));

@@ -42,7 +42,7 @@ export default function LoginPage() {
       <AuthScreen
         title="Manage your HRMS platform"
         subtitle="Sign in with your instance administrator account."
-        productLabel="Instance console"
+        productLabel="Instance Admin"
       >
         <form className="auth-screen-fields" onSubmit={onPassword}>
           <label>

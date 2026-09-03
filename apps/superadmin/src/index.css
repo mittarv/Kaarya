@@ -540,6 +540,26 @@ legend {
   font-weight: 600;
 }
 
+/* Required markers are automatic for every native required input, including
+   wrapped password fields. */
+label:not(.checkbox-row):not(.color-field):has(:is(input, textarea, select)[required]) {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+label:not(.checkbox-row):not(.color-field):has(:is(input, textarea, select)[required])::after {
+  content: "*";
+  grid-column: 2;
+  grid-row: 1;
+  color: #b42346;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+label:not(.checkbox-row):not(.color-field):has(:is(input, textarea, select)[required])
+  > :is(input, textarea, select, .password-field) {
+  grid-column: 1 / -1;
+}
+
 label em {
   font-style: normal;
   font-weight: 500;
