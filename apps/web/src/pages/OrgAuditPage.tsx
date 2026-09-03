@@ -121,7 +121,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <p className="eyebrow">Administration</p>
         <h1>Audit Trail</h1>
         <p className="lede is-single-line">
           Shared history of who changed what across the organization. Features write here through

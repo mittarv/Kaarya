@@ -340,7 +340,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <p className="eyebrow">Operations</p>
         <h1>Attendance &amp; leave policies</h1>
         <p className="lede">
           Leave types, holiday calendars, and shift types used when people request time off and

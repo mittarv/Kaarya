@@ -143,7 +143,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
     <div className="myspace">
       <header className="myspace-head">
         <div>
-          <p className="eyebrow">My Space</p>
           <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
         </div>
         {!setupInProgress ? (

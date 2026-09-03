@@ -1,3 +1,4 @@
+import { BookOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
@@ -30,6 +31,7 @@ export default function OrgEmployeeDocuments({
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [educationVisible, setEducationVisible] = useState(false);
 
   const load = async () => {
     const body = await api<{ success: true; data: EmployeeDocument[] }>(
@@ -152,17 +154,40 @@ export default function OrgEmployeeDocuments({
     return <LoadingMark label="Loading documents" />;
   }
 
+  const educationDocuments = documents.filter(
+    (document) => document.documentType === "education_certificate",
+  );
+  const visibleDocuments = documents.filter(
+    (document) => document.documentType !== "education_certificate" || educationVisible,
+  );
+
   return (
     <section className="card employee-documents">
       <div className="god-section-head">
         <h2>Documents</h2>
-        {canEdit ? (
-          <Button type="button" variant="ghost" onClick={openUpload}>
-            Upload document
-          </Button>
-        ) : null}
+        <div className="employee-documents-actions">
+          {educationDocuments.length ? (
+            <button
+              type="button"
+              className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
+              onClick={() => setEducationVisible((visible) => !visible)}
+              aria-expanded={educationVisible}
+              aria-label={
+                educationVisible ? "Hide education documents" : "Show education documents"
+              }
+              title={educationVisible ? "Hide education documents" : "Show education documents"}
+            >
+              <BookOpen size={16} aria-hidden />
+            </button>
+          ) : null}
+          {canEdit ? (
+            <Button type="button" variant="ghost" onClick={openUpload}>
+              Upload document
+            </Button>
+          ) : null}
+        </div>
       </div>
-      {documents.length ? (
+      {visibleDocuments.length ? (
         <div className="data-table-wrap">
           <table className="data-table">
             <thead>
@@ -177,7 +202,7 @@ export default function OrgEmployeeDocuments({
               </tr>
             </thead>
             <tbody>
-              {documents.map((row) => (
+              {visibleDocuments.map((row) => (
                 <tr key={row.id}>
                   <td>{row.title}</td>
                   <td>{row.documentTypeLabel}</td>
@@ -207,7 +232,11 @@ export default function OrgEmployeeDocuments({
           </table>
         </div>
       ) : (
-        <p className="hint">No documents uploaded for this employee yet.</p>
+        <p className="hint">
+          {educationDocuments.length
+            ? "Education documents are hidden. Click the book icon to view them."
+            : "No documents uploaded for this employee yet."}
+        </p>
       )}
 
       <FormModal

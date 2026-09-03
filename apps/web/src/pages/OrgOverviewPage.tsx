@@ -133,7 +133,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     <>
       <header className="app-hero overview-hero">
         <div className="overview-hero-copy">
-          <p className="eyebrow">Admin Overview</p>
           <h1>
             {greetingFor()},{" "}
             {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}

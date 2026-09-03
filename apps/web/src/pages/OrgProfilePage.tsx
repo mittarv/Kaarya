@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken } from "../lib/auth";
@@ -28,9 +29,11 @@ type SelfProfile = {
 export default function OrgProfilePage({
   roleName,
   onUserNameChange,
+  onClose,
 }: {
   roleName?: string;
   onUserNameChange?: (name: string) => void;
+  onClose?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -174,16 +177,27 @@ export default function OrgProfilePage({
 
   return (
     <div className="org-stack">
-      <header className="app-hero">
-        <p className="eyebrow">My Space</p>
-        <h1>Profile settings</h1>
-        <p className="lede">
-          {meta
-            ? `${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}${
-                roleName ? ` · ${roleName}` : ""
-              }`
-            : "View and update your personal details."}
-        </p>
+      <header className="app-hero profile-modal-head">
+        <div>
+          <h1>Profile settings</h1>
+          <p className="lede">
+            {meta
+              ? `${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}${
+                  roleName ? ` · ${roleName}` : ""
+                }`
+              : "View and update your personal details."}
+          </p>
+        </div>
+        {onClose ? (
+          <button
+            type="button"
+            className="workspace-icon-btn profile-modal-close"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={16} strokeWidth={2.2} />
+          </button>
+        ) : null}
       </header>
 
       {meta?.profileComplete === false && meta.missingFields?.length ? (
@@ -315,7 +329,7 @@ export default function OrgProfilePage({
           </label>
         </div>
         <label>
-          <FieldLabel required>Address</FieldLabel>
+          <FieldLabel required>Address line 1</FieldLabel>
           <input
             value={form.addressLine1 || ""}
             onChange={(e) => set("addressLine1", e.target.value)}
@@ -369,7 +383,7 @@ export default function OrgProfilePage({
             />
           </label>
         </div>
-        <div className="grid-2">
+        <div className="grid-3">
           <label>
             <FieldLabel required>Emergency contact</FieldLabel>
             <input
@@ -388,15 +402,15 @@ export default function OrgProfilePage({
               required
             />
           </label>
+          <label>
+            Relationship
+            <input
+              value={form.emergencyContactRelation || ""}
+              onChange={(e) => set("emergencyContactRelation", e.target.value)}
+              readOnly={!editing}
+            />
+          </label>
         </div>
-        <label>
-          Relationship
-          <input
-            value={form.emergencyContactRelation || ""}
-            onChange={(e) => set("emergencyContactRelation", e.target.value)}
-            readOnly={!editing}
-          />
-        </label>
         {editing ? (
           <div className="hero-actions">
             <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>

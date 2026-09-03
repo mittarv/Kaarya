@@ -597,9 +597,8 @@ export default function OrgAccessPage({
   ) : null;
 
   return (
-    <div className="org-stack">
+    <div className="org-stack access-page">
       <header className="app-hero">
-        <p className="eyebrow">Administration</p>
         <h1>Access</h1>
         <p className="lede is-single-line">
           Configure what <strong>Admin</strong> can open, and set access for each{" "}
@@ -636,103 +635,105 @@ export default function OrgAccessPage({
         </section>
       ) : null}
 
-      <section className="card">
-        <div className="god-section-head">
-          <h2>Admin</h2>
-          <p className="hint">Organization owner. Full access including Access management.</p>
-        </div>
-        {!roles ? <LoadingMark label="Loading access roles" /> : null}
-        {roles && !visibleRoles.length ? (
-          <p className="hint">{needle ? "No matching roles." : "No access roles found."}</p>
-        ) : null}
-        <div className="access-role-list">
-          {visibleRoles.map((role) => {
-            const open = expandedId === role.id;
-            return (
-              <section key={role.id} className="struct-accordion">
-                <button
-                  type="button"
-                  className="struct-accordion-head"
-                  aria-expanded={open}
-                  onClick={() =>
-                    void openRole(role).catch((err) =>
-                      showError(mapError(err, "Could not load role.")),
-                    )
-                  }
-                >
-                  <div className="access-role-title">
-                    <strong>{role.name}</strong>
-                    {role.description ? <em>{role.description}</em> : null}
-                  </div>
-                  {open ? (
-                    <ChevronUp size={18} strokeWidth={2.2} aria-hidden />
-                  ) : (
-                    <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
-                  )}
-                </button>
-                {open && draft && catalog && configRole && expandedId === role.id
-                  ? renderConfigPanel(configRole)
-                  : null}
-              </section>
-            );
-          })}
-        </div>
-      </section>
+      <div className="access-role-sections">
+        <section className="card">
+          <div className="god-section-head">
+            <h2>Admin</h2>
+            <p className="hint">Organization owner. Full access including Access management.</p>
+          </div>
+          {!roles ? <LoadingMark label="Loading access roles" /> : null}
+          {roles && !visibleRoles.length ? (
+            <p className="hint">{needle ? "No matching roles." : "No access roles found."}</p>
+          ) : null}
+          <div className="access-role-list">
+            {visibleRoles.map((role) => {
+              const open = expandedId === role.id;
+              return (
+                <section key={role.id} className="struct-accordion">
+                  <button
+                    type="button"
+                    className="struct-accordion-head"
+                    aria-expanded={open}
+                    onClick={() =>
+                      void openRole(role).catch((err) =>
+                        showError(mapError(err, "Could not load role.")),
+                      )
+                    }
+                  >
+                    <div className="access-role-title">
+                      <strong>{role.name}</strong>
+                      {role.description ? <em>{role.description}</em> : null}
+                    </div>
+                    {open ? (
+                      <ChevronUp size={18} strokeWidth={2.2} aria-hidden />
+                    ) : (
+                      <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+                    )}
+                  </button>
+                  {open && draft && catalog && configRole && expandedId === role.id
+                    ? renderConfigPanel(configRole)
+                    : null}
+                </section>
+              );
+            })}
+          </div>
+        </section>
 
-      <section className="card">
-        <div className="god-section-head">
-          <h2>Job titles</h2>
-          <p className="hint">
-            Each job title controls what people with that title can open. Assign the title when you
-            invite someone.
-          </p>
-        </div>
-        <label>
-          Search job titles
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Engineer, Analyst, department…"
-          />
-        </label>
-        {!structureContext ? <LoadingMark label="Loading job titles" /> : null}
-        {structureContext && !visibleJobRoles.length ? (
-          <p className="hint">
-            {needle
-              ? "No matching job titles."
-              : "No job titles yet. Add job titles under Structure → Job titles."}
-          </p>
-        ) : null}
-        <div className="access-role-list">
-          {visibleJobRoles.map((role) => {
-            const key = `jr:${role.id}`;
-            const open = expandedId === key;
-            return (
-              <section key={role.id} className="struct-accordion">
-                <button
-                  type="button"
-                  className="struct-accordion-head"
-                  aria-expanded={open}
-                  onClick={() =>
-                    void openJobRole(role.id).catch((err) =>
-                      showError(mapError(err, "Could not load job title access.")),
-                    )
-                  }
-                >
-                  <div className="access-role-title">
-                    <strong>{role.name}</strong>
-                    <em>{role.departmentName}</em>
-                  </div>
-                  <span className="access-role-action">{open ? "Close" : "Configure"}</span>
-                </button>
-                {open && draft && catalog && configRole && expandedId === key
-                  ? renderConfigPanel(configRole)
-                  : null}
-              </section>
-            );
-          })}
-        </div>
-      </section>
+        <section className="card">
+          <div className="god-section-head">
+            <h2>Job titles</h2>
+            <p className="hint">
+              Each job title controls what people with that title can open. Assign the title when
+              you invite someone.
+            </p>
+          </div>
+          <label>
+            Search job titles
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Engineer, Analyst, department…"
+            />
+          </label>
+          {!structureContext ? <LoadingMark label="Loading job titles" /> : null}
+          {structureContext && !visibleJobRoles.length ? (
+            <p className="hint">
+              {needle
+                ? "No matching job titles."
+                : "No job titles yet. Add job titles under Structure → Job titles."}
+            </p>
+          ) : null}
+          <div className="access-role-list">
+            {visibleJobRoles.map((role) => {
+              const key = `jr:${role.id}`;
+              const open = expandedId === key;
+              return (
+                <section key={role.id} className="struct-accordion">
+                  <button
+                    type="button"
+                    className="struct-accordion-head"
+                    aria-expanded={open}
+                    onClick={() =>
+                      void openJobRole(role.id).catch((err) =>
+                        showError(mapError(err, "Could not load job title access.")),
+                      )
+                    }
+                  >
+                    <div className="access-role-title">
+                      <strong>{role.name}</strong>
+                      <em>{role.departmentName}</em>
+                    </div>
+                    <span className="access-role-action">{open ? "Close" : "Configure"}</span>
+                  </button>
+                  {open && draft && catalog && configRole && expandedId === key
+                    ? renderConfigPanel(configRole)
+                    : null}
+                </section>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
       {confirmLeave ? (
         <div className="guide-overlay" role="presentation">

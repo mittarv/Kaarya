@@ -76,6 +76,8 @@ const mix = (hex: string, other: string, amount: number) => {
 
 const isLight = (hex: string) => luminance(hex) > 0.55;
 
+export const isLightColor = isLight;
+
 const readableOn = (hex: string, dark: boolean) => {
   if (dark && !isLight(hex)) return mix(hex, "#ffffff", 0.42);
   if (!dark && isLight(hex)) return mix(hex, LIGHT_INK, 0.45);
@@ -137,15 +139,19 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
   const dark = root.dataset.theme === "dark";
   const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
-  const surface = dark
-    ? mix("#0f172a", primary, 0.18)
+  const paletteDark = Boolean(pickedSurface && !isLight(pickedSurface));
+  const useDark = dark || paletteDark;
+  const surface = useDark
+    ? pickedSurface && !isLight(pickedSurface)
+      ? pickedSurface
+      : mix("#0f172a", primary, 0.18)
     : pickedSurface && isLight(pickedSurface)
       ? pickedSurface
       : deriveSurface(primary);
-  const bg = dark ? mix("#0b1220", primary, 0.1) : mix(surface, "#ffffff", 0.1);
-  const ink = dark ? DARK_INK : inkFor(surface);
-  const muted = dark ? "#e2e8f0" : mutedOn(surface);
-  const navy = dark
+  const bg = useDark ? mix("#0b1220", primary, 0.1) : mix(surface, "#ffffff", 0.1);
+  const ink = useDark ? DARK_INK : inkFor(surface);
+  const muted = useDark ? "#e2e8f0" : mutedOn(surface);
+  const navy = useDark
     ? mix("#020617", primary, 0.2)
     : isLight(primary)
       ? mix(primary, LIGHT_INK, 0.45)
@@ -157,20 +163,20 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   setVar(root, "on-surface", ink);
   setVar(root, "muted", muted);
   setVar(root, "muted-ink", muted);
-  setVar(root, "line", dark ? mix("#334155", primary, 0.32) : mix(surface, LIGHT_INK, 0.18));
+  setVar(root, "line", useDark ? mix("#334155", primary, 0.32) : mix(surface, LIGHT_INK, 0.18));
   setVar(root, "accent", accent);
   setVar(root, "primary", primary);
   setVar(root, "on-primary", inkFor(primary));
   setVar(root, "navy", navy);
-  setVar(root, "navy-deep", dark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18));
+  setVar(root, "navy-deep", useDark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18));
   setVar(root, "teal", accent);
-  setVar(root, "teal-deep", readableOn(accent, dark));
+  setVar(root, "teal-deep", readableOn(accent, useDark));
   setVar(root, "magenta", secondary);
   setVar(root, "cream", surface);
   const linkBase = luminance(accent) > 0.42 ? accent : mix(accent, primary, 0.35);
-  setVar(root, "link", readableOn(linkBase, dark));
-  setVar(root, "eyebrow", readableOn(accent, dark));
-  setVar(root, "heading-accent", readableOn(primary, dark));
+  setVar(root, "link", readableOn(linkBase, useDark));
+  setVar(root, "eyebrow", readableOn(accent, useDark));
+  setVar(root, "heading-accent", readableOn(primary, useDark));
   setVar(root, "focus", accent);
 };
 
