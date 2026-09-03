@@ -415,7 +415,7 @@ function MailStep({
         <p className="eyebrow">Required</p>
         <h1>Connect SMTP so this instance can send mail.</h1>
         <p className="lede">
-          Invites and welcomes use this mailbox. You can edit it later from the instance console.
+          Invites and welcomes use this mailbox. You can edit it later from Instance Admin.
         </p>
         <button type="button" className="text-btn" onClick={onOpenGuide}>
           Show me how (Gmail app password and host/port)

@@ -15,7 +15,7 @@ type Props = {
 export default function AuthScreen({
   title,
   subtitle,
-  productLabel = "Instance console",
+  productLabel = "Instance Admin",
   headerHint,
   headerHref,
   headerLabel,

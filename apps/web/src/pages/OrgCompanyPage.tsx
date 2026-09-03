@@ -609,59 +609,62 @@ export default function OrgCompanyPage({
                 </label>
               }
             />
-            <AddressSection
-              title="Registered office"
-              prefix="registeredOffice"
-              value={form.registeredOffice}
-              countries={countries}
-              fields={fields}
-              readOnly={readOnly}
-              highlightMissing={Boolean(entitySetupGap?.length)}
-              onChange={updateRegisteredOffice}
-            />
-            {!readOnly ? (
-              <label className="checkbox-row company-same-as">
-                <input
-                  type="checkbox"
-                  checked={allMirrored}
-                  onChange={(event) => setAllAddressMirrors(event.target.checked)}
-                  disabled={!addressHasContent(form.registeredOffice)}
-                />
-                Use registered office for headquarters and corporate address
-              </label>
-            ) : null}
-            <AddressSection
-              title="Headquarters"
-              prefix="headquarters"
-              value={form.headquarters}
-              countries={countries}
-              fields={fields}
-              readOnly={readOnly || sameAsRegistered.headquarters}
-              sameAsRegistered={sameAsRegistered.headquarters}
-              onSameAsRegisteredChange={
-                readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
-              }
-              onChange={(headquarters) => {
-                setSameAsRegistered((current) => ({ ...current, headquarters: false }));
-                setForm({ ...form, headquarters });
-              }}
-            />
-            <AddressSection
-              title="Corporate address"
-              prefix="corporate"
-              value={form.corporate}
-              countries={countries}
-              fields={fields}
-              readOnly={readOnly || sameAsRegistered.corporate}
-              sameAsRegistered={sameAsRegistered.corporate}
-              onSameAsRegisteredChange={
-                readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
-              }
-              onChange={(corporate) => {
-                setSameAsRegistered((current) => ({ ...current, corporate: false }));
-                setForm({ ...form, corporate });
-              }}
-            />
+            <fieldset className="company-block">
+              <legend>Addresses</legend>
+              <AddressSection
+                title="Registered office"
+                prefix="registeredOffice"
+                value={form.registeredOffice}
+                countries={countries}
+                fields={fields}
+                readOnly={readOnly}
+                highlightMissing={Boolean(entitySetupGap?.length)}
+                onChange={updateRegisteredOffice}
+              />
+              {!readOnly ? (
+                <label className="checkbox-row company-same-as">
+                  <input
+                    type="checkbox"
+                    checked={allMirrored}
+                    onChange={(event) => setAllAddressMirrors(event.target.checked)}
+                    disabled={!addressHasContent(form.registeredOffice)}
+                  />
+                  Use registered office for headquarters and corporate address
+                </label>
+              ) : null}
+              <AddressSection
+                title="Headquarters"
+                prefix="headquarters"
+                value={form.headquarters}
+                countries={countries}
+                fields={fields}
+                readOnly={readOnly || sameAsRegistered.headquarters}
+                sameAsRegistered={sameAsRegistered.headquarters}
+                onSameAsRegisteredChange={
+                  readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
+                }
+                onChange={(headquarters) => {
+                  setSameAsRegistered((current) => ({ ...current, headquarters: false }));
+                  setForm({ ...form, headquarters });
+                }}
+              />
+              <AddressSection
+                title="Corporate address"
+                prefix="corporate"
+                value={form.corporate}
+                countries={countries}
+                fields={fields}
+                readOnly={readOnly || sameAsRegistered.corporate}
+                sameAsRegistered={sameAsRegistered.corporate}
+                onSameAsRegisteredChange={
+                  readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
+                }
+                onChange={(corporate) => {
+                  setSameAsRegistered((current) => ({ ...current, corporate: false }));
+                  setForm({ ...form, corporate });
+                }}
+              />
+            </fieldset>
           </div>
           <div className="company-edit-actions hero-actions">
             {!readOnly ? (
@@ -749,7 +752,7 @@ function AddressSection({
     }
   }
   return (
-    <fieldset className="company-block" disabled={readOnly}>
+    <fieldset className="company-address-block" disabled={readOnly}>
       <legend>{title}</legend>
       {onSameAsRegisteredChange ? (
         <div className="company-address-head">

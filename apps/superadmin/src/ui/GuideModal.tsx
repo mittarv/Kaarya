@@ -71,7 +71,7 @@ export function SmtpGuide() {
         <h3>Save it on this instance</h3>
         <p>
           Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from the instance console — it is not stuck in a .env file.
+          can change it later from Instance Admin — it is not stuck in a .env file.
         </p>
       </li>
     </ol>
