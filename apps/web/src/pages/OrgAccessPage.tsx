@@ -64,10 +64,7 @@ const grantFor = (
 };
 
 const structureHasItems = (context: AccessStructureContext | null) =>
-  Boolean(
-    context &&
-    (context.totals.departments > 0 || context.totals.positions > 0 || context.totals.jobRoles > 0),
-  );
+  Boolean(context && (context.totals.departments > 0 || context.totals.jobRoles > 0));
 
 const mapError = (err: unknown, fallback: string) => {
   if (err instanceof ApiError) {
@@ -407,20 +404,12 @@ export default function OrgAccessPage({
 
   const flatJobRoles = useMemo(
     () =>
-      structureContext?.departments.flatMap((department) => [
-        ...department.jobRoles.map((role) => ({
+      structureContext?.departments.flatMap((department) =>
+        department.jobRoles.map((role) => ({
           ...role,
           departmentName: department.name,
-          positionName: null as string | null,
         })),
-        ...department.positions.flatMap((position) =>
-          position.jobRoles.map((role) => ({
-            ...role,
-            departmentName: department.name,
-            positionName: position.name,
-          })),
-        ),
-      ]) ?? [],
+      ) ?? [],
     [structureContext],
   );
 
@@ -428,9 +417,7 @@ export default function OrgAccessPage({
     if (!needle) {
       return flatJobRoles;
     }
-    return flatJobRoles.filter((role) =>
-      matches(needle, role.name, role.departmentName, role.positionName),
-    );
+    return flatJobRoles.filter((role) => matches(needle, role.name, role.departmentName));
   }, [flatJobRoles, needle]);
 
   const selectedPermissions = new Set(draft?.permissions || []);
@@ -446,9 +433,7 @@ export default function OrgAccessPage({
           id: expandedId!,
           slug: "job_role",
           name: expandedJobRole.name,
-          description: expandedJobRole.positionName
-            ? `${expandedJobRole.positionName} · ${expandedJobRole.departmentName}`
-            : expandedJobRole.departmentName,
+          description: expandedJobRole.departmentName,
           isSystem: false,
           protected: false,
           updatedAt: "",
@@ -578,11 +563,9 @@ export default function OrgAccessPage({
               <span>
                 <strong>{department.name}</strong>
                 <em>
-                  {department.positions.length} position
-                  {department.positions.length === 1 ? "" : "s"}
                   {department.jobRoles.length
-                    ? ` · ${department.jobRoles.length} role${department.jobRoles.length === 1 ? "" : "s"}`
-                    : ""}
+                    ? `${department.jobRoles.length} job title${department.jobRoles.length === 1 ? "" : "s"}`
+                    : "No job titles"}
                 </em>
               </span>
               {open ? (
@@ -593,29 +576,17 @@ export default function OrgAccessPage({
             </button>
             {open ? (
               <div className="access-structure-dept-body">
-                {department.positions.length ? (
-                  <ul className="access-structure-positions">
-                    {department.positions.map((position) => (
-                      <li key={position.id}>
-                        <strong>{position.name}</strong>
-                        {position.jobRoles.length
-                          ? ` · ${position.jobRoles.map((role) => role.name).join(", ")}`
-                          : " · no job roles yet"}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
                 {department.jobRoles.length ? (
                   <ul className="access-structure-roles">
                     {department.jobRoles.map((role) => (
                       <li key={role.id}>
-                        Job role: <strong>{role.name}</strong>
+                        Job title: <strong>{role.name}</strong>
                       </li>
                     ))}
                   </ul>
                 ) : null}
-                {!department.positions.length && !department.jobRoles.length ? (
-                  <p className="hint">No job positions or roles in this department yet.</p>
+                {!department.jobRoles.length ? (
+                  <p className="hint">No job titles in this department yet.</p>
                 ) : null}
               </div>
             ) : null}
@@ -632,8 +603,8 @@ export default function OrgAccessPage({
         <h1>Access</h1>
         <p className="lede is-single-line">
           Configure what <strong>Admin</strong> can open, and set access for each{" "}
-          <strong>job role</strong> under Structure. Invited people get permissions from their role
-          — not a separate Employee role.
+          <strong>job title</strong> under Structure. Invited people get permissions from their job
+          title — not a separate Employee role.
         </p>
       </header>
 
@@ -642,9 +613,9 @@ export default function OrgAccessPage({
       {canManage ? (
         <div className="struct-pane-intro">
           <p>
-            Add job positions and roles under <strong>Structure</strong>, then configure access for
-            each job role here. When you invite someone, pick their job role — that decides what
-            they can open.
+            Add job titles under <strong>Structure</strong>, then configure access for each job
+            title here. When you invite someone, pick their job title — that decides what they can
+            open.
           </p>
         </div>
       ) : null}
@@ -656,10 +627,8 @@ export default function OrgAccessPage({
             <p className="hint">
               {structureContext!.totals.departments} department
               {structureContext!.totals.departments === 1 ? "" : "s"},{" "}
-              {structureContext!.totals.positions} job position
-              {structureContext!.totals.positions === 1 ? "" : "s"},{" "}
-              {structureContext!.totals.jobRoles} job role
-              {structureContext!.totals.jobRoles === 1 ? "" : "s"}. Expand each role below to set
+              {structureContext!.totals.jobRoles} job title
+              {structureContext!.totals.jobRoles === 1 ? "" : "s"}. Expand each title below to set
               View / Edit permissions.
             </p>
           </div>
@@ -712,26 +681,26 @@ export default function OrgAccessPage({
 
       <section className="card">
         <div className="god-section-head">
-          <h2>Job roles</h2>
+          <h2>Job titles</h2>
           <p className="hint">
-            Each job role controls what people in that role can open. Assign the role when you
+            Each job title controls what people with that title can open. Assign the title when you
             invite someone.
           </p>
         </div>
         <label>
-          Search job roles
+          Search job titles
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Engineer, Analyst, department…"
           />
         </label>
-        {!structureContext ? <LoadingMark label="Loading job roles" /> : null}
+        {!structureContext ? <LoadingMark label="Loading job titles" /> : null}
         {structureContext && !visibleJobRoles.length ? (
           <p className="hint">
             {needle
-              ? "No matching job roles."
-              : "No job roles yet. Add positions under Structure, then create roles under each position."}
+              ? "No matching job titles."
+              : "No job titles yet. Add job titles under Structure → Job titles."}
           </p>
         ) : null}
         <div className="access-role-list">
@@ -746,17 +715,13 @@ export default function OrgAccessPage({
                   aria-expanded={open}
                   onClick={() =>
                     void openJobRole(role.id).catch((err) =>
-                      showError(mapError(err, "Could not load job role access.")),
+                      showError(mapError(err, "Could not load job title access.")),
                     )
                   }
                 >
                   <div className="access-role-title">
                     <strong>{role.name}</strong>
-                    <em>
-                      {role.positionName
-                        ? `${role.positionName} · ${role.departmentName}`
-                        : role.departmentName}
-                    </em>
+                    <em>{role.departmentName}</em>
                   </div>
                   <span className="access-role-action">{open ? "Close" : "Configure"}</span>
                 </button>

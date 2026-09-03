@@ -25,6 +25,7 @@ import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
 import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
 import policiesRouter from "./modules/organization/policies.routes.js";
+import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 
@@ -72,6 +73,7 @@ export function createApp(): Express {
   app.use("/api/org/setup-progress", setupProgressRouter);
   app.use("/api/org/field-sensitivity", fieldSensitivityRouter);
   app.use("/api/org/policies", policiesRouter);
+  app.use("/api/org/employee-types", employeeTypeRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
   app.use("/api/org", workspaceRouter);

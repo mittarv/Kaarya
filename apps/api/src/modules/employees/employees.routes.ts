@@ -42,6 +42,7 @@ import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { sendMail } from "../notifications/mailer.js";
 import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
+import { ensureDefaultEmployeeTypes } from "../organization/employee-type.routes.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 
 const employeesRouter = Router();
@@ -557,45 +558,51 @@ employeesRouter.get(
   requireAuth,
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
-    const [departments, jobPositions, designations, salaryGrades, managers] = await Promise.all([
-      prisma.department.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        select: { id: true, name: true, code: true, description: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.jobPosition.findMany({
-        where: { organizationId: req.organizationId },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          department: { select: { id: true, name: true } },
-        },
-        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-      }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          jobPositionId: true,
-          salaryGradeId: true,
-          description: true,
-          jobPosition: { select: { id: true, name: true } },
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId },
-        orderBy: { name: "asc" },
-      }),
-      prisma.membership.findMany({
-        where: { organizationId: req.organizationId, employmentStatus: "active" },
-        include: { user: true },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
-      }),
-    ]);
+    await ensureDefaultEmployeeTypes(req.organizationId!);
+    const [departments, jobPositions, designations, salaryGrades, employeeTypes, managers] =
+      await Promise.all([
+        prisma.department.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          select: { id: true, name: true, code: true, description: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.jobPosition.findMany({
+          where: { organizationId: req.organizationId },
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            department: { select: { id: true, name: true } },
+          },
+          orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+        }),
+        prisma.designation.findMany({
+          where: { organizationId: req.organizationId },
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            jobPositionId: true,
+            salaryGradeId: true,
+            description: true,
+            jobPosition: { select: { id: true, name: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.salaryGrade.findMany({
+          where: { organizationId: req.organizationId },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        }),
+        prisma.employeeType.findMany({
+          where: { organizationId: req.organizationId },
+          orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+        }),
+        prisma.membership.findMany({
+          where: { organizationId: req.organizationId, employmentStatus: "active" },
+          include: { user: true },
+          orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        }),
+      ]);
     res.json({
       success: true,
       data: {
@@ -603,6 +610,7 @@ employeesRouter.get(
         departments,
         designations,
         salaryGrades,
+        employeeTypes,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,
@@ -628,6 +636,8 @@ employeesRouter.post(
         employeeNumber: z.string().trim().min(1).max(64),
         departmentId: z.string().trim().min(1),
         designationId: z.string().trim().min(1),
+        employmentType: z.string().trim().optional().nullable(),
+        salaryGradeId: z.string().trim().optional().nullable(),
       })
       .safeParse(req.body);
 
@@ -635,7 +645,7 @@ employeesRouter.post(
       res.status(400).json({
         success: false,
         message:
-          "Email, first name, last name, employee ID, department, and job role are required.",
+          "Email, first name, last name, employee ID, department, and job title are required.",
       });
       return;
     }
@@ -673,13 +683,13 @@ employeesRouter.post(
     }
 
     const designation = await prisma.designation.findFirst({
-      where: { id: designationId, organizationId: req.organizationId, departmentId: department.id },
-      select: { id: true, name: true, jobPositionId: true },
+      where: { id: designationId, organizationId: req.organizationId },
+      select: { id: true, name: true, jobPositionId: true, departmentId: true },
     });
-    if (!designation) {
+    if (!designation || (designation.departmentId && designation.departmentId !== department.id)) {
       res
         .status(400)
-        .json({ success: false, message: "Select a valid job role in that department." });
+        .json({ success: false, message: "Select a valid job title in that department." });
       return;
     }
 
@@ -690,6 +700,18 @@ employeesRouter.post(
       res
         .status(409)
         .json({ success: false, message: "That person is already in this organization." });
+      return;
+    }
+    // Ensure the email is not used in another organization
+    const otherMember = await prisma.membership.findFirst({
+      where: { user: { email } },
+      include: { organization: true },
+    });
+    if (otherMember && otherMember.organizationId !== req.organizationId) {
+      const orgName = otherMember.organization?.name ?? "another organization";
+      res
+        .status(409)
+        .json({ success: false, message: `User already exists in organization ${orgName}.` });
       return;
     }
 
@@ -718,7 +740,9 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      jobPositionId: designation.jobPositionId,
+      jobPositionId: designation.jobPositionId || null,
+      employmentType: parsed.data.employmentType?.trim() || "User",
+      salaryGradeId: parsed.data.salaryGradeId?.trim() || null,
     };
 
     const token = createInviteToken();
@@ -744,7 +768,7 @@ employeesRouter.post(
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job role.`,
+      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job title.`,
       data: { inviteUrl, id: created.id },
     });
   },
@@ -806,6 +830,7 @@ employeesRouter.patch(
     let email = invite.email;
     if (parsed.data.email) {
       email = parsed.data.email.toLowerCase().trim();
+      // Check if the user already belongs to this organization
       const taken = await prisma.membership.findFirst({
         where: { organizationId: req.organizationId, user: { email } },
       });
@@ -813,6 +838,18 @@ employeesRouter.patch(
         res
           .status(409)
           .json({ success: false, message: "That person is already in this organization." });
+        return;
+      }
+      // Additionally, ensure the email is not used in another organization
+      const otherMember = await prisma.membership.findFirst({
+        where: { user: { email } },
+        include: { organization: true },
+      });
+      if (otherMember && otherMember.organizationId !== req.organizationId) {
+        const orgName = otherMember.organization?.name ?? "another organization";
+        res
+          .status(409)
+          .json({ success: false, message: `User already exists in organization ${orgName}.` });
         return;
       }
     }

@@ -143,6 +143,7 @@ model Organization {
   leaveTypes             LeaveType[]
   holidayCalendars       HolidayCalendar[]
   shiftTypes             ShiftType[]
+  employeeTypes          EmployeeType[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -673,4 +674,21 @@ model ShiftType {
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@map("hrms_ce_shift_types")
+}
+
+model EmployeeType {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  code           String?
+  description    String?
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("hrms_ce_employee_types")
 }

@@ -3157,7 +3157,7 @@ textarea[aria-invalid="true"] {
   max-width: var(--workspace-sidebar);
   height: 100svh;
   display: grid;
-  grid-template-rows: var(--workspace-chrome-height) 1fr auto;
+  grid-template-rows: var(--workspace-chrome-height) auto 1fr auto;
   gap: 0.45rem;
   padding: 0 0.55rem 0.75rem;
   border-right: 1px solid var(--line);

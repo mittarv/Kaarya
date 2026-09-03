@@ -115,7 +115,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_structure",
     moduleId: "people_structure",
     name: "Structure",
-    description: "Departments, job positions, and job roles.",
+    description: "Departments and job titles.",
     locked: false,
     route: "/app/structure",
     productModuleId: "organization",

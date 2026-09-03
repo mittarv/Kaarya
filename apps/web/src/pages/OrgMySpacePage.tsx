@@ -215,7 +215,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
               <ClipboardList size={20} strokeWidth={2.1} />
             </span>
             <div>
-              <span>Job roles</span>
+              <span>Job titles</span>
               <strong>{workspace.stats.designations}</strong>
             </div>
           </article>

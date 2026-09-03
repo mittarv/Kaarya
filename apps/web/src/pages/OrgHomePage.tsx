@@ -22,8 +22,9 @@ import OrgCompanyPage from "./OrgCompanyPage";
 import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
 import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
-import OrgJobPositionsPage from "./OrgJobPositionsPage";
 import OrgJobRolesPage from "./OrgJobRolesPage";
+import OrgLevelsPage from "./OrgLevelsPage";
+import OrgEmployeeTypesPage from "./OrgEmployeeTypesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
@@ -322,9 +323,11 @@ export default function OrgHomePage() {
 }
 
 function StructureTab({ permissions }: { permissions: string[] }) {
-  const [pane, setPane] = useState<"departments" | "positions" | "roles">("departments");
+  const [pane, setPane] = useState<"departments" | "titles" | "levels" | "employeeTypes">(
+    "departments",
+  );
 
-  const switchPane = (next: "departments" | "positions" | "roles") => {
+  const switchPane = (next: "departments" | "titles" | "levels" | "employeeTypes") => {
     setPane(next);
   };
 
@@ -335,9 +338,11 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         <p className="hint">
           {pane === "departments"
             ? "Teams and reporting groups in your organization."
-            : pane === "positions"
-              ? "Optional job levels or positions within a department (e.g. Senior, Lead)."
-              : "Job titles assigned to people — separate from system access under Administration → Access."}
+            : pane === "titles"
+              ? "Job titles assigned to people — access permissions are configured per job title."
+              : pane === "levels"
+                ? "Organizational levels and seniority grades (e.g. L1, Junior, Senior, Lead)."
+                : "Categories of employment (e.g. User, Full-time, Part-time, Contractor, Intern)."}
         </p>
       </div>
       <div className="struct-tabs" role="tablist">
@@ -350,37 +355,42 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         </button>
         <button
           type="button"
-          className={pane === "positions" ? "is-on" : ""}
-          onClick={() => switchPane("positions")}
+          className={pane === "titles" ? "is-on" : ""}
+          onClick={() => switchPane("titles")}
         >
-          Job positions
+          Job titles
         </button>
         <button
           type="button"
-          className={pane === "roles" ? "is-on" : ""}
-          onClick={() => switchPane("roles")}
+          className={pane === "levels" ? "is-on" : ""}
+          onClick={() => switchPane("levels")}
         >
-          Job roles
+          Levels
+        </button>
+        <button
+          type="button"
+          className={pane === "employeeTypes" ? "is-on" : ""}
+          onClick={() => switchPane("employeeTypes")}
+        >
+          Employee types
         </button>
       </div>
 
       {pane === "departments" ? (
         <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
       ) : null}
-      {pane === "positions" ? (
-        <OrgJobPositionsPage
+      {pane === "titles" ? (
+        <OrgJobRolesPage
           permissions={permissions}
           onConfigureDepartments={() => switchPane("departments")}
           onChanged={notifyOrgDataChanged}
         />
       ) : null}
-      {pane === "roles" ? (
-        <OrgJobRolesPage
-          permissions={permissions}
-          onConfigureDepartments={() => switchPane("departments")}
-          onConfigurePositions={() => switchPane("positions")}
-          onChanged={notifyOrgDataChanged}
-        />
+      {pane === "levels" ? (
+        <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+      ) : null}
+      {pane === "employeeTypes" ? (
+        <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
       ) : null}
     </section>
   );
@@ -471,6 +481,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
+  const [employmentType, setEmploymentType] = useState("User");
+  const [salaryGradeId, setSalaryGradeId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -540,6 +552,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (!designationId && rolesInDept[0]) {
       setDesignationId(rolesInDept[0].id);
     }
+    if (optionsBody.data.employeeTypes?.length) {
+      const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
+      if (def) {
+        setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+      }
+    }
   };
 
   useEffect(() => {
@@ -593,6 +611,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             employeeNumber,
             departmentId,
             designationId,
+            employmentType: employmentType || "User",
+            salaryGradeId: salaryGradeId || null,
           }),
         },
       );
@@ -602,7 +622,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         roleSlug: "member",
-        roleName: jobRole?.name || "Member",
+        roleName: jobRole?.name || "User",
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -634,6 +654,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setFirstName("");
       setLastName("");
       setEmployeeNumber("");
+      setSalaryGradeId("");
       void load().catch(() => undefined);
     } finally {
       setInviting(false);
@@ -681,8 +702,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       <div className="struct-pane-intro">
         <p>
-          Each person belongs to a <strong>department</strong> and a <strong>job role</strong> under
-          a job position. What they can open in HRMS comes from that role&apos;s access settings.
+          Each person belongs to a <strong>department</strong> and a <strong>job title</strong>.
+          What they can open in HRMS comes from that title&apos;s access settings.
         </p>
       </div>
 
@@ -704,7 +725,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="struct-empty-panel">
           <h3>Finish Getting Started first</h3>
           <p>
-            Complete steps 1–3 on Admin Overview (legal entity, departments and job roles, and
+            Complete steps 1–3 on Admin Overview (legal entity, departments and job titles, and
             access review) before inviting anyone.
           </p>
           <Link to={orgPath(orgSlug, "overview")}>
@@ -725,13 +746,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {canInvite && hasDepartments && !hasJobRoles && options ? (
         <div className="struct-empty-panel">
-          <h3>Create a job role first</h3>
-          <p>
-            Invites need a job role to assign. Add a job position under Structure, then create a job
-            role under Job roles.
-          </p>
-          <Link to={orgPath(orgSlug, "job-roles")}>
-            <Button type="button">Go to Job roles</Button>
+          <h3>Create a job title first</h3>
+          <p>Invites need a job title to assign. Create a job title under Structure.</p>
+          <Link to={orgPath(orgSlug, "structure")}>
+            <Button type="button">Go to Structure</Button>
           </Link>
         </div>
       ) : null}
@@ -793,10 +811,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               setPage(1);
               setJobPositionFilter(next);
             }}
-            placeholder="All positions"
+            placeholder="All job titles"
             options={[
-              { value: "", label: "All positions" },
-              ...(options?.jobPositions.map((row) => ({ value: row.id, label: row.name })) ?? []),
+              { value: "", label: "All job titles" },
+              ...(options?.designations.map((row) => ({ value: row.id, label: row.name })) ?? []),
             ]}
           />
           {roster === "active" ? (
@@ -823,10 +841,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             placeholder="All employment types"
             options={[
               { value: "", label: "All employment types" },
-              { value: "full_time", label: "Full time" },
-              { value: "part_time", label: "Part time" },
-              { value: "intern", label: "Intern" },
-              { value: "contract", label: "Contract" },
+              ...(options?.employeeTypes?.map((t) => ({ value: t.name, label: t.name })) ?? [
+                { value: "User", label: "User" },
+                { value: "Full-time", label: "Full time" },
+                { value: "Part-time", label: "Part time" },
+                { value: "Intern", label: "Intern" },
+                { value: "Contract", label: "Contract" },
+              ]),
             ]}
           />
         </div>
@@ -1133,20 +1154,54 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Job role</FieldLabel>
-                    <span className="field-help">Access comes from this role.</span>
+                    <FieldLabel required>Job title</FieldLabel>
+                    <span className="field-help">Access comes from this job title.</span>
                     <Select
                       value={designationId}
                       onChange={setDesignationId}
                       required
-                      placeholder="Select job role"
+                      placeholder="Select job title"
                       options={[
-                        { value: "", label: "Select job role" },
+                        { value: "", label: "Select job title" },
                         ...rolesForDepartment.map((row) => ({
                           value: row.id,
-                          label: row.jobPosition?.name
-                            ? `${row.name} · ${row.jobPosition.name}`
-                            : row.name,
+                          label: row.name,
+                        })),
+                      ]}
+                    />
+                  </label>
+                </div>
+                <div className="grid-2">
+                  <label>
+                    <FieldLabel>Employee type</FieldLabel>
+                    <Select
+                      value={employmentType}
+                      onChange={setEmploymentType}
+                      options={[
+                        ...(options?.employeeTypes?.map((t) => ({
+                          value: t.name,
+                          label: t.name,
+                        })) ?? [
+                          { value: "User", label: "User" },
+                          { value: "Full-time", label: "Full time" },
+                          { value: "Part-time", label: "Part time" },
+                          { value: "Intern", label: "Intern" },
+                          { value: "Contract", label: "Contract" },
+                        ]),
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    <FieldLabel>Level</FieldLabel>
+                    <Select
+                      value={salaryGradeId}
+                      onChange={setSalaryGradeId}
+                      placeholder="Select level (optional)"
+                      options={[
+                        { value: "", label: "No level assigned" },
+                        ...(options?.salaryGrades || []).map((lvl) => ({
+                          value: lvl.id,
+                          label: lvl.code ? `${lvl.name} (${lvl.code})` : lvl.name,
                         })),
                       ]}
                     />
