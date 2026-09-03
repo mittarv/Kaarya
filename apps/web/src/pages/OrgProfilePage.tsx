@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken } from "../lib/auth";
@@ -188,9 +189,14 @@ export default function OrgProfilePage({
           </p>
         </div>
         {onClose ? (
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
+          <button
+            type="button"
+            className="workspace-icon-btn profile-modal-close"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={16} strokeWidth={2.2} />
+          </button>
         ) : null}
       </header>
 
