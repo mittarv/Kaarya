@@ -78,7 +78,7 @@ export default function OrgSettingsPage({
   };
 
   return (
-    <>
+    <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <p className="eyebrow">Administration</p>
         <h1>Settings</h1>
@@ -118,6 +118,6 @@ export default function OrgSettingsPage({
       {permissions.includes("people.read") ? (
         <OrgFieldSensitivityPanel canManage={permissions.includes("sensitivity.manage")} />
       ) : null}
-    </>
+    </div>
   );
 }

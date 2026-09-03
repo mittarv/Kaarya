@@ -1,5 +1,5 @@
 import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
@@ -20,11 +20,7 @@ import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
 import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
-import OrgDepartmentsPage from "./OrgDepartmentsPage";
 import OrgEmployeePage from "./OrgEmployeePage";
-import OrgJobRolesPage from "./OrgJobRolesPage";
-import OrgLevelsPage from "./OrgLevelsPage";
-import OrgEmployeeTypesPage from "./OrgEmployeeTypesPage";
 import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
@@ -32,6 +28,11 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
 import { personDisplayName } from "../lib/display-name";
+
+const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
+const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
+const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
+const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -332,67 +333,75 @@ function StructureTab({ permissions }: { permissions: string[] }) {
   };
 
   return (
-    <section className="card">
-      <div className="god-section-head">
-        <h2>Organization structure</h2>
-        <p className="hint">
-          {pane === "departments"
-            ? "Teams and reporting groups in your organization."
-            : pane === "titles"
-              ? "Job titles assigned to people — access permissions are configured per job title."
-              : pane === "levels"
-                ? "Organizational levels and seniority grades (e.g. L1, Junior, Senior, Lead)."
-                : "Categories of employment (e.g. User, Full-time, Part-time, Contractor, Intern)."}
+    <div className="org-stack org-stack-compact">
+      <header className="app-hero">
+        <p className="eyebrow">Operations</p>
+        <h1>Organization structure</h1>
+        <p className="lede">
+          Departments and job titles used when assigning people in your organization.
         </p>
-      </div>
-      <div className="struct-tabs" role="tablist">
+      </header>
+
+      <div className="policy-tabs" role="tablist" aria-label="Structure sections">
         <button
           type="button"
-          className={pane === "departments" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "departments"}
+          className={`policy-tab${pane === "departments" ? " is-active" : ""}`}
           onClick={() => switchPane("departments")}
         >
           Departments
         </button>
         <button
           type="button"
-          className={pane === "titles" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "titles"}
+          className={`policy-tab${pane === "titles" ? " is-active" : ""}`}
           onClick={() => switchPane("titles")}
         >
           Job titles
         </button>
         <button
           type="button"
-          className={pane === "levels" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "levels"}
+          className={`policy-tab${pane === "levels" ? " is-active" : ""}`}
           onClick={() => switchPane("levels")}
         >
           Levels
         </button>
         <button
           type="button"
-          className={pane === "employeeTypes" ? "is-on" : ""}
+          role="tab"
+          aria-selected={pane === "employeeTypes"}
+          className={`policy-tab${pane === "employeeTypes" ? " is-active" : ""}`}
           onClick={() => switchPane("employeeTypes")}
         >
           Employee types
         </button>
       </div>
 
-      {pane === "departments" ? (
-        <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-      ) : null}
-      {pane === "titles" ? (
-        <OrgJobRolesPage
-          permissions={permissions}
-          onConfigureDepartments={() => switchPane("departments")}
-          onChanged={notifyOrgDataChanged}
-        />
-      ) : null}
-      {pane === "levels" ? (
-        <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-      ) : null}
-      {pane === "employeeTypes" ? (
-        <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-      ) : null}
-    </section>
+      <section className="card card-compact">
+        <Suspense fallback={<LoadingMark label="Loading structure" />}>
+          {pane === "departments" ? (
+            <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+          {pane === "titles" ? (
+            <OrgJobRolesPage
+              permissions={permissions}
+              onConfigureDepartments={() => switchPane("departments")}
+              onChanged={notifyOrgDataChanged}
+            />
+          ) : null}
+          {pane === "levels" ? (
+            <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+          {pane === "employeeTypes" ? (
+            <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+        </Suspense>
+      </section>
+    </div>
   );
 }
 

@@ -338,7 +338,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   }
 
   return (
-    <div className="org-stack">
+    <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <p className="eyebrow">Operations</p>
         <h1>Attendance &amp; leave policies</h1>
@@ -364,27 +364,29 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       </div>
 
       {tab === "leave" ? (
-        <section className="card">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Leave types</h2>
-            </div>
-            {canEdit && leaveTypes.length ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setLeaveForm(emptyLeave());
-                    setEditingLeaveId(null);
-                    setLeaveModal(true);
-                  }}
-                >
-                  Add leave type
-                </Button>
+        <section className="card card-compact">
+          {leaveTypes.length ? (
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>Leave types</h2>
               </div>
-            ) : null}
-          </div>
+              {canEdit ? (
+                <div className="section-head-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setLeaveForm(emptyLeave());
+                      setEditingLeaveId(null);
+                      setLeaveModal(true);
+                    }}
+                  >
+                    Add leave type
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {leaveTypes.length ? (
             <div className="data-table-wrap">
               <table className="data-table">
@@ -475,7 +477,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       ) : null}
 
       {tab === "holidays" ? (
-        <section className="card">
+        <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
               <h2>Holiday calendars</h2>
@@ -579,7 +581,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       ) : null}
 
       {tab === "shifts" ? (
-        <section className="card">
+        <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
               <h2>Shift types</h2>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import {
   getToken,
@@ -21,12 +21,53 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import SignupPage from "@/pages/SignupPage";
 
+class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    if (this.state.failed) {
+      return (
+        <div className="boot-screen">
+          <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+          <p>The workspace could not load. Refresh the page to try again.</p>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>
+            Refresh
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function GodModeHandoff() {
+  const [stuck, setStuck] = useState(false);
+
   useEffect(() => {
+    const key = "hrms-god-handoff-at";
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last < 2500) {
+      setStuck(true);
+      return;
+    }
+    sessionStorage.setItem(key, String(Date.now()));
     window.location.replace(
       `${window.location.pathname}${window.location.search}${window.location.hash}`,
     );
   }, []);
+
+  if (stuck) {
+    return (
+      <div className="boot-screen">
+        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <p>Instance admin is not reachable. Confirm the superadmin app is running on port 3001.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="boot-screen is-loading">
@@ -87,41 +128,46 @@ export default function App() {
   }
 
   return (
-    <AppSnackbarProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<RootRoute />} />
-          <Route path="/god/*" element={<GodModeHandoff />} />
-          <Route path="/god-mode/*" element={<GodModeHandoff />} />
-          <Route path="/signup" element={<SignupPage />} />
-          <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath("login")} replace />} />
-          <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
-          <Route path="/invite/:token" element={<InvitePage />} />
-          <Route
-            path="/:orgSlug/onboard"
-            element={
-              <OrgSlugGuard>
-                <Guard onboard>
-                  <OrgOnboardPage />
-                </Guard>
-              </OrgSlugGuard>
-            }
-          />
-          <Route
-            path="/:orgSlug/*"
-            element={
-              <OrgSlugGuard>
-                <Guard>
-                  <OrgHomePage />
-                </Guard>
-              </OrgSlugGuard>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AppSnackbarProvider>
+    <AppErrorBoundary>
+      <AppSnackbarProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<RootRoute />} />
+            <Route path="/god/*" element={<GodModeHandoff />} />
+            <Route path="/god-mode/*" element={<GodModeHandoff />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/login" element={<Navigate to="/" replace />} />
+            <Route
+              path={GOD_MODE_LOGIN_PATH}
+              element={<Navigate to={godPath("login")} replace />}
+            />
+            <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+            <Route path="/invite/:token" element={<InvitePage />} />
+            <Route
+              path="/:orgSlug/onboard"
+              element={
+                <OrgSlugGuard>
+                  <Guard onboard>
+                    <OrgOnboardPage />
+                  </Guard>
+                </OrgSlugGuard>
+              }
+            />
+            <Route
+              path="/:orgSlug/*"
+              element={
+                <OrgSlugGuard>
+                  <Guard>
+                    <OrgHomePage />
+                  </Guard>
+                </OrgSlugGuard>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AppSnackbarProvider>
+    </AppErrorBoundary>
   );
 }
 

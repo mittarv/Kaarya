@@ -271,11 +271,13 @@ export default function CompanyFields({
             />
           </label>
           <label>
-            Address
+            <FieldLabel required>Address</FieldLabel>
             <input
               value={value.addressLine1}
               onChange={(e) => set({ addressLine1: e.target.value })}
               placeholder="Line 1"
+              required={!readOnly}
+              aria-required={!readOnly}
               readOnly={readOnly}
             />
           </label>
