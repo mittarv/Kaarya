@@ -21,6 +21,7 @@ import {
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
+import { serializeSalaryGrade } from "./serialize-salary-grade.js";
 import { syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
 
 const workspaceRouter = Router();
@@ -601,17 +602,14 @@ const gradeSchema = z.object({
   description: optionalText,
 });
 
-const serializeSalaryGrade = (grade: any) => ({
-  id: grade.id,
-  name: grade.name,
-  code: grade.code,
-  minAmount: grade.minAmount,
-  maxAmount: grade.maxAmount,
-  currency: grade.currency,
-  description: grade.description,
-  sortOrder: grade.sortOrder,
-});
-
+/**
+ * GET /api/org/levels (and /api/org/salary-grades)
+ *
+ * Retrieves all compensation levels / salary grades for the current organization.
+ *
+ * @access Authenticated, structure.view | structure.manage
+ * @returns 200 { success: true, data: SalaryGrade[] }
+ */
 const getLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const rows = await prisma.salaryGrade.findMany({
     where: { organizationId: req.organizationId },
@@ -622,6 +620,16 @@ const getLevels = async (req: AuthedRequest, res: import("express").Response) =>
 workspaceRouter.get("/salary-grades", ...structureRead, getLevels);
 workspaceRouter.get("/levels", ...structureRead, getLevels);
 
+/**
+ * POST /api/org/levels (and /api/org/salary-grades)
+ *
+ * Creates a new compensation level / salary grade for the current organization.
+ *
+ * @access Authenticated, structure.manage
+ * @body { name: string, code?: string, minAmount?: number, maxAmount?: number, currency?: string, description?: string }
+ * @returns 201 { success: true, message: string, data: SalaryGrade }
+ * @returns 400 Validation error
+ */
 const postLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const parsed = gradeSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -649,6 +657,18 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
 workspaceRouter.post("/salary-grades", ...structureAdmin, postLevels);
 workspaceRouter.post("/levels", ...structureAdmin, postLevels);
 
+/**
+ * PATCH /api/org/levels/:id (and /api/org/salary-grades/:id)
+ *
+ * Updates an existing compensation level / salary grade.
+ *
+ * @access Authenticated, structure.manage
+ * @param id Level ID
+ * @body Partial<{ name: string, code?: string, minAmount?: number, maxAmount?: number, currency?: string, description?: string }>
+ * @returns 200 { success: true, message: string }
+ * @returns 400 Validation error
+ * @returns 404 Level not found
+ */
 const patchLevels = async (req: AuthedRequest, res: import("express").Response) => {
   const parsed = gradeSchema.partial().safeParse(req.body);
   if (!parsed.success) {
@@ -668,6 +688,15 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
 workspaceRouter.patch("/salary-grades/:id", ...structureAdmin, patchLevels);
 workspaceRouter.patch("/levels/:id", ...structureAdmin, patchLevels);
 
+/**
+ * DELETE /api/org/levels/:id (and /api/org/salary-grades/:id)
+ *
+ * Deletes a compensation level / salary grade.
+ *
+ * @access Authenticated, structure.manage
+ * @param id Level ID
+ * @returns 200 { success: true, message: string }
+ */
 const deleteLevels = async (req: AuthedRequest, res: import("express").Response) => {
   await prisma.salaryGrade.deleteMany({
     where: { id: String(req.params.id), organizationId: req.organizationId },

@@ -1,5 +1,4 @@
-import { Router } from "express";
-import { z } from "zod";
+import { Router, type Response } from "express";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -7,54 +6,44 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes } from "./employee-type.provision.js";
+import { EMPLOYEE_TYPE_MESSAGES, employeeTypeSchema } from "./employee-type.validation.js";
+import { serializeEmployeeType } from "./serialize-employee-type.js";
 
-export const DEFAULT_EMPLOYEE_TYPES = [
-  { name: "User", code: "USER", description: "Standard user account", isDefault: true },
-  { name: "Full-time", code: "FT", description: "Regular full-time employee", isDefault: false },
-  { name: "Part-time", code: "PT", description: "Part-time employee", isDefault: false },
-  { name: "Contract", code: "CT", description: "Contractor or consultant", isDefault: false },
-  { name: "Intern", code: "IN", description: "Intern or trainee", isDefault: false },
-];
-
-export const ensureDefaultEmployeeTypes = async (organizationId: string) => {
-  const count = await prisma.employeeType.count({ where: { organizationId } });
-  if (count === 0) {
-    await prisma.employeeType.createMany({
-      data: DEFAULT_EMPLOYEE_TYPES.map((type) => ({
-        organizationId,
-        name: type.name,
-        code: type.code,
-        description: type.description,
-        isDefault: type.isDefault,
-      })),
-      skipDuplicates: true,
-    });
-  }
-};
+// Re-export provisioning utilities for backward-compatibility with other modules
+export { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes };
 
 const employeeTypeRouter = Router();
+
+/**
+ * Middleware chains for Employee Type routes.
+ * - readGuards: requires authentication and either 'structure.view' or 'structure.manage' permission.
+ * - writeGuards: requires authentication and 'structure.manage' permission.
+ */
 const readGuards = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
+
 const writeGuards = [requireAuth, requirePermission("structure.manage")] as const;
 
-const employeeTypeSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(100),
-  code: z.string().trim().max(32).optional().nullable(),
-  description: z.string().trim().max(500).optional().nullable(),
-  isDefault: z.boolean().optional(),
-});
+/**
+ * Standard not-found response helper.
+ */
+const sendNotFound = (res: Response) => {
+  res.status(404).json({ success: false, message: EMPLOYEE_TYPE_MESSAGES.notFound });
+};
 
-const serializeEmployeeType = (type: any) => ({
-  id: type.id,
-  name: type.name,
-  code: type.code,
-  description: type.description,
-  isDefault: type.isDefault,
-});
-
-employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: import("express").Response) => {
+/**
+ * GET /api/org/employee-types
+ *
+ * Retrieves all configured employee types for the authenticated organization.
+ * Automatically provisions the standard default types if none exist yet.
+ *
+ * @access Authenticated, structure.view | structure.manage
+ * @returns 200 { success: true, data: EmployeeType[] }
+ */
+employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: Response) => {
   const organizationId = req.organizationId!;
   await ensureDefaultEmployeeTypes(organizationId);
 
@@ -66,14 +55,26 @@ employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: impor
   res.json({ success: true, data: types.map(serializeEmployeeType) });
 });
 
-employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
+/**
+ * POST /api/org/employee-types
+ *
+ * Creates a new employee type within the authenticated organization.
+ * Validates unique name constraint within the organization.
+ * If set as default, resets any existing default employee type.
+ *
+ * @access Authenticated, structure.manage
+ * @body { name: string, code?: string | null, description?: string | null, isDefault?: boolean }
+ * @returns 201 { success: true, message: string, data: EmployeeType }
+ * @returns 400 Validation error or duplicate name
+ */
+employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: Response) => {
   const organizationId = req.organizationId!;
   const parsed = employeeTypeSchema.safeParse(req.body);
 
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid employee type details.",
+      message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
     });
     return;
   }
@@ -85,7 +86,7 @@ employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: imp
   if (existing) {
     res.status(400).json({
       success: false,
-      message: "An employee type with this name already exists.",
+      message: EMPLOYEE_TYPE_MESSAGES.duplicate,
     });
     return;
   }
@@ -107,14 +108,29 @@ employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: imp
     },
   });
 
-  res.json({
+  res.status(201).json({
     success: true,
-    message: "Employee type created.",
+    message: EMPLOYEE_TYPE_MESSAGES.created,
     data: serializeEmployeeType(result),
   });
 });
 
-employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
+/**
+ * PATCH /api/org/employee-types/:id
+ *
+ * Partially updates an existing employee type.
+ * Prevents name collision with other types in the same organization.
+ * If setting as default, resets default on other employee types.
+ *
+ * @access Authenticated, structure.manage
+ * @param id EmployeeType ID
+ * @body Partial<{ name: string, code?: string | null, description?: string | null, isDefault?: boolean }>
+ * @returns 200 { success: true, message: string, data: EmployeeType }
+ * @returns 400 Validation error
+ * @returns 404 Employee type not found
+ * @returns 409 Duplicate name clash
+ */
+employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res: Response) => {
   const organizationId = req.organizationId!;
   const id = String(req.params.id);
   const parsed = employeeTypeSchema.partial().safeParse(req.body);
@@ -122,7 +138,7 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res:
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid employee type details.",
+      message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
     });
     return;
   }
@@ -131,7 +147,7 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res:
     where: { id, organizationId },
   });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Employee type not found." });
+    sendNotFound(res);
     return;
   }
 
@@ -142,7 +158,7 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res:
     if (clash) {
       res.status(409).json({
         success: false,
-        message: "An employee type with this name already exists.",
+        message: EMPLOYEE_TYPE_MESSAGES.duplicate,
       });
       return;
     }
@@ -168,12 +184,24 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res:
 
   res.json({
     success: true,
-    message: "Employee type updated.",
+    message: EMPLOYEE_TYPE_MESSAGES.updated,
     data: serializeEmployeeType(updated),
   });
 });
 
-employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res: import("express").Response) => {
+/**
+ * DELETE /api/org/employee-types/:id
+ *
+ * Removes an employee type from the organization.
+ * Refuses deletion if active employee memberships are currently assigned to this type.
+ *
+ * @access Authenticated, structure.manage
+ * @param id EmployeeType ID
+ * @returns 200 { success: true, message: string }
+ * @returns 404 Employee type not found
+ * @returns 409 In-use conflict
+ */
+employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res: Response) => {
   const organizationId = req.organizationId!;
   const id = String(req.params.id);
 
@@ -181,7 +209,7 @@ employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res
     where: { id, organizationId },
   });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Employee type not found." });
+    sendNotFound(res);
     return;
   }
 
@@ -191,7 +219,7 @@ employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res
   if (inUse) {
     res.status(409).json({
       success: false,
-      message: "Cannot delete this employee type because active employees are assigned to it.",
+      message: EMPLOYEE_TYPE_MESSAGES.inUse,
     });
     return;
   }
@@ -200,7 +228,7 @@ employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res
 
   res.json({
     success: true,
-    message: "Employee type removed.",
+    message: EMPLOYEE_TYPE_MESSAGES.deleted,
   });
 });
 
