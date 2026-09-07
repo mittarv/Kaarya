@@ -82,9 +82,17 @@ export default function OrgEmployeeDocuments({
       form.append("title", title.trim());
       form.append("document", file);
       const token = getToken();
+      const orgId = localStorage.getItem("hrms_org");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      if (orgId) {
+        headers["x-organization-id"] = orgId;
+      }
       const response = await fetch(`/api/org/employees/${userId}/documents`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers,
         body: form,
       });
       const body = await response.json();
@@ -116,8 +124,16 @@ export default function OrgEmployeeDocuments({
   const onDownload = async (row: EmployeeDocument) => {
     try {
       const token = getToken();
+      const orgId = localStorage.getItem("hrms_org");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      if (orgId) {
+        headers["x-organization-id"] = orgId;
+      }
       const response = await fetch(`/api/org/employees/${userId}/documents/${row.id}/download`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers,
       });
       if (!response.ok) {
         throw new Error("Download failed.");

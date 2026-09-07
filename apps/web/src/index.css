@@ -3160,7 +3160,6 @@ textarea[aria-invalid="true"] {
   min-width: var(--workspace-sidebar);
   max-width: var(--workspace-sidebar);
   height: 100svh;
-  display: grid;
   grid-template-rows: var(--workspace-chrome-height) minmax(0, 1fr) auto;
   gap: 0.2rem;
   padding: 0 0.55rem 0.75rem;

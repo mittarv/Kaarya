@@ -37,63 +37,49 @@ const loadRole = (organizationId: string, roleId: string) =>
     include: roleInclude,
   });
 
-const orgUsesJobPositions = (organizationId: string) =>
-  prisma.jobPosition.count({ where: { organizationId } }).then((count) => count > 0);
-
 const resolveParent = async (
   organizationId: string,
   input: { departmentId: string | null; jobPositionId: string | null },
 ) => {
-  const usesPositions = await orgUsesJobPositions(organizationId);
-  if (usesPositions) {
-    if (!input.jobPositionId) {
-      return {
-        ok: false as const,
-        message: JOB_ROLE_MESSAGES.positionRequired,
-        field: "jobPositionId",
-      };
-    }
-    const position = await prisma.jobPosition.findFirst({
-      where: { id: input.jobPositionId, organizationId },
-      select: { id: true, departmentId: true },
+  if (input.departmentId) {
+    const department = await prisma.department.findFirst({
+      where: { id: input.departmentId, organizationId },
+      select: { id: true },
     });
-    if (!position) {
+    if (!department) {
       return {
         ok: false as const,
         message: JOB_ROLE_MESSAGES.parentInvalid,
-        field: "jobPositionId",
+        field: "departmentId",
       };
     }
     return {
       ok: true as const,
-      departmentId: position.departmentId,
-      jobPositionId: position.id,
-      parentKey: jobRoleParentKey(position.departmentId, position.id),
+      departmentId: department.id,
+      jobPositionId: null,
+      parentKey: jobRoleParentKey(department.id, null),
     };
   }
 
   if (input.jobPositionId) {
-    return {
-      ok: false as const,
-      message: JOB_ROLE_MESSAGES.departmentRequired,
-      field: "jobPositionId",
-    };
+    const position = await prisma.jobPosition.findFirst({
+      where: { id: input.jobPositionId, organizationId },
+      select: { id: true, departmentId: true },
+    });
+    if (position) {
+      return {
+        ok: true as const,
+        departmentId: position.departmentId,
+        jobPositionId: null,
+        parentKey: jobRoleParentKey(position.departmentId, null),
+      };
+    }
   }
-  if (!input.departmentId) {
-    return { ok: false as const, message: JOB_ROLE_MESSAGES.parentInvalid, field: "departmentId" };
-  }
-  const department = await prisma.department.findFirst({
-    where: { id: input.departmentId, organizationId },
-    select: { id: true },
-  });
-  if (!department) {
-    return { ok: false as const, message: JOB_ROLE_MESSAGES.parentInvalid, field: "departmentId" };
-  }
+
   return {
-    ok: true as const,
-    departmentId: department.id,
-    jobPositionId: null,
-    parentKey: jobRoleParentKey(department.id, null),
+    ok: false as const,
+    message: JOB_ROLE_MESSAGES.departmentRequired,
+    field: "departmentId",
   };
 };
 
@@ -143,22 +129,14 @@ jobRoleRouter.get("/", ...roleRead, async (req: AuthedRequest, res) => {
 });
 
 jobRoleRouter.get("/options", ...roleRead, async (req: AuthedRequest, res) => {
-  const [departments, positions, usesJobPositions] = await Promise.all([
-    prisma.department.findMany({
-      where: { organizationId: req.organizationId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.jobPosition.findMany({
-      where: { organizationId: req.organizationId },
-      select: { id: true, name: true, departmentId: true },
-      orderBy: { name: "asc" },
-    }),
-    orgUsesJobPositions(req.organizationId!),
-  ]);
+  const departments = await prisma.department.findMany({
+    where: { organizationId: req.organizationId },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
   res.json({
     success: true,
-    data: { usesJobPositions, departments, positions },
+    data: { departments },
   });
 });
 

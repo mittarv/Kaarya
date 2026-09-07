@@ -141,16 +141,10 @@ export type AccessStructureContext = {
   departments: Array<{
     id: string;
     name: string;
-    positions: Array<{
-      id: string;
-      name: string;
-      jobRoles: Array<{ id: string; name: string }>;
-    }>;
     jobRoles: Array<{ id: string; name: string }>;
   }>;
   totals: {
     departments: number;
-    positions: number;
     jobRoles: number;
   };
   recommendations: Array<{
@@ -430,11 +424,22 @@ export type EmployeeCustomFieldDefinition = {
   revealRequiresReason: boolean;
 };
 
+export type EmployeeType = {
+  id: string;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  isDefault: boolean;
+};
+
+export type Level = SalaryGrade;
+
 export type PeopleOptions = {
   jobPositions: JobPosition[];
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
+  employeeTypes?: EmployeeType[];
   managers?: ManagerOption[];
 };
 

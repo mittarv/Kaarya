@@ -275,4 +275,4 @@ export const permissionsForRole = async (
 
 export const roleLabel = (slug: string) =>
   ROLE_TEMPLATES.find((role) => role.slug === slug)?.name ||
-  (slug === MEMBER_ROLE_SLUG ? "Team member" : slug);
+  (slug === MEMBER_ROLE_SLUG || slug === "user" ? "User" : slug);

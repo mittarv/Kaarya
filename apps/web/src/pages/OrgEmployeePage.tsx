@@ -214,7 +214,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <h1>{displayName}</h1>
             <p className="lede">
               {pending
-                ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
+                ? "Inviter sets name, employee ID, department, and job title. Personal details are filled after login · "
                 : ""}
               {person.employeeNumber || "No employee ID yet"} ·{" "}
               {person.designation?.name || person.jobPosition?.name || person.roleName}
@@ -230,8 +230,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <h2>Identity and job</h2>
             <p className="hint">
               {pending
-                ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
-                : "Employee ID, name, department, job role, and optional profile details."}
+                ? "Inviter sets name, employee ID, department, and job title. Access comes from that title."
+                : "Employee ID, name, department, job title, and optional profile details."}
             </p>
           </div>
           {canEdit && !editing ? (
@@ -292,7 +292,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             </label>
           ) : (
             <label>
-              <FieldLabel required={pending}>Job role</FieldLabel>
+              <FieldLabel required={pending}>Job title</FieldLabel>
               <Select
                 value={form.designationId}
                 onChange={(nextRoleId) => {
@@ -301,19 +301,17 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                     ...prev,
                     designationId: nextRoleId,
                     departmentId: role?.departmentId || prev.departmentId,
-                    jobPositionId: role?.jobPositionId || "",
+                    jobPositionId: "",
                   }));
                 }}
                 disabled={locked}
                 required={pending}
-                placeholder={pending ? "Select job role" : "Unassigned"}
+                placeholder={pending ? "Select job title" : "Unassigned"}
                 options={[
-                  { value: "", label: pending ? "Select job role" : "Unassigned" },
+                  { value: "", label: pending ? "Select job title" : "Unassigned" },
                   ...titleOptions.map((row) => ({
                     value: row.id,
-                    label: row.jobPosition?.name
-                      ? `${row.name} · ${row.jobPosition.name}`
-                      : row.name,
+                    label: row.name,
                   })),
                 ]}
               />
@@ -330,7 +328,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   ...prev,
                   departmentId,
                   designationId: keep ? prev.designationId : "",
-                  jobPositionId: keep && current?.jobPositionId ? current.jobPositionId : "",
+                  jobPositionId: "",
                 }));
               }}
               disabled={locked}
@@ -368,7 +366,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 )}
               </SensitiveField>
               <label>
-                Job role
+                Job title
                 <Select
                   value={form.designationId}
                   onChange={(next) => set("designationId", next)}
@@ -384,7 +382,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <div className="grid-2">
               <SensitiveField
                 fieldKey="salaryGrade"
-                label="Salary level"
+                label="Level"
                 value={
                   person.salaryGrade?.name ||
                   options?.salaryGrades?.find((row) => row.id === form.salaryGradeId)?.name ||
@@ -411,7 +409,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                         { value: "", label: "Unassigned" },
                         ...(options?.salaryGrades || []).map((row) => ({
                           value: row.id,
-                          label: row.name,
+                          label: row.code ? `${row.name} (${row.code})` : row.name,
                         })),
                       ]}
                     />
@@ -429,10 +427,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                   placeholder="Not set"
                   options={[
                     { value: "", label: "Not set" },
-                    { value: "full_time", label: "Full time" },
-                    { value: "part_time", label: "Part time" },
-                    { value: "intern", label: "Intern" },
-                    { value: "contract", label: "Contract" },
+                    ...(options?.employeeTypes?.map((t) => ({
+                      value: t.name,
+                      label: t.name,
+                    })) ?? [
+                      { value: "User", label: "User" },
+                      { value: "Full-time", label: "Full time" },
+                      { value: "Part-time", label: "Part time" },
+                      { value: "Intern", label: "Intern" },
+                      { value: "Contract", label: "Contract" },
+                    ]),
                   ]}
                 />
               </label>

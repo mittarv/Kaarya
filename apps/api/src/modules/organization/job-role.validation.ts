@@ -1,17 +1,16 @@
 import { jobRoleParentKey, normalizeLabel, normalizeNameKey } from "../../lib/names.js";
 
 export const JOB_ROLE_MESSAGES = {
-  nameRequired: "Job role name is required.",
-  nameInvalid: "Please enter a valid job role name.",
-  duplicate: "A job role with this name already exists under this parent.",
-  parentInvalid: "The selected parent is invalid or no longer available.",
-  positionRequired: "Job roles must be configured under a job position for this organization.",
-  departmentRequired:
-    "Job roles must be configured directly under a department for this organization.",
-  departmentsMissing: "Please configure departments before creating job roles.",
-  notFound: "Job role not found.",
+  nameRequired: "Job title is required.",
+  nameInvalid: "Please enter a valid job title.",
+  duplicate: "A job title with this name already exists in this department.",
+  parentInvalid: "The selected department is invalid or no longer available.",
+  positionRequired: "Job titles must belong to a department.",
+  departmentRequired: "Job titles must belong to a department.",
+  departmentsMissing: "Please configure departments before creating job titles.",
+  notFound: "Job title not found.",
   dependency:
-    "This job role cannot be removed because it is associated with employees or other organizational records.",
+    "This job title cannot be removed because it is associated with employees or other organizational records.",
   fieldsInvalid: "Please correct the highlighted fields.",
   serverError: "Something went wrong. Please try again.",
 } as const;

@@ -24,7 +24,7 @@ const mapRemoveError = (err: unknown) => {
     if (err.code === "job_position_in_use" && deps) {
       const parts: string[] = [];
       if (deps.jobRoles) {
-        parts.push(`${deps.jobRoles} job role${deps.jobRoles === 1 ? "" : "s"}`);
+        parts.push(`${deps.jobRoles} job title${deps.jobRoles === 1 ? "" : "s"}`);
       }
       if (deps.employees) {
         parts.push(`${deps.employees} employee${deps.employees === 1 ? "" : "s"}`);

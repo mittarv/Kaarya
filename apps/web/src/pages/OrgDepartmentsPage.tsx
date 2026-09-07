@@ -77,7 +77,7 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
     parts.push(`${dependencies.employees} employee${dependencies.employees === 1 ? "" : "s"}`);
   }
   if (dependencies.jobRoles > 0) {
-    parts.push(`${dependencies.jobRoles} job role${dependencies.jobRoles === 1 ? "" : "s"}`);
+    parts.push(`${dependencies.jobRoles} job title${dependencies.jobRoles === 1 ? "" : "s"}`);
   }
   if (dependencies.jobPositions > 0) {
     parts.push(
