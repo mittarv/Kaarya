@@ -105,15 +105,16 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   const colorScheme = buildColorScheme(
     parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
   );
+  const passwordHash = await hashPassword(parsed.data.password);
 
-  const user = await prisma.$transaction(async (tx) => {
+  const userId = await prisma.$transaction(async (tx) => {
     const current = await tx.user.findUnique({ where: { email } });
     const account =
       current ??
       (await tx.user.create({
         data: {
           email,
-          passwordHash: await hashPassword(parsed.data.password),
+          passwordHash,
           firstName,
           lastName,
           phone: parsed.data.phone?.trim() || draft.phone || null,
@@ -125,7 +126,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       await tx.user.update({
         where: { id: current.id },
         data: {
-          passwordHash: await hashPassword(parsed.data.password),
+          passwordHash,
           firstName,
           lastName,
           phone: parsed.data.phone?.trim() || draft.phone || current.phone,
@@ -145,10 +146,12 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       data: { acceptedAt: new Date() },
     });
 
-    return tx.user.findUniqueOrThrow({
-      where: { id: account.id },
-      include: { memberships: { include: { organization: true } } },
-    });
+    return account.id;
+  }, { timeout: 15000 });
+
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: { memberships: { include: { organization: true } } },
   });
 
   if (invite.kind === "ORG_ADMIN") {

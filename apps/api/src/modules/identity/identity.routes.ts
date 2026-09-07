@@ -27,6 +27,43 @@ const registerLimiter = createRateLimiter({
   message: SIGNUP_MESSAGES.rateLimited,
 });
 
+const findOpenInviteForEmail = async (email: string) => {
+  const invite = await prisma.invite.findFirst({
+    where: {
+      email,
+      acceptedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    include: { organization: true },
+    orderBy: { createdAt: "desc" },
+  });
+  return invite;
+};
+
+const attachPendingInviteMembership = async (userId: string, email: string) => {
+  const invite = await findOpenInviteForEmail(email);
+  if (!invite) return null;
+
+  await prisma.$transaction(
+    async (tx) => {
+      await provisionMembership(tx, {
+        userId,
+        organizationId: invite.organizationId,
+        roleSlug: invite.roleSlug,
+        draft: parseDraft(invite.draft),
+      });
+
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: new Date() },
+      });
+    },
+    { timeout: 15000 },
+  );
+
+  return invite.organization;
+};
+
 identityRouter.post("/register", registerLimiter, async (req, res, next) => {
   try {
     const result = await registerAdmin(req.body);
@@ -102,6 +139,31 @@ identityRouter.post("/methods", async (req, res) => {
     return;
   }
 
+  if (user) {
+    const pendingInvite = await findOpenInviteForEmail(email);
+    if (pendingInvite) {
+      const blockedMessage = organizationStatusMessage(pendingInvite.organization.status);
+      if (blockedMessage) {
+        res.status(403).json({ success: false, message: blockedMessage });
+        return;
+      }
+      res.json({
+        success: true,
+        data: {
+          role: "member",
+          organizationId: pendingInvite.organization.id,
+          organizationName: pendingInvite.organization.name,
+          password: pendingInvite.organization.passwordLoginEnabled,
+          google: pendingInvite.organization.googleLoginEnabled,
+          googleClientId: pendingInvite.organization.googleLoginEnabled
+            ? pendingInvite.organization.googleClientId
+            : null,
+        },
+      });
+      return;
+    }
+  }
+
   res.status(404).json({
     success: false,
     message: "No account for that email. Use an invite link if you were invited.",
@@ -121,7 +183,7 @@ identityRouter.post("/login", async (req, res) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({
+  let user = await prisma.user.findUnique({
     where: { email: parsed.data.email.toLowerCase().trim() },
     include: {
       memberships: {
@@ -134,6 +196,21 @@ identityRouter.post("/login", async (req, res) => {
   if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
     res.status(401).json({ success: false, message: "Invalid email or password." });
     return;
+  }
+
+  if (!user.isPlatformSuperadmin && user.memberships.length === 0) {
+    const attachedOrganization = await attachPendingInviteMembership(user.id, user.email);
+    if (attachedOrganization) {
+      user = (await prisma.user.findUnique({
+        where: { id: user.id },
+        include: {
+          memberships: {
+            include: { organization: true },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      }))!;
+    }
   }
 
   if (!user.isPlatformSuperadmin) {

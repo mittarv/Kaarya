@@ -764,6 +764,7 @@ employeesRouter.post(
       orgName: organization.name,
       inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
       inviteUrl,
+      inviteCode: token.slice(-8),
     });
 
     res.status(201).json({
