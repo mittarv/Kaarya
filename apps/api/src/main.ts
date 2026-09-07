@@ -1,11 +1,8 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
-import { ensureDatabaseSchema } from "./lib/schema-sync.js";
 import { migrateInlineLogos } from "./lib/uploads.js";
 import { prisma } from "./lib/prisma.js";
-
-await ensureDatabaseSchema();
 
 const app = createApp();
 const server = app.listen(env.port, () => {

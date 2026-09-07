@@ -5,7 +5,6 @@ import { parseStorageConfig } from "../lib/storage/storage-env.js";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  DB_SCHEMA_SYNC_MODE: z.enum(["off", "migrate", "push"]).optional(),
 
   DATABASE_URL: z.string().min(1),
   DATABASE_HRMS_USER: z.string().optional(),
@@ -76,7 +75,6 @@ export const env = {
   appUrl: data.APP_URL || data.WEB_APP_URL,
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
-  dbSchemaSyncMode: data.DB_SCHEMA_SYNC_MODE || (data.NODE_ENV === "development" ? "push" : "off"),
   storage,
   smtp: {
     host: data.SMTP_HOST ?? "smtp.gmail.com",
