@@ -11,6 +11,7 @@ import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
 
 // Reset before the first React paint as this host can also serve a themed
@@ -101,7 +102,23 @@ export default function App() {
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
         </Route>
-        <Route path="*" element={<Navigate to={setupDone ? "/login" : "/"} replace />} />
+        <Route
+          path="*"
+          element={
+            <NotFoundPage
+              homeTo={
+                sessionUser?.isPlatformSuperadmin ? "/platform/general" : setupDone ? "/login" : "/"
+              }
+              homeLabel={
+                sessionUser?.isPlatformSuperadmin
+                  ? "Back to platform"
+                  : setupDone
+                    ? "Back to sign in"
+                    : "Back to intro"
+              }
+            />
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

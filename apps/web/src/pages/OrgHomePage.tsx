@@ -28,11 +28,30 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
 import { personDisplayName } from "../lib/display-name";
+import NotFoundPage from "./NotFoundPage";
 
 const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
+
+const KNOWN_SECTIONS = new Set([
+  "home",
+  "profile",
+  "complete-profile",
+  "overview",
+  "access",
+  "audit",
+  "leave",
+  "attendance",
+  "payroll",
+  "knowledge",
+  "company",
+  "settings",
+  "structure",
+  "people",
+  "tools",
+]);
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
@@ -284,14 +303,34 @@ export default function OrgHomePage() {
         />
       ) : null}
       {section === "structure" ? <StructureTab permissions={permissions} /> : null}
-      {section === "people" && inviteId ? (
-        <OrgEmployeePage inviteId={inviteId} permissions={permissions} />
-      ) : null}
-      {section === "people" && personId ? (
-        <OrgEmployeePage personId={personId} permissions={permissions} />
-      ) : null}
-      {section === "people" && !personId && !inviteId ? (
+      {section === "people" && !inviteId ? (
         <PeopleTab orgSlug={slug} permissions={permissions} />
+      ) : null}
+      {section === "people" && (personId || inviteId) ? (
+        <div
+          className="profile-route-modal employee-route-modal"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              navigate(navTo("people"));
+            }
+          }}
+        >
+          <OrgEmployeePage
+            personId={personId}
+            inviteId={inviteId}
+            permissions={permissions}
+            onClose={() => navigate(navTo("people"))}
+          />
+        </div>
+      ) : null}
+      {!KNOWN_SECTIONS.has(section) ? (
+        <NotFoundPage
+          homeTo={navTo("")}
+          homeLabel="Back to My Space"
+          title="Page not found"
+          message="This organization link isn’t a valid Mitt Arv screen. Try My Space or pick a page from the sidebar."
+        />
       ) : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">

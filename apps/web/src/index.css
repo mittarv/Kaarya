@@ -747,6 +747,14 @@ textarea:focus-visible,
   text-align: center;
 }
 
+.btn.btn-sm {
+  padding: 0.45rem 0.95rem;
+  min-height: 2.25rem;
+  font-size: 0.88rem;
+  width: auto;
+  align-self: flex-start;
+}
+
 /* Keep a solid button look; do not restyle on hover. */
 .btn:hover:not(:disabled),
 .btn:focus:not(:disabled) {
@@ -5980,7 +5988,8 @@ form .hero-actions {
 .struct-table {
   width: 100%;
   min-width: 42rem;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .struct-table th,
@@ -5991,6 +6000,7 @@ form .hero-actions {
   vertical-align: middle;
   font: inherit;
   color: var(--text);
+  background: var(--surface);
 }
 
 .struct-table th {
@@ -5999,6 +6009,10 @@ form .hero-actions {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 
 .row-actions {
@@ -6519,7 +6533,8 @@ form .hero-actions {
 .data-table {
   width: 100%;
   min-width: 44rem;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.92rem;
 }
 
@@ -6530,11 +6545,16 @@ form .hero-actions {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   vertical-align: middle;
   font-family: var(--sans);
+  background: var(--surface);
 }
 
 .data-table th {
   color: var(--text);
   font-weight: 700;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--border) 80%, transparent);
 }
 
 .data-table td.is-empty-cell {
@@ -7686,12 +7706,110 @@ html[data-theme="dark"] .palette-preset.is-active {
    phones. This prevents a directory table from widening the whole workspace. */
 .data-table-wrap,
 .table-wrap,
-.sensitivity-table-wrap {
+.sensitivity-table-wrap,
+.struct-table-wrap {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
+  max-height: min(70vh, 42rem);
+  overflow: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Keep identity + ID visible while scrolling the people directory. */
+.people-directory-table th:nth-child(1),
+.people-directory-table td:nth-child(1) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 12rem;
+  background: var(--surface);
+}
+
+.people-directory-table th:nth-child(2),
+.people-directory-table td:nth-child(2) {
+  position: sticky;
+  left: 12rem;
+  z-index: 1;
+  min-width: 5.5rem;
+  background: var(--surface);
+}
+
+.people-directory-table thead th:nth-child(1),
+.people-directory-table thead th:nth-child(2) {
+  z-index: 4;
+}
+
+.employee-route-modal > .org-stack {
+  width: min(64rem, 100%);
+}
+
+.not-found-page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(
+      circle at 12% 18%,
+      color-mix(in srgb, var(--teal, #0d9488) 18%, transparent),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 88% 12%,
+      color-mix(in srgb, var(--navy, #0f172a) 14%, transparent),
+      transparent 40%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--surface, #fff) 92%, #e8eef3),
+      var(--bg, #f4f7fa)
+    );
+}
+
+.not-found-card {
+  width: min(28rem, 100%);
+  padding: 1.75rem 1.5rem 1.5rem;
+  border: 1px solid color-mix(in srgb, var(--navy, #0f172a) 16%, var(--line, #d7dde5));
+  border-radius: 1.15rem;
+  background: color-mix(in srgb, var(--surface, #fff) 94%, transparent);
+  box-shadow: 0 22px 60px color-mix(in srgb, var(--navy, #0f172a) 16%, transparent);
+  text-align: left;
+}
+
+.not-found-brand {
+  margin-bottom: 1.25rem;
+}
+
+.not-found-code {
+  margin: 0;
+  font-family: var(--display, Georgia, serif);
+  font-size: clamp(3.2rem, 8vw, 4.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: color-mix(in srgb, var(--teal, #0d9488) 70%, var(--navy, #0f172a));
+}
+
+.not-found-card h1 {
+  margin: 0.35rem 0 0.55rem;
+  font-size: 1.45rem;
+}
+
+.not-found-copy {
+  margin: 0 0 1.25rem;
+  color: var(--muted, #5b6775);
+  line-height: 1.5;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.not-found-actions .btn {
+  width: auto;
 }
 
 .employee-documents-actions {

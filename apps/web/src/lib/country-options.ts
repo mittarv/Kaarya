@@ -7,6 +7,7 @@ export type CountryOption = {
   dialCode?: string | null;
   postalLabel?: string;
   postalHint?: string | null;
+  postalPattern?: string | null;
 };
 
 /** E.164 country calling codes for phone placeholders / prefixes. */

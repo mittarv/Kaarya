@@ -12,11 +12,13 @@ import {
 } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
-import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
+import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
+import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import SignupPage from "@/pages/SignupPage";
@@ -163,7 +165,7 @@ export default function App() {
                 </OrgSlugGuard>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </BrowserRouter>
       </AppSnackbarProvider>
@@ -173,8 +175,27 @@ export default function App() {
 
 function OrgSlugGuard({ children }: { children: ReactNode }) {
   const { orgSlug } = useParams();
-  if (!orgSlug || isReservedOrgSlug(orgSlug)) {
+  const user = readUser();
+  const decision = decideOrgSlugRoute({
+    orgSlug,
+    userSlug: orgSlugFromUser(user),
+    isAuthenticated: Boolean(user),
+    isPlatformSuperadmin: Boolean(user?.isPlatformSuperadmin),
+  });
+
+  if (decision === "not_found") {
+    return (
+      <NotFoundPage
+        homeTo={user && !user.isPlatformSuperadmin ? userOrgPath(user) : "/"}
+        homeLabel={user && !user.isPlatformSuperadmin ? "Back to My Space" : "Back to sign in"}
+      />
+    );
+  }
+  if (decision === "login") {
     return <Navigate to="/" replace />;
+  }
+  if (decision === "god") {
+    return <Navigate to={godPath("platform/general")} replace />;
   }
   return children;
 }

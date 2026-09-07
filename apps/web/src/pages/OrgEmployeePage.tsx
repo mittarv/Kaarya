@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -5,6 +6,7 @@ import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
+import { dialCodeForCountry, withCountryDialCode } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
 import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
@@ -16,11 +18,14 @@ import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 
 type Props = {
   personId?: string;
   inviteId?: string;
   permissions: string[];
+  /** When set, Back/Close returns here instead of navigating as a full page. */
+  onClose?: () => void;
 };
 
 const blank = (value: string | null | undefined) => value || "";
@@ -28,7 +33,7 @@ const blank = (value: string | null | undefined) => value || "";
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
-export default function OrgEmployeePage({ personId, inviteId, permissions }: Props) {
+export default function OrgEmployeePage({ personId, inviteId, permissions, onClose }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const slug = orgSlug || orgSlugFromUser(readUser());
@@ -44,6 +49,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
+  const countries = useCountryCatalog();
+
+  const onCountryChange = (next: string) => {
+    const previousDial = dialCodeForCountry(countries, form.country);
+    const nextDial = dialCodeForCountry(countries, next);
+    setForm((current) => ({
+      ...current,
+      country: next,
+      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
+      emergencyContactPhone: withCountryDialCode(
+        current.emergencyContactPhone || "",
+        previousDial,
+        nextDial,
+      ),
+    }));
+  };
 
   const load = async () => {
     const [personBody, optionsBody] = await Promise.all([
@@ -210,30 +231,48 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
 
   return (
     <div className="org-stack">
-      <header className="app-hero person-hero">
-        <p className="eyebrow">
-          <Link to={peoplePath}>People</Link>
-        </p>
-        <div className="person-hero-row">
-          <PersonAvatar
-            firstName={person.firstName}
-            lastName={person.lastName}
-            email={person.email}
-            avatarUrl={person.avatarUrl}
-            size="lg"
-          />
-          <div>
-            <h1>{displayName}</h1>
-            <p className="lede">
-              {pending
-                ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
-                : ""}
-              {person.employeeNumber || "No employee ID yet"} ·{" "}
-              {person.designation?.name || person.jobPosition?.name || person.roleName}
-              {person.department ? ` · ${person.department.name}` : ""}
-            </p>
+      <header className="app-hero person-hero profile-modal-head">
+        <div>
+          <p className="eyebrow">
+            {onClose ? (
+              <button type="button" className="text-btn" onClick={onClose}>
+                People
+              </button>
+            ) : (
+              <Link to={peoplePath}>People</Link>
+            )}
+          </p>
+          <div className="person-hero-row">
+            <PersonAvatar
+              firstName={person.firstName}
+              lastName={person.lastName}
+              email={person.email}
+              avatarUrl={person.avatarUrl}
+              size="lg"
+            />
+            <div>
+              <h1>{displayName}</h1>
+              <p className="lede">
+                {pending
+                  ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
+                  : ""}
+                {person.employeeNumber || "No employee ID yet"} ·{" "}
+                {person.designation?.name || person.jobPosition?.name || person.roleName}
+                {person.department ? ` · ${person.department.name}` : ""}
+              </p>
+            </div>
           </div>
         </div>
+        {onClose ? (
+          <button
+            type="button"
+            className="workspace-icon-btn profile-modal-close"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={18} strokeWidth={2.2} aria-hidden />
+          </button>
+        ) : null}
       </header>
 
       <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
@@ -657,7 +696,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <div className="grid-2">
               <SensitiveField
                 fieldKey="profile.emergencyContactName"
-                label="Emergency contact"
+                label="Contact person"
                 value={form.emergencyContactName}
                 masked={fieldIsMasked(masked, "profile.emergencyContactName")}
                 userId={person.id}
@@ -673,12 +712,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                     value={current}
                     onChange={(e) => set("emergencyContactName", e.target.value)}
                     disabled={!editable}
+                    placeholder="Name of someone we can call"
                   />
                 )}
               </SensitiveField>
               <SensitiveField
                 fieldKey="profile.emergencyContactPhone"
-                label="Emergency phone"
+                label="Contact person's mobile"
                 value={form.emergencyContactPhone}
                 masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
                 userId={person.id}
@@ -694,6 +734,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                     value={current}
                     onChange={(e) => set("emergencyContactPhone", e.target.value)}
                     disabled={!editable}
+                    inputMode="tel"
+                    autoComplete="tel"
                   />
                 )}
               </SensitiveField>
@@ -873,11 +915,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
               </label>
               <label>
                 Country
-                <CountrySelect
-                  value={form.country}
-                  onChange={(next) => set("country", next)}
-                  disabled={locked}
-                />
+                <CountrySelect value={form.country} onChange={onCountryChange} disabled={locked} />
               </label>
             </div>
             {canEdit && editing ? (

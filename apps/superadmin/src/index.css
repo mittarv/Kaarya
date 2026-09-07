@@ -3304,3 +3304,78 @@ body.is-instance-admin {
     grid-template-columns: 1fr;
   }
 }
+
+.not-found-page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(
+      circle at 12% 18%,
+      color-mix(in srgb, #0d9488 18%, transparent),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 88% 12%,
+      color-mix(in srgb, #0f172a 14%, transparent),
+      transparent 40%
+    ),
+    linear-gradient(160deg, #f7fafb, #eef3f6);
+}
+
+.not-found-card {
+  width: min(28rem, 100%);
+  padding: 1.75rem 1.5rem 1.5rem;
+  border: 1px solid color-mix(in srgb, #0f172a 16%, #d7dde5);
+  border-radius: 1.15rem;
+  background: #fff;
+  box-shadow: 0 22px 60px color-mix(in srgb, #0f172a 16%, transparent);
+}
+
+.not-found-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1.25rem;
+}
+
+.not-found-brand .brand-product {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  color: #5b6775;
+}
+
+.not-found-code {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(3.2rem, 8vw, 4.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: #0f766e;
+}
+
+.not-found-card h1 {
+  margin: 0.35rem 0 0.55rem;
+  font-size: 1.45rem;
+}
+
+.not-found-copy {
+  margin: 0 0 1.25rem;
+  color: #5b6775;
+  line-height: 1.5;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.not-found-actions .btn {
+  width: auto;
+  text-decoration: none;
+}

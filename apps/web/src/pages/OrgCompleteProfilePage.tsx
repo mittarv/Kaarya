@@ -3,9 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import { dialCodeForCountry, findCountryOption, withCountryDialCode } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import { getToken, readUser, saveSession, userOrgPath } from "../lib/auth";
+import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
 import { uploadProfilePhoto } from "../lib/upload-logo";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
@@ -77,8 +80,47 @@ export default function OrgCompleteProfilePage() {
   }, [photoFile]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const countries = useCountryCatalog();
+  const selectedCountry = findCountryOption(countries, form.country);
+  const phoneDial = dialCodeForCountry(countries, form.country);
+  const phonePlaceholder = phoneDial ? `${phoneDial} 98765 43210` : "+91 98765 43210";
+  const postalLabel = selectedCountry?.postalLabel || "Postal code";
+
+  const onCountryChange = (next: string) => {
+    const previousDial = dialCodeForCountry(countries, form.country);
+    const nextDial = dialCodeForCountry(countries, next);
+    setForm((current) => ({
+      ...current,
+      country: next,
+      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
+      emergencyContactPhone: withCountryDialCode(
+        current.emergencyContactPhone || "",
+        previousDial,
+        nextDial,
+      ),
+    }));
+  };
 
   const onSave = submitHandler(async () => {
+    const phoneError = validateMobileNumber(form.phone, countries, form.country);
+    if (phoneError) {
+      showError(phoneError);
+      return;
+    }
+    const emergencyPhoneError = validateMobileNumber(
+      form.emergencyContactPhone,
+      countries,
+      form.country,
+    );
+    if (emergencyPhoneError) {
+      showError(`Contact person's mobile: ${emergencyPhoneError}`);
+      return;
+    }
+    const postalError = validatePostalCode(form.postalCode, countries, form.country);
+    if (postalError) {
+      showError(postalError);
+      return;
+    }
     setSaving(true);
     try {
       await api("/api/org/me/profile", {
@@ -182,6 +224,9 @@ export default function OrgCompleteProfilePage() {
               value={form.phone || ""}
               onChange={(e) => set("phone", e.target.value)}
               required={required.includes("phone")}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder={phonePlaceholder}
             />
           </label>
           <label>
@@ -240,36 +285,40 @@ export default function OrgCompleteProfilePage() {
         </div>
         <div className="grid-2">
           <label>
-            Postal code
+            {postalLabel}
             <input
               value={form.postalCode || ""}
               onChange={(e) => set("postalCode", e.target.value)}
+              placeholder={selectedCountry?.postalHint || postalLabel}
+              inputMode="text"
+              autoComplete="postal-code"
+              pattern={selectedCountry?.postalPattern || undefined}
             />
           </label>
           <label>
             <FieldLabel required>Country</FieldLabel>
-            <CountrySelect
-              value={form.country || ""}
-              onChange={(next) => set("country", next)}
-              required
-            />
+            <CountrySelect value={form.country || ""} onChange={onCountryChange} required />
           </label>
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>Emergency contact</FieldLabel>
+            <FieldLabel required>Contact person</FieldLabel>
             <input
               value={form.emergencyContactName || ""}
               onChange={(e) => set("emergencyContactName", e.target.value)}
               required
+              placeholder="Name of someone we can call"
             />
           </label>
           <label>
-            <FieldLabel required>Emergency phone</FieldLabel>
+            <FieldLabel required>Contact person's mobile</FieldLabel>
             <input
               value={form.emergencyContactPhone || ""}
               onChange={(e) => set("emergencyContactPhone", e.target.value)}
               required
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder={phonePlaceholder}
             />
           </label>
         </div>
@@ -278,11 +327,14 @@ export default function OrgCompleteProfilePage() {
           <input
             value={form.emergencyContactRelation || ""}
             onChange={(e) => set("emergencyContactRelation", e.target.value)}
+            placeholder="e.g. Spouse, parent"
           />
         </label>
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : "Save and continue"}
-        </Button>
+        <div className="hero-actions">
+          <Button type="submit" disabled={saving} className="btn-sm">
+            {saving ? "Saving…" : "Save and continue"}
+          </Button>
+        </div>
       </form>
     </div>
   );
