@@ -35,6 +35,10 @@ export const requireAuth = async (req: AuthedRequest, res: Response, next: NextF
       res.status(401).json({ success: false, message: "Account not found." });
       return;
     }
+    if (payload.tokenVersion !== user.tokenVersion) {
+      res.status(401).json({ success: false, message: "Session expired. Sign in again." });
+      return;
+    }
 
     req.user = {
       id: user.id,

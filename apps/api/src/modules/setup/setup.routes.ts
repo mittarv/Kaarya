@@ -119,6 +119,7 @@ setupRouter.post("/complete", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: true,
+    tokenVersion: user.tokenVersion,
   });
 
   res.status(201).json({

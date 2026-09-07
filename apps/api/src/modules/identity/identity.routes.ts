@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createPasswordResetToken, hashPasswordResetToken } from "../../lib/crypto.js";
+import { logger } from "../../lib/logger.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
 import { signAuthToken } from "../../lib/jwt.js";
@@ -306,6 +307,7 @@ identityRouter.post("/login", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.json({
@@ -350,11 +352,15 @@ identityRouter.post("/password-reset/request", passwordResetRequestLimiter, asyn
       });
     });
 
-    await sendMail(user.email, "passwordReset", {
-      email: user.email,
-      resetUrl: `${env.appUrl.replace(/\/$/, "")}/reset-password/${token}`,
-      expiresIn: "30 minutes",
-    });
+    try {
+      await sendMail(user.email, "passwordReset", {
+        email: user.email,
+        resetUrl: `${env.appUrl.replace(/\/$/, "")}/reset-password/${token}`,
+        expiresIn: "30 minutes",
+      });
+    } catch (error) {
+      logger.warn({ err: error, userId: user.id }, "Password reset email failed");
+    }
   }
 
   res.json({
@@ -408,27 +414,32 @@ identityRouter.post("/password-reset/:token", passwordResetCompleteLimiter, asyn
 
   const nextPasswordHash = await hashPassword(parsed.data.password);
   const now = new Date();
+  const tokenHash = hashPasswordResetToken(token || "");
 
   const consumed = await prisma.$transaction(async (tx) => {
-    const active = await tx.passwordReset.findUnique({
-      where: { tokenHash: hashPasswordResetToken(token || "") },
+    const claimed = await tx.passwordReset.updateMany({
+      where: {
+        tokenHash,
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { usedAt: now },
     });
-    if (!active || active.usedAt || active.expiresAt.getTime() <= now.getTime()) {
+    if (claimed.count !== 1) {
       return false;
     }
 
     await tx.user.update({
       where: { id: reset.userId },
-      data: { passwordHash: nextPasswordHash },
-    });
-    await tx.passwordReset.update({
-      where: { id: active.id },
-      data: { usedAt: now },
+      data: {
+        passwordHash: nextPasswordHash,
+        tokenVersion: { increment: 1 },
+      },
     });
     await tx.passwordReset.deleteMany({
       where: {
         userId: reset.userId,
-        id: { not: active.id },
+        tokenHash: { not: tokenHash },
       },
     });
     return true;
@@ -624,6 +635,7 @@ identityRouter.post("/google", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.json({
