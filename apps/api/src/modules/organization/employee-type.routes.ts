@@ -1,4 +1,4 @@
-import { Router, type Response } from "express";
+import { Router, type NextFunction, type Response } from "express";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -14,6 +14,13 @@ import { serializeEmployeeType } from "./serialize-employee-type.js";
 export { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes };
 
 const employeeTypeRouter = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
 
 /**
  * Middleware chains for Employee Type routes.
@@ -43,17 +50,21 @@ const sendNotFound = (res: Response) => {
  * @access Authenticated, structure.view | structure.manage
  * @returns 200 { success: true, data: EmployeeType[] }
  */
-employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: Response) => {
-  const organizationId = req.organizationId!;
-  await ensureDefaultEmployeeTypes(organizationId);
+employeeTypeRouter.get(
+  "/",
+  ...readGuards,
+  runAsync(async (req: AuthedRequest, res: Response) => {
+    const organizationId = req.organizationId!;
+    await ensureDefaultEmployeeTypes(organizationId);
 
-  const types = await prisma.employeeType.findMany({
-    where: { organizationId },
-    orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-  });
+    const types = await prisma.employeeType.findMany({
+      where: { organizationId },
+      orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+    });
 
-  res.json({ success: true, data: types.map(serializeEmployeeType) });
-});
+    res.json({ success: true, data: types.map(serializeEmployeeType) });
+  }),
+);
 
 /**
  * POST /api/org/employee-types
@@ -67,53 +78,57 @@ employeeTypeRouter.get("/", ...readGuards, async (req: AuthedRequest, res: Respo
  * @returns 201 { success: true, message: string, data: EmployeeType }
  * @returns 400 Validation error or duplicate name
  */
-employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: Response) => {
-  const organizationId = req.organizationId!;
-  const parsed = employeeTypeSchema.safeParse(req.body);
+employeeTypeRouter.post(
+  "/",
+  ...writeGuards,
+  runAsync(async (req: AuthedRequest, res: Response) => {
+    const organizationId = req.organizationId!;
+    const parsed = employeeTypeSchema.safeParse(req.body);
 
-  if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
+      });
+      return;
+    }
+
+    const existing = await prisma.employeeType.findFirst({
+      where: { organizationId, name: parsed.data.name },
     });
-    return;
-  }
 
-  const existing = await prisma.employeeType.findFirst({
-    where: { organizationId, name: parsed.data.name },
-  });
+    if (existing) {
+      res.status(400).json({
+        success: false,
+        message: EMPLOYEE_TYPE_MESSAGES.duplicate,
+      });
+      return;
+    }
 
-  if (existing) {
-    res.status(400).json({
-      success: false,
-      message: EMPLOYEE_TYPE_MESSAGES.duplicate,
+    if (parsed.data.isDefault) {
+      await prisma.employeeType.updateMany({
+        where: { organizationId },
+        data: { isDefault: false },
+      });
+    }
+
+    const result = await prisma.employeeType.create({
+      data: {
+        organizationId,
+        name: parsed.data.name,
+        code: parsed.data.code,
+        description: parsed.data.description,
+        isDefault: parsed.data.isDefault ?? false,
+      },
     });
-    return;
-  }
 
-  if (parsed.data.isDefault) {
-    await prisma.employeeType.updateMany({
-      where: { organizationId },
-      data: { isDefault: false },
+    res.status(201).json({
+      success: true,
+      message: EMPLOYEE_TYPE_MESSAGES.created,
+      data: serializeEmployeeType(result),
     });
-  }
-
-  const result = await prisma.employeeType.create({
-    data: {
-      organizationId,
-      name: parsed.data.name,
-      code: parsed.data.code,
-      description: parsed.data.description,
-      isDefault: parsed.data.isDefault ?? false,
-    },
-  });
-
-  res.status(201).json({
-    success: true,
-    message: EMPLOYEE_TYPE_MESSAGES.created,
-    data: serializeEmployeeType(result),
-  });
-});
+  }),
+);
 
 /**
  * PATCH /api/org/employee-types/:id
@@ -130,64 +145,68 @@ employeeTypeRouter.post("/", ...writeGuards, async (req: AuthedRequest, res: Res
  * @returns 404 Employee type not found
  * @returns 409 Duplicate name clash
  */
-employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res: Response) => {
-  const organizationId = req.organizationId!;
-  const id = String(req.params.id);
-  const parsed = employeeTypeSchema.partial().safeParse(req.body);
+employeeTypeRouter.patch(
+  "/:id",
+  ...writeGuards,
+  runAsync(async (req: AuthedRequest, res: Response) => {
+    const organizationId = req.organizationId!;
+    const id = String(req.params.id);
+    const parsed = employeeTypeSchema.partial().safeParse(req.body);
 
-  if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
-    });
-    return;
-  }
-
-  const existing = await prisma.employeeType.findFirst({
-    where: { id, organizationId },
-  });
-  if (!existing) {
-    sendNotFound(res);
-    return;
-  }
-
-  if (parsed.data.name && parsed.data.name !== existing.name) {
-    const clash = await prisma.employeeType.findFirst({
-      where: { organizationId, name: parsed.data.name, id: { not: id } },
-    });
-    if (clash) {
-      res.status(409).json({
+    if (!parsed.success) {
+      res.status(400).json({
         success: false,
-        message: EMPLOYEE_TYPE_MESSAGES.duplicate,
+        message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
       });
       return;
     }
-  }
 
-  if (parsed.data.isDefault) {
-    await prisma.employeeType.updateMany({
-      where: { organizationId, id: { not: id } },
-      data: { isDefault: false },
+    const existing = await prisma.employeeType.findFirst({
+      where: { id, organizationId },
     });
-  }
+    if (!existing) {
+      sendNotFound(res);
+      return;
+    }
 
-  const updated = await prisma.employeeType.update({
-    where: { id },
-    data: {
-      name: parsed.data.name ?? undefined,
-      code: parsed.data.code === undefined ? undefined : parsed.data.code || null,
-      description:
-        parsed.data.description === undefined ? undefined : parsed.data.description || null,
-      isDefault: parsed.data.isDefault ?? undefined,
-    },
-  });
+    if (parsed.data.name && parsed.data.name !== existing.name) {
+      const clash = await prisma.employeeType.findFirst({
+        where: { organizationId, name: parsed.data.name, id: { not: id } },
+      });
+      if (clash) {
+        res.status(409).json({
+          success: false,
+          message: EMPLOYEE_TYPE_MESSAGES.duplicate,
+        });
+        return;
+      }
+    }
 
-  res.json({
-    success: true,
-    message: EMPLOYEE_TYPE_MESSAGES.updated,
-    data: serializeEmployeeType(updated),
-  });
-});
+    if (parsed.data.isDefault) {
+      await prisma.employeeType.updateMany({
+        where: { organizationId, id: { not: id } },
+        data: { isDefault: false },
+      });
+    }
+
+    const updated = await prisma.employeeType.update({
+      where: { id },
+      data: {
+        name: parsed.data.name ?? undefined,
+        code: parsed.data.code === undefined ? undefined : parsed.data.code || null,
+        description:
+          parsed.data.description === undefined ? undefined : parsed.data.description || null,
+        isDefault: parsed.data.isDefault ?? undefined,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: EMPLOYEE_TYPE_MESSAGES.updated,
+      data: serializeEmployeeType(updated),
+    });
+  }),
+);
 
 /**
  * DELETE /api/org/employee-types/:id
@@ -201,35 +220,39 @@ employeeTypeRouter.patch("/:id", ...writeGuards, async (req: AuthedRequest, res:
  * @returns 404 Employee type not found
  * @returns 409 In-use conflict
  */
-employeeTypeRouter.delete("/:id", ...writeGuards, async (req: AuthedRequest, res: Response) => {
-  const organizationId = req.organizationId!;
-  const id = String(req.params.id);
+employeeTypeRouter.delete(
+  "/:id",
+  ...writeGuards,
+  runAsync(async (req: AuthedRequest, res: Response) => {
+    const organizationId = req.organizationId!;
+    const id = String(req.params.id);
 
-  const existing = await prisma.employeeType.findFirst({
-    where: { id, organizationId },
-  });
-  if (!existing) {
-    sendNotFound(res);
-    return;
-  }
-
-  const inUse = await prisma.membership.findFirst({
-    where: { organizationId, employmentType: existing.name },
-  });
-  if (inUse) {
-    res.status(409).json({
-      success: false,
-      message: EMPLOYEE_TYPE_MESSAGES.inUse,
+    const existing = await prisma.employeeType.findFirst({
+      where: { id, organizationId },
     });
-    return;
-  }
+    if (!existing) {
+      sendNotFound(res);
+      return;
+    }
 
-  await prisma.employeeType.delete({ where: { id } });
+    const inUse = await prisma.membership.findFirst({
+      where: { organizationId, employmentType: existing.name },
+    });
+    if (inUse) {
+      res.status(409).json({
+        success: false,
+        message: EMPLOYEE_TYPE_MESSAGES.inUse,
+      });
+      return;
+    }
 
-  res.json({
-    success: true,
-    message: EMPLOYEE_TYPE_MESSAGES.deleted,
-  });
-});
+    await prisma.employeeType.delete({ where: { id } });
+
+    res.json({
+      success: true,
+      message: EMPLOYEE_TYPE_MESSAGES.deleted,
+    });
+  }),
+);
 
 export default employeeTypeRouter;
