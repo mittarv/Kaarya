@@ -5,12 +5,13 @@ export const JOB_ROLE_MESSAGES = {
   nameInvalid: "Please enter a valid job title.",
   duplicate: "A job title with this name already exists in this department.",
   parentInvalid: "The selected department is invalid or no longer available.",
-  positionRequired: "Job titles must belong to a department.",
+  departmentInactive: "That department is inactive, so it cannot take new job titles.",
   departmentRequired: "Job titles must belong to a department.",
   departmentsMissing: "Please configure departments before creating job titles.",
   notFound: "Job title not found.",
   dependency:
     "This job title cannot be removed because it is associated with employees or other organizational records.",
+  deactivateDependency: "Reassign the employees holding this job title before marking it inactive.",
   fieldsInvalid: "Please correct the highlighted fields.",
   serverError: "Something went wrong. Please try again.",
 } as const;
@@ -18,14 +19,12 @@ export const JOB_ROLE_MESSAGES = {
 export type JobRoleInput = {
   name?: unknown;
   departmentId?: unknown;
-  jobPositionId?: unknown;
 };
 
 export type ValidatedJobRole = {
   name: string;
   nameKey: string;
   departmentId: string | null;
-  jobPositionId: string | null;
 };
 
 const blank = (value: unknown) => {
@@ -64,11 +63,9 @@ export const validateJobRole = (
       name: name!,
       nameKey: normalizeNameKey(name!),
       departmentId: idValue(input.departmentId),
-      jobPositionId: idValue(input.jobPositionId),
     },
     fields,
   };
 };
 
-export const parentKeyForRole = (departmentId: string, jobPositionId: string | null) =>
-  jobRoleParentKey(departmentId, jobPositionId);
+export const parentKeyForRole = (departmentId: string) => jobRoleParentKey(departmentId);

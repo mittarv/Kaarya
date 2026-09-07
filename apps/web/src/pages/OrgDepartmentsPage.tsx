@@ -23,7 +23,6 @@ type DepartmentForm = {
 type DepartmentDependencies = {
   employees: number;
   jobRoles: number;
-  jobPositions: number;
   total: number;
 };
 
@@ -78,11 +77,6 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
   }
   if (dependencies.jobRoles > 0) {
     parts.push(`${dependencies.jobRoles} job title${dependencies.jobRoles === 1 ? "" : "s"}`);
-  }
-  if (dependencies.jobPositions > 0) {
-    parts.push(
-      `${dependencies.jobPositions} job position${dependencies.jobPositions === 1 ? "" : "s"}`,
-    );
   }
   return parts.length ? parts.join(", ") : null;
 };
@@ -324,7 +318,6 @@ export default function OrgDepartmentsPage({
         setRemoveDependencies({
           employees: Number(err.dependencies.employees ?? 0),
           jobRoles: Number(err.dependencies.jobRoles ?? 0),
-          jobPositions: Number(err.dependencies.jobPositions ?? 0),
           total: Number(err.dependencies.total ?? 0),
         });
       }

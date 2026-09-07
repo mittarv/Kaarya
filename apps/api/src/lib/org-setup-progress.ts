@@ -95,11 +95,7 @@ export const evaluateEntitySetup = (input: {
 const hasOrgRegisteredOffice = (org: OrgAddressFields | null | undefined) =>
   Boolean(org?.country?.trim() && org?.addressLine1?.trim());
 
-const departmentStepCopy = (signals: {
-  departmentCount: number;
-  jobPositionCount: number;
-  jobRoleCount: number;
-}) => {
+const departmentStepCopy = (signals: { departmentCount: number; jobRoleCount: number }) => {
   if (signals.departmentCount === 0) {
     return {
       title: "Create departments",
@@ -130,54 +126,46 @@ const consecutiveCompletedCount = (steps: Array<{ complete: boolean }>) => {
 };
 
 export const loadOrgSetupSignals = async (organizationId: string) => {
-  const [
-    org,
-    company,
-    departmentCount,
-    jobPositionCount,
-    jobRoleCount,
-    nonAdminMembers,
-    nonAdminInvites,
-  ] = await Promise.all([
-    prisma.organization.findUnique({
-      where: { id: organizationId },
-      select: {
-        onboardingComplete: true,
-        setupAccessReviewedAt: true,
-        legalName: true,
-        logoUrl: true,
-        country: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        postalCode: true,
-      },
-    }),
-    prisma.company.findFirst({
-      where: { organizationId, status: "ACTIVE" },
-      orderBy: { createdAt: "asc" },
-      include: {
-        addresses: {
-          where: { addressType: "REGISTERED_OFFICE" },
-          take: 1,
+  const [org, company, departmentCount, jobRoleCount, nonAdminMembers, nonAdminInvites] =
+    await Promise.all([
+      prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: {
+          onboardingComplete: true,
+          setupAccessReviewedAt: true,
+          legalName: true,
+          logoUrl: true,
+          country: true,
+          addressLine1: true,
+          addressLine2: true,
+          city: true,
+          postalCode: true,
         },
-      },
-    }),
-    prisma.department.count({ where: { organizationId } }),
-    prisma.jobPosition.count({ where: { organizationId } }),
-    prisma.designation.count({ where: { organizationId } }),
-    prisma.membership.count({
-      where: { organizationId, roleSlug: { not: "org_admin" } },
-    }),
-    prisma.invite.count({
-      where: {
-        organizationId,
-        roleSlug: { not: "org_admin" },
-        acceptedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-    }),
-  ]);
+      }),
+      prisma.company.findFirst({
+        where: { organizationId, status: "ACTIVE" },
+        orderBy: { createdAt: "asc" },
+        include: {
+          addresses: {
+            where: { addressType: "REGISTERED_OFFICE" },
+            take: 1,
+          },
+        },
+      }),
+      prisma.department.count({ where: { organizationId } }),
+      prisma.designation.count({ where: { organizationId, deletedAt: null } }),
+      prisma.membership.count({
+        where: { organizationId, roleSlug: { not: "org_admin" } },
+      }),
+      prisma.invite.count({
+        where: {
+          organizationId,
+          roleSlug: { not: "org_admin" },
+          acceptedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      }),
+    ]);
 
   const registeredOffice = company?.addresses[0] ?? null;
   const entityStatus = evaluateEntitySetup({
@@ -199,7 +187,6 @@ export const loadOrgSetupSignals = async (organizationId: string) => {
     entityComplete: entityStatus.complete,
     entityMissingFields: entityStatus.missingFields,
     departmentCount,
-    jobPositionCount,
     jobRoleCount,
     accessReviewed: Boolean(org?.setupAccessReviewedAt),
     nonAdminOnboarded: nonAdminMembers + nonAdminInvites > 0,
@@ -211,7 +198,6 @@ export const buildOrgSetupProgress = (signals: {
   entityComplete: boolean;
   entityMissingFields: string[];
   departmentCount: number;
-  jobPositionCount: number;
   jobRoleCount: number;
   accessReviewed: boolean;
   nonAdminOnboarded: boolean;
@@ -316,7 +302,6 @@ export const setupPriorInviteStepsComplete = (signals: {
   onboardingComplete: boolean;
   entityComplete: boolean;
   departmentCount: number;
-  jobPositionCount: number;
   jobRoleCount: number;
   accessReviewed: boolean;
 }) => {

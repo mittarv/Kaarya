@@ -708,10 +708,9 @@ workspaceRouter.delete("/levels/:id", ...structureAdmin, deleteLevels);
 
 workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest, res) => {
   const rows = await prisma.designation.findMany({
-    where: { organizationId: req.organizationId },
+    where: { organizationId: req.organizationId, deletedAt: null },
     include: {
       department: { select: { id: true, name: true } },
-      jobPosition: { select: { id: true, name: true } },
       salaryGrade: { select: { id: true, name: true } },
     },
     orderBy: { name: "asc" },

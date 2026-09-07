@@ -83,10 +83,9 @@ model User {
   companiesUpdated      Company[]      @relation("CompanyUpdater")
   departmentsCreated    Department[]   @relation("DepartmentCreator")
   departmentsUpdated    Department[]   @relation("DepartmentUpdater")
-  jobPositionsCreated   JobPosition[]  @relation("JobPositionCreator")
-  jobPositionsUpdated   JobPosition[]  @relation("JobPositionUpdater")
   jobRolesCreated       Designation[]  @relation("JobRoleCreator")
   jobRolesUpdated       Designation[]      @relation("JobRoleUpdater")
+  jobRolesDeleted       Designation[]      @relation("JobRoleDeleter")
   employeeDocumentsUploaded EmployeeDocument[] @relation("EmployeeDocumentUploader")
 
   @@map("hrms_ce_users")
@@ -131,7 +130,6 @@ model Organization {
   modules      OrganizationModule[]
   invites      Invite[]
   departments  Department[]
-  jobPositions JobPosition[]
   salaryGrades SalaryGrade[]
   designations Designation[]
   roles        OrgRole[]
@@ -186,7 +184,6 @@ model Membership {
   roleSlug         String
   employeeNumber   String?
   departmentId     String?
-  jobPositionId    String?
   designationId    String?
   salaryGradeId    String?
   employmentType   String?
@@ -203,7 +200,6 @@ model Membership {
   user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  jobPosition       JobPosition?       @relation(fields: [jobPositionId], references: [id], onDelete: Restrict)
   designation       Designation?       @relation(fields: [designationId], references: [id], onDelete: Restrict)
   salaryGrade       SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
   reportsTo         Membership?        @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
@@ -217,7 +213,6 @@ model Membership {
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
   @@index([organizationId, roleSlug])
-  @@index([jobPositionId])
   @@index([reportsToMembershipId])
   @@map("hrms_ce_memberships")
 }
@@ -318,7 +313,6 @@ model Department {
   updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   designations Designation[]
   memberships  Membership[]
-  jobPositions JobPosition[]
   toolAccess   DepartmentModule[]
 
   @@unique([organizationId, nameKey])
@@ -339,30 +333,6 @@ model DepartmentModule {
   @@unique([departmentId, moduleId])
   @@index([departmentId])
   @@map("hrms_ce_department_modules")
-}
-
-model JobPosition {
-  id              String   @id @default(uuid())
-  organizationId  String
-  departmentId    String
-  name            String
-  nameKey         String
-  createdByUserId String?
-  updatedByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  createdBy    User?        @relation("JobPositionCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy    User?        @relation("JobPositionUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
-  designations  Designation[]
-  memberships   Membership[]
-
-  @@unique([organizationId, departmentId, nameKey])
-  @@index([organizationId])
-  @@index([departmentId])
-  @@map("hrms_ce_job_positions")
 }
 
 model DesignationPermission {
@@ -405,29 +375,35 @@ model Designation {
   organizationId  String
   name            String
   nameKey         String
+  /// Uniqueness scope for nameKey. "department:<id>" while the title is live,
+  /// "deleted:<id>" once it is soft deleted. MySQL has no partial indexes, so
+  /// tombstoning this column is what keeps the unique index below applying to
+  /// live titles only while freeing the name for reuse.
   parentKey       String
-  departmentId    String?
-  jobPositionId   String?
+  departmentId    String
   salaryGradeId   String?
   description     String?
+  isActive        Boolean  @default(true)
   createdByUserId String?
   updatedByUserId String?
+  deletedByUserId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  jobPosition  JobPosition? @relation(fields: [jobPositionId], references: [id], onDelete: Restrict)
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   salaryGrade  SalaryGrade? @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
   createdBy    User?        @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?        @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  deletedBy    User?        @relation("JobRoleDeleter", fields: [deletedByUserId], references: [id], onDelete: SetNull)
   memberships  Membership[]
   permissions  DesignationPermission[]
 
   @@unique([organizationId, parentKey, nameKey])
   @@index([organizationId])
   @@index([departmentId])
-  @@index([jobPositionId])
+  @@index([organizationId, deletedAt])
   @@map("hrms_ce_designations")
 }
 

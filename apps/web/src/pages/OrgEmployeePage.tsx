@@ -134,12 +134,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           phone: fieldValue("phone", "phone"),
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
-          // Prefer the role's linked position so save cannot drift from Job role.
-          jobPositionId: isAdmin
-            ? undefined
-            : options?.designations.find((row) => row.id === form.designationId)?.jobPositionId ||
-              form.jobPositionId ||
-              null,
           departmentId: form.departmentId || null,
           designationId: isAdmin ? undefined : form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
@@ -221,13 +215,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   if (selectedTitle && !titleOptions.some((row) => row.id === selectedTitle.id)) {
     titleOptions.unshift(selectedTitle);
   }
-  const positionOptions = (options?.jobPositions ?? []).filter(
-    (row) => !form.departmentId || row.departmentId === form.departmentId,
-  );
-  const selectedPosition = options?.jobPositions.find((row) => row.id === form.jobPositionId);
-  if (selectedPosition && !positionOptions.some((row) => row.id === selectedPosition.id)) {
-    positionOptions.unshift(selectedPosition);
-  }
 
   return (
     <div className="org-stack">
@@ -257,7 +244,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
                   : ""}
                 {person.employeeNumber || "No employee ID yet"} ·{" "}
-                {person.designation?.name || person.jobPosition?.name || person.roleName}
+                {person.designation?.name || person.roleName}
                 {person.department ? ` · ${person.department.name}` : ""}
               </p>
             </div>
@@ -352,9 +339,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     ...prev,
                     designationId: nextRoleId,
                     departmentId: role?.departmentId || prev.departmentId,
-                    // Selecting a role always reseeds position from that role
-                    // (clear when the role has none) so the two cannot drift.
-                    jobPositionId: role ? role.jobPositionId || "" : prev.jobPositionId,
                   }));
                 }}
                 disabled={locked}
@@ -364,9 +348,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   { value: "", label: pending ? "Select job role" : "Unassigned" },
                   ...titleOptions.map((row) => ({
                     value: row.id,
-                    label: row.jobPosition?.name
-                      ? `${row.name} · ${row.jobPosition.name}`
-                      : row.name,
+                    label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
                   })),
                 ]}
               />
@@ -379,20 +361,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               onChange={(departmentId) => {
                 const current = options?.designations.find((row) => row.id === form.designationId);
                 const keep = !current?.departmentId || current.departmentId === departmentId;
-                const positionStillValid = (options?.jobPositions ?? []).some(
-                  (row) =>
-                    row.id === form.jobPositionId &&
-                    (!departmentId || row.departmentId === departmentId),
-                );
                 setForm((prev) => ({
                   ...prev,
                   departmentId,
                   designationId: keep ? prev.designationId : "",
-                  jobPositionId: positionStillValid
-                    ? prev.jobPositionId
-                    : keep && current?.jobPositionId
-                      ? current.jobPositionId
-                      : "",
                 }));
               }}
               disabled={locked}
@@ -429,39 +401,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   />
                 )}
               </SensitiveField>
-              <label>
-                Job position
-                <Select
-                  value={form.jobPositionId}
-                  onChange={(next) => {
-                    setForm((prev) => {
-                      const role = options?.designations.find(
-                        (row) => row.id === prev.designationId,
-                      );
-                      const rolePosition = role?.jobPositionId || "";
-                      // Changing position away from the role's linked position
-                      // clears the role so role/position stay consistent.
-                      const keepRole = !rolePosition || rolePosition === next;
-                      return {
-                        ...prev,
-                        jobPositionId: next,
-                        designationId: keepRole ? prev.designationId : "",
-                      };
-                    });
-                  }}
-                  disabled={locked}
-                  placeholder="Unassigned"
-                  options={[
-                    { value: "", label: "Unassigned" },
-                    ...positionOptions.map((row) => ({
-                      value: row.id,
-                      label: row.department?.name
-                        ? `${row.name} · ${row.department.name}`
-                        : row.name,
-                    })),
-                  ]}
-                />
-              </label>
+              <div />
             </div>
             <div className="grid-2">
               <SensitiveField
@@ -958,7 +898,6 @@ function formFrom(person: PersonRecord): Record<string, string> {
     employeeNumber: blank(person.employeeNumber),
     roleSlug: person.roleSlug,
     departmentId: blank(person.departmentId),
-    jobPositionId: blank(person.jobPositionId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
     reportsToMembershipId: blank(person.reportsToMembershipId),

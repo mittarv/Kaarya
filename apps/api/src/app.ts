@@ -19,7 +19,6 @@ import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
 import dashboardRouter from "./modules/organization/dashboard.routes.js";
 import departmentRouter from "./modules/organization/department.routes.js";
-import jobPositionRouter from "./modules/organization/job-position.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
@@ -67,7 +66,6 @@ export function createApp(): Express {
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
-  app.use("/api/org/job-positions", jobPositionRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
   app.use("/api/org/setup-progress", setupProgressRouter);
