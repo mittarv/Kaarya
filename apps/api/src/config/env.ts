@@ -76,8 +76,7 @@ export const env = {
   appUrl: data.APP_URL || data.WEB_APP_URL,
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
-  dbSchemaSyncMode:
-    data.DB_SCHEMA_SYNC_MODE || (data.NODE_ENV === "development" ? "push" : "off"),
+  dbSchemaSyncMode: data.DB_SCHEMA_SYNC_MODE || (data.NODE_ENV === "development" ? "push" : "off"),
   storage,
   smtp: {
     host: data.SMTP_HOST ?? "smtp.gmail.com",

@@ -107,47 +107,50 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   );
   const passwordHash = await hashPassword(parsed.data.password);
 
-  const userId = await prisma.$transaction(async (tx) => {
-    const current = await tx.user.findUnique({ where: { email } });
-    const account =
-      current ??
-      (await tx.user.create({
-        data: {
-          email,
-          passwordHash,
-          firstName,
-          lastName,
-          phone: parsed.data.phone?.trim() || draft.phone || null,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-        },
-      }));
+  const userId = await prisma.$transaction(
+    async (tx) => {
+      const current = await tx.user.findUnique({ where: { email } });
+      const account =
+        current ??
+        (await tx.user.create({
+          data: {
+            email,
+            passwordHash,
+            firstName,
+            lastName,
+            phone: parsed.data.phone?.trim() || draft.phone || null,
+            colorScheme: colorScheme as Prisma.InputJsonValue,
+          },
+        }));
 
-    if (current) {
-      await tx.user.update({
-        where: { id: current.id },
-        data: {
-          passwordHash,
-          firstName,
-          lastName,
-          phone: parsed.data.phone?.trim() || draft.phone || current.phone,
-        },
+      if (current) {
+        await tx.user.update({
+          where: { id: current.id },
+          data: {
+            passwordHash,
+            firstName,
+            lastName,
+            phone: parsed.data.phone?.trim() || draft.phone || current.phone,
+          },
+        });
+      }
+
+      await provisionMembership(tx, {
+        userId: account.id,
+        organizationId: invite.organizationId,
+        roleSlug: invite.roleSlug,
+        draft,
       });
-    }
 
-    await provisionMembership(tx, {
-      userId: account.id,
-      organizationId: invite.organizationId,
-      roleSlug: invite.roleSlug,
-      draft,
-    });
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: new Date() },
+      });
 
-    await tx.invite.update({
-      where: { id: invite.id },
-      data: { acceptedAt: new Date() },
-    });
-
-    return account.id;
-  }, { timeout: 15000 });
+      return account.id;
+    },
+    { timeout: 15000 },
+  );
 
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
