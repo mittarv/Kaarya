@@ -132,9 +132,10 @@ export const syncPrimaryCompanyFromOrgProfile = async (db: Db, input: OrgProfile
   }
 
   const registered = company.addresses[0];
-  // Keep an existing registered-office city/postal when the org Location
-  // fields omit them — otherwise a company-page save that PATCHes profile first
-  // can wipe the city before the company PUT runs (or if that PUT fails).
+  // Org Location empty/null must not clear registered-office city/postal
+  // (omit/empty ≠ clear). Company-page saves can PATCH profile with a blank
+  // Location city after a successful company PUT; without this fallback the
+  // sync would wipe the office city that was just saved.
   const addressData = {
     addressLine: line,
     country: country!,

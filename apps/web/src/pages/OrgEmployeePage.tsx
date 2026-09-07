@@ -113,7 +113,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           phone: fieldValue("phone", "phone"),
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
-          jobPositionId: isAdmin ? undefined : form.jobPositionId || null,
+          // Prefer the role's linked position so save cannot drift from Job role.
+          jobPositionId: isAdmin
+            ? undefined
+            : options?.designations.find((row) => row.id === form.designationId)?.jobPositionId ||
+              form.jobPositionId ||
+              null,
           departmentId: form.departmentId || null,
           designationId: isAdmin ? undefined : form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
@@ -308,7 +313,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                     ...prev,
                     designationId: nextRoleId,
                     departmentId: role?.departmentId || prev.departmentId,
-                    jobPositionId: role?.jobPositionId || prev.jobPositionId || "",
+                    // Selecting a role always reseeds position from that role
+                    // (clear when the role has none) so the two cannot drift.
+                    jobPositionId: role ? role.jobPositionId || "" : prev.jobPositionId,
                   }));
                 }}
                 disabled={locked}
@@ -387,7 +394,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 Job position
                 <Select
                   value={form.jobPositionId}
-                  onChange={(next) => set("jobPositionId", next)}
+                  onChange={(next) => {
+                    setForm((prev) => {
+                      const role = options?.designations.find(
+                        (row) => row.id === prev.designationId,
+                      );
+                      const rolePosition = role?.jobPositionId || "";
+                      // Changing position away from the role's linked position
+                      // clears the role so role/position stay consistent.
+                      const keepRole = !rolePosition || rolePosition === next;
+                      return {
+                        ...prev,
+                        jobPositionId: next,
+                        designationId: keepRole ? prev.designationId : "",
+                      };
+                    });
+                  }}
                   disabled={locked}
                   placeholder="Unassigned"
                   options={[

@@ -218,8 +218,7 @@ export default function OrgProfilePage({
           void onSave(event);
         }}
       >
-        <div className="company-profile-head">
-          <div />
+        <div className="company-profile-head company-profile-head--actions-only">
           {!editing ? (
             <div className="page-header-actions">
               <Button type="button" onClick={() => setEditing(true)}>

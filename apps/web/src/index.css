@@ -4515,6 +4515,10 @@ form .hero-actions {
   margin-bottom: 0.15rem;
 }
 
+.profile-settings-form .company-profile-head--actions-only {
+  justify-content: flex-end;
+}
+
 .profile-settings-form .god-section-head h2 {
   font-size: 1rem;
   padding-left: 0.55rem;
