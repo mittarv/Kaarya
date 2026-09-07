@@ -149,6 +149,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       sub: user.id,
       email: user.email,
       isPlatformSuperadmin: user.isPlatformSuperadmin,
+      tokenVersion: user.tokenVersion,
     });
 
     return { token, user: serializeUser(user) };

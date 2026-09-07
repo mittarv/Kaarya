@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
+import { env } from "../../config/env.js";
+import { createPasswordResetToken, hashPasswordResetToken } from "../../lib/crypto.js";
+import { logger } from "../../lib/logger.js";
+import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
-import { verifyPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import {
   googleRedirectUri,
@@ -9,15 +12,17 @@ import {
   readGoogleState,
   signGoogleState,
 } from "../../lib/crypto.js";
-import { SIGNUP_MESSAGES } from "./register.validation.js";
+import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { registerAdmin } from "./register.js";
+import { maskEmail, PASSWORD_RESET_MESSAGES, passwordResetExpiry } from "./password-reset.js";
 import { serializeUser } from "./serialize-user.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
+import { sendMail } from "../notifications/mailer.js";
 
 const identityRouter = Router();
 
@@ -25,6 +30,20 @@ const registerLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
   message: SIGNUP_MESSAGES.rateLimited,
+});
+
+const passwordResetRequestLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: PASSWORD_RESET_MESSAGES.rateLimited,
+  code: "password_reset_rate_limited",
+});
+
+const passwordResetCompleteLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: PASSWORD_RESET_MESSAGES.rateLimited,
+  code: "password_reset_rate_limited",
 });
 
 const findOpenInviteForEmail = async (email: string, organizationId?: string) => {
@@ -74,6 +93,32 @@ const loadUserWithMemberships = async (userId: string) => {
       },
     },
   });
+};
+
+const passwordResetEligible = (user: {
+  passwordHash: string | null;
+  isPlatformSuperadmin: boolean;
+  memberships: Array<{ organization: { passwordLoginEnabled: boolean } }>;
+}) =>
+  Boolean(
+    user.passwordHash &&
+    (user.isPlatformSuperadmin ||
+      user.memberships.some((membership) => membership.organization.passwordLoginEnabled)),
+  );
+
+const findActivePasswordReset = async (token: string | undefined) => {
+  if (!token) {
+    return null;
+  }
+
+  const reset = await prisma.passwordReset.findUnique({
+    where: { tokenHash: hashPasswordResetToken(token) },
+    include: { user: true },
+  });
+  if (!reset || reset.usedAt || reset.expiresAt.getTime() <= Date.now()) {
+    return null;
+  }
+  return reset;
 };
 
 identityRouter.post("/register", registerLimiter, async (req, res, next) => {
@@ -262,6 +307,7 @@ identityRouter.post("/login", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.json({
@@ -270,6 +316,143 @@ identityRouter.post("/login", async (req, res) => {
       token,
       user: serializeUser(user),
     },
+  });
+});
+
+identityRouter.post("/password-reset/request", passwordResetRequestLimiter, async (req, res) => {
+  const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Enter a valid email address." });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase().trim();
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: {
+      memberships: {
+        include: { organization: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (user && passwordResetEligible(user)) {
+    const token = createPasswordResetToken();
+    const expiresAt = passwordResetExpiry();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.passwordReset.deleteMany({ where: { userId: user.id } });
+      await tx.passwordReset.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashPasswordResetToken(token),
+          expiresAt,
+        },
+      });
+    });
+
+    try {
+      await sendMail(user.email, "passwordReset", {
+        email: user.email,
+        resetUrl: `${env.appUrl.replace(/\/$/, "")}/reset-password/${token}`,
+        expiresIn: "30 minutes",
+      });
+    } catch (error) {
+      logger.warn({ err: error, userId: user.id }, "Password reset email failed");
+    }
+  }
+
+  res.json({
+    success: true,
+    message: PASSWORD_RESET_MESSAGES.requestAccepted,
+  });
+});
+
+identityRouter.get("/password-reset/:token", async (req, res) => {
+  const token = typeof req.params.token === "string" ? req.params.token : undefined;
+  const reset = await findActivePasswordReset(token);
+  if (!reset) {
+    res.status(404).json({ success: false, message: PASSWORD_RESET_MESSAGES.invalidLink });
+    return;
+  }
+
+  res.json({
+    success: true,
+    data: {
+      email: maskEmail(reset.user.email),
+      expiresAt: reset.expiresAt,
+    },
+  });
+});
+
+identityRouter.post("/password-reset/:token", passwordResetCompleteLimiter, async (req, res) => {
+  const token = typeof req.params.token === "string" ? req.params.token : undefined;
+  const parsed = z
+    .object({
+      password: z.string().min(1),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Password is required." });
+    return;
+  }
+
+  const reset = await findActivePasswordReset(token);
+  if (!reset) {
+    res.status(404).json({ success: false, message: PASSWORD_RESET_MESSAGES.invalidLink });
+    return;
+  }
+  if (!passwordMeetsRules(parsed.data.password)) {
+    res.status(400).json({ success: false, message: SIGNUP_MESSAGES.passwordShort });
+    return;
+  }
+  if (await verifyPassword(parsed.data.password, reset.user.passwordHash)) {
+    res.status(400).json({ success: false, message: PASSWORD_RESET_MESSAGES.samePassword });
+    return;
+  }
+
+  const nextPasswordHash = await hashPassword(parsed.data.password);
+  const now = new Date();
+  const tokenHash = hashPasswordResetToken(token || "");
+
+  const consumed = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordReset.updateMany({
+      where: {
+        tokenHash,
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) {
+      return false;
+    }
+
+    await tx.user.update({
+      where: { id: reset.userId },
+      data: {
+        passwordHash: nextPasswordHash,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    await tx.passwordReset.deleteMany({
+      where: {
+        userId: reset.userId,
+        tokenHash: { not: tokenHash },
+      },
+    });
+    return true;
+  });
+
+  if (!consumed) {
+    res.status(404).json({ success: false, message: PASSWORD_RESET_MESSAGES.invalidLink });
+    return;
+  }
+
+  res.json({
+    success: true,
+    message: PASSWORD_RESET_MESSAGES.success,
   });
 });
 
@@ -452,6 +635,7 @@ identityRouter.post("/google", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.json({

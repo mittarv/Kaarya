@@ -6,6 +6,11 @@ export const createInviteToken = () => crypto.randomBytes(32).toString("hex");
 export const hashInviteToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("hex");
 
+export const createPasswordResetToken = () => crypto.randomBytes(32).toString("hex");
+
+export const hashPasswordResetToken = (token: string) =>
+  crypto.createHash("sha256").update(token).digest("hex");
+
 export const slugify = (value: string) =>
   value
     .toLowerCase()

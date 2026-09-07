@@ -169,6 +169,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.status(201).json({

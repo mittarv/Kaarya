@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -213,6 +213,11 @@ export default function LoginPage() {
                     {authError}
                   </span>
                 ) : null}
+                <span className="auth-inline-help">
+                  <Link className="auth-screen-link" to="/forgot-password">
+                    Forgot Password?
+                  </Link>
+                </span>
               </label>
             ) : null}
 
@@ -257,6 +262,11 @@ export default function LoginPage() {
                       {authError}
                     </span>
                   ) : null}
+                  <span className="auth-inline-help">
+                    <Link className="auth-screen-link" to="/forgot-password">
+                      Forgot Password?
+                    </Link>
+                  </span>
                 </label>
                 <Button type="submit">Sign in</Button>
               </>

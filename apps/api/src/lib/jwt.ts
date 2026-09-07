@@ -5,6 +5,7 @@ export type AuthTokenPayload = {
   sub: string;
   email: string;
   isPlatformSuperadmin: boolean;
+  tokenVersion: number;
 };
 
 export const signAuthToken = (payload: AuthTokenPayload) =>
