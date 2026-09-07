@@ -27,22 +27,24 @@ const registerLimiter = createRateLimiter({
   message: SIGNUP_MESSAGES.rateLimited,
 });
 
-const findOpenInviteForEmail = async (email: string) => {
-  const invite = await prisma.invite.findFirst({
+const findOpenInviteForEmail = async (email: string, organizationId?: string) => {
+  return await prisma.invite.findFirst({
     where: {
       email,
       acceptedAt: null,
       expiresAt: { gt: new Date() },
+      ...(organizationId ? { organizationId } : {}),
     },
     include: { organization: true },
     orderBy: { createdAt: "desc" },
   });
-  return invite;
 };
 
-const attachPendingInviteMembership = async (userId: string, email: string) => {
-  const invite = await findOpenInviteForEmail(email);
-  if (!invite) return null;
+const attachPendingInviteMembership = async (
+  userId: string,
+  invite: Awaited<ReturnType<typeof findOpenInviteForEmail>>,
+) => {
+  if (!invite) return;
 
   await prisma.$transaction(
     async (tx) => {
@@ -60,8 +62,18 @@ const attachPendingInviteMembership = async (userId: string, email: string) => {
     },
     { timeout: 15000 },
   );
+};
 
-  return invite.organization;
+const loadUserWithMemberships = async (userId: string) => {
+  return await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      memberships: {
+        include: { organization: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
 };
 
 identityRouter.post("/register", registerLimiter, async (req, res, next) => {
@@ -199,17 +211,26 @@ identityRouter.post("/login", async (req, res) => {
   }
 
   if (!user.isPlatformSuperadmin && user.memberships.length === 0) {
-    const attachedOrganization = await attachPendingInviteMembership(user.id, user.email);
-    if (attachedOrganization) {
-      user = (await prisma.user.findUnique({
-        where: { id: user.id },
-        include: {
-          memberships: {
-            include: { organization: true },
-            orderBy: { createdAt: "asc" },
-          },
-        },
-      }))!;
+    const pendingInvite = await findOpenInviteForEmail(user.email);
+    if (pendingInvite) {
+      const blockedMessage = organizationStatusMessage(pendingInvite.organization.status);
+      if (blockedMessage) {
+        res.status(403).json({ success: false, message: blockedMessage });
+        return;
+      }
+      if (!pendingInvite.organization.passwordLoginEnabled) {
+        res.status(403).json({
+          success: false,
+          message: "This organization signs in with Google only.",
+        });
+        return;
+      }
+      await attachPendingInviteMembership(user.id, pendingInvite);
+      const reloaded = await loadUserWithMemberships(user.id);
+      if (!reloaded) {
+        throw new Error("Account not found after attaching pending invite.");
+      }
+      user = reloaded;
     }
   }
 
@@ -324,25 +345,26 @@ identityRouter.post("/google", async (req, res) => {
     return;
   }
 
-  const invite = state.inviteToken
+  const explicitInvite = state.inviteToken
     ? await prisma.invite.findUnique({
         where: { tokenHash: hashInviteToken(state.inviteToken) },
+        include: { organization: true },
       })
     : null;
 
-  if (invite) {
+  if (explicitInvite) {
     if (
-      invite.organizationId !== org.id ||
-      invite.acceptedAt ||
-      invite.expiresAt.getTime() < Date.now()
+      explicitInvite.organizationId !== org.id ||
+      explicitInvite.acceptedAt ||
+      explicitInvite.expiresAt.getTime() < Date.now()
     ) {
       res.status(400).json({ success: false, message: "Invite is invalid or expired." });
       return;
     }
-    if (invite.email.toLowerCase() !== profile.email) {
+    if (explicitInvite.email.toLowerCase() !== profile.email) {
       res.status(403).json({
         success: false,
-        message: `Sign in with ${invite.email}. Google returned ${profile.email}.`,
+        message: `Sign in with ${explicitInvite.email}. Google returned ${profile.email}.`,
       });
       return;
     }
@@ -360,7 +382,13 @@ identityRouter.post("/google", async (req, res) => {
     return;
   }
 
-  if (!existing && !invite) {
+  const pendingInvite =
+    explicitInvite ||
+    (existing && !existing.memberships.some((membership) => membership.organizationId === org.id)
+      ? await findOpenInviteForEmail(profile.email, org.id)
+      : null);
+
+  if (!existing && !pendingInvite) {
     res.status(404).json({
       success: false,
       message: "No account for that Google email. Ask your admin for an invite.",
@@ -368,44 +396,49 @@ identityRouter.post("/google", async (req, res) => {
     return;
   }
 
-  const user = await prisma.$transaction(async (tx) => {
-    const account =
-      existing ??
-      (await tx.user.create({
-        data: {
-          email: profile.email,
-          passwordHash: null,
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          avatarUrl: profile.picture,
-        },
-      }));
+  const userId = await prisma.$transaction(
+    async (tx) => {
+      const account =
+        existing ??
+        (await tx.user.create({
+          data: {
+            email: profile.email,
+            passwordHash: null,
+            firstName: profile.firstName,
+            lastName: profile.lastName,
+            avatarUrl: profile.picture,
+          },
+        }));
 
-    if (existing && profile.picture) {
-      await tx.user.update({
-        where: { id: existing.id },
-        data: { avatarUrl: profile.picture },
-      });
-    }
+      if (existing && profile.picture) {
+        await tx.user.update({
+          where: { id: existing.id },
+          data: { avatarUrl: profile.picture },
+        });
+      }
 
-    if (invite) {
-      await provisionMembership(tx, {
-        userId: account.id,
-        organizationId: org.id,
-        roleSlug: invite.roleSlug,
-        draft: parseDraft(invite.draft),
-      });
-      await tx.invite.update({
-        where: { id: invite.id },
-        data: { acceptedAt: new Date() },
-      });
-    }
+      if (pendingInvite) {
+        await provisionMembership(tx, {
+          userId: account.id,
+          organizationId: org.id,
+          roleSlug: pendingInvite.roleSlug,
+          draft: parseDraft(pendingInvite.draft),
+        });
+        await tx.invite.update({
+          where: { id: pendingInvite.id },
+          data: { acceptedAt: new Date() },
+        });
+      }
 
-    return tx.user.findUniqueOrThrow({
-      where: { id: account.id },
-      include: { memberships: { include: { organization: true } } },
-    });
-  });
+      return account.id;
+    },
+    { timeout: 15000 },
+  );
+
+  const user = await loadUserWithMemberships(userId);
+  if (!user) {
+    throw new Error("Account not found after Google sign-in.");
+  }
 
   const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
   if (!inOrg) {
