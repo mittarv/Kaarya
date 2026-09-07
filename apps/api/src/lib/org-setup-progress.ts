@@ -257,7 +257,7 @@ export const buildOrgSetupProgress = (signals: {
       order: 4,
       title: "Invite your first team member",
       description:
-        "Send an invite with a job role. What they can open comes from that role's access.",
+        "Send an invite with a job title. What they can open comes from that title's access.",
       complete: signals.nonAdminOnboarded,
       href: "/app/people",
     },
