@@ -131,13 +131,16 @@ export const syncPrimaryCompanyFromOrgProfile = async (db: Db, input: OrgProfile
     return company;
   }
 
+  const registered = company.addresses[0];
+  // Keep an existing registered-office city/postal when the org Location
+  // fields omit them — otherwise a company-page save that PATCHes profile first
+  // can wipe the city before the company PUT runs (or if that PUT fails).
   const addressData = {
     addressLine: line,
     country: country!,
-    city: input.city?.trim() || null,
-    postalCode: input.postalCode?.trim() || null,
+    city: input.city?.trim() || registered?.city || null,
+    postalCode: input.postalCode?.trim() || registered?.postalCode || null,
   };
-  const registered = company.addresses[0];
   if (registered) {
     await db.companyAddress.update({
       where: { id: registered.id },

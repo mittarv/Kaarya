@@ -4,6 +4,7 @@ import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from
 import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import { godLoginPath } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
@@ -66,7 +67,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(address);
         if (result.data.role === "instance") {
-          reportError("Instance administrator accounts sign in from Instance Admin.");
+          window.location.assign(godLoginPath());
           return false;
         }
         setMethods(result.data);
@@ -93,7 +94,7 @@ export default function LoginPage() {
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      reportError("Instance administrator accounts sign in from Instance Admin.");
+      window.location.assign(godLoginPath());
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -102,7 +103,7 @@ export default function LoginPage() {
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      reportError("Instance administrator accounts sign in from Instance Admin.");
+      window.location.assign(godLoginPath());
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -115,7 +116,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(email);
         if (result.data.role === "instance") {
-          reportError("Instance administrator accounts sign in from Instance Admin.");
+          window.location.assign(godLoginPath());
           return;
         }
         setMethods(result.data);

@@ -3166,7 +3166,7 @@ textarea[aria-invalid="true"] {
   border-right: 1px solid var(--line);
   background: var(--surface);
   z-index: 40;
-  overflow: visible;
+  overflow: hidden;
   transition:
     width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
     min-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
@@ -3190,11 +3190,12 @@ textarea[aria-invalid="true"] {
   width: 2rem;
   height: 2rem;
   border-radius: 0.55rem;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center;
   border: 1px solid var(--line);
   background: var(--surface);
   flex-shrink: 0;
-  padding: 0.12rem;
+  padding: 0;
 }
 
 .workspace-org-logo,
@@ -3356,7 +3357,7 @@ textarea[aria-invalid="true"] {
 .workspace-collapse-btn {
   position: absolute;
   top: calc(var(--workspace-chrome-height) / 2);
-  right: 0;
+  right: 0.35rem;
   z-index: 6;
   display: inline-flex;
   align-items: center;
@@ -3373,7 +3374,8 @@ textarea[aria-invalid="true"] {
   color: var(--muted);
   line-height: 0;
   cursor: pointer;
-  transform: translate(50%, -50%);
+  transform: translateY(-50%);
+  backface-visibility: hidden;
 }
 
 .workspace-collapse-btn svg {
@@ -3663,7 +3665,7 @@ button.workspace-user:hover,
     min-width: var(--workspace-rail);
     max-width: var(--workspace-rail);
     padding: 0 0.45rem 0.65rem;
-    overflow: visible;
+    overflow: hidden;
   }
 
   .workspace.is-sidebar-collapsed .workspace-brand {
@@ -3674,7 +3676,7 @@ button.workspace-user:hover,
     padding: 0.4rem 0;
     height: var(--workspace-chrome-height);
     min-height: var(--workspace-chrome-height);
-    overflow: visible;
+    overflow: hidden;
   }
 
   .workspace.is-sidebar-collapsed .workspace-org-logo.is-lead,
@@ -4448,7 +4450,22 @@ form .hero-actions {
 .logo-picker.is-photo {
   width: 6.6rem;
   height: 6.6rem;
-  border-radius: 999px;
+  border-radius: 1rem;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--navy) 18%, var(--line));
+  background: var(--surface);
+}
+
+.logo-picker.is-photo.has-logo {
+  border-style: solid;
+}
+
+.logo-picker.is-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
 }
 
 .logo-picker.is-photo .logo-picker-hint {
@@ -4491,6 +4508,11 @@ form .hero-actions {
   margin-top: 0.15rem;
   margin-bottom: 0;
   gap: 0.1rem;
+}
+
+.profile-settings-form .company-profile-head {
+  min-height: 2.25rem;
+  margin-bottom: 0.15rem;
 }
 
 .profile-settings-form .god-section-head h2 {
@@ -7276,15 +7298,29 @@ html[data-theme="dark"] .custom-select-menu button.is-on {
 }
 
 html[data-theme="dark"] .app-snackbar {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 92%, black);
   color: var(--text);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .app-snackbar.is-success {
+  background: color-mix(in srgb, #14b8a6 22%, var(--surface));
+  border-color: color-mix(in srgb, #2dd4bf 45%, var(--line));
+}
+
+html[data-theme="dark"] .app-snackbar.is-error {
+  background: color-mix(in srgb, #fb7185 20%, var(--surface));
+  border-color: color-mix(in srgb, #fb7185 40%, var(--line));
 }
 
 html[data-theme="dark"] .app-snackbar.is-success p,
+html[data-theme="dark"] .app-snackbar.is-success .app-snackbar-icon {
+  color: #99f6e4;
+}
+
 html[data-theme="dark"] .app-snackbar.is-error p,
-html[data-theme="dark"] .app-snackbar.is-success .app-snackbar-icon,
 html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
-  color: var(--text);
+  color: #fecdd3;
 }
 
 html[data-theme="dark"] .error {
@@ -7312,6 +7348,10 @@ html[data-theme="dark"] .access-structure-dept-head strong,
 html[data-theme="dark"] .access-structure-positions li,
 html[data-theme="dark"] .access-structure-roles li {
   color: var(--text);
+}
+
+html[data-theme="dark"] .app-callout-copy {
+  color: #e2e8f0;
 }
 
 html[data-theme="dark"] .access-structure-dept-head {
@@ -7521,6 +7561,27 @@ html[data-theme="dark"] .palette-preset.is-active {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+  min-width: 0;
+}
+
+.profile-modal-head > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-modal-head h1,
+.profile-route-modal .app-hero h1 {
+  max-width: none;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.profile-modal-head .lede,
+.profile-route-modal .app-hero .lede {
+  max-width: none;
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .profile-modal-close {
@@ -7548,10 +7609,12 @@ html[data-theme="dark"] .palette-preset.is-active {
 .profile-route-modal .profile-settings-form {
   width: 100%;
   max-width: none;
+  min-width: 0;
   border: 0;
   box-shadow: none;
   padding: 0.35rem 0 0;
   background: transparent;
+  overflow-wrap: anywhere;
 }
 
 .profile-route-modal {
@@ -7567,8 +7630,11 @@ html[data-theme="dark"] .palette-preset.is-active {
 
 .profile-route-modal > .org-stack {
   width: min(54rem, 100%);
+  max-width: 100%;
+  min-width: 0;
   max-height: calc(100svh - 2rem);
   overflow: auto;
+  overflow-x: hidden;
   padding: 1.15rem;
   border: 1px solid color-mix(in srgb, var(--navy) 28%, var(--line));
   border-radius: 1rem;
@@ -7581,6 +7647,22 @@ html[data-theme="dark"] .palette-preset.is-active {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+  min-width: 0;
+}
+
+.profile-settings-form .grid-2,
+.profile-settings-form .grid-3,
+.profile-settings-form label,
+.profile-identity,
+.profile-identity-fields {
+  min-width: 0;
+}
+
+.profile-route-modal .app-callout,
+.profile-route-modal .app-callout-chips li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 @media (max-width: 639px) {

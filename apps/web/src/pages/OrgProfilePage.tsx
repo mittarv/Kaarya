@@ -219,10 +219,7 @@ export default function OrgProfilePage({
         }}
       >
         <div className="company-profile-head">
-          <div className="god-section-head">
-            <h2>Identity</h2>
-            <p className="hint">Photo, name, and email used across the workspace.</p>
-          </div>
+          <div />
           {!editing ? (
             <div className="page-header-actions">
               <Button type="button" onClick={() => setEditing(true)}>
@@ -257,21 +254,21 @@ export default function OrgProfilePage({
           <div className="profile-identity-fields">
             <div className="grid-2">
               <label>
-                <FieldLabel required>First name</FieldLabel>
+                <FieldLabel required={editing}>First name</FieldLabel>
                 <input
                   value={form.firstName || ""}
                   onChange={(e) => set("firstName", e.target.value)}
                   readOnly={!editing}
-                  required
+                  required={editing}
                 />
               </label>
               <label>
-                <FieldLabel required>Last name</FieldLabel>
+                <FieldLabel required={editing}>Last name</FieldLabel>
                 <input
                   value={form.lastName || ""}
                   onChange={(e) => set("lastName", e.target.value)}
                   readOnly={!editing}
-                  required
+                  required={editing}
                 />
               </label>
             </div>
@@ -288,33 +285,33 @@ export default function OrgProfilePage({
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>Phone</FieldLabel>
+            <FieldLabel required={editing}>Phone</FieldLabel>
             <input
               value={form.phone || ""}
               onChange={(e) => set("phone", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
           <label>
-            <FieldLabel required>Date of birth</FieldLabel>
+            <FieldLabel required={editing}>Date of birth</FieldLabel>
             <input
               type="date"
               value={form.dateOfBirth || ""}
               onChange={(e) => set("dateOfBirth", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>Gender</FieldLabel>
+            <FieldLabel required={editing}>Gender</FieldLabel>
             <Select
               value={form.gender || ""}
               onChange={(next) => set("gender", next)}
               disabled={!editing}
-              required
+              required={editing}
               options={GENDER_OPTIONS}
             />
           </label>
@@ -329,12 +326,12 @@ export default function OrgProfilePage({
           </label>
         </div>
         <label>
-          <FieldLabel required>Address line 1</FieldLabel>
+          <FieldLabel required={editing}>Address line 1</FieldLabel>
           <input
             value={form.addressLine1 || ""}
             onChange={(e) => set("addressLine1", e.target.value)}
             readOnly={!editing}
-            required
+            required={editing}
           />
         </label>
         <label>
@@ -347,12 +344,12 @@ export default function OrgProfilePage({
         </label>
         <div className="grid-2">
           <label>
-            <FieldLabel required>City</FieldLabel>
+            <FieldLabel required={editing}>City</FieldLabel>
             <input
               value={form.city || ""}
               onChange={(e) => set("city", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
           <label>
@@ -374,32 +371,32 @@ export default function OrgProfilePage({
             />
           </label>
           <label>
-            <FieldLabel required>Country</FieldLabel>
+            <FieldLabel required={editing}>Country</FieldLabel>
             <CountrySelect
               value={form.country || ""}
               onChange={(next) => set("country", next)}
-              required
+              required={editing}
               readOnly={!editing}
             />
           </label>
         </div>
         <div className="grid-3">
           <label>
-            <FieldLabel required>Emergency contact</FieldLabel>
+            <FieldLabel required={editing}>Emergency contact</FieldLabel>
             <input
               value={form.emergencyContactName || ""}
               onChange={(e) => set("emergencyContactName", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
           <label>
-            <FieldLabel required>Emergency phone</FieldLabel>
+            <FieldLabel required={editing}>Emergency phone</FieldLabel>
             <input
               value={form.emergencyContactPhone || ""}
               onChange={(e) => set("emergencyContactPhone", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
           <label>
@@ -417,7 +414,7 @@ export default function OrgProfilePage({
               Cancel
             </Button>
             <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
-              {saving ? "Saving…" : "Save profile"}
+              {saving ? "Saving…" : "Save"}
             </Button>
           </div>
         ) : null}
