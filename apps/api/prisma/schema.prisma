@@ -78,6 +78,7 @@ model User {
 
   memberships           Membership[]
   invitesSent           Invite[]       @relation("InviteSender")
+  passwordResets        PasswordReset[]
   organizationsCreated  Organization[] @relation("OrganizationCreator")
   companiesCreated      Company[]      @relation("CompanyCreator")
   companiesUpdated      Company[]      @relation("CompanyUpdater")
@@ -294,6 +295,20 @@ model Invite {
 
   @@index([email, organizationId])
   @@map("hrms_ce_invites")
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("hrms_ce_password_resets")
 }
 
 model Department {

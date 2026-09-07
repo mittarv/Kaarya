@@ -61,4 +61,11 @@ export const mailTemplates = {
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Your admin account is live. You can now onboard employees and configure modules that are enabled for ${vars.orgName}.</p>${button(vars.appUrl, "Go to dashboard")}`,
     ),
   }),
+  passwordReset: (vars: MailVars) => ({
+    subject: "Reset your MittArv HRMS password",
+    html: wrap(
+      "Reset your password",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">We received a request to reset the password for <strong style="color:#f8fafc;">${vars.email}</strong>.</p><p style="margin:16px 0 0;line-height:1.6;color:#cbd5e1;">Use the secure link below to choose a new password. This link expires in ${vars.expiresIn} and can be used only once.</p>${button(vars.resetUrl, "Reset password")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">If you did not request this change, you can ignore this email.</p>`,
+    ),
+  }),
 };

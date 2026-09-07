@@ -14,11 +14,13 @@ import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
 import { godPath, GOD_MODE_LOGIN_PATH, isReservedOrgSlug } from "@/lib/paths";
 import { initTheme } from "@/lib/theme";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import SignupPage from "@/pages/SignupPage";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -137,6 +139,8 @@ export default function App() {
             <Route path="/god-mode/*" element={<GodModeHandoff />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/login" element={<Navigate to="/" replace />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
             <Route
               path={GOD_MODE_LOGIN_PATH}
               element={<Navigate to={godPath("login")} replace />}

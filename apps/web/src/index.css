@@ -2095,6 +2095,12 @@ textarea[aria-invalid="true"] {
   color: var(--teal-deep);
 }
 
+.auth-inline-help {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
 .auth-screen-fields .password-rules {
   margin-top: 0.25rem;
 }

@@ -76,6 +76,23 @@ export const lookupAuthMethods = (email: string) =>
     body: JSON.stringify({ email }),
   });
 
+export const requestPasswordReset = (email: string) =>
+  api<{ success: true; message: string }>("/api/auth/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+
+export const loadPasswordReset = (token: string) =>
+  api<{ success: true; data: { email: string; expiresAt: string } }>(
+    `/api/auth/password-reset/${token}`,
+  );
+
+export const completePasswordReset = (token: string, password: string) =>
+  api<{ success: true; message: string }>(`/api/auth/password-reset/${token}`, {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+
 export const startGoogleLogin = async (organizationId: string, inviteToken?: string) => {
   const query = new URLSearchParams({ organizationId });
   if (inviteToken) {
