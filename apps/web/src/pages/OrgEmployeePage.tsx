@@ -113,7 +113,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
           phone: fieldValue("phone", "phone"),
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
-          jobPositionId: isAdmin ? undefined : form.jobPositionId || null,
+          // Prefer the role's linked position so save cannot drift from Job role.
+          jobPositionId: isAdmin
+            ? undefined
+            : options?.designations.find((row) => row.id === form.designationId)?.jobPositionId ||
+              form.jobPositionId ||
+              null,
           departmentId: form.departmentId || null,
           designationId: isAdmin ? undefined : form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
@@ -195,6 +200,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
   if (selectedTitle && !titleOptions.some((row) => row.id === selectedTitle.id)) {
     titleOptions.unshift(selectedTitle);
   }
+  const positionOptions = (options?.jobPositions ?? []).filter(
+    (row) => !form.departmentId || row.departmentId === form.departmentId,
+  );
+  const selectedPosition = options?.jobPositions.find((row) => row.id === form.jobPositionId);
+  if (selectedPosition && !positionOptions.some((row) => row.id === selectedPosition.id)) {
+    positionOptions.unshift(selectedPosition);
+  }
 
   return (
     <div className="org-stack">
@@ -214,7 +226,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <h1>{displayName}</h1>
             <p className="lede">
               {pending
-                ? "Inviter sets name, employee ID, department, and job title. Personal details are filled after login · "
+                ? "Inviter sets name, employee ID, department, and job role. Personal details are filled after login · "
                 : ""}
               {person.employeeNumber || "No employee ID yet"} ·{" "}
               {person.designation?.name || person.jobPosition?.name || person.roleName}
@@ -230,8 +242,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             <h2>Identity and job</h2>
             <p className="hint">
               {pending
-                ? "Inviter sets name, employee ID, department, and job title. Access comes from that title."
-                : "Employee ID, name, department, job title, and optional profile details."}
+                ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
+                : "Employee ID, name, department, job role, and optional profile details."}
             </p>
           </div>
           {canEdit && !editing ? (
@@ -244,43 +256,43 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>First name</FieldLabel>
+            <FieldLabel required={editing}>First name</FieldLabel>
             <input
               value={form.firstName}
               onChange={(e) => set("firstName", e.target.value)}
               disabled={locked}
-              required
+              required={editing}
             />
           </label>
           <label>
-            <FieldLabel required>Last name</FieldLabel>
+            <FieldLabel required={editing}>Last name</FieldLabel>
             <input
               value={form.lastName}
               onChange={(e) => set("lastName", e.target.value)}
               disabled={locked}
-              required
+              required={editing}
             />
           </label>
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>Employee ID</FieldLabel>
+            <FieldLabel required={editing}>Employee ID</FieldLabel>
             <input
               value={form.employeeNumber}
               onChange={(e) => set("employeeNumber", e.target.value)}
               disabled={locked}
               placeholder="EMP-0001"
-              required
+              required={editing}
             />
           </label>
           <label>
-            <FieldLabel required={pending}>Work email</FieldLabel>
+            <FieldLabel required={editing && pending}>Work email</FieldLabel>
             <input
               type="email"
               value={pending ? form.email : person.email}
               onChange={(e) => set("email", e.target.value)}
               disabled={locked || !pending}
-              required={pending}
+              required={editing && pending}
             />
           </label>
         </div>
@@ -292,7 +304,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
             </label>
           ) : (
             <label>
-              <FieldLabel required={pending}>Job title</FieldLabel>
+              <FieldLabel required={editing && pending}>Job role</FieldLabel>
               <Select
                 value={form.designationId}
                 onChange={(nextRoleId) => {
@@ -301,38 +313,51 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                     ...prev,
                     designationId: nextRoleId,
                     departmentId: role?.departmentId || prev.departmentId,
-                    jobPositionId: "",
+                    // Selecting a role always reseeds position from that role
+                    // (clear when the role has none) so the two cannot drift.
+                    jobPositionId: role ? role.jobPositionId || "" : prev.jobPositionId,
                   }));
                 }}
                 disabled={locked}
-                required={pending}
-                placeholder={pending ? "Select job title" : "Unassigned"}
+                required={editing && pending}
+                placeholder={pending ? "Select job role" : "Unassigned"}
                 options={[
-                  { value: "", label: pending ? "Select job title" : "Unassigned" },
+                  { value: "", label: pending ? "Select job role" : "Unassigned" },
                   ...titleOptions.map((row) => ({
                     value: row.id,
-                    label: row.name,
+                    label: row.jobPosition?.name
+                      ? `${row.name} · ${row.jobPosition.name}`
+                      : row.name,
                   })),
                 ]}
               />
             </label>
           )}
           <label>
-            <FieldLabel required={pending}>Department</FieldLabel>
+            <FieldLabel required={editing && pending}>Department</FieldLabel>
             <Select
               value={form.departmentId}
               onChange={(departmentId) => {
                 const current = options?.designations.find((row) => row.id === form.designationId);
                 const keep = !current?.departmentId || current.departmentId === departmentId;
+                const positionStillValid = (options?.jobPositions ?? []).some(
+                  (row) =>
+                    row.id === form.jobPositionId &&
+                    (!departmentId || row.departmentId === departmentId),
+                );
                 setForm((prev) => ({
                   ...prev,
                   departmentId,
                   designationId: keep ? prev.designationId : "",
-                  jobPositionId: "",
+                  jobPositionId: positionStillValid
+                    ? prev.jobPositionId
+                    : keep && current?.jobPositionId
+                      ? current.jobPositionId
+                      : "",
                 }));
               }}
               disabled={locked}
-              required={pending}
+              required={editing && pending}
               placeholder={pending ? "Select department" : "Unassigned"}
               options={[
                 { value: "", label: pending ? "Select department" : "Unassigned" },
@@ -366,15 +391,35 @@ export default function OrgEmployeePage({ personId, inviteId, permissions }: Pro
                 )}
               </SensitiveField>
               <label>
-                Job title
+                Job position
                 <Select
-                  value={form.designationId}
-                  onChange={(next) => set("designationId", next)}
+                  value={form.jobPositionId}
+                  onChange={(next) => {
+                    setForm((prev) => {
+                      const role = options?.designations.find(
+                        (row) => row.id === prev.designationId,
+                      );
+                      const rolePosition = role?.jobPositionId || "";
+                      // Changing position away from the role's linked position
+                      // clears the role so role/position stay consistent.
+                      const keepRole = !rolePosition || rolePosition === next;
+                      return {
+                        ...prev,
+                        jobPositionId: next,
+                        designationId: keepRole ? prev.designationId : "",
+                      };
+                    });
+                  }}
                   disabled={locked}
                   placeholder="Unassigned"
                   options={[
                     { value: "", label: "Unassigned" },
-                    ...titleOptions.map((row) => ({ value: row.id, label: row.name })),
+                    ...positionOptions.map((row) => ({
+                      value: row.id,
+                      label: row.department?.name
+                        ? `${row.name} · ${row.department.name}`
+                        : row.name,
+                    })),
                   ]}
                 />
               </label>

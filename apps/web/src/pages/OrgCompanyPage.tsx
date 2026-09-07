@@ -384,21 +384,11 @@ export default function OrgCompanyPage({
         setOrgForm(nextOrgForm);
         patchStoredOrg({ logoUrl });
       }
-      const profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
-        method: "PATCH",
-        body: JSON.stringify(companyPayload(nextOrgForm)),
-      });
-      onOrganizationChange?.(profileBody.data);
-      patchStoredOrg({
-        cin: nextOrgForm.cin.trim(),
-        legalName: nextOrgForm.legalName.trim(),
-        logoUrl: nextOrgForm.logoUrl,
-      });
-      await refreshSession();
-
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
       }
+      // Persist entity addresses before org profile sync so registered-office
+      // city cannot be wiped if the subsequent profile PATCH is the only write.
       const body = await api<{ success: true; message: string; data: CompanyEntity }>(
         `/api/org/companies/${editing.id}`,
         {
@@ -413,6 +403,18 @@ export default function OrgCompanyPage({
           }),
         },
       );
+      const profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
+        method: "PATCH",
+        body: JSON.stringify(companyPayload(nextOrgForm)),
+      });
+      onOrganizationChange?.(profileBody.data);
+      patchStoredOrg({
+        cin: nextOrgForm.cin.trim(),
+        legalName: nextOrgForm.legalName.trim(),
+        logoUrl: nextOrgForm.logoUrl,
+      });
+      await refreshSession();
+
       showSuccess(body.message || "Company information saved.");
       onBrandChange?.({
         name: body.data.name,
@@ -504,7 +506,7 @@ export default function OrgCompanyPage({
           </p>
         </div>
         {canEdit && readOnly && form ? (
-          <Button type="button" variant="ghost" onClick={startEdit}>
+          <Button type="button" onClick={startEdit}>
             Edit
           </Button>
         ) : null}
@@ -767,23 +769,25 @@ function AddressSection({
         </div>
       ) : null}
       <label>
-        <FieldLabel required>Complete address</FieldLabel>
+        <FieldLabel required={!readOnly}>Complete address</FieldLabel>
         <textarea
           value={value.addressLine}
           onChange={(event) => onChange({ ...value, addressLine: event.target.value })}
           rows={3}
           readOnly={readOnly}
+          required={!readOnly}
           aria-invalid={Boolean(error("addressLine"))}
         />
         {error("addressLine") ? <span className="field-error">{error("addressLine")}</span> : null}
       </label>
       <div className="grid-2">
         <label>
-          <FieldLabel required>Country</FieldLabel>
+          <FieldLabel required={!readOnly}>Country</FieldLabel>
           <Select
             value={countrySelectValue}
             onChange={(next) => onChange({ ...value, country: next, state: "" })}
             disabled={readOnly}
+            required={!readOnly}
             placeholder="Select country"
             options={[
               { value: "", label: "Select country" },
@@ -829,11 +833,12 @@ function AddressSection({
       </div>
       <div className="grid-2">
         <label>
-          <FieldLabel required>City</FieldLabel>
+          <FieldLabel required={!readOnly}>City</FieldLabel>
           <input
             value={value.city}
             onChange={(event) => onChange({ ...value, city: event.target.value })}
             readOnly={readOnly}
+            required={!readOnly}
             aria-invalid={Boolean(error("city"))}
           />
           {error("city") ? <span className="field-error">{error("city")}</span> : null}
