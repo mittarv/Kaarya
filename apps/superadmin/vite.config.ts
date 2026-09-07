@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
+import { webAppRedirectUrl } from "./src/lib/dev-web-redirect";
 
 const port = Number(process.env.SUPERADMIN_PORT ?? 3001);
 const apiPort = Number(process.env.API_PORT ?? 4000);
@@ -38,7 +39,18 @@ const redirectOrgPathsToWeb = (): Plugin => ({
 
       const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
       res.statusCode = 302;
-      res.setHeader("Location", `http://localhost:${webPort}${pathname}${query}`);
+      res.setHeader(
+        "Location",
+        webAppRedirectUrl({
+          hostHeader: req.headers.host,
+          forwardedProto: Array.isArray(req.headers["x-forwarded-proto"])
+            ? req.headers["x-forwarded-proto"][0]
+            : req.headers["x-forwarded-proto"],
+          webPort,
+          pathname,
+          query,
+        }),
+      );
       res.end();
     });
   },
