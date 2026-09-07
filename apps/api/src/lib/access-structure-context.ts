@@ -36,24 +36,18 @@ export const loadAccessStructureContext = async (
       select: { id: true, name: true },
     }),
     prisma.designation.findMany({
-      where: { organizationId },
+      where: { organizationId, deletedAt: null },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, departmentId: true, jobPositionId: true },
+      select: { id: true, name: true, departmentId: true },
     }),
   ]);
 
   const rolesByDepartment = new Map<string, AccessStructureJobRole[]>();
   for (const role of jobRoles) {
     const entry = { id: role.id, name: role.name };
-    // Map directly to department. If it has a position but no department,
-    // we would ideally map it through the position's department, but in our
-    // refactor, we migrate roles to have departmentId directly.
-    const deptId = role.departmentId;
-    if (deptId) {
-      const rows = rolesByDepartment.get(deptId) ?? [];
-      rows.push(entry);
-      rolesByDepartment.set(deptId, rows);
-    }
+    const rows = rolesByDepartment.get(role.departmentId) ?? [];
+    rows.push(entry);
+    rolesByDepartment.set(role.departmentId, rows);
   }
 
   const recommendations: AccessStructureRecommendation[] = [

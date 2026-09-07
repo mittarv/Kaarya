@@ -15,7 +15,6 @@ type ApiErrorBody = {
   dependencies?: {
     employees?: number;
     jobRoles?: number;
-    jobPositions?: number;
     total?: number;
   };
 };
@@ -28,7 +27,6 @@ export class ApiError extends Error {
   dependencies?: {
     employees: number;
     jobRoles: number;
-    jobPositions: number;
     total: number;
   };
 
@@ -41,7 +39,6 @@ export class ApiError extends Error {
     dependencies?: {
       employees: number;
       jobRoles: number;
-      jobPositions: number;
       total: number;
     },
   ) {
@@ -120,7 +117,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         ? {
             employees: Number(errorBody.dependencies.employees ?? 0),
             jobRoles: Number(errorBody.dependencies.jobRoles ?? 0),
-            jobPositions: Number(errorBody.dependencies.jobPositions ?? 0),
             total: Number(errorBody.dependencies.total ?? 0),
           }
         : undefined,

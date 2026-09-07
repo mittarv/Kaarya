@@ -549,7 +549,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
-  const [jobPositionFilter, setJobPositionFilter] = useState("");
+  const [designationFilter, setDesignationFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -568,7 +568,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
     if (departmentFilter) params.set("departmentId", departmentFilter);
-    if (jobPositionFilter) params.set("jobPositionId", jobPositionFilter);
+    if (designationFilter) params.set("designationId", designationFilter);
     if (statusFilter) params.set("employmentStatus", statusFilter);
     if (employmentTypeFilter) params.set("employmentType", employmentTypeFilter);
     params.set("roster", roster);
@@ -629,7 +629,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     showError,
     search,
     departmentFilter,
-    jobPositionFilter,
+    designationFilter,
     statusFilter,
     employmentTypeFilter,
     page,
@@ -865,10 +865,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             ]}
           />
           <Select
-            value={jobPositionFilter}
+            value={designationFilter}
             onChange={(next) => {
               setPage(1);
-              setJobPositionFilter(next);
+              setDesignationFilter(next);
             }}
             placeholder="All job titles"
             options={[
@@ -946,7 +946,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         <th>Email</th>
                         <th>Phone</th>
                         <th>Department</th>
-                        <th>Position</th>
+                        <th>Job title</th>
                         <th>Manager</th>
                         <th>Status</th>
                         <th />
@@ -992,10 +992,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           </td>
                           <td
                             className={
-                              member.jobPosition || member.roleName ? undefined : "is-empty-cell"
+                              member.designation || member.roleName ? undefined : "is-empty-cell"
                             }
                           >
-                            {member.jobPosition || member.roleName || "—"}
+                            {member.designation || member.roleName || "—"}
                           </td>
                           <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
                             {member.reportsTo?.name || "—"}
