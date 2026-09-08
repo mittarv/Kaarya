@@ -256,9 +256,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                   </td>
                   <td>
                     <code className="sensitivity-preview">
-                      {row.sensitive
-                        ? previewMask(row.maskPattern, row.maskFirstN)
-                        : "unmasked"}
+                      {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
                     </code>
                   </td>
                   <td className="is-check">
