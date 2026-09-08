@@ -188,16 +188,23 @@ export default function OrgProfilePage({
               : "View and update your personal details."}
           </p>
         </div>
-        {onClose ? (
-          <button
-            type="button"
-            className="workspace-icon-btn profile-modal-close"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X size={16} strokeWidth={2.2} />
-          </button>
-        ) : null}
+        <div className="profile-modal-head-actions">
+          {!editing && meta ? (
+            <Button type="button" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              className="workspace-icon-btn profile-modal-close"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <X size={16} strokeWidth={2.2} />
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {meta?.profileComplete === false && meta.missingFields?.length ? (
@@ -218,19 +225,6 @@ export default function OrgProfilePage({
           void onSave(event);
         }}
       >
-        <div className="company-profile-head">
-          <div className="god-section-head">
-            <h2>Identity</h2>
-            <p className="hint">Photo, name, and email used across the workspace.</p>
-          </div>
-          {!editing ? (
-            <div className="page-header-actions">
-              <Button type="button" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            </div>
-          ) : null}
-        </div>
         <div className="profile-identity">
           <LogoControl
             variant="photo"
@@ -286,6 +280,7 @@ export default function OrgProfilePage({
           <h2>Personal details</h2>
           <p className="hint">Keep these current so HR and emergencies can reach you.</p>
         </div>
+        <div className="profile-details-fields">
         <div className="grid-2">
           <label>
             <FieldLabel required>Phone</FieldLabel>
@@ -383,7 +378,7 @@ export default function OrgProfilePage({
             />
           </label>
         </div>
-        <div className="grid-3">
+        <div className="profile-emergency-grid">
           <label>
             <FieldLabel required>Emergency contact</FieldLabel>
             <input
@@ -410,6 +405,7 @@ export default function OrgProfilePage({
               readOnly={!editing}
             />
           </label>
+        </div>
         </div>
         {editing ? (
           <div className="hero-actions">

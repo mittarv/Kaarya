@@ -32,6 +32,7 @@ export default function InvitePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [confirmTouched, setConfirmTouched] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [form, setForm] = useState({
@@ -236,8 +237,8 @@ export default function InvitePage() {
                 <FieldLabel required>Confirm password</FieldLabel>
                 <PasswordInput
                   id="invite-confirm-password"
-                  revealed={showPassword}
-                  onRevealedChange={setShowPassword}
+                  revealed={showConfirmPassword}
+                  onRevealedChange={setShowConfirmPassword}
                   value={form.confirmPassword}
                   onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
                   onBlur={() => setConfirmTouched(true)}

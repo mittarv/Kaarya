@@ -15,14 +15,7 @@ import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 
 const canSeeSetup = (permissions: string[]) =>
   permissions.some((permission) =>
-    [
-      "company.manage",
-      "company.read",
-      "structure.manage",
-      "roles.manage",
-      "people.invite",
-      "people.read",
-    ].includes(permission),
+    ["company.manage", "structure.manage", "roles.manage", "people.invite"].includes(permission),
   );
 
 const greetingFor = (date = new Date()) => {

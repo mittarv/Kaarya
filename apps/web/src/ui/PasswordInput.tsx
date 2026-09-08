@@ -8,9 +8,12 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
 
 export default function PasswordInput({ revealed, onRevealedChange, className, ...props }: Props) {
   const [internal, setInternal] = useState(false);
-  const show = revealed ?? internal;
-  const setShow = (next: boolean) => {
-    if (revealed === undefined) {
+  const controlled = revealed !== undefined;
+  const show = controlled ? Boolean(revealed) : internal;
+
+  const toggle = () => {
+    const next = !show;
+    if (!controlled) {
       setInternal(next);
     }
     onRevealedChange?.(next);
@@ -22,10 +25,12 @@ export default function PasswordInput({ revealed, onRevealedChange, className, .
       <button
         type="button"
         className="password-toggle"
-        onClick={() => setShow(!show)}
+        onClick={toggle}
         aria-pressed={show}
         aria-label={show ? "Hide password" : "Show password"}
+        title={show ? "Hide password" : "Show password"}
       >
+        {/* Eye = currently hidden (click to show). EyeOff = currently visible (click to hide). */}
         {show ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
       </button>
     </div>

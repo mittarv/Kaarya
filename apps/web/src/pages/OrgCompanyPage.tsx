@@ -223,19 +223,23 @@ export default function OrgCompanyPage({
     const rows = Array.isArray(companyBody.data) ? companyBody.data : [];
     setCompanies(rows);
     await loadCountries();
-    try {
-      const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
-        "/api/org/setup-progress",
-      );
-      const entityStep = progressBody.data.steps.find(
-        (step) => step.id === "entity_registered_office",
-      );
-      setEntitySetupGap(
-        entityStep && !entityStep.complete && entityStep.missingFields?.length
-          ? entityStep.missingFields
-          : null,
-      );
-    } catch {
+    if (canEdit) {
+      try {
+        const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
+          "/api/org/setup-progress",
+        );
+        const entityStep = progressBody.data.steps.find(
+          (step) => step.id === "entity_registered_office",
+        );
+        setEntitySetupGap(
+          entityStep && !entityStep.complete && entityStep.missingFields?.length
+            ? entityStep.missingFields
+            : null,
+        );
+      } catch {
+        setEntitySetupGap(null);
+      }
+    } else {
       setEntitySetupGap(null);
     }
     return rows;
@@ -509,7 +513,7 @@ export default function OrgCompanyPage({
           </Button>
         ) : null}
       </div>
-      {entitySetupGap ? (
+      {canEdit && entitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
           <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
           <strong>Registered office</strong> section

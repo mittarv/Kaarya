@@ -205,8 +205,13 @@ export const maskValue = (
     return `${"*".repeat(Math.max(raw.length - 4, 4))}${digits.slice(-4)}`;
   }
   if (pattern === "firstN") {
-    const n = Math.max(1, Math.min(maskFirstN ?? 2, raw.length - 1));
-    return `${raw.slice(0, n)}${"*".repeat(Math.max(raw.length - n, 4))}`;
+    const requested = Number(maskFirstN);
+    const n = Number.isFinite(requested)
+      ? Math.max(1, Math.min(Math.trunc(requested), Math.max(raw.length - 1, 1)))
+      : Math.min(2, Math.max(raw.length - 1, 1));
+    const visible = raw.slice(0, n);
+    const hiddenCount = Math.max(raw.length - n, 1);
+    return `${visible}${"*".repeat(hiddenCount)}`;
   }
   if (raw.length <= 4) {
     return "*".repeat(raw.length);

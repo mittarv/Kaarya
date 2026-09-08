@@ -52,18 +52,6 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   admin_overview: Gauge,
 };
 
-const canSeeSetup = (permissions: string[]) =>
-  permissions.some((permission) =>
-    [
-      "company.manage",
-      "company.read",
-      "structure.manage",
-      "roles.manage",
-      "people.invite",
-      "people.read",
-    ].includes(permission),
-  );
-
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
   const { showError, showSuccess } = useAppSnackbar();
@@ -71,7 +59,8 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
-  const seesSetup = canSeeSetup(permissions) && !isOrgAdmin;
+  // Setup alerts belong on Admin Overview only — never on employee My Space.
+  const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);

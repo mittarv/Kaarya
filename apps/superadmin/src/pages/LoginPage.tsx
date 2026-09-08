@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { acceptSession, loginRequest, orgSlugFromUser } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
 import { orgPath } from "../lib/paths";
@@ -12,14 +12,20 @@ import Snackbar from "../ui/Snackbar";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { snackbar, showError } = useSnackbar();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email")?.trim() ?? "");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
 
   useEffect(() => {
     resetInstanceTheme();
   }, []);
+
+  useEffect(() => {
+    const fromQuery = searchParams.get("email")?.trim();
+    if (fromQuery) setEmail(fromQuery);
+  }, [searchParams]);
 
   const reportError = (message: string) => {
     setAuthError(message);
@@ -48,6 +54,8 @@ export default function LoginPage() {
           <label>
             Email
             <input
+              id="instance-login-email"
+              name="instance-login-email"
               type="email"
               placeholder="name@company.com"
               value={email}
@@ -56,19 +64,21 @@ export default function LoginPage() {
                 setAuthError("");
               }}
               required
-              autoComplete="username"
+              autoComplete="section-instance username"
             />
           </label>
           <label>
             Password
             <PasswordInput
+              id="instance-login-password"
+              name="instance-login-password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
                 setAuthError("");
               }}
               required
-              autoComplete="current-password"
+              autoComplete="section-instance current-password"
             />
             {authError ? (
               <span className="field-error" role="alert">
