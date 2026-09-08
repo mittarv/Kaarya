@@ -18,8 +18,8 @@ export const EMPLOYEE_PROFILE_FIELD_LABELS: Record<EmployeeProfileFieldKey, stri
   addressLine1: "Address",
   city: "City",
   country: "Country",
-  emergencyContactName: "Emergency contact",
-  emergencyContactPhone: "Emergency phone",
+  emergencyContactName: "Contact person",
+  emergencyContactPhone: "Contact person's mobile",
 };
 
 export type EmployeeProfileFields = {

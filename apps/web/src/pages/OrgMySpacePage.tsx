@@ -117,7 +117,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           ? item.children
           : [{ id: item.id, name: item.name, to: item.to }],
     ) ?? [];
-  const roleName = access?.roleDetail.name || workspace.role;
   const staff = permissions.some(
     (permission) => permission !== "space.view" && !permission.startsWith("space."),
   );
@@ -134,11 +133,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <div>
           <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
         </div>
-        {!setupInProgress ? (
-          <p className="myspace-role">
-            System access role <strong>{roleName}</strong>
-          </p>
-        ) : null}
       </header>
 
       {isOrgAdmin ? (
@@ -203,7 +197,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
               <ClipboardList size={20} strokeWidth={2.1} />
             </span>
             <div>
-              <span>Job roles</span>
+              <span>Job titles</span>
               <strong>{workspace.stats.designations}</strong>
             </div>
           </article>

@@ -42,6 +42,7 @@ import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { sendMail } from "../notifications/mailer.js";
 import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
+import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 
 const employeesRouter = Router();
@@ -101,7 +102,6 @@ const updateSchema = z.object({
   employeeNumber: optionalText,
   roleSlug: z.string().optional(),
   departmentId: z.string().optional().nullable(),
-  jobPositionId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
   reportsToMembershipId: z.string().optional().nullable(),
@@ -138,7 +138,6 @@ const fromDate = (value: Date | null | undefined) =>
 const memberInclude = {
   user: true,
   department: true,
-  jobPosition: true,
   designation: true,
   salaryGrade: true,
   profile: true,
@@ -154,7 +153,6 @@ const serializeMember = (
     roleSlug: string;
     employeeNumber: string | null;
     departmentId: string | null;
-    jobPositionId: string | null;
     designationId: string | null;
     salaryGradeId: string | null;
     employmentType: string | null;
@@ -173,7 +171,6 @@ const serializeMember = (
       avatarUrl: string | null;
     };
     department: { id: string; name: string } | null;
-    jobPosition: { id: string; name: string } | null;
     designation: { id: string; name: string } | null;
     salaryGrade: { id: string; name: string } | null;
     profile: {
@@ -236,19 +233,17 @@ const serializeMember = (
     avatarUrl: membership.user.avatarUrl,
     roleSlug: membership.roleSlug,
     roleName:
-      membership.jobPosition?.name ||
+      membership.designation?.name ||
       (membership.roleSlug === "org_admin"
         ? roleLabel(membership.roleSlug)
         : roleLabel(membership.roleSlug)),
     employeeNumber: membership.employeeNumber,
     departmentId: membership.departmentId,
-    jobPositionId: membership.jobPositionId,
     designationId: membership.designationId,
     salaryGradeId: membership.salaryGradeId,
     reportsToMembershipId: membership.reportsToMembershipId ?? null,
     reportsTo: manager,
     department: membership.department,
-    jobPosition: membership.jobPosition,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
     employmentType: membership.employmentType,
@@ -315,15 +310,14 @@ const serializeInvite = async (
   orgModules: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
   const draft = parseDraft(invite.draft);
-  const [department, jobPosition, designation, salaryGrade] = await Promise.all([
+  const [department, designation, salaryGrade] = await Promise.all([
     draft.departmentId
       ? prisma.department.findFirst({ where: { id: draft.departmentId, organizationId } })
       : null,
-    draft.jobPositionId
-      ? prisma.jobPosition.findFirst({ where: { id: draft.jobPositionId, organizationId } })
-      : null,
     draft.designationId
-      ? prisma.designation.findFirst({ where: { id: draft.designationId, organizationId } })
+      ? prisma.designation.findFirst({
+          where: { id: draft.designationId, organizationId, deletedAt: null },
+        })
       : null,
     draft.salaryGradeId
       ? prisma.salaryGrade.findFirst({ where: { id: draft.salaryGradeId, organizationId } })
@@ -347,14 +341,12 @@ const serializeInvite = async (
     lastName: draft.lastName || "",
     phone: draft.phone || null,
     roleSlug: invite.roleSlug,
-    roleName: jobPosition?.name || roleLabel(invite.roleSlug),
+    roleName: designation?.name || roleLabel(invite.roleSlug),
     employeeNumber: draft.employeeNumber || null,
     departmentId: draft.departmentId || null,
-    jobPositionId: draft.jobPositionId || null,
     designationId: draft.designationId || null,
     salaryGradeId: draft.salaryGradeId || null,
     department: department ? { id: department.id, name: department.name } : null,
-    jobPosition: jobPosition ? { id: jobPosition.id, name: jobPosition.name } : null,
     designation: designation ? { id: designation.id, name: designation.name } : null,
     salaryGrade: salaryGrade ? { id: salaryGrade.id, name: salaryGrade.name } : null,
     employmentType: draft.employmentType || null,
@@ -386,8 +378,8 @@ employeesRouter.get(
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const departmentId =
       typeof req.query.departmentId === "string" ? req.query.departmentId.trim() : "";
-    const jobPositionId =
-      typeof req.query.jobPositionId === "string" ? req.query.jobPositionId.trim() : "";
+    const designationId =
+      typeof req.query.designationId === "string" ? req.query.designationId.trim() : "";
     const employmentStatus =
       typeof req.query.employmentStatus === "string" ? req.query.employmentStatus.trim() : "";
     const employmentType =
@@ -422,7 +414,7 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
-    if (jobPositionId) where.jobPositionId = jobPositionId;
+    if (designationId) where.designationId = designationId;
     if (employmentStatus) {
       where.employmentStatus = employmentStatus;
     } else if (roster === "deactivated") {
@@ -455,7 +447,6 @@ employeesRouter.get(
         include: {
           user: true,
           department: true,
-          jobPosition: true,
           designation: true,
           reportsTo: { include: { user: true } },
         },
@@ -491,12 +482,10 @@ employeesRouter.get(
             phone: membership.user.phone,
             avatarUrl: membership.user.avatarUrl,
             roleSlug: membership.roleSlug,
-            roleName: membership.jobPosition?.name || roleLabel(membership.roleSlug),
+            roleName: membership.designation?.name || roleLabel(membership.roleSlug),
             employeeNumber: membership.employeeNumber,
             department: membership.department?.name ?? null,
             departmentId: membership.departmentId,
-            jobPosition: membership.jobPosition?.name ?? null,
-            jobPositionId: membership.jobPositionId,
             designation: membership.designation?.name ?? null,
             employmentType: membership.employmentType,
             employmentStatus: membership.employmentStatus,
@@ -557,38 +546,32 @@ employeesRouter.get(
   requireAuth,
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
-    const [departments, jobPositions, designations, salaryGrades, managers] = await Promise.all([
+    await ensureDefaultEmployeeTypes(req.organizationId!);
+    const [departments, designations, salaryGrades, employeeTypes, managers] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId, status: "active" },
         select: { id: true, name: true, code: true, description: true },
         orderBy: { name: "asc" },
       }),
-      prisma.jobPosition.findMany({
-        where: { organizationId: req.organizationId },
+      prisma.designation.findMany({
+        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
         select: {
           id: true,
           name: true,
           departmentId: true,
+          salaryGradeId: true,
+          description: true,
           department: { select: { id: true, name: true } },
         },
         orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
       }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          jobPositionId: true,
-          salaryGradeId: true,
-          description: true,
-          jobPosition: { select: { id: true, name: true } },
-        },
-        orderBy: { name: "asc" },
-      }),
       prisma.salaryGrade.findMany({
         where: { organizationId: req.organizationId },
-        orderBy: { name: "asc" },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.employeeType.findMany({
+        where: { organizationId: req.organizationId },
+        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       }),
       prisma.membership.findMany({
         where: { organizationId: req.organizationId, employmentStatus: "active" },
@@ -599,10 +582,10 @@ employeesRouter.get(
     res.json({
       success: true,
       data: {
-        jobPositions,
         departments,
         designations,
         salaryGrades,
+        employeeTypes,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,
@@ -628,6 +611,8 @@ employeesRouter.post(
         employeeNumber: z.string().trim().min(1).max(64),
         departmentId: z.string().trim().min(1),
         designationId: z.string().trim().min(1),
+        employmentType: z.string().trim().optional().nullable(),
+        salaryGradeId: z.string().trim().optional().nullable(),
       })
       .safeParse(req.body);
 
@@ -635,7 +620,7 @@ employeesRouter.post(
       res.status(400).json({
         success: false,
         message:
-          "Email, first name, last name, employee ID, department, and job role are required.",
+          "Email, first name, last name, employee ID, department, and job title are required.",
       });
       return;
     }
@@ -673,13 +658,18 @@ employeesRouter.post(
     }
 
     const designation = await prisma.designation.findFirst({
-      where: { id: designationId, organizationId: req.organizationId, departmentId: department.id },
-      select: { id: true, name: true, jobPositionId: true },
+      where: {
+        id: designationId,
+        organizationId: req.organizationId,
+        deletedAt: null,
+        isActive: true,
+      },
+      select: { id: true, name: true, departmentId: true },
     });
-    if (!designation) {
+    if (!designation || (designation.departmentId && designation.departmentId !== department.id)) {
       res
         .status(400)
-        .json({ success: false, message: "Select a valid job role in that department." });
+        .json({ success: false, message: "Select a valid job title in that department." });
       return;
     }
 
@@ -690,6 +680,18 @@ employeesRouter.post(
       res
         .status(409)
         .json({ success: false, message: "That person is already in this organization." });
+      return;
+    }
+    // Ensure the email is not used in another organization
+    const otherMember = await prisma.membership.findFirst({
+      where: { user: { email } },
+      include: { organization: true },
+    });
+    if (otherMember && otherMember.organizationId !== req.organizationId) {
+      const orgName = otherMember.organization?.name ?? "another organization";
+      res
+        .status(409)
+        .json({ success: false, message: `User already exists in organization ${orgName}.` });
       return;
     }
 
@@ -718,7 +720,8 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      jobPositionId: designation.jobPositionId,
+      employmentType: parsed.data.employmentType?.trim() || "User",
+      salaryGradeId: parsed.data.salaryGradeId?.trim() || null,
     };
 
     const token = createInviteToken();
@@ -740,11 +743,12 @@ employeesRouter.post(
       orgName: organization.name,
       inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
       inviteUrl,
+      inviteCode: token.slice(-8),
     });
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job role.`,
+      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job title.`,
       data: { inviteUrl, id: created.id },
     });
   },
@@ -806,6 +810,7 @@ employeesRouter.patch(
     let email = invite.email;
     if (parsed.data.email) {
       email = parsed.data.email.toLowerCase().trim();
+      // Check if the user already belongs to this organization
       const taken = await prisma.membership.findFirst({
         where: { organizationId: req.organizationId, user: { email } },
       });
@@ -813,6 +818,18 @@ employeesRouter.patch(
         res
           .status(409)
           .json({ success: false, message: "That person is already in this organization." });
+        return;
+      }
+      // Additionally, ensure the email is not used in another organization
+      const otherMember = await prisma.membership.findFirst({
+        where: { user: { email } },
+        include: { organization: true },
+      });
+      if (otherMember && otherMember.organizationId !== req.organizationId) {
+        const orgName = otherMember.organization?.name ?? "another organization";
+        res
+          .status(409)
+          .json({ success: false, message: `User already exists in organization ${orgName}.` });
         return;
       }
     }
@@ -834,8 +851,6 @@ employeesRouter.patch(
           : parsed.data.employeeNumber,
       departmentId:
         structure.departmentId === undefined ? current.departmentId : structure.departmentId,
-      jobPositionId:
-        structure.jobPositionId === undefined ? current.jobPositionId : structure.jobPositionId,
       designationId:
         structure.designationId === undefined ? current.designationId : structure.designationId,
       salaryGradeId:
@@ -1433,7 +1448,6 @@ employeesRouter.patch(
         roleSlug: membership.roleSlug,
         employeeNumber: membership.employeeNumber,
         departmentId: membership.departmentId,
-        jobPositionId: membership.jobPositionId,
         designationId: membership.designationId,
         salaryGradeId: membership.salaryGradeId,
         reportsToMembershipId: membership.reportsToMembershipId,
@@ -1456,7 +1470,6 @@ employeesRouter.patch(
             roleSlug: nextRole,
             employeeNumber,
             departmentId: structure.departmentId,
-            jobPositionId: structure.jobPositionId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
             reportsToMembershipId: nextReportsToMembershipId,

@@ -141,16 +141,10 @@ export type AccessStructureContext = {
   departments: Array<{
     id: string;
     name: string;
-    positions: Array<{
-      id: string;
-      name: string;
-      jobRoles: Array<{ id: string; name: string }>;
-    }>;
     jobRoles: Array<{ id: string; name: string }>;
   }>;
   totals: {
     departments: number;
-    positions: number;
     jobRoles: number;
   };
   recommendations: Array<{
@@ -228,8 +222,6 @@ export type PersonSummary = {
   employeeNumber: string | null;
   department: string | null;
   departmentId?: string | null;
-  jobPosition?: string | null;
-  jobPositionId?: string | null;
   designation: string | null;
   employmentType?: string | null;
   employmentStatus: string;
@@ -303,7 +295,6 @@ export type PersonRecord = {
   roleName: string;
   employeeNumber: string | null;
   departmentId: string | null;
-  jobPositionId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
   reportsToMembershipId?: string | null;
@@ -314,7 +305,6 @@ export type PersonRecord = {
     email: string;
   } | null;
   department: { id: string; name: string } | null;
-  jobPosition: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
   employmentType: string | null;
@@ -430,11 +420,21 @@ export type EmployeeCustomFieldDefinition = {
   revealRequiresReason: boolean;
 };
 
+export type EmployeeType = {
+  id: string;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  isDefault: boolean;
+};
+
+export type Level = SalaryGrade;
+
 export type PeopleOptions = {
-  jobPositions: JobPosition[];
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
+  employeeTypes?: EmployeeType[];
   managers?: ManagerOption[];
 };
 
@@ -458,13 +458,6 @@ export type Department = {
   tools?: string[];
 };
 
-export type JobPosition = {
-  id: string;
-  name: string;
-  departmentId: string;
-  department?: { id: string; name: string } | null;
-};
-
 export type SalaryGrade = {
   id: string;
   name: string;
@@ -480,10 +473,9 @@ export type Designation = {
   name: string;
   description?: string | null;
   departmentId?: string | null;
-  jobPositionId?: string | null;
   salaryGradeId?: string | null;
+  isActive?: boolean;
   department?: { id: string; name: string } | null;
-  jobPosition?: { id: string; name: string } | null;
   salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };
 

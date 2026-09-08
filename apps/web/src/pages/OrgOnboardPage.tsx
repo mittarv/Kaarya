@@ -196,7 +196,7 @@ export default function OrgOnboardPage() {
             }
           />
           <div className="hero-actions">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving} className="btn-sm">
               {saving ? "Saving…" : "Save and continue"}
             </Button>
           </div>

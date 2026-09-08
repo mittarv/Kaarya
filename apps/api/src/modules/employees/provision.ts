@@ -14,7 +14,6 @@ export type InviteDraft = {
   phone?: string | null;
   employeeNumber?: string | null;
   departmentId?: string | null;
-  jobPositionId?: string | null;
   designationId?: string | null;
   salaryGradeId?: string | null;
   employmentType?: string | null;
@@ -59,7 +58,6 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     phone: text(raw.phone),
     employeeNumber: text(raw.employeeNumber),
     departmentId: text(raw.departmentId),
-    jobPositionId: text(raw.jobPositionId),
     designationId: text(raw.designationId),
     salaryGradeId: text(raw.salaryGradeId),
     employmentType: text(raw.employmentType),
@@ -131,7 +129,6 @@ export const provisionMembership = async (
 
   const structure = await resolveOrgStructureIds(db, input.organizationId, {
     departmentId: draft.departmentId,
-    jobPositionId: draft.jobPositionId,
     designationId: draft.designationId,
     salaryGradeId: draft.salaryGradeId,
   });
@@ -139,7 +136,6 @@ export const provisionMembership = async (
     throw badRequest(structure.message);
   }
   const departmentId = structure.departmentId || existing?.departmentId || null;
-  const jobPositionId = structure.jobPositionId || existing?.jobPositionId || null;
   const designationId = structure.designationId || existing?.designationId || null;
   const salaryGradeId = structure.salaryGradeId || existing?.salaryGradeId || null;
 
@@ -154,7 +150,6 @@ export const provisionMembership = async (
           roleSlug: input.roleSlug,
           employeeNumber,
           departmentId,
-          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
@@ -170,7 +165,6 @@ export const provisionMembership = async (
           roleSlug: input.roleSlug,
           employeeNumber,
           departmentId,
-          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType || null,
@@ -275,4 +269,4 @@ export const permissionsForRole = async (
 
 export const roleLabel = (slug: string) =>
   ROLE_TEMPLATES.find((role) => role.slug === slug)?.name ||
-  (slug === MEMBER_ROLE_SLUG ? "Team member" : slug);
+  (slug === MEMBER_ROLE_SLUG || slug === "user" ? "User" : slug);

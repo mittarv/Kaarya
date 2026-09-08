@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobRoleParentKey } from "../../lib/names.js";
+import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
 import { JOB_ROLE_MESSAGES, validateJobRole } from "./job-role.validation.js";
 
 describe("validateJobRole", () => {
@@ -21,8 +21,12 @@ describe("validateJobRole", () => {
 });
 
 describe("jobRoleParentKey", () => {
-  it("uses the position when present and the department otherwise", () => {
-    expect(jobRoleParentKey("dept-1", "pos-1")).toBe("position:pos-1");
-    expect(jobRoleParentKey("dept-1", null)).toBe("department:dept-1");
+  it("scopes a live title to its department", () => {
+    expect(jobRoleParentKey("dept-1")).toBe("department:dept-1");
+  });
+
+  it("moves a soft-deleted title out of the department scope so the name frees up", () => {
+    expect(deletedJobRoleParentKey("role-1")).toBe("deleted:role-1");
+    expect(deletedJobRoleParentKey("role-1")).not.toBe(jobRoleParentKey("dept-1"));
   });
 });

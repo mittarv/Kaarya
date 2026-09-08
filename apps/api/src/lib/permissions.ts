@@ -87,8 +87,9 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   },
   {
     slug: MEMBER_ROLE_SLUG,
-    name: "Team member",
-    description: "Access comes from the job role assigned on their profile.",
+    name: "User",
+    description:
+      "Default user role with access to My Space. Access to other modules comes from their job title.",
     isSystem: true,
     permissions: [],
   },

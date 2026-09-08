@@ -192,6 +192,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
       orgName: name,
       inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
       inviteUrl,
+      inviteCode: created.token.slice(-8),
     });
   } catch (error) {
     console.error("[mail] admin invite failed", error);

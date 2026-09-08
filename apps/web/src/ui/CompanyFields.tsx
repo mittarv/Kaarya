@@ -224,7 +224,7 @@ export default function CompanyFields({
         <legend>Location</legend>
         <div className="grid-3">
           <label>
-            <FieldLabel required>Country</FieldLabel>
+            <FieldLabel required={!readOnly}>Country</FieldLabel>
             <Select
               value={countrySelectValue}
               onChange={onCountryChange}
@@ -239,7 +239,7 @@ export default function CompanyFields({
             />
           </label>
           <label>
-            <FieldLabel required={Boolean(value.country)}>Timezone</FieldLabel>
+            <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
             <Select
               value={value.timezone}
               onChange={(next) => set({ timezone: next })}
@@ -273,7 +273,7 @@ export default function CompanyFields({
             />
           </label>
           <label>
-            <FieldLabel required>Address</FieldLabel>
+            <FieldLabel required={!readOnly}>Address</FieldLabel>
             <input
               value={value.addressLine1}
               onChange={(e) => set({ addressLine1: e.target.value })}
@@ -299,7 +299,7 @@ export default function CompanyFields({
         <legend>Financial details</legend>
         <div className="grid-3">
           <label>
-            <FieldLabel required={Boolean(value.country)}>Currency</FieldLabel>
+            <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
             <Select
               value={value.currency}
               onChange={(next) => set({ currency: next })}

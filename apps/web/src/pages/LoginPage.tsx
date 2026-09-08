@@ -161,11 +161,7 @@ export default function LoginPage() {
   const showGoogle = methodsReady && methods?.google;
 
   return (
-    <AuthScreen
-      title="Sign in"
-      subtitle="Welcome back to Mitt Arv HRMS."
-      headerAction={{ hint: "New organization?", label: "Create workspace", to: "/signup" }}
-    >
+    <AuthScreen title="Sign in" subtitle="Welcome back to Mitt Arv HRMS.">
       <form
         className="auth-screen-fields"
         onSubmit={

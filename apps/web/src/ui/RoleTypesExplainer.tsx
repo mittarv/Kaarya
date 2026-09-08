@@ -2,10 +2,10 @@ import { BookOpen } from "lucide-react";
 import { useState } from "react";
 
 type Props = {
-  variant: "access" | "job-roles";
+  variant?: "access" | "job-roles";
 };
 
-export default function RoleTypesExplainer({ variant }: Props) {
+export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <section
@@ -25,27 +25,15 @@ export default function RoleTypesExplainer({ variant }: Props) {
       {open ? (
         <>
           <div className="role-types-grid">
-            <article className="role-types-card">
-              <p className="role-types-label">Job position</p>
-              <strong>Structural slot under a department</strong>
+            <article className="role-types-card is-access">
+              <p className="role-types-label">Job title</p>
+              <strong>Controls what they can open in HRMS</strong>
               <p className="role-types-examples">
-                Examples: Software Engineer, HR Partner, Accountant
+                Examples: Software Engineer, HR Partner, Lead Analyst
               </p>
               <ul>
                 <li>
-                  You create these under <strong>Structure → Job positions</strong>
-                </li>
-                <li>Groups job roles — does not control permissions by itself</li>
-                <li>Create positions first, then add roles under each position</li>
-              </ul>
-            </article>
-            <article className="role-types-card is-access">
-              <p className="role-types-label">Job role</p>
-              <strong>Controls what they can open in HRMS</strong>
-              <p className="role-types-examples">Examples: Senior Engineer, Lead Analyst</p>
-              <ul>
-                <li>
-                  Created under a job position in <strong>Structure → Job roles</strong>
+                  Created under a department in <strong>Structure → Job titles</strong>
                 </li>
                 <li>
                   Set View / Edit permissions under <strong>Administration → Access</strong>
@@ -60,14 +48,13 @@ export default function RoleTypesExplainer({ variant }: Props) {
           {variant === "access" ? (
             <p className="role-types-foot">
               <strong>No separate Employee login role.</strong> Team members get access from their
-              job role. Configure each role below, then assign it on invite.
+              job title. Configure each title below, then assign it on invite.
             </p>
           ) : (
             <p className="role-types-foot">
-              <strong>Where do permissions live?</strong> On the job role, not the job position
-              slot. After creating a role under a position, open{" "}
-              <strong>Administration → Access</strong> to configure what people in that role can
-              open.
+              <strong>Where do permissions live?</strong> On the job title. After creating a title
+              under a department, open <strong>Administration → Access</strong> to configure what
+              people with that title can open.
             </p>
           )}
         </>

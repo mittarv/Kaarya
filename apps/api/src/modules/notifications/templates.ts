@@ -41,17 +41,17 @@ export const mailTemplates = {
     ),
   }),
   adminInvite: (vars: MailVars) => ({
-    subject: `You are invited to administer ${vars.orgName}`,
+    subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an organization admin on MittArv HRMS. Choose your password and brand colors to finish setup.</p>${button(vars.inviteUrl, "Accept invite")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">This link expires in 7 days.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an organization admin on MittArv HRMS. Choose your password and brand colors to finish setup.</p>${button(vars.inviteUrl, "Accept invite")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invite.</p>`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({
-    subject: `Join ${vars.orgName} on MittArv HRMS`,
+    subject: `Join ${vars.orgName} on MittArv HRMS [${vars.inviteCode}]`,
     html: wrap(
       `You're on the team`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Set your password to get started.</p>${button(vars.inviteUrl, "Complete signup")}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Set your password to get started.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. Use the newest email if you receive another invite.</p>`,
     ),
   }),
   adminWelcome: (vars: MailVars) => ({
@@ -59,6 +59,13 @@ export const mailTemplates = {
     html: wrap(
       `Hi ${vars.firstName}`,
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Your admin account is live. You can now onboard employees and configure modules that are enabled for ${vars.orgName}.</p>${button(vars.appUrl, "Go to dashboard")}`,
+    ),
+  }),
+  passwordReset: (vars: MailVars) => ({
+    subject: "Reset your MittArv HRMS password",
+    html: wrap(
+      "Reset your password",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">We received a request to reset the password for <strong style="color:#f8fafc;">${vars.email}</strong>.</p><p style="margin:16px 0 0;line-height:1.6;color:#cbd5e1;">Use the secure link below to choose a new password. This link expires in ${vars.expiresIn} and can be used only once.</p>${button(vars.resetUrl, "Reset password")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">If you did not request this change, you can ignore this email.</p>`,
     ),
   }),
 };

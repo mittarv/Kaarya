@@ -16,8 +16,16 @@ below, and most of them exist because of a specific failure mode.
   `organization_email_settings`). Merging them requires a nullable
   discriminator, and MySQL treats NULLs in a unique index as distinct, which
   would silently allow duplicates. Do not consolidate them.
-- **No `deleted_at` anywhere.** Soft deletes are deliberately not used; see
-  `CONTRIBUTING.md`.
+- **Soft deletes, not hard deletes, for organizational records.** Tables that
+  other records point at (job titles today) carry `is_active`, `deleted_at` and
+  `deleted_by`, and `DELETE` endpoints stamp those columns instead of removing
+  the row. Reads must filter `deletedAt: null`. See `CONTRIBUTING.md` for how
+  uniqueness survives this.
+- **`parentKey` on `hrms_ce_designations` is a uniqueness scope, not a parent
+  reference.** It holds `department:<id>` while a job title is live and
+  `deleted:<id>` once soft deleted. MySQL has no partial indexes, so tombstoning
+  this column is what limits the unique index to live titles while freeing the
+  name for reuse. Do not "simplify" it to `departmentId`.
 - **TypeScript 7.** Do not add tooling that imports the compiler as a library
   (`typescript-eslint`, webpack loaders, ts-morph). There is no stable
   programmatic API until 7.1.

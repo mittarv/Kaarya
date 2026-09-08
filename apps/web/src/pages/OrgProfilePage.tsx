@@ -4,8 +4,11 @@ import { api } from "../lib/api";
 import { readUser, saveSession, getToken } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import { dialCodeForCountry, findCountryOption, withCountryDialCode } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
+import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
 import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
@@ -47,6 +50,26 @@ export default function OrgProfilePage({
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const orgName = readUser()?.memberships?.[0]?.organization.name;
+  const countries = useCountryCatalog();
+  const selectedCountry = findCountryOption(countries, form.country);
+  const phoneDial = dialCodeForCountry(countries, form.country);
+  const phonePlaceholder = phoneDial ? `${phoneDial} 98765 43210` : "+91 98765 43210";
+  const postalLabel = selectedCountry?.postalLabel || "Postal code";
+
+  const onCountryChange = (next: string) => {
+    const previousDial = dialCodeForCountry(countries, form.country);
+    const nextDial = dialCodeForCountry(countries, next);
+    setForm((current) => ({
+      ...current,
+      country: next,
+      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
+      emergencyContactPhone: withCountryDialCode(
+        current.emergencyContactPhone || "",
+        previousDial,
+        nextDial,
+      ),
+    }));
+  };
 
   useEffect(() => {
     if (!photoFile) {
@@ -89,6 +112,25 @@ export default function OrgProfilePage({
 
   const onSave = submitHandler(async () => {
     if (!editing) return;
+    const phoneError = validateMobileNumber(form.phone, countries, form.country);
+    if (phoneError) {
+      showError(phoneError);
+      return;
+    }
+    const emergencyPhoneError = validateMobileNumber(
+      form.emergencyContactPhone,
+      countries,
+      form.country,
+    );
+    if (emergencyPhoneError) {
+      showError(`Contact person's mobile: ${emergencyPhoneError}`);
+      return;
+    }
+    const postalError = validatePostalCode(form.postalCode, countries, form.country);
+    if (postalError) {
+      showError(postalError);
+      return;
+    }
     setSaving(true);
     try {
       const body = await api<{
@@ -251,21 +293,21 @@ export default function OrgProfilePage({
           <div className="profile-identity-fields">
             <div className="grid-2">
               <label>
-                <FieldLabel required>First name</FieldLabel>
+                <FieldLabel required={editing}>First name</FieldLabel>
                 <input
                   value={form.firstName || ""}
                   onChange={(e) => set("firstName", e.target.value)}
                   readOnly={!editing}
-                  required
+                  required={editing}
                 />
               </label>
               <label>
-                <FieldLabel required>Last name</FieldLabel>
+                <FieldLabel required={editing}>Last name</FieldLabel>
                 <input
                   value={form.lastName || ""}
                   onChange={(e) => set("lastName", e.target.value)}
                   readOnly={!editing}
-                  required
+                  required={editing}
                 />
               </label>
             </div>
@@ -283,33 +325,36 @@ export default function OrgProfilePage({
         <div className="profile-details-fields">
         <div className="grid-2">
           <label>
-            <FieldLabel required>Phone</FieldLabel>
+            <FieldLabel required={editing}>Phone</FieldLabel>
             <input
               value={form.phone || ""}
               onChange={(e) => set("phone", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder={phonePlaceholder}
             />
           </label>
           <label>
-            <FieldLabel required>Date of birth</FieldLabel>
+            <FieldLabel required={editing}>Date of birth</FieldLabel>
             <input
               type="date"
               value={form.dateOfBirth || ""}
               onChange={(e) => set("dateOfBirth", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
         </div>
         <div className="grid-2">
           <label>
-            <FieldLabel required>Gender</FieldLabel>
+            <FieldLabel required={editing}>Gender</FieldLabel>
             <Select
               value={form.gender || ""}
               onChange={(next) => set("gender", next)}
               disabled={!editing}
-              required
+              required={editing}
               options={GENDER_OPTIONS}
             />
           </label>
@@ -324,12 +369,12 @@ export default function OrgProfilePage({
           </label>
         </div>
         <label>
-          <FieldLabel required>Address line 1</FieldLabel>
+          <FieldLabel required={editing}>Address line 1</FieldLabel>
           <input
             value={form.addressLine1 || ""}
             onChange={(e) => set("addressLine1", e.target.value)}
             readOnly={!editing}
-            required
+            required={editing}
           />
         </label>
         <label>
@@ -342,12 +387,12 @@ export default function OrgProfilePage({
         </label>
         <div className="grid-2">
           <label>
-            <FieldLabel required>City</FieldLabel>
+            <FieldLabel required={editing}>City</FieldLabel>
             <input
               value={form.city || ""}
               onChange={(e) => set("city", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
             />
           </label>
           <label>
@@ -361,40 +406,48 @@ export default function OrgProfilePage({
         </div>
         <div className="grid-2">
           <label>
-            Postal code
+            {postalLabel}
             <input
               value={form.postalCode || ""}
               onChange={(e) => set("postalCode", e.target.value)}
               readOnly={!editing}
+              placeholder={selectedCountry?.postalHint || postalLabel}
+              inputMode="text"
+              autoComplete="postal-code"
+              pattern={selectedCountry?.postalPattern || undefined}
             />
           </label>
           <label>
-            <FieldLabel required>Country</FieldLabel>
+            <FieldLabel required={editing}>Country</FieldLabel>
             <CountrySelect
               value={form.country || ""}
-              onChange={(next) => set("country", next)}
-              required
+              onChange={onCountryChange}
+              required={editing}
               readOnly={!editing}
             />
           </label>
         </div>
         <div className="profile-emergency-grid">
           <label>
-            <FieldLabel required>Emergency contact</FieldLabel>
+            <FieldLabel required={editing}>Contact person</FieldLabel>
             <input
               value={form.emergencyContactName || ""}
               onChange={(e) => set("emergencyContactName", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
+              placeholder="Name of someone we can call"
             />
           </label>
           <label>
-            <FieldLabel required>Emergency phone</FieldLabel>
+            <FieldLabel required={editing}>Contact person's mobile</FieldLabel>
             <input
               value={form.emergencyContactPhone || ""}
               onChange={(e) => set("emergencyContactPhone", e.target.value)}
               readOnly={!editing}
-              required
+              required={editing}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder={phonePlaceholder}
             />
           </label>
           <label>
@@ -403,6 +456,7 @@ export default function OrgProfilePage({
               value={form.emergencyContactRelation || ""}
               onChange={(e) => set("emergencyContactRelation", e.target.value)}
               readOnly={!editing}
+              placeholder="e.g. Spouse, parent"
             />
           </label>
         </div>
@@ -413,7 +467,7 @@ export default function OrgProfilePage({
               Cancel
             </Button>
             <Button type="submit" disabled={saving} className={saving ? "is-busy" : ""}>
-              {saving ? "Saving…" : "Save profile"}
+              {saving ? "Saving…" : "Save"}
             </Button>
           </div>
         ) : null}
