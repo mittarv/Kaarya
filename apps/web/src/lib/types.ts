@@ -461,11 +461,13 @@ export type Department = {
 export type SalaryGrade = {
   id: string;
   name: string;
-  code: string | null;
+  code: string;
+  rank: number;
   minAmount: number | null;
   maxAmount: number | null;
   currency: string | null;
   description: string | null;
+  status: string;
 };
 
 export type Designation = {
@@ -473,10 +475,8 @@ export type Designation = {
   name: string;
   description?: string | null;
   departmentId?: string | null;
-  salaryGradeId?: string | null;
   isActive?: boolean;
   department?: { id: string; name: string } | null;
-  salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };
 
 export type CompanyAddress = {

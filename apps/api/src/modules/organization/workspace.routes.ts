@@ -21,7 +21,7 @@ import {
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
-import { serializeSalaryGrade } from "./serialize-salary-grade.js";
+import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
 import { syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
 
 const workspaceRouter = Router();
@@ -593,14 +593,68 @@ workspaceRouter.patch("/modules", ...modulesAdmin, async (req: AuthedRequest, re
   });
 });
 
+const normalizeLevelLabel = (value: string) => value.trim().replace(/\s+/g, " ");
+const normalizeLevelKey = (value: string) => normalizeLevelLabel(value).toLowerCase();
+
 const gradeSchema = z.object({
-  name: z.string().trim().min(1),
-  code: optionalText,
-  minAmount: z.number().int().nonnegative().optional().nullable(),
-  maxAmount: z.number().int().nonnegative().optional().nullable(),
-  currency: z.string().trim().max(8).optional().nullable(),
+  name: z.string().trim().min(1).max(191),
+  code: z.string().trim().min(1).max(64),
+  rank: z.number().int().positive(),
   description: optionalText,
 });
+
+const loadLevel = (organizationId: string, id: string) =>
+  prisma.salaryGrade.findFirst({
+    where: { id, organizationId },
+  });
+
+const countActiveLevelDependencies = async (organizationId: string, levelId: string) => {
+  const employees = await prisma.membership.count({
+    where: {
+      organizationId,
+      salaryGradeId: levelId,
+      employmentStatus: { not: "exited" },
+    },
+  });
+  return { employees, total: employees };
+};
+
+const levelConflicts = async (input: {
+  organizationId: string;
+  nameKey?: string;
+  codeKey?: string;
+  rank?: number;
+  active?: boolean;
+  excludeId?: string;
+}) => {
+  const { organizationId, nameKey, codeKey, rank, active = true, excludeId } = input;
+  const exclude = excludeId ? { id: { not: excludeId } } : {};
+  const [nameConflict, codeConflict, rankConflict] = await Promise.all([
+    nameKey
+      ? prisma.salaryGrade.findFirst({
+          where: { organizationId, nameKey, ...exclude },
+          select: { id: true },
+        })
+      : null,
+    codeKey
+      ? prisma.salaryGrade.findFirst({
+          where: { organizationId, codeKey, ...exclude },
+          select: { id: true },
+        })
+      : null,
+    active && rank !== undefined
+      ? prisma.salaryGrade.findFirst({
+          where: { organizationId, sortOrder: rank, status: "active", ...exclude },
+          select: { id: true },
+        })
+      : null,
+  ]);
+  return {
+    nameConflict: Boolean(nameConflict),
+    codeConflict: Boolean(codeConflict),
+    rankConflict: Boolean(rankConflict),
+  };
+};
 
 /**
  * GET /api/org/levels (and /api/org/salary-grades)
@@ -611,14 +665,28 @@ const gradeSchema = z.object({
  * @returns 200 { success: true, data: SalaryGrade[] }
  */
 const getLevels = async (req: AuthedRequest, res: import("express").Response) => {
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const status =
+    typeof req.query.status === "string" && ["active", "inactive", "all"].includes(req.query.status)
+      ? req.query.status
+      : "active";
   const rows = await prisma.salaryGrade.findMany({
-    where: { organizationId: req.organizationId },
+    where: {
+      organizationId: req.organizationId,
+      ...(status === "all" ? {} : { status }),
+      ...(search
+        ? {
+            OR: [{ name: { contains: search } }, { code: { contains: search } }],
+          }
+        : {}),
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
   res.json({ success: true, data: rows.map(serializeSalaryGrade) });
 };
 workspaceRouter.get("/salary-grades", ...structureRead, getLevels);
 workspaceRouter.get("/levels", ...structureRead, getLevels);
+workspaceRouter.get("/job-levels", ...structureRead, getLevels);
 
 /**
  * POST /api/org/levels (and /api/org/salary-grades)
@@ -639,23 +707,67 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
     });
     return;
   }
-  const count = await prisma.salaryGrade.count({ where: { organizationId: req.organizationId } });
-  const row = await prisma.salaryGrade.create({
-    data: {
-      organizationId: req.organizationId!,
-      name: parsed.data.name,
-      code: parsed.data.code || null,
-      minAmount: parsed.data.minAmount ?? null,
-      maxAmount: parsed.data.maxAmount ?? null,
-      currency: parsed.data.currency || null,
-      description: parsed.data.description || null,
-      sortOrder: count,
-    },
+  const name = normalizeLevelLabel(parsed.data.name);
+  const code = parsed.data.code.trim();
+  const description = parsed.data.description ? normalizeLevelLabel(parsed.data.description) : null;
+  const conflicts = await levelConflicts({
+    organizationId: req.organizationId!,
+    nameKey: normalizeLevelKey(name),
+    codeKey: normalizeLevelKey(code),
+    rank: parsed.data.rank,
   });
-  res.status(201).json({ success: true, message: "Level added.", data: serializeSalaryGrade(row) });
+  if (conflicts.nameConflict) {
+    res.status(409).json({ success: false, message: "A job level with this name already exists." });
+    return;
+  }
+  if (conflicts.codeConflict) {
+    res.status(409).json({ success: false, message: "A job level with this code already exists." });
+    return;
+  }
+  if (conflicts.rankConflict) {
+    res.status(409).json({
+      success: false,
+      message: "An active job level with this rank already exists.",
+    });
+    return;
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const row = await tx.salaryGrade.create({
+      data: {
+        organizationId: req.organizationId!,
+        name,
+        nameKey: normalizeLevelKey(name),
+        code,
+        codeKey: normalizeLevelKey(code),
+        minAmount: null,
+        maxAmount: null,
+        currency: null,
+        description,
+        sortOrder: parsed.data.rank,
+        status: "active",
+      },
+    });
+    const serialized = serializeSalaryGrade(row);
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "JOB_LEVEL_CREATED",
+      entityType: "job_level",
+      entityId: row.id,
+      module: "administration",
+      feature: "org_structure",
+      description: `Created job level ${row.name}.`,
+      ...snapshotDiff({}, salaryGradeSnapshot(serialized)),
+    });
+    return serialized;
+  });
+  res.status(201).json({ success: true, message: "Level added.", data: saved });
 };
 workspaceRouter.post("/salary-grades", ...structureAdmin, postLevels);
 workspaceRouter.post("/levels", ...structureAdmin, postLevels);
+workspaceRouter.post("/job-levels", ...structureAdmin, postLevels);
 
 /**
  * PATCH /api/org/levels/:id (and /api/org/salary-grades/:id)
@@ -670,23 +782,93 @@ workspaceRouter.post("/levels", ...structureAdmin, postLevels);
  * @returns 404 Level not found
  */
 const patchLevels = async (req: AuthedRequest, res: import("express").Response) => {
+  const existing = await loadLevel(req.organizationId!, String(req.params.id));
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Level not found." });
+    return;
+  }
+
   const parsed = gradeSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, message: "Invalid level." });
     return;
   }
-  const row = await prisma.salaryGrade.updateMany({
-    where: { id: String(req.params.id), organizationId: req.organizationId },
-    data: parsed.data,
+
+  const name =
+    parsed.data.name === undefined ? existing.name : normalizeLevelLabel(parsed.data.name);
+  const existingCode = existing.code ?? "";
+  const existingStatus =
+    "status" in existing && typeof existing.status === "string" ? existing.status : "active";
+  const code = parsed.data.code === undefined ? existingCode : parsed.data.code.trim();
+  const rank = parsed.data.rank === undefined ? existing.sortOrder : parsed.data.rank;
+  const description =
+    parsed.data.description === undefined
+      ? existing.description
+      : parsed.data.description
+        ? normalizeLevelLabel(parsed.data.description)
+        : null;
+  const conflicts = await levelConflicts({
+    organizationId: req.organizationId!,
+    nameKey: normalizeLevelKey(name),
+    codeKey: normalizeLevelKey(code),
+    rank,
+    active: existingStatus === "active",
+    excludeId: existing.id,
   });
-  if (!row.count) {
-    res.status(404).json({ success: false, message: "Level not found." });
+  if (conflicts.nameConflict) {
+    res.status(409).json({ success: false, message: "A job level with this name already exists." });
     return;
   }
-  res.json({ success: true, message: "Level updated." });
+  if (conflicts.codeConflict) {
+    res.status(409).json({ success: false, message: "A job level with this code already exists." });
+    return;
+  }
+  if (conflicts.rankConflict) {
+    res.status(409).json({
+      success: false,
+      message: "An active job level with this rank already exists.",
+    });
+    return;
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const row = await tx.salaryGrade.update({
+      where: { id: existing.id },
+      data: {
+        name,
+        nameKey: normalizeLevelKey(name),
+        code,
+        codeKey: normalizeLevelKey(code),
+        sortOrder: rank,
+        description,
+      },
+    });
+    const serialized = serializeSalaryGrade(row);
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "JOB_LEVEL_UPDATED",
+      entityType: "job_level",
+      entityId: row.id,
+      module: "administration",
+      feature: "org_structure",
+      description: `Updated job level ${row.name}.`,
+      ...snapshotDiff(
+        salaryGradeSnapshot(serializeSalaryGrade(existing)),
+        salaryGradeSnapshot(serialized),
+      ),
+    });
+    return serialized;
+  });
+  res.json({ success: true, message: "Level updated.", data: saved });
 };
 workspaceRouter.patch("/salary-grades/:id", ...structureAdmin, patchLevels);
 workspaceRouter.patch("/levels/:id", ...structureAdmin, patchLevels);
+workspaceRouter.put("/salary-grades/:id", ...structureAdmin, patchLevels);
+workspaceRouter.put("/levels/:id", ...structureAdmin, patchLevels);
+workspaceRouter.put("/job-levels/:id", ...structureAdmin, patchLevels);
+workspaceRouter.patch("/job-levels/:id", ...structureAdmin, patchLevels);
 
 /**
  * DELETE /api/org/levels/:id (and /api/org/salary-grades/:id)
@@ -698,20 +880,67 @@ workspaceRouter.patch("/levels/:id", ...structureAdmin, patchLevels);
  * @returns 200 { success: true, message: string }
  */
 const deleteLevels = async (req: AuthedRequest, res: import("express").Response) => {
-  await prisma.salaryGrade.deleteMany({
-    where: { id: String(req.params.id), organizationId: req.organizationId },
+  const existing = await loadLevel(req.organizationId!, String(req.params.id));
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Level not found." });
+    return;
+  }
+  const existingStatus =
+    "status" in existing && typeof existing.status === "string" ? existing.status : "active";
+  if (existingStatus !== "active") {
+    res.json({
+      success: true,
+      message: "Level already inactive.",
+      data: serializeSalaryGrade(existing),
+    });
+    return;
+  }
+
+  const dependencies = await countActiveLevelDependencies(req.organizationId!, existing.id);
+  if (dependencies.total > 0) {
+    res.status(409).json({
+      success: false,
+      code: "job_level_in_use",
+      message: "This job level cannot be deactivated because active employees still use it.",
+      dependencies,
+    });
+    return;
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const row = await tx.salaryGrade.update({
+      where: { id: existing.id },
+      data: { status: "inactive" },
+    });
+    const serialized = serializeSalaryGrade(row);
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "JOB_LEVEL_DEACTIVATED",
+      entityType: "job_level",
+      entityId: row.id,
+      module: "administration",
+      feature: "org_structure",
+      description: `Deactivated job level ${row.name}.`,
+      ...snapshotDiff(
+        salaryGradeSnapshot(serializeSalaryGrade(existing)),
+        salaryGradeSnapshot(serialized),
+      ),
+    });
+    return serialized;
   });
-  res.json({ success: true, message: "Level removed." });
+  res.json({ success: true, message: "Level deactivated.", data: saved });
 };
 workspaceRouter.delete("/salary-grades/:id", ...structureAdmin, deleteLevels);
 workspaceRouter.delete("/levels/:id", ...structureAdmin, deleteLevels);
+workspaceRouter.delete("/job-levels/:id", ...structureAdmin, deleteLevels);
 
 workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest, res) => {
   const rows = await prisma.designation.findMany({
     where: { organizationId: req.organizationId, deletedAt: null },
     include: {
       department: { select: { id: true, name: true } },
-      salaryGrade: { select: { id: true, name: true } },
     },
     orderBy: { name: "asc" },
   });

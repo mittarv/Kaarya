@@ -566,7 +566,7 @@ employeesRouter.get(
         orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
       }),
       prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId },
+        where: { organizationId: req.organizationId, status: "active" },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.employeeType.findMany({

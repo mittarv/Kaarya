@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -10,17 +10,15 @@ import LoadingMark from "../ui/LoadingMark";
 type LevelForm = {
   name: string;
   code: string;
+  rank: string;
   description: string;
-  minAmount: string;
-  maxAmount: string;
 };
 
 const emptyForm: LevelForm = {
   name: "",
   code: "",
+  rank: "",
   description: "",
-  minAmount: "",
-  maxAmount: "",
 };
 
 export default function OrgLevelsPage({
@@ -34,6 +32,7 @@ export default function OrgLevelsPage({
   const canManage = permissions.includes("structure.manage");
   const [levels, setLevels] = useState<Level[] | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
   const [modal, setModal] = useState<"create" | Level | null>(null);
   const [form, setForm] = useState<LevelForm>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -42,7 +41,13 @@ export default function OrgLevelsPage({
 
   const load = async () => {
     try {
-      const res = await api<{ success: true; data: Level[] }>("/api/org/salary-grades");
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("search", search.trim());
+      params.set("status", statusFilter);
+      const query = params.toString();
+      const res = await api<{ success: true; data: Level[] }>(
+        `/api/org/salary-grades${query ? `?${query}` : ""}`,
+      );
       setLevels(res.data);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load levels.");
@@ -51,7 +56,7 @@ export default function OrgLevelsPage({
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [search, statusFilter]);
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -61,12 +66,9 @@ export default function OrgLevelsPage({
   const openEdit = (level: Level) => {
     setForm({
       name: level.name,
-      code: level.code || "",
+      code: level.code,
+      rank: String(level.rank),
       description: level.description || "",
-      minAmount:
-        level.minAmount !== null && level.minAmount !== undefined ? String(level.minAmount) : "",
-      maxAmount:
-        level.maxAmount !== null && level.maxAmount !== undefined ? String(level.maxAmount) : "",
     });
     setModal(level);
   };
@@ -78,15 +80,14 @@ export default function OrgLevelsPage({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || !form.code.trim() || !form.rank.trim()) return;
     setSaving(true);
     try {
       const payload = {
         name: form.name.trim(),
-        code: form.code.trim() || null,
+        code: form.code.trim(),
+        rank: Number(form.rank),
         description: form.description.trim() || null,
-        minAmount: form.minAmount ? Number(form.minAmount) : null,
-        maxAmount: form.maxAmount ? Number(form.maxAmount) : null,
       };
 
       if (modal === "create") {
@@ -122,28 +123,18 @@ export default function OrgLevelsPage({
       await api<{ success: true; message: string }>(`/api/org/salary-grades/${removing.id}`, {
         method: "DELETE",
       });
-      showSuccess("Level removed.");
+      showSuccess("Level deactivated.");
       setRemoving(null);
       await load();
       onChanged?.();
     } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Failed to remove level.");
+      showError(err instanceof ApiError ? err.message : "Failed to deactivate level.");
     } finally {
       setRemoveBusy(false);
     }
   };
 
-  const filtered = useMemo(() => {
-    if (!levels) return [];
-    const q = search.trim().toLowerCase();
-    if (!q) return levels;
-    return levels.filter(
-      (lvl) =>
-        lvl.name.toLowerCase().includes(q) ||
-        (lvl.code && lvl.code.toLowerCase().includes(q)) ||
-        (lvl.description && lvl.description.toLowerCase().includes(q)),
-    );
-  }, [levels, search]);
+  const filtered = levels ?? [];
 
   if (levels === null) {
     return <LoadingMark label="Loading levels…" />;
@@ -172,6 +163,14 @@ export default function OrgLevelsPage({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+        >
+          <option value="active">Active levels</option>
+          <option value="inactive">Inactive levels</option>
+          <option value="all">All levels</option>
+        </select>
       </div>
 
       {filtered.length === 0 ? (
@@ -186,38 +185,55 @@ export default function OrgLevelsPage({
           )}
         </div>
       ) : (
-        <div className="struct-grid">
-          {filtered.map((level) => (
-            <div key={level.id} className="card struct-card">
-              <div className="struct-card-head">
-                <div>
-                  <h3 className="struct-card-title">{level.name}</h3>
-                  {level.code && <span className="badge">{level.code}</span>}
-                </div>
-                {canManage && (
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      className="workspace-icon-btn"
-                      title="Edit level"
-                      onClick={() => openEdit(level)}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="workspace-icon-btn"
-                      title="Delete level"
-                      onClick={() => setRemoving(level)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                )}
-              </div>
-              {level.description && <p className="hint mt-2">{level.description}</p>}
-            </div>
-          ))}
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Level</th>
+                <th>Code</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((level) => (
+                <tr key={level.id}>
+                  <td>{level.rank}</td>
+                  <td>
+                    <strong>{level.name}</strong>
+                    {level.description ? <div className="hint">{level.description}</div> : null}
+                  </td>
+                  <td>{level.code}</td>
+                  <td>{level.status === "inactive" ? "Inactive" : "Active"}</td>
+                  <td>
+                    {canManage ? (
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="workspace-icon-btn"
+                          title="Edit level"
+                          onClick={() => openEdit(level)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        {level.status === "active" ? (
+                          <button
+                            type="button"
+                            className="workspace-icon-btn"
+                            title="Deactivate level"
+                            onClick={() => setRemoving(level)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -258,6 +274,19 @@ export default function OrgLevelsPage({
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
                   placeholder="e.g. L3"
+                  required
+                />
+              </label>
+              <label>
+                <FieldLabel required>Rank</FieldLabel>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.rank}
+                  onChange={(e) => setForm({ ...form, rank: e.target.value })}
+                  placeholder="e.g. 3"
+                  required
                 />
               </label>
               <label>
@@ -295,9 +324,9 @@ export default function OrgLevelsPage({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="guide-modal-head">
-              <h2>Delete Level</h2>
+              <h2>Deactivate Level</h2>
             </div>
-            <p>Are you sure you want to delete level &ldquo;{removing.name}&rdquo;?</p>
+            <p>Are you sure you want to deactivate level &ldquo;{removing.name}&rdquo;?</p>
             <div className="row-actions mt-4">
               <Button
                 type="button"
@@ -308,7 +337,7 @@ export default function OrgLevelsPage({
                 Cancel
               </Button>
               <Button type="button" variant="primary" disabled={removeBusy} onClick={handleDelete}>
-                {removeBusy ? "Deleting…" : "Delete level"}
+                {removeBusy ? "Deactivating…" : "Deactivate level"}
               </Button>
             </div>
           </div>

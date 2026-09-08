@@ -8,6 +8,7 @@ export type SalaryGradeRecord = {
   currency: string | null;
   description: string | null;
   sortOrder: number;
+  status?: string;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -19,12 +20,14 @@ export const serializeSalaryGrade = (grade: SalaryGradeRecord) => ({
   id: grade.id,
   organizationId: grade.organizationId,
   name: grade.name,
-  code: grade.code,
+  code: grade.code ?? "",
+  rank: grade.sortOrder,
   minAmount: grade.minAmount,
   maxAmount: grade.maxAmount,
   currency: grade.currency,
   description: grade.description,
   sortOrder: grade.sortOrder,
+  status: grade.status ?? "active",
   createdAt: grade.createdAt.toISOString(),
   updatedAt: grade.updatedAt.toISOString(),
 });
@@ -35,7 +38,10 @@ export const serializeSalaryGrade = (grade: SalaryGradeRecord) => ({
 export const salaryGradeSnapshot = (grade: ReturnType<typeof serializeSalaryGrade>) => ({
   name: grade.name,
   code: grade.code,
+  rank: grade.rank,
+  status: grade.status,
   minAmount: grade.minAmount,
   maxAmount: grade.maxAmount,
   currency: grade.currency,
+  description: grade.description,
 });
