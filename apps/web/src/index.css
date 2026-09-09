@@ -191,7 +191,7 @@ h3 {
   background: color-mix(in srgb, var(--surface) 70%, var(--cream));
   border-radius: 999px;
   padding: 0.4rem 0.8rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -203,7 +203,7 @@ h3 {
 .brand-foot,
 .brand-foot-inline {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.82rem;
 }
 
 .brand-foot {
@@ -385,7 +385,7 @@ h3 {
   place-items: center;
   border-radius: 999px;
   background: color-mix(in srgb, var(--navy) 10%, var(--surface));
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   flex-shrink: 0;
 }
 
@@ -562,7 +562,7 @@ h3 {
   border-radius: 999px;
   border: 1.5px solid color-mix(in srgb, var(--muted) 50%, var(--line));
   background: var(--surface);
-  font-size: 0.58rem;
+  font-size: 0.68rem;
   line-height: 1;
   color: transparent;
 }
@@ -899,7 +899,7 @@ textarea:focus-visible,
 }
 
 .palette-preset-name {
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   font-weight: 700;
 }
 
@@ -987,13 +987,13 @@ label.color-field,
 .color-field-name,
 .color-field > span:first-child {
   min-width: 4.4rem;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text);
 }
 
 .color-field .text-btn {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -1436,7 +1436,7 @@ input.color-hex {
 
 .people-card-email {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5265,7 +5265,7 @@ form .hero-actions {
 
 .setup-checklist-count {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--muted);
 }
@@ -5414,12 +5414,11 @@ form .hero-actions {
   -webkit-appearance: none;
   padding: 0 0.75rem;
   font-size: 0.9rem;
-  text-align: center;
 }
 
 .people-directory-toolbar > .people-filter-control[type="search"]::placeholder {
   font-family: var(--sans);
-  font-size: 1rem;
+  font-size: 0.9rem;
   line-height: 1;
   color: var(--muted);
   opacity: 1;
