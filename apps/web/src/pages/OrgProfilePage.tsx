@@ -33,10 +33,12 @@ export default function OrgProfilePage({
   roleName,
   onUserNameChange,
   onClose,
+  onDirtyChange,
 }: {
   roleName?: string;
   onUserNameChange?: (name: string) => void;
   onClose?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -45,6 +47,7 @@ export default function OrgProfilePage({
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [editing, setEditing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
@@ -203,12 +206,37 @@ export default function OrgProfilePage({
     }
   }, showError);
 
-  const onCancel = () => {
+  const dirty =
+    editing &&
+    (JSON.stringify(form) !== JSON.stringify(snapshot) || Boolean(photoFile) || photoRemoved);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  const discardEdits = () => {
     setForm({ ...snapshot });
     setPhotoFile(null);
     setPhotoRemoved(false);
     setPhotoError("");
     setEditing(false);
+    setConfirmClose(false);
+  };
+
+  const onCancel = () => {
+    discardEdits();
+  };
+
+  const requestClose = () => {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
   };
 
   const shownPhoto = photoRemoved ? null : photoPreview || meta?.avatarUrl || null;
@@ -241,7 +269,7 @@ export default function OrgProfilePage({
               type="button"
               className="workspace-icon-btn profile-modal-close"
               aria-label="Close"
-              onClick={onClose}
+              onClick={requestClose}
             >
               <X size={16} strokeWidth={2.2} />
             </button>
@@ -472,6 +500,37 @@ export default function OrgProfilePage({
           </div>
         ) : null}
       </form>
+
+      {confirmClose ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-discard-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="profile-discard-title">Unsaved changes</h2>
+            </div>
+            <p>You have unsaved profile changes. Are you sure you want to discard them?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setConfirmClose(false)}>
+                Continue Editing
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  discardEdits();
+                  onClose?.();
+                }}
+              >
+                Discard Changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
