@@ -19,7 +19,7 @@ export const webAppOrigin = () => {
 
 export const godPath = (section = "") => {
   const base = "/god";
-  if (!section) return base;
+  if (!section) return `${base}/`;
   return `${base}/${section.replace(/^\/+/, "")}`;
 };
 

@@ -156,7 +156,12 @@ export default function OrgShell({
   );
   const [sessionUser, setSessionUser] = useState(readUser);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
+  const [logoFailed, setLogoFailed] = useState(false);
   const themeResolved = resolvedTheme(themePref);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
 
   const links = useMemo<SidebarLink[]>(() => {
     const fromMySpace: SidebarLink[] = mySpace
@@ -295,8 +300,14 @@ export default function OrgShell({
 
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
-          {logoUrl ? (
-            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" title={orgName} />
+          {logoUrl && !logoFailed ? (
+            <img
+              className="workspace-org-logo is-lead"
+              src={logoUrl}
+              alt=""
+              title={orgName}
+              onError={() => setLogoFailed(true)}
+            />
           ) : (
             <span className="workspace-org-mark" aria-hidden title={orgName}>
               {orgName

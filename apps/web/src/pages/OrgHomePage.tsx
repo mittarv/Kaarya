@@ -85,7 +85,9 @@ export default function OrgHomePage() {
   const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const { showError } = useAppSnackbar();
   const [accessDirty, setAccessDirty] = useState(false);
+  const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
+  const [pendingProfileClose, setPendingProfileClose] = useState(false);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
   const orgId = user?.memberships?.[0]?.organization.id ?? "";
   const showErrorRef = useRef(showError);
@@ -131,13 +133,31 @@ export default function OrgHomePage() {
         setPendingLeave(to);
         return false;
       }
+      if (section === "profile" && profileDirty && to !== location.pathname) {
+        setPendingLeave(to);
+        return false;
+      }
       return true;
     },
-    [accessDirty, location.pathname, section],
+    [accessDirty, location.pathname, profileDirty, section],
   );
 
   const userSlug = orgSlugFromUser(user);
   const navTo = (path: string) => orgPath(slug, path);
+
+  const closeProfileModal = () => {
+    setPendingProfileClose(false);
+    setProfileDirty(false);
+    navigate(navTo(""));
+  };
+
+  const requestCloseProfile = () => {
+    if (profileDirty) {
+      setPendingProfileClose(true);
+      return;
+    }
+    closeProfileModal();
+  };
 
   if (userSlug && slug && userSlug !== slug) {
     return <Navigate to={orgPath(userSlug, rest)} replace />;
@@ -248,14 +268,15 @@ export default function OrgHomePage() {
           role="presentation"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
-              navigate(navTo(""));
+              requestCloseProfile();
             }
           }}
         >
           <OrgProfilePage
             roleName={workspace.access?.roleDetail.name || workspace.role}
             onUserNameChange={setDisplayName}
-            onClose={() => navigate(navTo(""))}
+            onDirtyChange={setProfileDirty}
+            onClose={closeProfileModal}
           />
         </div>
       ) : null}
@@ -355,6 +376,7 @@ export default function OrgHomePage() {
                   const to = pendingLeave;
                   setPendingLeave(null);
                   setAccessDirty(false);
+                  setProfileDirty(false);
                   if (to === "/login" || to === "/") {
                     logout();
                     navigate("/", { replace: true });
@@ -365,6 +387,29 @@ export default function OrgHomePage() {
                   }
                 }}
               >
+                Discard Changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {pendingProfileClose ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-leave-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="profile-leave-title">Unsaved changes</h2>
+            </div>
+            <p>You have unsaved profile changes. Are you sure you want to discard them?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setPendingProfileClose(false)}>
+                Continue Editing
+              </Button>
+              <Button variant="ghost" type="button" onClick={closeProfileModal}>
                 Discard Changes
               </Button>
             </div>

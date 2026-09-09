@@ -20,7 +20,14 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: [".ngrok-free.app", ".ngrok.io", ".ngrok.app"],
     proxy: {
-      "/god": { target: `http://127.0.0.1:${superadminPort}`, changeOrigin: true },
+      "/god": {
+        target: `http://127.0.0.1:${superadminPort}`,
+        changeOrigin: true,
+        // `/god` is a prefix match; do not steal `/god-mode` from the web SPA.
+        bypass(req) {
+          if (req.url?.startsWith("/god-mode")) return req.url;
+        },
+      },
       "/api": { target: `http://localhost:${apiPort}`, changeOrigin: true },
       "/uploads": { target: `http://localhost:${apiPort}`, changeOrigin: true },
     },

@@ -40,7 +40,7 @@ const updateSchema = z.object({
       sensitive: z.boolean(),
       sensitivityLevel: sensitivityLevelSchema,
       maskPattern: maskPatternSchema,
-      maskFirstN: z.number().int().min(1).max(32).optional().nullable(),
+      maskFirstN: z.coerce.number().int().min(1).max(32).optional().nullable(),
       revealRequiresReason: z.boolean(),
     }),
   ),

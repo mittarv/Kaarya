@@ -22,6 +22,7 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [confirmTouched, setConfirmTouched] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [form, setForm] = useState({
@@ -133,8 +134,8 @@ export default function ResetPasswordPage() {
             <FieldLabel required>Confirm new password</FieldLabel>
             <PasswordInput
               id="reset-confirm-password"
-              revealed={showPassword}
-              onRevealedChange={setShowPassword}
+              revealed={showConfirmPassword}
+              onRevealedChange={setShowConfirmPassword}
               value={form.confirmPassword}
               onChange={(event) =>
                 setForm((current) => ({ ...current, confirmPassword: event.target.value }))

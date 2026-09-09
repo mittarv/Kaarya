@@ -188,6 +188,7 @@ export default function OrgCompanyPage({
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [pendingCompanyId, setPendingCompanyId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [orgForm, setOrgForm] = useState<CompanyForm>(() => companyFormFromOrg(organization));
   const [orgBaseline, setOrgBaseline] = useState(() =>
@@ -223,19 +224,23 @@ export default function OrgCompanyPage({
     const rows = Array.isArray(companyBody.data) ? companyBody.data : [];
     setCompanies(rows);
     await loadCountries();
-    try {
-      const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
-        "/api/org/setup-progress",
-      );
-      const entityStep = progressBody.data.steps.find(
-        (step) => step.id === "entity_registered_office",
-      );
-      setEntitySetupGap(
-        entityStep && !entityStep.complete && entityStep.missingFields?.length
-          ? entityStep.missingFields
-          : null,
-      );
-    } catch {
+    if (canEdit) {
+      try {
+        const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
+          "/api/org/setup-progress",
+        );
+        const entityStep = progressBody.data.steps.find(
+          (step) => step.id === "entity_registered_office",
+        );
+        setEntitySetupGap(
+          entityStep && !entityStep.complete && entityStep.missingFields?.length
+            ? entityStep.missingFields
+            : null,
+        );
+      } catch {
+        setEntitySetupGap(null);
+      }
+    } else {
       setEntitySetupGap(null);
     }
     return rows;
@@ -273,6 +278,7 @@ export default function OrgCompanyPage({
       setBaseline(snapshot(next, loadedCountries));
       setFields({});
       setConfirmClose(false);
+      setPendingCompanyId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Company/entity not found.");
     } finally {
@@ -316,6 +322,7 @@ export default function OrgCompanyPage({
       if (event.key === "Escape") {
         event.preventDefault();
         setConfirmClose(false);
+        setPendingCompanyId(null);
       }
     };
 
@@ -338,10 +345,27 @@ export default function OrgCompanyPage({
       return;
     }
     if (dirty) {
+      setPendingCompanyId(null);
       setConfirmClose(true);
       return;
     }
     void openModal(editing, "view");
+  };
+
+  const discardUnsaved = () => {
+    const nextId = pendingCompanyId;
+    setConfirmClose(false);
+    setPendingCompanyId(null);
+    if (nextId) {
+      const next = companies?.find((row) => row.id === nextId);
+      if (next) {
+        void openModal(next, canEdit ? "edit" : "view");
+        return;
+      }
+    }
+    if (editing) {
+      void openModal(editing, "view");
+    }
   };
 
   const onSave = async () => {
@@ -376,16 +400,19 @@ export default function OrgCompanyPage({
       return;
     }
     setSaving(true);
+    const completed: string[] = [];
+    let nextOrgForm = orgForm;
+    let companyBody: { message: string; data: CompanyEntity } | null = null;
     try {
-      let nextOrgForm = orgForm;
       if (orgForm.logoFile) {
         const logoUrl = await uploadOrgLogo(orgForm.logoFile);
         nextOrgForm = { ...orgForm, logoUrl, logoFile: null };
         setOrgForm(nextOrgForm);
-        patchStoredOrg({ logoUrl });
+        completed.push("organization logo");
       }
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
+        completed.push("company logo");
       }
       // Persist entity addresses before org profile sync so registered-office
       // city cannot be wiped if the subsequent profile PATCH is the only write.
@@ -403,15 +430,45 @@ export default function OrgCompanyPage({
           }),
         },
       );
-      const profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
-        method: "PATCH",
-        body: JSON.stringify(companyPayload(nextOrgForm)),
-      });
+      companyBody = { message: body.message, data: body.data };
+      completed.push("company details");
+
+      let profileBody: { data: Organization };
+      try {
+        profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
+          method: "PATCH",
+          body: JSON.stringify(companyPayload(nextOrgForm)),
+        });
+        completed.push("organization profile");
+      } catch (profileErr) {
+        const next = formFromCompany({
+          ...body.data,
+          name: nextOrgForm.legalName.trim() || body.data.name,
+        });
+        setEditing(body.data);
+        setForm(next);
+        setBaseline(snapshot(next, countries));
+        setSameAsRegistered({
+          headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+          corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+        });
+        setFields({});
+        notifyOrgDataChanged();
+        await load();
+        const detail =
+          profileErr instanceof Error ? profileErr.message : "organization profile update failed";
+        showError(
+          `Company details were saved, but the organization profile could not be updated (${detail}). Please try Save again.`,
+        );
+        return;
+      }
+
       onOrganizationChange?.(profileBody.data);
       patchStoredOrg({
         cin: nextOrgForm.cin.trim(),
         legalName: nextOrgForm.legalName.trim(),
         logoUrl: nextOrgForm.logoUrl,
+        name: body.data.name,
       });
       await refreshSession();
 
@@ -438,21 +495,33 @@ export default function OrgCompanyPage({
       notifyOrgDataChanged();
       await load();
     } catch (err) {
+      const savedSoFar = completed.length > 0 ? `Saved so far: ${completed.join(", ")}. ` : "";
+      if (companyBody) {
+        const next = formFromCompany({
+          ...companyBody.data,
+          name: nextOrgForm.legalName.trim() || companyBody.data.name,
+        });
+        setEditing(companyBody.data);
+        setForm(next);
+        setBaseline(snapshot(next, countries));
+      }
       if (err instanceof ApiError) {
         if (err.fields) {
           setFields(err.fields);
         }
         if (err.status === 403) {
-          showError("You do not have permission to update company information.");
+          showError(`${savedSoFar}You do not have permission to update company information.`);
         } else if (err.status >= 500) {
           showError(
-            "Something went wrong while updating the company information. Please try again.",
+            `${savedSoFar}Something went wrong while updating the company information. Please try again.`,
           );
         } else {
-          showError(err.message || "Please correct the highlighted fields.");
+          showError(`${savedSoFar}${err.message || "Please correct the highlighted fields."}`);
         }
       } else {
-        showError("Something went wrong while updating the company information. Please try again.");
+        showError(
+          `${savedSoFar}Something went wrong while updating the company information. Please try again.`,
+        );
       }
     } finally {
       setSaving(false);
@@ -511,7 +580,7 @@ export default function OrgCompanyPage({
           </Button>
         ) : null}
       </div>
-      {entitySetupGap ? (
+      {canEdit && entitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
           <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
           <strong>Registered office</strong> section
@@ -573,6 +642,7 @@ export default function OrgCompanyPage({
                       return;
                     }
                     if (dirty) {
+                      setPendingCompanyId(next.id);
                       setConfirmClose(true);
                       return;
                     }
@@ -696,19 +766,16 @@ export default function OrgCompanyPage({
               You have unsaved changes. Are you sure you want to discard them?
             </h2>
             <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setConfirmClose(false)}>
-                Continue editing
-              </Button>
               <Button
+                variant="ghost"
                 onClick={() => {
                   setConfirmClose(false);
-                  if (editing) {
-                    void openModal(editing, "view");
-                  }
+                  setPendingCompanyId(null);
                 }}
               >
-                Discard changes
+                Continue editing
               </Button>
+              <Button onClick={discardUnsaved}>Discard changes</Button>
             </div>
           </div>
         </div>

@@ -3170,6 +3170,7 @@ textarea[aria-invalid="true"] {
 .workspace-sidebar {
   position: sticky;
   top: 0;
+  display: grid;
   width: var(--workspace-sidebar);
   min-width: var(--workspace-sidebar);
   max-width: var(--workspace-sidebar);
@@ -3180,7 +3181,8 @@ textarea[aria-invalid="true"] {
   border-right: 1px solid var(--line);
   background: var(--surface);
   z-index: 40;
-  overflow: hidden;
+  /* Visible so the collapse control can sit on the divider without clipping. */
+  overflow: visible;
   transition:
     width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
     min-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
@@ -3371,7 +3373,7 @@ textarea[aria-invalid="true"] {
 .workspace-collapse-btn {
   position: absolute;
   top: calc(var(--workspace-chrome-height) / 2);
-  right: 0.35rem;
+  right: -0.7rem;
   z-index: 6;
   display: inline-flex;
   align-items: center;
@@ -3702,8 +3704,11 @@ button.workspace-user:hover,
   }
 
   .workspace.is-sidebar-collapsed .workspace-collapse-btn {
+    top: calc(var(--workspace-chrome-height) / 2);
+    right: -0.7rem;
     width: 1.4rem;
     height: 1.4rem;
+    transform: translateY(-50%);
   }
 
   .workspace.is-sidebar-collapsed .workspace-collapse-btn svg {
@@ -3860,8 +3865,8 @@ button.workspace-user:hover,
 
 .workspace-content .card.profile-settings-form,
 .org-stack .card.profile-settings-form {
-  width: min(42rem, 100%);
-  max-width: 42rem;
+  width: 100%;
+  max-width: none;
 }
 
 form.card:has(.company-fields) {
@@ -4151,7 +4156,8 @@ form.card:has(.company-fields) {
 
 .org-stack:has(.profile-settings-form) {
   gap: 0.75rem;
-  max-width: 42rem;
+  max-width: none;
+  width: 100%;
 }
 
 .company-fields-grid {
@@ -4500,9 +4506,44 @@ form .hero-actions {
 }
 
 .profile-settings-form {
-  width: min(42rem, 100%);
-  max-width: 42rem;
+  display: grid;
+  width: 100%;
+  max-width: none;
+  gap: 0.85rem;
+}
+
+.profile-details-fields {
+  display: grid;
   gap: 0.65rem;
+  min-width: 0;
+}
+
+.profile-emergency-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  min-width: 0;
+}
+
+.profile-emergency-grid > label {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.profile-emergency-grid input {
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-modal-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .profile-settings-form .grid-2,
@@ -4510,16 +4551,26 @@ form .hero-actions {
   gap: 0.55rem 0.75rem;
 }
 
+.profile-settings-form .grid-2 > label,
+.profile-settings-form .grid-3 > label,
+.profile-details-fields > label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
 .profile-settings-form input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
 .profile-settings-form select,
 .profile-settings-form textarea,
 .profile-settings-form .custom-select-trigger {
+  width: 100%;
+  min-width: 0;
   min-height: 2.35rem;
   padding: 0.45rem 0.75rem;
 }
 
 .profile-settings-form .god-section-head {
-  margin-top: 0.15rem;
+  margin-top: 0.35rem;
   margin-bottom: 0;
   gap: 0.1rem;
 }
@@ -4541,6 +4592,12 @@ form .hero-actions {
 
 .profile-settings-form .hint {
   font-size: 0.82rem;
+}
+
+@media (max-width: 720px) {
+  .profile-emergency-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {
@@ -7594,9 +7651,24 @@ html[data-theme="dark"] .palette-preset.is-active {
   min-width: 0;
 }
 
-.profile-modal-head > div {
+.profile-modal-head > div:first-child {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
+}
+
+.profile-route-modal > .org-stack {
+  position: relative;
+}
+
+.profile-route-modal .profile-modal-head-actions {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 2;
+}
+
+.profile-route-modal .profile-modal-head {
+  padding-right: 7.5rem;
 }
 
 .profile-modal-head h1,
@@ -7636,7 +7708,8 @@ html[data-theme="dark"] .palette-preset.is-active {
   background: var(--surface);
 }
 
-.profile-route-modal .profile-settings-form {
+.profile-route-modal .profile-settings-form,
+.profile-route-modal .org-stack .card.profile-settings-form {
   width: 100%;
   max-width: none;
   min-width: 0;
@@ -7659,7 +7732,7 @@ html[data-theme="dark"] .palette-preset.is-active {
 }
 
 .profile-route-modal > .org-stack {
-  width: min(54rem, 100%);
+  width: min(48rem, 100%);
   max-width: 100%;
   min-width: 0;
   max-height: calc(100svh - 2rem);
@@ -7708,8 +7781,11 @@ html[data-theme="dark"] .palette-preset.is-active {
   }
 }
 
-/* Tables must contain their wide data at every viewport width, not only on
-   phones. This prevents a directory table from widening the whole workspace. */
+.sensitivity-preview {
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
 .data-table-wrap,
 .table-wrap,
 .sensitivity-table-wrap,

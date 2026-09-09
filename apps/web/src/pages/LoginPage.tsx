@@ -4,7 +4,7 @@ import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from
 import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { godLoginPath } from "../lib/paths";
+import { godLoginPath, godPath } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
@@ -17,8 +17,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Methods = {
   role: "instance" | "member";
   password: boolean;
-  google: boolean;
   organizationId?: string;
+  google: boolean;
+};
+
+const handoffToGod = (email?: string) => {
+  window.location.assign(godLoginPath(email));
+};
+
+const handoffToGodSession = (token: string, user: Parameters<typeof acceptSession>[1]) => {
+  acceptSession(token, user);
+  window.location.assign(godPath("platform/general"));
 };
 
 export default function LoginPage() {
@@ -63,11 +72,12 @@ export default function LoginPage() {
       setLookupBusy(true);
       setMethods(null);
       setPassword("");
+      setPasswordVisible(false);
       const started = Date.now();
       try {
         const result = await lookupAuthMethods(address);
         if (result.data.role === "instance") {
-          window.location.assign(godLoginPath());
+          handoffToGod(address);
           return false;
         }
         setMethods(result.data);
@@ -94,7 +104,7 @@ export default function LoginPage() {
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      window.location.assign(godLoginPath());
+      handoffToGodSession(result.data.token, result.data.user);
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -103,7 +113,7 @@ export default function LoginPage() {
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
     if (result.data.user.isPlatformSuperadmin) {
-      window.location.assign(godLoginPath());
+      handoffToGodSession(result.data.token, result.data.user);
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
@@ -116,7 +126,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(email);
         if (result.data.role === "instance") {
-          window.location.assign(godLoginPath());
+          handoffToGod(email);
           return;
         }
         setMethods(result.data);
@@ -169,6 +179,8 @@ export default function LoginPage() {
         <label>
           <FieldLabel required>Email</FieldLabel>
           <input
+            id="org-login-email"
+            name="org-login-email"
             type="email"
             placeholder="name@company.com"
             value={email}
@@ -176,10 +188,11 @@ export default function LoginPage() {
               setEmail(e.target.value);
               setMethods(null);
               setPassword("");
+              setPasswordVisible(false);
               setAuthError("");
             }}
             required
-            autoComplete="username"
+            autoComplete="section-org username"
             disabled={lookupBusy}
           />
           {authError && !showPassword ? (
@@ -197,6 +210,8 @@ export default function LoginPage() {
               <label>
                 <FieldLabel required>Password</FieldLabel>
                 <PasswordInput
+                  id="org-login-password"
+                  name="org-login-password"
                   value={password}
                   revealed={passwordVisible}
                   onRevealedChange={setPasswordVisible}
@@ -205,7 +220,7 @@ export default function LoginPage() {
                     setAuthError("");
                   }}
                   required={directLogin || passwordOnly || both}
-                  autoComplete="current-password"
+                  autoComplete="section-org current-password"
                   autoFocus
                 />
                 {authError ? (
@@ -247,6 +262,8 @@ export default function LoginPage() {
                 <label>
                   <FieldLabel required>Password</FieldLabel>
                   <PasswordInput
+                    id="org-login-password"
+                    name="org-login-password"
                     value={password}
                     revealed={passwordVisible}
                     onRevealedChange={setPasswordVisible}
@@ -255,7 +272,7 @@ export default function LoginPage() {
                       setAuthError("");
                     }}
                     required
-                    autoComplete="current-password"
+                    autoComplete="section-org current-password"
                   />
                   {authError ? (
                     <span className="field-error" role="alert">
