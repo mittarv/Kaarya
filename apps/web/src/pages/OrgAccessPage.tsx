@@ -607,8 +607,6 @@ export default function OrgAccessPage({
         </p>
       </header>
 
-      <RoleTypesExplainer variant="access" />
-
       {canManage ? (
         <div className="struct-pane-intro">
           <p>
@@ -616,8 +614,13 @@ export default function OrgAccessPage({
             title here. When you invite someone, pick their job title — that decides what they can
             open.
           </p>
+          <RoleTypesExplainer variant="access" />
         </div>
-      ) : null}
+      ) : (
+        <div className="access-help-row">
+          <RoleTypesExplainer variant="access" />
+        </div>
+      )}
 
       {structureHasItems(structureContext) ? (
         <section className="card access-structure-sync">

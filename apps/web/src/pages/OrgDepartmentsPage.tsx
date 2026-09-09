@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -458,20 +459,24 @@ export default function OrgDepartmentsPage({
       ) : null}
 
       {modal ? (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
+        <div className="guide-overlay" role="presentation">
           <div
             className="guide-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="department-modal-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <div className="guide-modal-head">
               <h2 id="department-modal-title">
                 {modal === "edit" ? "Edit department" : "Create department"}
               </h2>
-              <button type="button" className="text-btn" onClick={closeModal}>
-                Close
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={closeModal}
+              >
+                <X size={16} />
               </button>
             </div>
             <form

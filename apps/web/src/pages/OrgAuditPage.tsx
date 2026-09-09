@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -7,6 +8,15 @@ import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import {
+  formatAuditChange,
+  labelAuditAction,
+  labelAuditEntity,
+  labelAuditFeature,
+  labelAuditField,
+  labelAuditModule,
+  labelAuditStatus,
+} from "../lib/audit-labels";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
@@ -188,7 +198,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               onChange={setModule}
               options={[
                 { value: "", label: "All modules" },
-                ...(options?.modules || []).map((row) => ({ value: row, label: row })),
+                ...(options?.modules || []).map((row) => ({
+                  value: row,
+                  label: labelAuditModule(row),
+                })),
               ]}
             />
           </label>
@@ -199,7 +212,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               onChange={setFeature}
               options={[
                 { value: "", label: "All features" },
-                ...(options?.features || []).map((row) => ({ value: row, label: row })),
+                ...(options?.features || []).map((row) => ({
+                  value: row,
+                  label: labelAuditFeature(row),
+                })),
               ]}
             />
           </label>
@@ -210,7 +226,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               onChange={setAction}
               options={[
                 { value: "", label: "All actions" },
-                ...(options?.actions || []).map((row) => ({ value: row, label: row })),
+                ...(options?.actions || []).map((row) => ({
+                  value: row,
+                  label: labelAuditAction(row),
+                })),
               ]}
             />
           </label>
@@ -221,13 +240,16 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               onChange={setStatus}
               options={[
                 { value: "", label: "All statuses" },
-                ...(options?.statuses || []).map((row) => ({ value: row, label: row })),
+                ...(options?.statuses || []).map((row) => ({
+                  value: row,
+                  label: labelAuditStatus(row),
+                })),
               ]}
             />
           </label>
         </div>
 
-        {loading && !list ? <LoadingMark label="Loading audit events" /> : null}
+        {loading && !list ? <LoadingMark label="Loading activity" /> : null}
         {list && !list.items.length ? <p className="hint">No recent activity.</p> : null}
         {list?.items.length ? (
           <div className="table-wrap">
@@ -236,7 +258,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 <tr>
                   <th>Date & time</th>
                   <th>User</th>
-                  <th>Feature</th>
+                  <th>Area</th>
                   <th>Action</th>
                   <th>Description</th>
                   <th>Status</th>
@@ -251,10 +273,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                       </button>
                     </td>
                     <td>{actorLabel(row.actorName)}</td>
-                    <td>{row.feature}</td>
-                    <td>{row.action}</td>
+                    <td>{labelAuditFeature(row.feature)}</td>
+                    <td>{labelAuditAction(row.action)}</td>
                     <td>{row.description}</td>
-                    <td>{row.status}</td>
+                    <td>{labelAuditStatus(row.status)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -302,7 +324,15 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             onClick={(event) => event.stopPropagation()}
           >
             <div className="guide-modal-head">
-              <h2 id="audit-event-title">Audit event</h2>
+              <h2 id="audit-event-title">Activity details</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setSelected(null)}
+              >
+                <X size={16} />
+              </button>
             </div>
             <dl className="audit-event-meta">
               <div>
@@ -314,26 +344,25 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 <dd>{actorLabel(selected.actorName)}</dd>
               </div>
               <div>
-                <dt>Module / feature</dt>
+                <dt>Area</dt>
                 <dd>
-                  <span>{selected.module}</span>
-                  <small>{selected.feature}</small>
+                  <span>{labelAuditModule(selected.module)}</span>
+                  <small>{labelAuditFeature(selected.feature)}</small>
                 </dd>
               </div>
               <div>
                 <dt>Action</dt>
-                <dd>{selected.action.replace(/_/g, " ")}</dd>
+                <dd>{labelAuditAction(selected.action)}</dd>
               </div>
               <div>
-                <dt>Entity</dt>
+                <dt>Record</dt>
                 <dd>
-                  <span>{selected.entityType}</span>
-                  {selected.entityId ? <small>{selected.entityId}</small> : null}
+                  <span>{labelAuditEntity(selected.entityType)}</span>
                 </dd>
               </div>
               <div>
                 <dt>Status</dt>
-                <dd>{selected.status}</dd>
+                <dd>{labelAuditStatus(selected.status)}</dd>
               </div>
             </dl>
             {selected.description ? (
@@ -343,10 +372,12 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               <ul className="audit-event-changes">
                 {selected.changedFields.map((field) => (
                   <li key={field}>
-                    <strong>{field}</strong>
+                    <strong>{labelAuditField(field)}</strong>
                     <span>
-                      {JSON.stringify(selected.previousValues[field] ?? null)} →{" "}
-                      {JSON.stringify(selected.updatedValues[field] ?? null)}
+                      {formatAuditChange(
+                        selected.previousValues[field],
+                        selected.updatedValues[field],
+                      )}
                     </span>
                   </li>
                 ))}

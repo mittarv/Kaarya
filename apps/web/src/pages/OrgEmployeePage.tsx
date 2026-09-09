@@ -18,6 +18,7 @@ import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import SettingsFold from "../ui/SettingsFold";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 
 type Props = {
@@ -46,6 +47,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
@@ -193,6 +195,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setForm({ ...snapshot });
     setEditing(false);
     setRevealedFields(new Set());
+    setConfirmClose(false);
+  };
+
+  const dirty = editing && JSON.stringify(form) !== JSON.stringify(snapshot);
+
+  const requestClose = () => {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
   };
 
   if (!person) {
@@ -222,7 +238,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         <div>
           <p className="eyebrow">
             {onClose ? (
-              <button type="button" className="text-btn" onClick={onClose}>
+              <button type="button" className="text-btn" onClick={requestClose}>
                 People
               </button>
             ) : (
@@ -250,274 +266,282 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </div>
           </div>
         </div>
-        {onClose ? (
-          <button
-            type="button"
-            className="workspace-icon-btn profile-modal-close"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X size={18} strokeWidth={2.2} aria-hidden />
-          </button>
-        ) : null}
+        <div className="profile-modal-head-actions">
+          {canEdit && !editing ? (
+            <Button type="button" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              className="workspace-icon-btn profile-modal-close"
+              aria-label="Close"
+              onClick={requestClose}
+            >
+              <X size={18} strokeWidth={2.2} aria-hidden />
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
-        <div className="company-profile-head">
-          <div className="god-section-head">
-            <h2>Identity and job</h2>
-            <p className="hint">
-              {pending
-                ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
-                : "Employee ID, name, department, job role, and optional profile details."}
-            </p>
-          </div>
-          {canEdit && !editing ? (
-            <div className="page-header-actions">
-              <Button type="button" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            </div>
-          ) : null}
-        </div>
-        <div className="grid-2">
-          <label>
-            <FieldLabel required={editing}>First name</FieldLabel>
-            <input
-              value={form.firstName}
-              onChange={(e) => set("firstName", e.target.value)}
-              disabled={locked}
-              required={editing}
-            />
-          </label>
-          <label>
-            <FieldLabel required={editing}>Last name</FieldLabel>
-            <input
-              value={form.lastName}
-              onChange={(e) => set("lastName", e.target.value)}
-              disabled={locked}
-              required={editing}
-            />
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            <FieldLabel required={editing}>Employee ID</FieldLabel>
-            <input
-              value={form.employeeNumber}
-              onChange={(e) => set("employeeNumber", e.target.value)}
-              disabled={locked}
-              placeholder="EMP-0001"
-              required={editing}
-            />
-          </label>
-          <label>
-            <FieldLabel required={editing && pending}>Work email</FieldLabel>
-            <input
-              type="email"
-              value={pending ? form.email : person.email}
-              onChange={(e) => set("email", e.target.value)}
-              disabled={locked || !pending}
-              required={editing && pending}
-            />
-          </label>
-        </div>
-        <div className="grid-2">
-          {isAdmin ? (
+        <SettingsFold
+          title="Identity and job"
+          hint={
+            pending
+              ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
+              : "Employee ID, name, department, job role, and optional profile details."
+          }
+          openWhen={editing}
+          nested
+        >
+          <div className="grid-2">
             <label>
-              Access
-              <input value="Admin (full access)" disabled />
+              <FieldLabel required={editing}>First name</FieldLabel>
+              <input
+                value={form.firstName}
+                onChange={(e) => set("firstName", e.target.value)}
+                disabled={locked}
+                required={editing}
+              />
             </label>
-          ) : (
             <label>
-              <FieldLabel required={editing && pending}>Job role</FieldLabel>
+              <FieldLabel required={editing}>Last name</FieldLabel>
+              <input
+                value={form.lastName}
+                onChange={(e) => set("lastName", e.target.value)}
+                disabled={locked}
+                required={editing}
+              />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label>
+              <FieldLabel required={editing}>Employee ID</FieldLabel>
+              <input
+                value={form.employeeNumber}
+                onChange={(e) => set("employeeNumber", e.target.value)}
+                disabled={locked}
+                placeholder="EMP-0001"
+                required={editing}
+              />
+            </label>
+            <label>
+              <FieldLabel required={editing && pending}>Work email</FieldLabel>
+              <input
+                type="email"
+                value={pending ? form.email : person.email}
+                onChange={(e) => set("email", e.target.value)}
+                disabled={locked || !pending}
+                required={editing && pending}
+              />
+            </label>
+          </div>
+          <div className="grid-2">
+            {isAdmin ? (
+              <label>
+                Access
+                <input value="Admin (full access)" disabled />
+              </label>
+            ) : (
+              <label>
+                <FieldLabel required={editing && pending}>Job role</FieldLabel>
+                <Select
+                  value={form.designationId}
+                  onChange={(nextRoleId) => {
+                    const role = options?.designations.find((row) => row.id === nextRoleId);
+                    setForm((prev) => ({
+                      ...prev,
+                      designationId: nextRoleId,
+                      departmentId: role?.departmentId || prev.departmentId,
+                    }));
+                  }}
+                  disabled={locked}
+                  required={editing && pending}
+                  placeholder={pending ? "Select job role" : "Unassigned"}
+                  options={[
+                    { value: "", label: pending ? "Select job role" : "Unassigned" },
+                    ...titleOptions.map((row) => ({
+                      value: row.id,
+                      label: row.department?.name
+                        ? `${row.name} · ${row.department.name}`
+                        : row.name,
+                    })),
+                  ]}
+                />
+              </label>
+            )}
+            <label>
+              <FieldLabel required={editing && pending}>Department</FieldLabel>
               <Select
-                value={form.designationId}
-                onChange={(nextRoleId) => {
-                  const role = options?.designations.find((row) => row.id === nextRoleId);
+                value={form.departmentId}
+                onChange={(departmentId) => {
+                  const current = options?.designations.find(
+                    (row) => row.id === form.designationId,
+                  );
+                  const keep = !current?.departmentId || current.departmentId === departmentId;
                   setForm((prev) => ({
                     ...prev,
-                    designationId: nextRoleId,
-                    departmentId: role?.departmentId || prev.departmentId,
+                    departmentId,
+                    designationId: keep ? prev.designationId : "",
                   }));
                 }}
                 disabled={locked}
                 required={editing && pending}
-                placeholder={pending ? "Select job role" : "Unassigned"}
+                placeholder={pending ? "Select department" : "Unassigned"}
                 options={[
-                  { value: "", label: pending ? "Select job role" : "Unassigned" },
-                  ...titleOptions.map((row) => ({
+                  { value: "", label: pending ? "Select department" : "Unassigned" },
+                  ...(options?.departments || []).map((row) => ({
                     value: row.id,
-                    label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
+                    label: row.name,
                   })),
                 ]}
               />
             </label>
-          )}
-          <label>
-            <FieldLabel required={editing && pending}>Department</FieldLabel>
-            <Select
-              value={form.departmentId}
-              onChange={(departmentId) => {
-                const current = options?.designations.find((row) => row.id === form.designationId);
-                const keep = !current?.departmentId || current.departmentId === departmentId;
-                setForm((prev) => ({
-                  ...prev,
-                  departmentId,
-                  designationId: keep ? prev.designationId : "",
-                }));
-              }}
-              disabled={locked}
-              required={editing && pending}
-              placeholder={pending ? "Select department" : "Unassigned"}
-              options={[
-                { value: "", label: pending ? "Select department" : "Unassigned" },
-                ...(options?.departments || []).map((row) => ({ value: row.id, label: row.name })),
-              ]}
-            />
-          </label>
-        </div>
-        {pending ? null : (
-          <>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="phone"
-                label="Phone"
-                value={form.phone}
-                masked={fieldIsMasked(masked, "phone")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("phone");
-                  set("phone", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("phone", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-              <div />
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="salaryGrade"
-                label="Level"
-                value={
-                  person.salaryGrade?.name ||
-                  options?.salaryGrades?.find((row) => row.id === form.salaryGradeId)?.name ||
-                  "—"
-                }
-                masked={fieldIsMasked(masked, "salaryGrade")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(_value, extra) => {
-                  markRevealed("salaryGrade");
-                  if (extra?.salaryGradeId) {
-                    set("salaryGradeId", extra.salaryGradeId);
-                  }
-                }}
-              >
-                {(current, editable) =>
-                  editable ? (
-                    <Select
-                      value={form.salaryGradeId}
-                      onChange={(next) => set("salaryGradeId", next)}
-                      placeholder="Unassigned"
-                      options={[
-                        { value: "", label: "Unassigned" },
-                        ...(options?.salaryGrades || []).map((row) => ({
-                          value: row.id,
-                          label: row.code ? `${row.name} (${row.code})` : row.name,
-                        })),
-                      ]}
+          </div>
+          {pending ? null : (
+            <>
+              <div className="grid-2">
+                <SensitiveField
+                  fieldKey="phone"
+                  label="Phone"
+                  value={form.phone}
+                  masked={fieldIsMasked(masked, "phone")}
+                  userId={person.id}
+                  canReveal={canReveal}
+                  disabled={locked}
+                  onRevealed={(value) => {
+                    markRevealed("phone");
+                    set("phone", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      value={current}
+                      onChange={(e) => set("phone", e.target.value)}
+                      disabled={!editable}
                     />
-                  ) : (
-                    <input value={current} disabled readOnly />
-                  )
-                }
-              </SensitiveField>
-              <label>
-                Employment type
-                <Select
-                  value={form.employmentType}
-                  onChange={(next) => set("employmentType", next)}
+                  )}
+                </SensitiveField>
+                <div />
+              </div>
+              <div className="grid-2">
+                <SensitiveField
+                  fieldKey="salaryGrade"
+                  label="Level"
+                  value={
+                    person.salaryGrade?.name ||
+                    options?.salaryGrades?.find((row) => row.id === form.salaryGradeId)?.name ||
+                    "—"
+                  }
+                  masked={fieldIsMasked(masked, "salaryGrade")}
+                  userId={person.id}
+                  canReveal={canReveal}
                   disabled={locked}
-                  placeholder="Not set"
-                  options={[
-                    { value: "", label: "Not set" },
-                    ...(options?.employeeTypes?.map((t) => ({
-                      value: t.name,
-                      label: t.name,
-                    })) ?? [
-                      { value: "User", label: "User" },
-                      { value: "Full-time", label: "Full time" },
-                      { value: "Part-time", label: "Part time" },
-                      { value: "Intern", label: "Intern" },
-                      { value: "Contract", label: "Contract" },
-                    ]),
-                  ]}
-                />
-              </label>
-            </div>
-            <div className="grid-2">
+                  onRevealed={(_value, extra) => {
+                    markRevealed("salaryGrade");
+                    if (extra?.salaryGradeId) {
+                      set("salaryGradeId", extra.salaryGradeId);
+                    }
+                  }}
+                >
+                  {(current, editable) =>
+                    editable ? (
+                      <Select
+                        value={form.salaryGradeId}
+                        onChange={(next) => set("salaryGradeId", next)}
+                        placeholder="Unassigned"
+                        options={[
+                          { value: "", label: "Unassigned" },
+                          ...(options?.salaryGrades || []).map((row) => ({
+                            value: row.id,
+                            label: row.code ? `${row.name} (${row.code})` : row.name,
+                          })),
+                        ]}
+                      />
+                    ) : (
+                      <input value={current} disabled readOnly />
+                    )
+                  }
+                </SensitiveField>
+                <label>
+                  Employment type
+                  <Select
+                    value={form.employmentType}
+                    onChange={(next) => set("employmentType", next)}
+                    disabled={locked}
+                    placeholder="Not set"
+                    options={[
+                      { value: "", label: "Not set" },
+                      ...(options?.employeeTypes?.map((t) => ({
+                        value: t.name,
+                        label: t.name,
+                      })) ?? [
+                        { value: "User", label: "User" },
+                        { value: "Full-time", label: "Full time" },
+                        { value: "Part-time", label: "Part time" },
+                        { value: "Intern", label: "Intern" },
+                        { value: "Contract", label: "Contract" },
+                      ]),
+                    ]}
+                  />
+                </label>
+              </div>
+              <div className="grid-2">
+                <label>
+                  Reports to
+                  <Select
+                    value={form.reportsToMembershipId}
+                    onChange={(next) => set("reportsToMembershipId", next)}
+                    disabled={!canEdit}
+                    placeholder="No manager"
+                    options={[
+                      { value: "", label: "No manager" },
+                      ...(options?.managers ?? [])
+                        .filter((row) => row.userId !== person.id)
+                        .map((row) => ({
+                          value: row.membershipId,
+                          label: row.employeeNumber
+                            ? `${row.name} · ${row.employeeNumber}`
+                            : row.name,
+                        })),
+                    ]}
+                  />
+                </label>
+                <label>
+                  Status
+                  <Select
+                    value={form.employmentStatus}
+                    onChange={(next) => set("employmentStatus", next)}
+                    disabled={locked}
+                    options={[
+                      { value: "active", label: "Active" },
+                      { value: "on_leave", label: "On leave" },
+                    ]}
+                  />
+                </label>
+                <label>
+                  Join date
+                  <input
+                    type="date"
+                    value={form.joinedOn}
+                    onChange={(e) => set("joinedOn", e.target.value)}
+                    disabled={locked}
+                  />
+                </label>
+              </div>
               <label>
-                Reports to
-                <Select
-                  value={form.reportsToMembershipId}
-                  onChange={(next) => set("reportsToMembershipId", next)}
-                  disabled={!canEdit}
-                  placeholder="No manager"
-                  options={[
-                    { value: "", label: "No manager" },
-                    ...(options?.managers ?? [])
-                      .filter((row) => row.userId !== person.id)
-                      .map((row) => ({
-                        value: row.membershipId,
-                        label: row.employeeNumber
-                          ? `${row.name} · ${row.employeeNumber}`
-                          : row.name,
-                      })),
-                  ]}
-                />
-              </label>
-              <label>
-                Status
-                <Select
-                  value={form.employmentStatus}
-                  onChange={(next) => set("employmentStatus", next)}
-                  disabled={locked}
-                  options={[
-                    { value: "active", label: "Active" },
-                    { value: "on_leave", label: "On leave" },
-                  ]}
-                />
-              </label>
-              <label>
-                Join date
+                Work location
                 <input
-                  type="date"
-                  value={form.joinedOn}
-                  onChange={(e) => set("joinedOn", e.target.value)}
+                  value={form.workLocation}
+                  onChange={(e) => set("workLocation", e.target.value)}
                   disabled={locked}
                 />
               </label>
-            </div>
-            <label>
-              Work location
-              <input
-                value={form.workLocation}
-                onChange={(e) => set("workLocation", e.target.value)}
-                disabled={locked}
-              />
-            </label>
-          </>
-        )}
+            </>
+          )}
+        </SettingsFold>
         {canEdit && editing ? (
           <div className="hero-actions">
             <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
@@ -533,331 +557,337 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       {!pending ? (
         <>
           <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
-            <div className="god-section-head">
-              <h2>Personal details</h2>
-              <p className="hint">
-                Optional for HR edits. Invitees complete required fields themselves after joining.
-              </p>
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="profile.dateOfBirth"
-                label="Date of birth"
-                value={form.dateOfBirth}
-                masked={fieldIsMasked(masked, "profile.dateOfBirth")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.dateOfBirth");
-                  set("dateOfBirth", dateInputValue(value) || value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    type="date"
-                    value={current}
-                    onChange={(e) => set("dateOfBirth", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-              <label>
-                Gender
-                <Select
-                  value={form.gender}
-                  onChange={(next) => set("gender", next)}
+            <SettingsFold
+              title="Personal details"
+              hint="Optional for HR edits. Invitees complete required fields themselves after joining."
+              openWhen={editing}
+              nested
+            >
+              <div className="grid-2">
+                <SensitiveField
+                  fieldKey="profile.dateOfBirth"
+                  label="Date of birth"
+                  value={form.dateOfBirth}
+                  masked={fieldIsMasked(masked, "profile.dateOfBirth")}
+                  userId={person.id}
+                  canReveal={canReveal}
                   disabled={locked}
-                  placeholder="Not set"
-                  options={[
-                    { value: "", label: "Not set" },
-                    ...GENDER_OPTIONS.filter((row) => row.value),
-                  ]}
-                />
-              </label>
-            </div>
-            <div className="grid-2">
+                  onRevealed={(value) => {
+                    markRevealed("profile.dateOfBirth");
+                    set("dateOfBirth", dateInputValue(value) || value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      type="date"
+                      value={current}
+                      onChange={(e) => set("dateOfBirth", e.target.value)}
+                      disabled={!editable}
+                    />
+                  )}
+                </SensitiveField>
+                <label>
+                  Gender
+                  <Select
+                    value={form.gender}
+                    onChange={(next) => set("gender", next)}
+                    disabled={locked}
+                    placeholder="Not set"
+                    options={[
+                      { value: "", label: "Not set" },
+                      ...GENDER_OPTIONS.filter((row) => row.value),
+                    ]}
+                  />
+                </label>
+              </div>
+              <div className="grid-2">
+                <label>
+                  Nationality
+                  <input
+                    value={form.nationality}
+                    onChange={(e) => set("nationality", e.target.value)}
+                    disabled={locked}
+                  />
+                </label>
+                <label>
+                  Marital status
+                  <Select
+                    value={form.maritalStatus}
+                    onChange={(next) => set("maritalStatus", next)}
+                    disabled={locked}
+                    placeholder="Not set"
+                    options={[
+                      { value: "", label: "Not set" },
+                      { value: "single", label: "Single" },
+                      { value: "married", label: "Married" },
+                      { value: "other", label: "Other" },
+                    ]}
+                  />
+                </label>
+              </div>
+              <div className="grid-2">
+                <SensitiveField
+                  fieldKey="profile.personalEmail"
+                  label="Personal email"
+                  value={form.personalEmail}
+                  masked={fieldIsMasked(masked, "profile.personalEmail")}
+                  userId={person.id}
+                  canReveal={canReveal}
+                  disabled={locked}
+                  onRevealed={(value) => {
+                    markRevealed("profile.personalEmail");
+                    set("personalEmail", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      type="email"
+                      value={current}
+                      onChange={(e) => set("personalEmail", e.target.value)}
+                      disabled={!editable}
+                    />
+                  )}
+                </SensitiveField>
+                <label>
+                  Blood group
+                  <input
+                    value={form.bloodGroup}
+                    onChange={(e) => set("bloodGroup", e.target.value)}
+                    disabled={locked}
+                  />
+                </label>
+              </div>
+              <div className="grid-2">
+                <SensitiveField
+                  fieldKey="profile.emergencyContactName"
+                  label="Contact person"
+                  value={form.emergencyContactName}
+                  masked={fieldIsMasked(masked, "profile.emergencyContactName")}
+                  userId={person.id}
+                  canReveal={canReveal}
+                  disabled={locked}
+                  onRevealed={(value) => {
+                    markRevealed("profile.emergencyContactName");
+                    set("emergencyContactName", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      value={current}
+                      onChange={(e) => set("emergencyContactName", e.target.value)}
+                      disabled={!editable}
+                      placeholder="Name of someone we can call"
+                    />
+                  )}
+                </SensitiveField>
+                <SensitiveField
+                  fieldKey="profile.emergencyContactPhone"
+                  label="Contact person's mobile"
+                  value={form.emergencyContactPhone}
+                  masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
+                  userId={person.id}
+                  canReveal={canReveal}
+                  disabled={locked}
+                  onRevealed={(value) => {
+                    markRevealed("profile.emergencyContactPhone");
+                    set("emergencyContactPhone", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      value={current}
+                      onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                      disabled={!editable}
+                      inputMode="tel"
+                      autoComplete="tel"
+                    />
+                  )}
+                </SensitiveField>
+              </div>
               <label>
-                Nationality
+                Relationship
                 <input
-                  value={form.nationality}
-                  onChange={(e) => set("nationality", e.target.value)}
+                  value={form.emergencyContactRelation}
+                  onChange={(e) => set("emergencyContactRelation", e.target.value)}
                   disabled={locked}
                 />
               </label>
-              <label>
-                Marital status
-                <Select
-                  value={form.maritalStatus}
-                  onChange={(next) => set("maritalStatus", next)}
-                  disabled={locked}
-                  placeholder="Not set"
-                  options={[
-                    { value: "", label: "Not set" },
-                    { value: "single", label: "Single" },
-                    { value: "married", label: "Married" },
-                    { value: "other", label: "Other" },
-                  ]}
-                />
-              </label>
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="profile.personalEmail"
-                label="Personal email"
-                value={form.personalEmail}
-                masked={fieldIsMasked(masked, "profile.personalEmail")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.personalEmail");
-                  set("personalEmail", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    type="email"
-                    value={current}
-                    onChange={(e) => set("personalEmail", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-              <label>
-                Blood group
-                <input
-                  value={form.bloodGroup}
-                  onChange={(e) => set("bloodGroup", e.target.value)}
-                  disabled={locked}
-                />
-              </label>
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="profile.emergencyContactName"
-                label="Contact person"
-                value={form.emergencyContactName}
-                masked={fieldIsMasked(masked, "profile.emergencyContactName")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.emergencyContactName");
-                  set("emergencyContactName", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("emergencyContactName", e.target.value)}
-                    disabled={!editable}
-                    placeholder="Name of someone we can call"
-                  />
-                )}
-              </SensitiveField>
-              <SensitiveField
-                fieldKey="profile.emergencyContactPhone"
-                label="Contact person's mobile"
-                value={form.emergencyContactPhone}
-                masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.emergencyContactPhone");
-                  set("emergencyContactPhone", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                    disabled={!editable}
-                    inputMode="tel"
-                    autoComplete="tel"
-                  />
-                )}
-              </SensitiveField>
-            </div>
-            <label>
-              Relationship
-              <input
-                value={form.emergencyContactRelation}
-                onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                disabled={locked}
-              />
-            </label>
-            <div className="god-section-head">
-              <h3>Financial &amp; identity</h3>
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="profile.bankAccountNumber"
-                label="Bank account number"
-                value={form.bankAccountNumber}
-                masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.bankAccountNumber");
-                  set("bankAccountNumber", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("bankAccountNumber", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-              <SensitiveField
-                fieldKey="profile.governmentId"
-                label="Government ID"
-                value={form.governmentId}
-                masked={fieldIsMasked(masked, "profile.governmentId")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.governmentId");
-                  set("governmentId", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("governmentId", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-            </div>
-            <div className="grid-2">
-              <SensitiveField
-                fieldKey="profile.taxIdentifier"
-                label="Tax identifier"
-                value={form.taxIdentifier}
-                masked={fieldIsMasked(masked, "profile.taxIdentifier")}
-                userId={person.id}
-                canReveal={canReveal}
-                disabled={locked}
-                onRevealed={(value) => {
-                  markRevealed("profile.taxIdentifier");
-                  set("taxIdentifier", value);
-                }}
-              >
-                {(current, editable) => (
-                  <input
-                    value={current}
-                    onChange={(e) => set("taxIdentifier", e.target.value)}
-                    disabled={!editable}
-                  />
-                )}
-              </SensitiveField>
-            </div>
-            {sensitivityPolicies.some((row) => row.custom) ? (
-              <div className="employee-custom-fields">
-                <div className="god-section-head">
-                  <h3>Custom fields</h3>
+              <SettingsFold title="Financial & identity" openWhen={editing} nested>
+                <div className="grid-2">
+                  <SensitiveField
+                    fieldKey="profile.bankAccountNumber"
+                    label="Bank account number"
+                    value={form.bankAccountNumber}
+                    masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.bankAccountNumber");
+                      set("bankAccountNumber", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("bankAccountNumber", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
+                  <SensitiveField
+                    fieldKey="profile.governmentId"
+                    label="Government ID"
+                    value={form.governmentId}
+                    masked={fieldIsMasked(masked, "profile.governmentId")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.governmentId");
+                      set("governmentId", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("governmentId", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
                 </div>
                 <div className="grid-2">
-                  {sensitivityPolicies
-                    .filter((row) => row.custom)
-                    .map((row) => {
-                      const fieldSlug = row.key.replace(/^custom\./, "");
-                      const formKey = `custom:${fieldSlug}`;
-                      return (
-                        <SensitiveField
-                          key={row.key}
-                          fieldKey={row.key}
-                          label={row.label}
-                          value={form[formKey] ?? person.customFields?.[fieldSlug] ?? ""}
-                          masked={fieldIsMasked(masked, row.key)}
-                          userId={person.id}
-                          canReveal={canReveal}
-                          disabled={locked}
-                          onRevealed={(value) => {
-                            markRevealed(row.key);
-                            set(formKey, value);
-                          }}
-                        >
-                          {(current, editable) => (
-                            <input
-                              value={current}
-                              onChange={(e) => set(formKey, e.target.value)}
-                              disabled={!editable}
-                            />
-                          )}
-                        </SensitiveField>
-                      );
-                    })}
+                  <SensitiveField
+                    fieldKey="profile.taxIdentifier"
+                    label="Tax identifier"
+                    value={form.taxIdentifier}
+                    masked={fieldIsMasked(masked, "profile.taxIdentifier")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.taxIdentifier");
+                      set("taxIdentifier", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("taxIdentifier", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
                 </div>
-              </div>
-            ) : null}
-            <SensitiveField
-              fieldKey="profile.addressLine1"
-              label="Address"
-              value={form.addressLine1}
-              masked={fieldIsMasked(masked, "profile.addressLine1")}
-              userId={person.id}
-              canReveal={canReveal}
-              disabled={locked}
-              onRevealed={(value) => {
-                markRevealed("profile.addressLine1");
-                set("addressLine1", value);
-              }}
-            >
-              {(current, editable) => (
-                <input
-                  value={current}
-                  onChange={(e) => set("addressLine1", e.target.value)}
-                  disabled={!editable}
-                />
-              )}
-            </SensitiveField>
-            <label>
-              Address line 2
-              <input
-                value={form.addressLine2}
-                onChange={(e) => set("addressLine2", e.target.value)}
-                disabled={locked}
-              />
-            </label>
-            <div className="grid-2">
-              <label>
-                City
-                <input
-                  value={form.city}
-                  onChange={(e) => set("city", e.target.value)}
+                {sensitivityPolicies.some((row) => row.custom) ? (
+                  <div className="employee-custom-fields">
+                    <div className="god-section-head">
+                      <h3>Custom fields</h3>
+                    </div>
+                    <div className="grid-2">
+                      {sensitivityPolicies
+                        .filter((row) => row.custom)
+                        .map((row) => {
+                          const fieldSlug = row.key.replace(/^custom\./, "");
+                          const formKey = `custom:${fieldSlug}`;
+                          return (
+                            <SensitiveField
+                              key={row.key}
+                              fieldKey={row.key}
+                              label={row.label}
+                              value={form[formKey] ?? person.customFields?.[fieldSlug] ?? ""}
+                              masked={fieldIsMasked(masked, row.key)}
+                              userId={person.id}
+                              canReveal={canReveal}
+                              disabled={locked}
+                              onRevealed={(value) => {
+                                markRevealed(row.key);
+                                set(formKey, value);
+                              }}
+                            >
+                              {(current, editable) => (
+                                <input
+                                  value={current}
+                                  onChange={(e) => set(formKey, e.target.value)}
+                                  disabled={!editable}
+                                />
+                              )}
+                            </SensitiveField>
+                          );
+                        })}
+                    </div>
+                  </div>
+                ) : null}
+              </SettingsFold>
+              <SettingsFold title="Address" openWhen={editing} nested>
+                <SensitiveField
+                  fieldKey="profile.addressLine1"
+                  label="Address"
+                  value={form.addressLine1}
+                  masked={fieldIsMasked(masked, "profile.addressLine1")}
+                  userId={person.id}
+                  canReveal={canReveal}
                   disabled={locked}
-                />
-              </label>
-              <label>
-                State
-                <input
-                  value={form.state}
-                  onChange={(e) => set("state", e.target.value)}
-                  disabled={locked}
-                />
-              </label>
-            </div>
-            <div className="grid-2">
-              <label>
-                Postal code
-                <input
-                  value={form.postalCode}
-                  onChange={(e) => set("postalCode", e.target.value)}
-                  disabled={locked}
-                />
-              </label>
-              <label>
-                Country
-                <CountrySelect value={form.country} onChange={onCountryChange} disabled={locked} />
-              </label>
-            </div>
+                  onRevealed={(value) => {
+                    markRevealed("profile.addressLine1");
+                    set("addressLine1", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      value={current}
+                      onChange={(e) => set("addressLine1", e.target.value)}
+                      disabled={!editable}
+                    />
+                  )}
+                </SensitiveField>
+                <label>
+                  Address line 2
+                  <input
+                    value={form.addressLine2}
+                    onChange={(e) => set("addressLine2", e.target.value)}
+                    disabled={locked}
+                  />
+                </label>
+                <div className="grid-2">
+                  <label>
+                    City
+                    <input
+                      value={form.city}
+                      onChange={(e) => set("city", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    State
+                    <input
+                      value={form.state}
+                      onChange={(e) => set("state", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                </div>
+                <div className="grid-2">
+                  <label>
+                    Postal code
+                    <input
+                      value={form.postalCode}
+                      onChange={(e) => set("postalCode", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    Country
+                    <CountrySelect
+                      value={form.country}
+                      onChange={onCountryChange}
+                      disabled={locked}
+                    />
+                  </label>
+                </div>
+              </SettingsFold>
+            </SettingsFold>
             {canEdit && editing ? (
               <div className="hero-actions">
                 <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
@@ -878,12 +908,45 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               canEdit={canEdit}
               onChanged={(next) => {
                 setPerson(next);
-                setForm(formFrom(next));
+                const nextForm = formFrom(next);
+                setForm(nextForm);
+                setSnapshot(nextForm);
                 setRevealedFields(new Set());
               }}
             />
           ) : null}
         </>
+      ) : null}
+
+      {confirmClose ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="employee-discard-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="employee-discard-title">Unsaved changes</h2>
+            </div>
+            <p>You have unsaved employee changes. Are you sure you want to discard them?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setConfirmClose(false)}>
+                Continue Editing
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  onCancel();
+                  onClose?.();
+                }}
+              >
+                Discard Changes
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

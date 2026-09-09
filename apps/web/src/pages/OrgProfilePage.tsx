@@ -16,6 +16,7 @@ import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import SettingsFold from "../ui/SettingsFold";
 
 type SelfProfile = {
   firstName: string;
@@ -346,149 +347,152 @@ export default function OrgProfilePage({
           </div>
         </div>
 
-        <div className="god-section-head">
-          <h2>Personal details</h2>
-          <p className="hint">Keep these current so HR and emergencies can reach you.</p>
-        </div>
-        <div className="profile-details-fields">
-          <div className="grid-2">
+        <SettingsFold
+          title="Personal details"
+          hint="Keep these current so HR and emergencies can reach you."
+          openWhen={editing || meta?.profileComplete === false}
+          nested
+        >
+          <div className="profile-details-fields">
+            <div className="grid-2">
+              <label>
+                <FieldLabel required={editing}>Phone</FieldLabel>
+                <input
+                  value={form.phone || ""}
+                  onChange={(e) => set("phone", e.target.value)}
+                  readOnly={!editing}
+                  required={editing}
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder={phonePlaceholder}
+                />
+              </label>
+              <label>
+                <FieldLabel required={editing}>Date of birth</FieldLabel>
+                <input
+                  type="date"
+                  value={form.dateOfBirth || ""}
+                  onChange={(e) => set("dateOfBirth", e.target.value)}
+                  readOnly={!editing}
+                  required={editing}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                <FieldLabel required={editing}>Gender</FieldLabel>
+                <Select
+                  value={form.gender || ""}
+                  onChange={(next) => set("gender", next)}
+                  disabled={!editing}
+                  required={editing}
+                  options={GENDER_OPTIONS}
+                />
+              </label>
+              <label>
+                Personal email
+                <input
+                  type="email"
+                  value={form.personalEmail || ""}
+                  onChange={(e) => set("personalEmail", e.target.value)}
+                  readOnly={!editing}
+                />
+              </label>
+            </div>
             <label>
-              <FieldLabel required={editing}>Phone</FieldLabel>
+              <FieldLabel required={editing}>Address line 1</FieldLabel>
               <input
-                value={form.phone || ""}
-                onChange={(e) => set("phone", e.target.value)}
+                value={form.addressLine1 || ""}
+                onChange={(e) => set("addressLine1", e.target.value)}
                 readOnly={!editing}
                 required={editing}
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder={phonePlaceholder}
               />
             </label>
             <label>
-              <FieldLabel required={editing}>Date of birth</FieldLabel>
+              Address line 2
               <input
-                type="date"
-                value={form.dateOfBirth || ""}
-                onChange={(e) => set("dateOfBirth", e.target.value)}
+                value={form.addressLine2 || ""}
+                onChange={(e) => set("addressLine2", e.target.value)}
                 readOnly={!editing}
-                required={editing}
               />
             </label>
+            <div className="grid-2">
+              <label>
+                <FieldLabel required={editing}>City</FieldLabel>
+                <input
+                  value={form.city || ""}
+                  onChange={(e) => set("city", e.target.value)}
+                  readOnly={!editing}
+                  required={editing}
+                />
+              </label>
+              <label>
+                State
+                <input
+                  value={form.state || ""}
+                  onChange={(e) => set("state", e.target.value)}
+                  readOnly={!editing}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                {postalLabel}
+                <input
+                  value={form.postalCode || ""}
+                  onChange={(e) => set("postalCode", e.target.value)}
+                  readOnly={!editing}
+                  placeholder={selectedCountry?.postalHint || postalLabel}
+                  inputMode="text"
+                  autoComplete="postal-code"
+                  pattern={selectedCountry?.postalPattern || undefined}
+                />
+              </label>
+              <label>
+                <FieldLabel required={editing}>Country</FieldLabel>
+                <CountrySelect
+                  value={form.country || ""}
+                  onChange={onCountryChange}
+                  required={editing}
+                  readOnly={!editing}
+                />
+              </label>
+            </div>
+            <div className="profile-emergency-grid">
+              <label>
+                <FieldLabel required={editing}>Contact person</FieldLabel>
+                <input
+                  value={form.emergencyContactName || ""}
+                  onChange={(e) => set("emergencyContactName", e.target.value)}
+                  readOnly={!editing}
+                  required={editing}
+                  placeholder="Name of someone we can call"
+                />
+              </label>
+              <label>
+                <FieldLabel required={editing}>Contact person's mobile</FieldLabel>
+                <input
+                  value={form.emergencyContactPhone || ""}
+                  onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                  readOnly={!editing}
+                  required={editing}
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder={phonePlaceholder}
+                />
+              </label>
+              <label>
+                Relationship
+                <input
+                  value={form.emergencyContactRelation || ""}
+                  onChange={(e) => set("emergencyContactRelation", e.target.value)}
+                  readOnly={!editing}
+                  placeholder="e.g. Spouse, parent"
+                />
+              </label>
+            </div>
           </div>
-          <div className="grid-2">
-            <label>
-              <FieldLabel required={editing}>Gender</FieldLabel>
-              <Select
-                value={form.gender || ""}
-                onChange={(next) => set("gender", next)}
-                disabled={!editing}
-                required={editing}
-                options={GENDER_OPTIONS}
-              />
-            </label>
-            <label>
-              Personal email
-              <input
-                type="email"
-                value={form.personalEmail || ""}
-                onChange={(e) => set("personalEmail", e.target.value)}
-                readOnly={!editing}
-              />
-            </label>
-          </div>
-          <label>
-            <FieldLabel required={editing}>Address line 1</FieldLabel>
-            <input
-              value={form.addressLine1 || ""}
-              onChange={(e) => set("addressLine1", e.target.value)}
-              readOnly={!editing}
-              required={editing}
-            />
-          </label>
-          <label>
-            Address line 2
-            <input
-              value={form.addressLine2 || ""}
-              onChange={(e) => set("addressLine2", e.target.value)}
-              readOnly={!editing}
-            />
-          </label>
-          <div className="grid-2">
-            <label>
-              <FieldLabel required={editing}>City</FieldLabel>
-              <input
-                value={form.city || ""}
-                onChange={(e) => set("city", e.target.value)}
-                readOnly={!editing}
-                required={editing}
-              />
-            </label>
-            <label>
-              State
-              <input
-                value={form.state || ""}
-                onChange={(e) => set("state", e.target.value)}
-                readOnly={!editing}
-              />
-            </label>
-          </div>
-          <div className="grid-2">
-            <label>
-              {postalLabel}
-              <input
-                value={form.postalCode || ""}
-                onChange={(e) => set("postalCode", e.target.value)}
-                readOnly={!editing}
-                placeholder={selectedCountry?.postalHint || postalLabel}
-                inputMode="text"
-                autoComplete="postal-code"
-                pattern={selectedCountry?.postalPattern || undefined}
-              />
-            </label>
-            <label>
-              <FieldLabel required={editing}>Country</FieldLabel>
-              <CountrySelect
-                value={form.country || ""}
-                onChange={onCountryChange}
-                required={editing}
-                readOnly={!editing}
-              />
-            </label>
-          </div>
-          <div className="profile-emergency-grid">
-            <label>
-              <FieldLabel required={editing}>Contact person</FieldLabel>
-              <input
-                value={form.emergencyContactName || ""}
-                onChange={(e) => set("emergencyContactName", e.target.value)}
-                readOnly={!editing}
-                required={editing}
-                placeholder="Name of someone we can call"
-              />
-            </label>
-            <label>
-              <FieldLabel required={editing}>Contact person's mobile</FieldLabel>
-              <input
-                value={form.emergencyContactPhone || ""}
-                onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                readOnly={!editing}
-                required={editing}
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder={phonePlaceholder}
-              />
-            </label>
-            <label>
-              Relationship
-              <input
-                value={form.emergencyContactRelation || ""}
-                onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                readOnly={!editing}
-                placeholder="e.g. Spouse, parent"
-              />
-            </label>
-          </div>
-        </div>
+        </SettingsFold>
         {editing ? (
           <div className="hero-actions">
             <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
