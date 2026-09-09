@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Shield, Plus, Pencil, Trash2, X } from "lucide-react";
+import { Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
@@ -56,6 +56,7 @@ export default function OrgJobRolesPage({
   const [confirmClose, setConfirmClose] = useState(false);
   const [removing, setRemoving] = useState<Designation | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [introOpen, setIntroOpen] = useState(true);
 
   const load = async () => {
     const [optionBody, roleBody] = await Promise.all([
@@ -68,7 +69,7 @@ export default function OrgJobRolesPage({
       const next = { ...current };
       for (const department of optionBody.data.departments) {
         if (next[department.id] === undefined) {
-          next[department.id] = true;
+          next[department.id] = false;
         }
       }
       return next;
@@ -204,54 +205,75 @@ export default function OrgJobRolesPage({
     }
   };
 
-  const roleRow = (role: Designation) => (
-    <li key={role.id} className="struct-child-row">
-      <div className="struct-child-main">
-        <span className="struct-child-name">{role.name}</span>
-      </div>
-      <div className="row-actions">
-        <Link
-          to={orgPath(orgSlug, `access?jobRole=${role.id}`)}
-          className="btn btn-ghost struct-btn-sm"
-          title="Configure access permissions for this title"
-        >
-          <Shield size={14} className="inline mr-1" />
-          Access
-        </Link>
-        {canManage && (
-          <>
-            <button
-              type="button"
-              className="workspace-icon-btn"
-              onClick={() => openEdit(role)}
-              title="Edit job title"
-            >
-              <Pencil size={15} />
-            </button>
-            <button
-              type="button"
-              className="workspace-icon-btn"
-              onClick={() => setRemoving(role)}
-              title="Delete job title"
-            >
-              <Trash2 size={15} />
-            </button>
-          </>
-        )}
-      </div>
-    </li>
-  );
+  const roleRow = (role: Designation) => {
+    const initials = role.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("");
+
+    return (
+      <li key={role.id} className="struct-child-row job-title-row">
+        <div className="struct-child-main job-title-main">
+          <span className="job-title-avatar" aria-hidden>
+            {initials || "JT"}
+          </span>
+          <span className="struct-child-name">{role.name}</span>
+        </div>
+        <div className="row-actions">
+          <Link
+            to={orgPath(orgSlug, `access?jobRole=${role.id}`)}
+            className="btn btn-ghost struct-btn-sm"
+            title="Configure access permissions for this title"
+          >
+            <Shield size={14} aria-hidden />
+            Access
+          </Link>
+          {canManage && (
+            <>
+              <button
+                type="button"
+                className="workspace-icon-btn"
+                onClick={() => openEdit(role)}
+                aria-label={`Edit ${role.name}`}
+              >
+                <Pencil size={15} />
+              </button>
+              <button
+                type="button"
+                className="workspace-icon-btn"
+                onClick={() => setRemoving(role)}
+                aria-label={`Delete ${role.name}`}
+              >
+                <Trash2 size={15} />
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <div className="org-stack">
-      <div className="struct-pane-intro">
-        <p>
-          Job titles belong directly to a department. Access permissions configured for each job
-          title determine what employees holding that title can open and manage in HRMS.
-        </p>
-      </div>
-
-      <RoleTypesExplainer />
+      {introOpen ? (
+        <div className="struct-pane-intro">
+          <p>
+            Job titles belong directly to a department. Access permissions configured for each job
+            title determine what employees holding that title can open and manage in HRMS.
+          </p>
+          <RoleTypesExplainer />
+          <button
+            type="button"
+            className="struct-pane-intro-dismiss"
+            aria-label="Dismiss"
+            onClick={() => setIntroOpen(false)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
 
       {!showGlobalEmpty && (
         <div className="struct-toolbar">
@@ -310,73 +332,79 @@ export default function OrgJobRolesPage({
         options.departments.length > 0 &&
         totalRoles > 0 &&
         (!searching || filtered.length > 0) && (
-          <div className="struct-card-grid">
-            {options.departments
-              .filter((department) => {
-                if (!searching) return true;
-                return filtered.some((role) => role.departmentId === department.id);
-              })
-              .map((department) => {
-                const departmentRoles = filtered.filter(
-                  (role) => role.departmentId === department.id,
-                );
-                const departmentOpen = searching || expandedDepartments[department.id];
+          <>
+            <div className="struct-job-groups">
+              {options.departments
+                .filter((department) => {
+                  if (!searching) return true;
+                  return filtered.some((role) => role.departmentId === department.id);
+                })
+                .map((department) => {
+                  const departmentRoles = filtered.filter(
+                    (role) => role.departmentId === department.id,
+                  );
+                  const departmentOpen = searching || expandedDepartments[department.id];
 
-                return (
-                  <section key={department.id} className="struct-accordion">
-                    <button
-                      type="button"
-                      className="struct-accordion-head"
-                      onClick={() =>
-                        setExpandedDepartments((current) => ({
-                          ...current,
-                          [department.id]: !departmentOpen,
-                        }))
-                      }
-                      aria-expanded={departmentOpen}
-                    >
-                      <strong>{department.name}</strong>
-                      <span>
-                        {departmentOpen ? "Hide" : "Show"} ·{" "}
-                        {departmentRoles.length === 0
-                          ? "No titles"
-                          : `${departmentRoles.length} job title${departmentRoles.length === 1 ? "" : "s"}`}
-                      </span>
-                    </button>
-                    {departmentOpen && (
-                      <div className="struct-accordion-body">
-                        {departmentRoles.length === 0 ? (
-                          <div className="empty-state">
-                            <p>No job titles in this department.</p>
-                            {canManage && (
-                              <Button variant="ghost" onClick={() => openCreate(department.id)}>
-                                Add title to {department.name}
-                              </Button>
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            <ul className="struct-child-list">{departmentRoles.map(roleRow)}</ul>
-                            {canManage && (
-                              <div className="struct-accordion-footer mt-3">
+                  return (
+                    <section key={department.id} className="struct-accordion">
+                      <button
+                        type="button"
+                        className="struct-accordion-head"
+                        onClick={() =>
+                          setExpandedDepartments((current) => ({
+                            ...current,
+                            [department.id]: !departmentOpen,
+                          }))
+                        }
+                        aria-expanded={departmentOpen}
+                        aria-label={`${departmentOpen ? "Collapse" : "Expand"} ${department.name}`}
+                      >
+                        <strong>
+                          {department.name}
+                          <span className="job-role-dept-count">
+                            {departmentRoles.length === 0
+                              ? "No titles"
+                              : `${departmentRoles.length} job title${departmentRoles.length === 1 ? "" : "s"}`}
+                          </span>
+                        </strong>
+                        <ChevronDown
+                          size={16}
+                          aria-hidden
+                          style={{
+                            transform: departmentOpen ? "rotate(180deg)" : undefined,
+                            transition: "transform 0.15s ease",
+                          }}
+                        />
+                      </button>
+                      {departmentOpen && (
+                        <div className="struct-accordion-body">
+                          {departmentRoles.length === 0 ? (
+                            <div className="empty-state">
+                              <p>No job titles in this department.</p>
+                              {canManage && (
                                 <Button variant="ghost" onClick={() => openCreate(department.id)}>
-                                  <Plus size={14} className="inline mr-1" />
                                   Add title to {department.name}
                                 </Button>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-          </div>
+                              )}
+                            </div>
+                          ) : (
+                            <ul className="struct-child-list">{departmentRoles.map(roleRow)}</ul>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+            </div>
+            <p className="struct-job-footer hint">
+              Total: {filtered.length} job title{filtered.length === 1 ? "" : "s"}
+              {searching ? " matching search" : ""}
+            </p>
+          </>
         )}
 
       {modal && (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
+        <div className="guide-overlay" role="presentation">
           <form
             className="guide-modal"
             role="dialog"
@@ -385,13 +413,12 @@ export default function OrgJobRolesPage({
               e.preventDefault();
               void onSave();
             }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="guide-modal-head">
               <h2>{modal.mode === "create" ? "Add Job Title" : "Edit Job Title"}</h2>
               <button
                 type="button"
-                className="workspace-icon-btn"
+                className="guide-modal-close"
                 aria-label="Close"
                 onClick={closeModal}
                 disabled={saving}
@@ -399,7 +426,7 @@ export default function OrgJobRolesPage({
                 <X size={16} />
               </button>
             </div>
-            <fieldset className="grid-stack" disabled={saving}>
+            <fieldset className="grid-stack is-borderless" disabled={saving}>
               {modal.mode === "create" && (
                 <label>
                   <FieldLabel required>Department</FieldLabel>
@@ -444,19 +471,19 @@ export default function OrgJobRolesPage({
       )}
 
       {removing && (
-        <div
-          className="guide-overlay"
-          role="presentation"
-          onClick={() => !removeBusy && setRemoving(null)}
-        >
-          <div
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="guide-overlay" role="presentation">
+          <div className="guide-modal" role="dialog" aria-modal="true">
             <div className="guide-modal-head">
               <h2>Delete Job Title</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => !removeBusy && setRemoving(null)}
+                disabled={removeBusy}
+              >
+                <X size={16} />
+              </button>
             </div>
             <p>Are you sure you want to delete job title &ldquo;{removing.name}&rdquo;?</p>
             <div className="row-actions mt-4">
@@ -477,15 +504,18 @@ export default function OrgJobRolesPage({
       )}
 
       {confirmClose && (
-        <div className="guide-overlay" role="presentation" onClick={() => setConfirmClose(false)}>
-          <div
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="guide-overlay" role="presentation">
+          <div className="guide-modal" role="dialog" aria-modal="true">
             <div className="guide-modal-head">
               <h2>Discard unsaved changes?</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setConfirmClose(false)}
+              >
+                <X size={16} />
+              </button>
             </div>
             <p>You have unsaved edits. Are you sure you want to discard them?</p>
             <div className="row-actions mt-4">

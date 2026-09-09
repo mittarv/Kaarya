@@ -1,0 +1,104 @@
+const titleCase = (value: string) =>
+  value
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const ACTION_LABELS: Record<string, string> = {
+  CREATE: "Created",
+  CREATED: "Created",
+  UPDATE: "Updated",
+  UPDATED: "Updated",
+  DELETE: "Deleted",
+  DELETED: "Deleted",
+  EXPORT: "Exported",
+  INVITE: "Invited",
+  INVITED: "Invited",
+  CONFIGURATION_CHANGE: "Settings changed",
+  JOB_ROLE_CREATED: "Job title created",
+  JOB_ROLE_UPDATED: "Job title updated",
+  JOB_ROLE_DELETED: "Job title deleted",
+  DEPARTMENT_CREATED: "Department created",
+  DEPARTMENT_UPDATED: "Department updated",
+  DEPARTMENT_DELETED: "Department deleted",
+  MEMBERSHIP_UPDATED: "Employee updated",
+  INVITE_CREATED: "Invite sent",
+  INVITE_REVOKED: "Invite cancelled",
+};
+
+const FEATURE_LABELS: Record<string, string> = {
+  company_profile: "Company profile",
+  org_structure: "Organization structure",
+  access_permissions: "Access permissions",
+  audit_trail: "Activity log",
+  employee_records: "People",
+  general: "General",
+};
+
+const MODULE_LABELS: Record<string, string> = {
+  administration: "Administration",
+  operations: "Operations",
+};
+
+const ENTITY_LABELS: Record<string, string> = {
+  company: "Company",
+  department: "Department",
+  job_role: "Job title",
+  job_position: "Job title",
+  access_role: "Access role",
+  audit_settings: "Activity log settings",
+  audit_log: "Activity log",
+  membership: "Employee",
+  invite: "Invite",
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "Name",
+  email: "Email",
+  phone: "Phone",
+  departmentId: "Department",
+  designationId: "Job title",
+  retentionYears: "Retention period",
+  firstName: "First name",
+  lastName: "Last name",
+  employeeNumber: "Employee ID",
+  isActive: "Active",
+};
+
+const formatValue = (value: unknown) => {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+export const labelAuditAction = (action: string) =>
+  ACTION_LABELS[action] || titleCase(action.replace(/_/g, " "));
+
+export const labelAuditFeature = (feature: string) =>
+  FEATURE_LABELS[feature] || titleCase(feature.replace(/_/g, " "));
+
+export const labelAuditModule = (module: string) =>
+  MODULE_LABELS[module] || titleCase(module.replace(/_/g, " "));
+
+export const labelAuditEntity = (entityType: string) =>
+  ENTITY_LABELS[entityType] || titleCase(entityType.replace(/_/g, " "));
+
+export const labelAuditField = (field: string) =>
+  FIELD_LABELS[field] || titleCase(field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " "));
+
+export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/g, " "));
+
+export const formatAuditChange = (previous: unknown, next: unknown) =>
+  `${formatValue(previous)} → ${formatValue(next)}`;

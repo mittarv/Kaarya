@@ -104,8 +104,44 @@ export const humanAuditDescription = (input: {
   if (input.description?.trim()) {
     return input.description.trim();
   }
-  const fields = input.changedFields?.length ? ` (${input.changedFields.join(", ")})` : "";
-  return `${input.action.replaceAll("_", " ").toLowerCase()} ${input.entityType.replaceAll("_", " ")}${fields}`;
+  const entityLabels: Record<string, string> = {
+    company: "company",
+    department: "department",
+    job_role: "job title",
+    job_position: "job title",
+    access_role: "access role",
+    audit_settings: "activity log settings",
+    audit_log: "activity log",
+    membership: "employee",
+    invite: "invite",
+  };
+  const actionLabels: Record<string, string> = {
+    CREATE: "Created",
+    UPDATE: "Updated",
+    DELETE: "Deleted",
+    EXPORT: "Exported",
+    CONFIGURATION_CHANGE: "Updated",
+    JOB_ROLE_CREATED: "Created",
+    JOB_ROLE_UPDATED: "Updated",
+    JOB_ROLE_DELETED: "Deleted",
+    DEPARTMENT_CREATED: "Created",
+    DEPARTMENT_UPDATED: "Updated",
+    DEPARTMENT_DELETED: "Deleted",
+    MEMBERSHIP_UPDATED: "Updated",
+    INVITE_CREATED: "Sent",
+    INVITE_REVOKED: "Cancelled",
+  };
+  const entity = entityLabels[input.entityType] || input.entityType.replaceAll("_", " ");
+  const verb =
+    actionLabels[input.action] ||
+    input.action
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase());
+  const fields = input.changedFields?.length
+    ? ` (${input.changedFields.map((field) => field.replaceAll("_", " ")).join(", ")})`
+    : "";
+  return `${verb} ${entity}${fields}`;
 };
 
 const moduleForEntity = (entityType: string) => {

@@ -220,19 +220,13 @@ export default function OrgEmployeeTypesPage({
       )}
 
       {modal && (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
-          <form
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            onSubmit={handleSave}
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="guide-overlay" role="presentation">
+          <form className="guide-modal" role="dialog" aria-modal="true" onSubmit={handleSave}>
             <div className="guide-modal-head">
               <h2>{modal === "create" ? "Add Employee Type" : "Edit Employee Type"}</h2>
               <button
                 type="button"
-                className="workspace-icon-btn"
+                className="guide-modal-close"
                 aria-label="Close"
                 onClick={closeModal}
                 disabled={saving}

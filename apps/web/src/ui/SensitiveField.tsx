@@ -101,8 +101,7 @@ export default function SensitiveField({
       <button
         type="button"
         className="sensitive-reveal-btn"
-        aria-label="Reveal"
-        title="Reveal"
+        aria-label="Reveal field"
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -120,8 +119,7 @@ export default function SensitiveField({
       <button
         type="button"
         className="sensitive-reveal-btn"
-        aria-label="Hide"
-        title="Hide"
+        aria-label="Hide field"
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();

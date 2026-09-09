@@ -14,6 +14,7 @@ import { MONTHS, type CompanyForm } from "../lib/org";
 import LogoControl from "./LogoControl";
 import FieldLabel from "./FieldLabel";
 import Select from "./Select";
+import SettingsFold from "./SettingsFold";
 
 type Props = {
   value: CompanyForm;
@@ -119,223 +120,231 @@ export default function CompanyFields({
 
   return (
     <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
-      <fieldset className="company-block company-block-with-logo" disabled={readOnly}>
-        <legend>Company details</legend>
-        <aside className="company-logo-col">
-          <LogoControl
-            previewUrl={preview}
-            alt="Organization logo"
-            readOnly={readOnly}
-            caption={requireLogo ? "Organization logo *" : "Organization logo"}
-            emptyLabel="Add"
-            hint=""
-            showUpdateAction={!readOnly}
-            onPicked={(file) => {
-              set({ logoFile: file, logoUrl: null });
-              onError?.("");
-            }}
-            onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
-            onError={(message) => onError?.(message)}
-          />
-        </aside>
-        <div className="grid-2">
-          <label>
-            <span className="field-label">
-              Legal name
-              {requireLegal ? (
-                <span className="req" aria-hidden="true">
-                  *
-                </span>
-              ) : null}
-            </span>
-            <input
-              value={value.legalName}
-              onChange={(e) => set({ legalName: e.target.value })}
-              placeholder="Registered company name"
-              required={!readOnly && requireLegal}
-              aria-required={!readOnly && requireLegal}
+      <SettingsFold title="Company details" nested>
+        <fieldset className="company-block company-block-with-logo" disabled={readOnly}>
+          <legend className="sr-only">Company details</legend>
+          <aside className="company-logo-col">
+            <LogoControl
+              previewUrl={preview}
+              alt="Organization logo"
               readOnly={readOnly}
+              caption={requireLogo ? "Organization logo *" : "Organization logo"}
+              emptyLabel="Add"
+              hint=""
+              showUpdateAction={!readOnly}
+              onPicked={(file) => {
+                set({ logoFile: file, logoUrl: null });
+                onError?.("");
+              }}
+              onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
+              onError={(message) => onError?.(message)}
             />
-          </label>
-          <label>
-            <span className="field-label">
-              {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
-              {requireCin ? (
-                <span className="req" aria-hidden="true">
-                  *
-                </span>
-              ) : null}
-            </span>
-            <input
-              value={value.cin}
-              onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
-              placeholder={
-                isIndiaCountry(value.country)
-                  ? "Corporate Identity Number"
-                  : "Optional registration ID"
-              }
-              required={!readOnly && requireCin}
-              aria-required={!readOnly && requireCin}
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-        <div className="company-details-row">
-          <label>
-            Industry
-            <input
-              value={value.industry}
-              onChange={(e) => set({ industry: e.target.value })}
-              placeholder="Software, healthcare…"
-              readOnly={readOnly}
-            />
-          </label>
-          {detailsExtra}
-        </div>
-      </fieldset>
+          </aside>
+          <div className="grid-2">
+            <label>
+              <span className="field-label">
+                Legal name
+                {requireLegal ? (
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                ) : null}
+              </span>
+              <input
+                value={value.legalName}
+                onChange={(e) => set({ legalName: e.target.value })}
+                placeholder="Registered company name"
+                required={!readOnly && requireLegal}
+                aria-required={!readOnly && requireLegal}
+                readOnly={readOnly}
+              />
+            </label>
+            <label>
+              <span className="field-label">
+                {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
+                {requireCin ? (
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                ) : null}
+              </span>
+              <input
+                value={value.cin}
+                onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
+                placeholder={
+                  isIndiaCountry(value.country)
+                    ? "Corporate Identity Number"
+                    : "Optional registration ID"
+                }
+                required={!readOnly && requireCin}
+                aria-required={!readOnly && requireCin}
+                readOnly={readOnly}
+              />
+            </label>
+          </div>
+          <div className="company-details-row">
+            <label>
+              Industry
+              <input
+                value={value.industry}
+                onChange={(e) => set({ industry: e.target.value })}
+                placeholder="Software, healthcare…"
+                readOnly={readOnly}
+              />
+            </label>
+            {detailsExtra}
+          </div>
+        </fieldset>
+      </SettingsFold>
 
-      <fieldset className="company-block" disabled={readOnly}>
-        <legend>Contact information</legend>
-        <div className="grid-2">
-          <label>
-            Website
-            <input
-              value={value.website}
-              onChange={(e) => set({ website: e.target.value })}
-              placeholder="https://"
-              readOnly={readOnly}
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              value={value.phone}
-              onChange={(e) => set({ phone: e.target.value })}
-              placeholder={phonePlaceholder}
-              inputMode="tel"
-              autoComplete="tel"
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-      </fieldset>
+      <SettingsFold title="Contact information" nested>
+        <fieldset className="company-block" disabled={readOnly}>
+          <legend className="sr-only">Contact information</legend>
+          <div className="grid-2">
+            <label>
+              Website
+              <input
+                value={value.website}
+                onChange={(e) => set({ website: e.target.value })}
+                placeholder="https://"
+                readOnly={readOnly}
+              />
+            </label>
+            <label>
+              Phone
+              <input
+                value={value.phone}
+                onChange={(e) => set({ phone: e.target.value })}
+                placeholder={phonePlaceholder}
+                inputMode="tel"
+                autoComplete="tel"
+                readOnly={readOnly}
+              />
+            </label>
+          </div>
+        </fieldset>
+      </SettingsFold>
 
-      <fieldset className="company-block" disabled={readOnly}>
-        <legend>Location</legend>
-        <div className="grid-3">
-          <label>
-            <FieldLabel required={!readOnly}>Country</FieldLabel>
-            <Select
-              value={countrySelectValue}
-              onChange={onCountryChange}
-              required={!readOnly}
-              disabled={readOnly}
-              placeholder="Select country"
-              options={[
-                { value: "", label: "Select country" },
-                ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
-                ...countries.map((country) => ({ value: country.code, label: country.name })),
-              ]}
-            />
-          </label>
-          <label>
-            <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
-            <Select
-              value={value.timezone}
-              onChange={(next) => set({ timezone: next })}
-              required={!readOnly && Boolean(value.country)}
-              disabled={readOnly}
-              placeholder="Select timezone"
-              options={[
-                { value: "", label: "Select timezone" },
-                ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
-              ]}
-            />
-          </label>
-          <label>
-            City
-            <input
-              value={value.city}
-              onChange={(e) => set({ city: e.target.value })}
-              placeholder="City"
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-        <div className="grid-3">
-          <label>
-            {selectedCountry?.postalLabel || "Postal code"}
-            <input
-              value={value.postalCode}
-              onChange={(e) => set({ postalCode: e.target.value })}
-              placeholder={selectedCountry?.postalHint || "Postal code"}
-              readOnly={readOnly}
-            />
-          </label>
-          <label>
-            <FieldLabel required={!readOnly}>Address</FieldLabel>
-            <input
-              value={value.addressLine1}
-              onChange={(e) => set({ addressLine1: e.target.value })}
-              placeholder="Line 1"
-              required={!readOnly}
-              aria-required={!readOnly}
-              readOnly={readOnly}
-            />
-          </label>
-          <label>
-            Address line 2
-            <input
-              value={value.addressLine2}
-              onChange={(e) => set({ addressLine2: e.target.value })}
-              placeholder="Optional"
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-      </fieldset>
+      <SettingsFold title="Location" nested>
+        <fieldset className="company-block" disabled={readOnly}>
+          <legend className="sr-only">Location</legend>
+          <div className="grid-3">
+            <label>
+              <FieldLabel required={!readOnly}>Country</FieldLabel>
+              <Select
+                value={countrySelectValue}
+                onChange={onCountryChange}
+                required={!readOnly}
+                disabled={readOnly}
+                placeholder="Select country"
+                options={[
+                  { value: "", label: "Select country" },
+                  ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                  ...countries.map((country) => ({ value: country.code, label: country.name })),
+                ]}
+              />
+            </label>
+            <label>
+              <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
+              <Select
+                value={value.timezone}
+                onChange={(next) => set({ timezone: next })}
+                required={!readOnly && Boolean(value.country)}
+                disabled={readOnly}
+                placeholder="Select timezone"
+                options={[
+                  { value: "", label: "Select timezone" },
+                  ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
+                ]}
+              />
+            </label>
+            <label>
+              City
+              <input
+                value={value.city}
+                onChange={(e) => set({ city: e.target.value })}
+                placeholder="City"
+                readOnly={readOnly}
+              />
+            </label>
+          </div>
+          <div className="grid-3">
+            <label>
+              {selectedCountry?.postalLabel || "Postal code"}
+              <input
+                value={value.postalCode}
+                onChange={(e) => set({ postalCode: e.target.value })}
+                placeholder={selectedCountry?.postalHint || "Postal code"}
+                readOnly={readOnly}
+              />
+            </label>
+            <label>
+              <FieldLabel required={!readOnly}>Address</FieldLabel>
+              <input
+                value={value.addressLine1}
+                onChange={(e) => set({ addressLine1: e.target.value })}
+                placeholder="Line 1"
+                required={!readOnly}
+                aria-required={!readOnly}
+                readOnly={readOnly}
+              />
+            </label>
+            <label>
+              Address line 2
+              <input
+                value={value.addressLine2}
+                onChange={(e) => set({ addressLine2: e.target.value })}
+                placeholder="Optional"
+                readOnly={readOnly}
+              />
+            </label>
+          </div>
+        </fieldset>
+      </SettingsFold>
 
-      <fieldset className="company-block" disabled={readOnly}>
-        <legend>Financial details</legend>
-        <div className="grid-3">
-          <label>
-            <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
-            <Select
-              value={value.currency}
-              onChange={(next) => set({ currency: next })}
-              required={!readOnly && Boolean(value.country)}
-              disabled={readOnly}
-              placeholder="Select currency"
-              options={[
-                { value: "", label: "Select currency" },
-                ...currencyOptions.map((code) => ({ value: code, label: code })),
-              ]}
-            />
-          </label>
-          <label>
-            Fiscal year starts
-            <Select
-              value={value.fiscalYearStartMonth}
-              onChange={(next) => set({ fiscalYearStartMonth: next })}
-              disabled={readOnly}
-              placeholder="Not set"
-              options={[
-                { value: "", label: "Not set" },
-                ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
-              ]}
-            />
-          </label>
-          <label>
-            Tax / GST ID
-            <input
-              value={value.taxId}
-              onChange={(e) => set({ taxId: e.target.value })}
-              placeholder="Optional"
-              readOnly={readOnly}
-            />
-          </label>
-        </div>
-      </fieldset>
+      <SettingsFold title="Financial details" nested>
+        <fieldset className="company-block" disabled={readOnly}>
+          <legend className="sr-only">Financial details</legend>
+          <div className="grid-3">
+            <label>
+              <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
+              <Select
+                value={value.currency}
+                onChange={(next) => set({ currency: next })}
+                required={!readOnly && Boolean(value.country)}
+                disabled={readOnly}
+                placeholder="Select currency"
+                options={[
+                  { value: "", label: "Select currency" },
+                  ...currencyOptions.map((code) => ({ value: code, label: code })),
+                ]}
+              />
+            </label>
+            <label>
+              Fiscal year starts
+              <Select
+                value={value.fiscalYearStartMonth}
+                onChange={(next) => set({ fiscalYearStartMonth: next })}
+                disabled={readOnly}
+                placeholder="Not set"
+                options={[
+                  { value: "", label: "Not set" },
+                  ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
+                ]}
+              />
+            </label>
+            <label>
+              Tax / GST ID
+              <input
+                value={value.taxId}
+                onChange={(e) => set({ taxId: e.target.value })}
+                placeholder="Optional"
+                readOnly={readOnly}
+              />
+            </label>
+          </div>
+        </fieldset>
+      </SettingsFold>
     </div>
   );
 }

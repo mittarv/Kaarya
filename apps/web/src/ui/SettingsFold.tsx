@@ -6,13 +6,23 @@ type Props = {
   hint?: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** Nested inside another card — drops outer card chrome. */
+  nested?: boolean;
 };
 
-export default function SettingsFold({ title, hint, children, defaultOpen = false }: Props) {
+export default function SettingsFold({
+  title,
+  hint,
+  children,
+  defaultOpen = false,
+  nested = false,
+}: Props) {
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <section className={`card settings-fold${open ? " is-open" : ""}`}>
+    <section
+      className={`${nested ? "settings-fold settings-fold-nested" : "card settings-fold"}${open ? " is-open" : ""}`}
+    >
       <button
         type="button"
         className="settings-fold-trigger"

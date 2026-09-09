@@ -10,6 +10,7 @@ import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
 import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
+import Callout from "../ui/Callout";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 
@@ -179,16 +180,13 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             </p>
             {workspace.personalProfileComplete === false &&
             workspace.missingProfileFields?.length ? (
-              <p className="overview-myspace-profile">
-                Profile fields still needed:{" "}
-                <span className="setup-missing-analytics">
-                  {workspace.missingProfileFields.join(" · ")}
-                </span>
-                .{" "}
-                <Link className="text-btn" to={orgPath(slug, "profile")}>
-                  Complete on Profile
-                </Link>
-              </p>
+              <Callout
+                tone="info"
+                title="Complete your profile"
+                action={{ label: "Open profile", to: orgPath(slug, "profile") }}
+              >
+                Some required profile fields are still missing.
+              </Callout>
             ) : null}
           </div>
           <div className="overview-myspace-actions">

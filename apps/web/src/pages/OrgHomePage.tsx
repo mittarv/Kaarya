@@ -87,7 +87,6 @@ export default function OrgHomePage() {
   const [accessDirty, setAccessDirty] = useState(false);
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
-  const [pendingProfileClose, setPendingProfileClose] = useState(false);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
   const orgId = user?.memberships?.[0]?.organization.id ?? "";
   const showErrorRef = useRef(showError);
@@ -146,17 +145,8 @@ export default function OrgHomePage() {
   const navTo = (path: string) => orgPath(slug, path);
 
   const closeProfileModal = () => {
-    setPendingProfileClose(false);
     setProfileDirty(false);
     navigate(navTo(""));
-  };
-
-  const requestCloseProfile = () => {
-    if (profileDirty) {
-      setPendingProfileClose(true);
-      return;
-    }
-    closeProfileModal();
   };
 
   if (userSlug && slug && userSlug !== slug) {
@@ -263,15 +253,7 @@ export default function OrgHomePage() {
         <OrgMySpacePage workspace={workspace} />
       ) : null}
       {section === "profile" ? (
-        <div
-          className="profile-route-modal"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              requestCloseProfile();
-            }
-          }}
-        >
+        <div className="profile-route-modal" role="presentation">
           <OrgProfilePage
             roleName={workspace.access?.roleDetail.name || workspace.role}
             onUserNameChange={setDisplayName}
@@ -328,15 +310,7 @@ export default function OrgHomePage() {
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
       {section === "people" && (personId || inviteId) ? (
-        <div
-          className="profile-route-modal employee-route-modal"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              navigate(navTo("people"));
-            }
-          }}
-        >
+        <div className="profile-route-modal employee-route-modal" role="presentation">
           <OrgEmployeePage
             personId={personId}
             inviteId={inviteId}
@@ -387,29 +361,6 @@ export default function OrgHomePage() {
                   }
                 }}
               >
-                Discard Changes
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      {pendingProfileClose ? (
-        <div className="guide-overlay" role="presentation">
-          <div
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-leave-title"
-          >
-            <div className="guide-modal-head">
-              <h2 id="profile-leave-title">Unsaved changes</h2>
-            </div>
-            <p>You have unsaved profile changes. Are you sure you want to discard them?</p>
-            <div className="row-actions">
-              <Button type="button" onClick={() => setPendingProfileClose(false)}>
-                Continue Editing
-              </Button>
-              <Button variant="ghost" type="button" onClick={closeProfileModal}>
                 Discard Changes
               </Button>
             </div>
@@ -600,6 +551,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(1);
   const [roster, setRoster] = useState<"active" | "deactivated">("active");
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
+  const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
 
   const closeInviteModal = () => {
     if (inviting) {
@@ -804,12 +756,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         ) : null}
       </header>
 
-      <div className="struct-pane-intro">
-        <p>
-          Each person belongs to a <strong>department</strong> and a <strong>job title</strong>.
-          What they can open in HRMS comes from that title&apos;s access settings.
-        </p>
-      </div>
+      {peopleIntroOpen ? (
+        <div className="struct-pane-intro">
+          <p>
+            Each person belongs to a <strong>department</strong> and a <strong>job title</strong>.
+            What they can open in HRMS comes from that title&apos;s access settings.
+          </p>
+          <button
+            type="button"
+            className="struct-pane-intro-dismiss"
+            aria-label="Dismiss"
+            onClick={() => setPeopleIntroOpen(false)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
 
       {directoryScope && directoryScope !== "ORGANIZATION" ? (
         <div className="directory-scope-banner" role="status">
