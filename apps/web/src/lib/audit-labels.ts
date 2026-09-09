@@ -5,6 +5,7 @@ const titleCase = (value: string) =>
     .toLowerCase()
     .replace(/\b\w/g, (char) => char.toUpperCase());
 
+/** Minimal action verbs — match API `humanAuditDescription` verbs; entity lives in description. */
 const ACTION_LABELS: Record<string, string> = {
   CREATE: "Created",
   CREATED: "Created",
@@ -15,16 +16,16 @@ const ACTION_LABELS: Record<string, string> = {
   EXPORT: "Exported",
   INVITE: "Invited",
   INVITED: "Invited",
-  CONFIGURATION_CHANGE: "Settings changed",
-  JOB_ROLE_CREATED: "Job title created",
-  JOB_ROLE_UPDATED: "Job title updated",
-  JOB_ROLE_DELETED: "Job title deleted",
-  DEPARTMENT_CREATED: "Department created",
-  DEPARTMENT_UPDATED: "Department updated",
-  DEPARTMENT_DELETED: "Department deleted",
-  MEMBERSHIP_UPDATED: "Employee updated",
-  INVITE_CREATED: "Invite sent",
-  INVITE_REVOKED: "Invite cancelled",
+  CONFIGURATION_CHANGE: "Updated",
+  JOB_ROLE_CREATED: "Created",
+  JOB_ROLE_UPDATED: "Updated",
+  JOB_ROLE_DELETED: "Deleted",
+  DEPARTMENT_CREATED: "Created",
+  DEPARTMENT_UPDATED: "Updated",
+  DEPARTMENT_DELETED: "Deleted",
+  MEMBERSHIP_UPDATED: "Updated",
+  INVITE_CREATED: "Sent",
+  INVITE_REVOKED: "Cancelled",
 };
 
 const FEATURE_LABELS: Record<string, string> = {

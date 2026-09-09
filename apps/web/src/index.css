@@ -5407,6 +5407,14 @@ form .hero-actions {
   justify-content: space-between;
 }
 
+.struct-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
 .struct-toolbar .btn {
   min-height: 2.2rem;
   padding: 0.4rem 0.9rem;

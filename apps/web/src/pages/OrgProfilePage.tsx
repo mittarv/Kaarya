@@ -350,6 +350,7 @@ export default function OrgProfilePage({
         <SettingsFold
           title="Personal details"
           hint="Keep these current so HR and emergencies can reach you."
+          openWhen={editing || meta?.profileComplete === false}
           nested
         >
           <div className="profile-details-fields">

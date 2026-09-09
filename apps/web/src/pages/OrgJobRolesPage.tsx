@@ -263,7 +263,6 @@ export default function OrgJobRolesPage({
             Job titles belong directly to a department. Access permissions configured for each job
             title determine what employees holding that title can open and manage in HRMS.
           </p>
-          <RoleTypesExplainer />
           <button
             type="button"
             className="struct-pane-intro-dismiss"
@@ -285,14 +284,23 @@ export default function OrgJobRolesPage({
               placeholder="Search job titles…"
             />
           </label>
-          {canManage && options && options.departments.length > 0 && (
-            <Button onClick={openCreateFirst}>
-              <Plus size={16} strokeWidth={2.2} aria-hidden />
-              Add job title
-            </Button>
-          )}
+          <div className="struct-toolbar-actions">
+            <RoleTypesExplainer />
+            {canManage && options && options.departments.length > 0 && (
+              <Button onClick={openCreateFirst}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add job title
+              </Button>
+            )}
+          </div>
         </div>
       )}
+
+      {showGlobalEmpty ? (
+        <div className="access-help-row">
+          <RoleTypesExplainer />
+        </div>
+      ) : null}
 
       {!options || !roles ? <LoadingMark label="Loading job titles" /> : null}
 

@@ -47,6 +47,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
@@ -194,6 +195,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setForm({ ...snapshot });
     setEditing(false);
     setRevealedFields(new Set());
+    setConfirmClose(false);
+  };
+
+  const dirty = editing && JSON.stringify(form) !== JSON.stringify(snapshot);
+
+  const requestClose = () => {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
   };
 
   if (!person) {
@@ -223,7 +238,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         <div>
           <p className="eyebrow">
             {onClose ? (
-              <button type="button" className="text-btn" onClick={onClose}>
+              <button type="button" className="text-btn" onClick={requestClose}>
                 People
               </button>
             ) : (
@@ -262,7 +277,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               type="button"
               className="workspace-icon-btn profile-modal-close"
               aria-label="Close"
-              onClick={onClose}
+              onClick={requestClose}
             >
               <X size={18} strokeWidth={2.2} aria-hidden />
             </button>
@@ -278,6 +293,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               ? "Inviter sets name, employee ID, department, and job role. Access comes from that role."
               : "Employee ID, name, department, job role, and optional profile details."
           }
+          openWhen={editing}
           nested
         >
           <div className="grid-2">
@@ -544,6 +560,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <SettingsFold
               title="Personal details"
               hint="Optional for HR edits. Invitees complete required fields themselves after joining."
+              openWhen={editing}
               nested
             >
               <div className="grid-2">
@@ -695,7 +712,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   disabled={locked}
                 />
               </label>
-              <SettingsFold title="Financial & identity" nested>
+              <SettingsFold title="Financial & identity" openWhen={editing} nested>
                 <div className="grid-2">
                   <SensitiveField
                     fieldKey="profile.bankAccountNumber"
@@ -803,7 +820,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   </div>
                 ) : null}
               </SettingsFold>
-              <SettingsFold title="Address" nested>
+              <SettingsFold title="Address" openWhen={editing} nested>
                 <SensitiveField
                   fieldKey="profile.addressLine1"
                   label="Address"
@@ -891,12 +908,45 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               canEdit={canEdit}
               onChanged={(next) => {
                 setPerson(next);
-                setForm(formFrom(next));
+                const nextForm = formFrom(next);
+                setForm(nextForm);
+                setSnapshot(nextForm);
                 setRevealedFields(new Set());
               }}
             />
           ) : null}
         </>
+      ) : null}
+
+      {confirmClose ? (
+        <div className="guide-overlay" role="presentation">
+          <div
+            className="guide-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="employee-discard-title"
+          >
+            <div className="guide-modal-head">
+              <h2 id="employee-discard-title">Unsaved changes</h2>
+            </div>
+            <p>You have unsaved employee changes. Are you sure you want to discard them?</p>
+            <div className="row-actions">
+              <Button type="button" onClick={() => setConfirmClose(false)}>
+                Continue Editing
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  onCancel();
+                  onClose?.();
+                }}
+              >
+                Discard Changes
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

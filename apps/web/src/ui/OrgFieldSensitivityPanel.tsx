@@ -44,6 +44,9 @@ const previewMask = (pattern: string, maskFirstN: number | null | undefined) => 
   return raw;
 };
 
+const FIRST_N_EXAMPLE = previewMask("firstN", 2);
+const SENSITIVITY_HINT = `Sensitive employee fields are masked in People and employee records (not on your own Profile settings). To show the first characters only, set Mask pattern to “First N visible” and set First N — for example First N = 2 turns ${PREVIEW_SAMPLE} into ${FIRST_N_EXAMPLE}. The Phone and Last 4 patterns always keep the last 4 digits.`;
+
 export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boolean }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -175,10 +178,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
   return (
     <>
-      <SettingsFold
-        title="Data sensitivity & masking"
-        hint="Sensitive employee fields are masked in People and employee records (not on your own Profile settings). To show the first characters only, set Mask pattern to “First N visible” and set First N — for example First N = 2 turns 5551234567 into 55********. The Phone and Last 4 patterns always keep the last 4 digits."
-      >
+      <SettingsFold title="Data sensitivity & masking" hint={SENSITIVITY_HINT}>
         <div className="data-table-wrap sensitivity-table-wrap">
           <table className="data-table sensitivity-table">
             <thead>
