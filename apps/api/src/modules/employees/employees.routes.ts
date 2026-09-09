@@ -559,14 +559,13 @@ employeesRouter.get(
           id: true,
           name: true,
           departmentId: true,
-          salaryGradeId: true,
           description: true,
           department: { select: { id: true, name: true } },
         },
         orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
       }),
       prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId },
+        where: { organizationId: req.organizationId, status: "active" },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.employeeType.findMany({
@@ -714,6 +713,16 @@ employeesRouter.post(
       return;
     }
 
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
+      departmentId,
+      designationId,
+      salaryGradeId: parsed.data.salaryGradeId,
+    });
+    if (!structure.ok) {
+      res.status(400).json({ success: false, message: structure.message });
+      return;
+    }
+
     const draft: InviteDraft = {
       firstName: parsed.data.firstName.trim(),
       lastName: parsed.data.lastName.trim(),
@@ -721,7 +730,7 @@ employeesRouter.post(
       departmentId,
       designationId,
       employmentType: parsed.data.employmentType?.trim() || "User",
-      salaryGradeId: parsed.data.salaryGradeId?.trim() || null,
+      salaryGradeId: structure.salaryGradeId ?? null,
     };
 
     const token = createInviteToken();

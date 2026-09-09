@@ -55,6 +55,12 @@ export const resolveOrgStructureIds = async (
   if (salaryGradeId && !salaryGrade) {
     return { ok: false as const, message: "That salary level is not in this organization." };
   }
+  if (salaryGrade && "status" in salaryGrade && salaryGrade.status !== "active") {
+    return {
+      ok: false as const,
+      message: "That job level is inactive, so it cannot be assigned.",
+    };
+  }
   return {
     ok: true as const,
     departmentId: departmentId ?? designation?.departmentId ?? null,
