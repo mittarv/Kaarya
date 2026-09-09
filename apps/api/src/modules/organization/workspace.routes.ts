@@ -609,41 +609,62 @@ const loadLevel = (organizationId: string, id: string) =>
   });
 
 const countActiveLevelDependencies = async (organizationId: string, levelId: string) => {
-  const employees = await prisma.membership.count({
-    where: {
-      organizationId,
-      salaryGradeId: levelId,
-      employmentStatus: { not: "exited" },
-    },
-  });
-  return { employees, total: employees };
+  const [employees, openInvites] = await Promise.all([
+    prisma.membership.count({
+      where: {
+        organizationId,
+        salaryGradeId: levelId,
+        employmentStatus: { not: "exited" },
+      },
+    }),
+    prisma.invite.findMany({
+      where: {
+        organizationId,
+        acceptedAt: null,
+        kind: "EMPLOYEE",
+      },
+      select: { draft: true },
+    }),
+  ]);
+  const pendingInvites = openInvites.filter((invite) => {
+    if (!invite.draft || typeof invite.draft !== "object" || Array.isArray(invite.draft)) {
+      return false;
+    }
+    return (invite.draft as { salaryGradeId?: unknown }).salaryGradeId === levelId;
+  }).length;
+  return { employees, pendingInvites, total: employees + pendingInvites };
 };
 
-const levelConflicts = async (input: {
-  organizationId: string;
-  nameKey?: string;
-  codeKey?: string;
-  rank?: number;
-  active?: boolean;
-  excludeId?: string;
-}) => {
+type LevelDb = Prisma.TransactionClient | typeof prisma;
+
+const levelConflicts = async (
+  db: LevelDb,
+  input: {
+    organizationId: string;
+    nameKey?: string;
+    codeKey?: string;
+    rank?: number;
+    active?: boolean;
+    excludeId?: string;
+  },
+) => {
   const { organizationId, nameKey, codeKey, rank, active = true, excludeId } = input;
   const exclude = excludeId ? { id: { not: excludeId } } : {};
   const [nameConflict, codeConflict, rankConflict] = await Promise.all([
     nameKey
-      ? prisma.salaryGrade.findFirst({
+      ? db.salaryGrade.findFirst({
           where: { organizationId, nameKey, ...exclude },
           select: { id: true },
         })
       : null,
     codeKey
-      ? prisma.salaryGrade.findFirst({
+      ? db.salaryGrade.findFirst({
           where: { organizationId, codeKey, ...exclude },
           select: { id: true },
         })
       : null,
     active && rank !== undefined
-      ? prisma.salaryGrade.findFirst({
+      ? db.salaryGrade.findFirst({
           where: { organizationId, sortOrder: rank, status: "active", ...exclude },
           select: { id: true },
         })
@@ -710,36 +731,26 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
   const name = normalizeLevelLabel(parsed.data.name);
   const code = parsed.data.code.trim();
   const description = parsed.data.description ? normalizeLevelLabel(parsed.data.description) : null;
-  const conflicts = await levelConflicts({
-    organizationId: req.organizationId!,
-    nameKey: normalizeLevelKey(name),
-    codeKey: normalizeLevelKey(code),
-    rank: parsed.data.rank,
-  });
-  if (conflicts.nameConflict) {
-    res.status(409).json({ success: false, message: "A job level with this name already exists." });
-    return;
-  }
-  if (conflicts.codeConflict) {
-    res.status(409).json({ success: false, message: "A job level with this code already exists." });
-    return;
-  }
-  if (conflicts.rankConflict) {
-    res.status(409).json({
-      success: false,
-      message: "An active job level with this rank already exists.",
-    });
-    return;
-  }
+  const nameKey = normalizeLevelKey(name);
+  const codeKey = normalizeLevelKey(code);
 
   const saved = await prisma.$transaction(async (tx) => {
+    const conflicts = await levelConflicts(tx, {
+      organizationId: req.organizationId!,
+      nameKey,
+      codeKey,
+      rank: parsed.data.rank,
+    });
+    if (conflicts.nameConflict || conflicts.codeConflict || conflicts.rankConflict) {
+      return { ok: false as const, conflicts };
+    }
     const row = await tx.salaryGrade.create({
       data: {
         organizationId: req.organizationId!,
         name,
-        nameKey: normalizeLevelKey(name),
+        nameKey,
         code,
-        codeKey: normalizeLevelKey(code),
+        codeKey,
         minAmount: null,
         maxAmount: null,
         currency: null,
@@ -761,9 +772,28 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
       description: `Created job level ${row.name}.`,
       ...snapshotDiff({}, salaryGradeSnapshot(serialized)),
     });
-    return serialized;
+    return { ok: true as const, data: serialized };
   });
-  res.status(201).json({ success: true, message: "Level added.", data: saved });
+  if (!saved.ok) {
+    if (saved.conflicts.nameConflict) {
+      res
+        .status(409)
+        .json({ success: false, message: "A job level with this name already exists." });
+      return;
+    }
+    if (saved.conflicts.codeConflict) {
+      res
+        .status(409)
+        .json({ success: false, message: "A job level with this code already exists." });
+      return;
+    }
+    res.status(409).json({
+      success: false,
+      message: "An active job level with this rank already exists.",
+    });
+    return;
+  }
+  res.status(201).json({ success: true, message: "Level added.", data: saved.data });
 };
 workspaceRouter.post("/salary-grades", ...structureAdmin, postLevels);
 workspaceRouter.post("/levels", ...structureAdmin, postLevels);
@@ -807,7 +837,7 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
       : parsed.data.description
         ? normalizeLevelLabel(parsed.data.description)
         : null;
-  const conflicts = await levelConflicts({
+  const conflicts = await levelConflicts(prisma, {
     organizationId: req.organizationId!,
     nameKey: normalizeLevelKey(name),
     codeKey: normalizeLevelKey(code),
@@ -832,6 +862,17 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
   }
 
   const saved = await prisma.$transaction(async (tx) => {
+    const raceConflicts = await levelConflicts(tx, {
+      organizationId: req.organizationId!,
+      nameKey: normalizeLevelKey(name),
+      codeKey: normalizeLevelKey(code),
+      rank,
+      active: existingStatus === "active",
+      excludeId: existing.id,
+    });
+    if (raceConflicts.nameConflict || raceConflicts.codeConflict || raceConflicts.rankConflict) {
+      return { ok: false as const, conflicts: raceConflicts };
+    }
     const row = await tx.salaryGrade.update({
       where: { id: existing.id },
       data: {
@@ -859,9 +900,28 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
         salaryGradeSnapshot(serialized),
       ),
     });
-    return serialized;
+    return { ok: true as const, data: serialized };
   });
-  res.json({ success: true, message: "Level updated.", data: saved });
+  if (!saved.ok) {
+    if (saved.conflicts.nameConflict) {
+      res
+        .status(409)
+        .json({ success: false, message: "A job level with this name already exists." });
+      return;
+    }
+    if (saved.conflicts.codeConflict) {
+      res
+        .status(409)
+        .json({ success: false, message: "A job level with this code already exists." });
+      return;
+    }
+    res.status(409).json({
+      success: false,
+      message: "An active job level with this rank already exists.",
+    });
+    return;
+  }
+  res.json({ success: true, message: "Level updated.", data: saved.data });
 };
 workspaceRouter.patch("/salary-grades/:id", ...structureAdmin, patchLevels);
 workspaceRouter.patch("/levels/:id", ...structureAdmin, patchLevels);
@@ -901,7 +961,12 @@ const deleteLevels = async (req: AuthedRequest, res: import("express").Response)
     res.status(409).json({
       success: false,
       code: "job_level_in_use",
-      message: "This job level cannot be deactivated because active employees still use it.",
+      message:
+        dependencies.pendingInvites > 0 && dependencies.employees === 0
+          ? "This job level cannot be deactivated because open invites still use it."
+          : dependencies.pendingInvites > 0
+            ? "This job level cannot be deactivated because active employees or open invites still use it."
+            : "This job level cannot be deactivated because active employees still use it.",
       dependencies,
     });
     return;

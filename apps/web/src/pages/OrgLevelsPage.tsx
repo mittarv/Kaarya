@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Pencil, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -32,31 +32,45 @@ export default function OrgLevelsPage({
   const canManage = permissions.includes("structure.manage");
   const [levels, setLevels] = useState<Level[] | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
   const [modal, setModal] = useState<"create" | Level | null>(null);
   const [form, setForm] = useState<LevelForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<Level | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const loadRequestId = useRef(0);
 
-  const load = async () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const load = async (searchTerm = debouncedSearch, status = statusFilter) => {
+    const requestId = ++loadRequestId.current;
     try {
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
-      params.set("status", statusFilter);
+      if (searchTerm) params.set("search", searchTerm);
+      params.set("status", status);
       const query = params.toString();
       const res = await api<{ success: true; data: Level[] }>(
         `/api/org/salary-grades${query ? `?${query}` : ""}`,
       );
+      if (requestId !== loadRequestId.current) {
+        return;
+      }
       setLevels(res.data);
     } catch (err) {
+      if (requestId !== loadRequestId.current) {
+        return;
+      }
       showError(err instanceof Error ? err.message : "Could not load levels.");
     }
   };
 
   useEffect(() => {
-    void load();
-  }, [search, statusFilter]);
+    void load(debouncedSearch, statusFilter);
+  }, [debouncedSearch, statusFilter]);
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -269,7 +283,7 @@ export default function OrgLevelsPage({
                 />
               </label>
               <label>
-                <FieldLabel>Code / Grade</FieldLabel>
+                <FieldLabel required>Code / Grade</FieldLabel>
                 <input
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}

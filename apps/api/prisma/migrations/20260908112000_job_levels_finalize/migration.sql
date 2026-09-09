@@ -12,6 +12,23 @@ SET `nameKey` = LOWER(TRIM(`name`))
 WHERE `nameKey` IS NULL OR `nameKey` = '';
 
 UPDATE `hrms_ce_salary_grades`
+SET `nameKey` = `id`
+WHERE `nameKey` IS NULL OR `nameKey` = '';
+
+UPDATE `hrms_ce_salary_grades` AS `ranked`
+JOIN (
+    SELECT
+        `id`,
+        ROW_NUMBER() OVER (
+            PARTITION BY `organizationId`, `nameKey`
+            ORDER BY `createdAt` ASC, `id` ASC
+        ) AS `rowNumber`
+    FROM `hrms_ce_salary_grades`
+) AS `dupes` ON `dupes`.`id` = `ranked`.`id`
+SET `ranked`.`nameKey` = CONCAT(`ranked`.`nameKey`, '-', LEFT(`ranked`.`id`, 8))
+WHERE `dupes`.`rowNumber` > 1;
+
+UPDATE `hrms_ce_salary_grades`
 SET `code` = CONCAT('LEVEL-', UPPER(LEFT(REPLACE(`id`, '-', ''), 6)))
 WHERE `code` IS NULL OR TRIM(`code`) = '';
 
