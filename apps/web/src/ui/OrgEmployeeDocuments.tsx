@@ -8,6 +8,7 @@ import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 const downloadName = (row: EmployeeDocument) => {
   const ext = row.fileName.includes(".") ? row.fileName.slice(row.fileName.lastIndexOf(".")) : "";
@@ -151,7 +152,11 @@ export default function OrgEmployeeDocuments({
   };
 
   if (loading) {
-    return <LoadingMark label="Loading documents" />;
+    return (
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+        <LoadingMark label="Loading documents" />
+      </SettingsFold>
+    );
   }
 
   const educationDocuments = documents.filter(
@@ -162,30 +167,25 @@ export default function OrgEmployeeDocuments({
   );
 
   return (
-    <section className="card employee-documents">
-      <div className="god-section-head">
-        <h2>Documents</h2>
-        <div className="employee-documents-actions">
-          {educationDocuments.length ? (
-            <button
-              type="button"
-              className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-              onClick={() => setEducationVisible((visible) => !visible)}
-              aria-expanded={educationVisible}
-              aria-label={
-                educationVisible ? "Hide education documents" : "Show education documents"
-              }
-              title={educationVisible ? "Hide education documents" : "Show education documents"}
-            >
-              <BookOpen size={16} aria-hidden />
-            </button>
-          ) : null}
-          {canEdit ? (
-            <Button type="button" variant="ghost" onClick={openUpload}>
-              Upload document
-            </Button>
-          ) : null}
-        </div>
+    <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+      <div className="employee-documents-actions">
+        {educationDocuments.length ? (
+          <button
+            type="button"
+            className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
+            onClick={() => setEducationVisible((visible) => !visible)}
+            aria-expanded={educationVisible}
+            aria-label={educationVisible ? "Hide education documents" : "Show education documents"}
+            title={educationVisible ? "Hide education documents" : "Show education documents"}
+          >
+            <BookOpen size={16} aria-hidden />
+          </button>
+        ) : null}
+        {canEdit ? (
+          <Button type="button" variant="ghost" onClick={openUpload}>
+            Upload document
+          </Button>
+        ) : null}
       </div>
       {visibleDocuments.length ? (
         <div className="data-table-wrap">
@@ -282,6 +282,6 @@ export default function OrgEmployeeDocuments({
           {file ? <span className="hint">{file.name}</span> : null}
         </label>
       </FormModal>
-    </section>
+    </SettingsFold>
   );
 }

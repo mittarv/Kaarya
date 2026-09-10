@@ -599,7 +599,7 @@ export default function OrgAccessPage({
   return (
     <div className="org-stack access-page">
       <header className="app-hero">
-        <h1>Access</h1>
+        <h1>User Access Management</h1>
         <p className="lede is-single-line">
           Configure what <strong>Admin</strong> can open, and set access for each{" "}
           <strong>job title</strong> under Structure. Invited people get permissions from their job
@@ -642,7 +642,7 @@ export default function OrgAccessPage({
         <section className="card">
           <div className="god-section-head">
             <h2>Admin</h2>
-            <p className="hint">Organization owner. Full access including Access management.</p>
+            <p className="hint">Organization owner. Full access including User Access Management.</p>
           </div>
           {!roles ? <LoadingMark label="Loading access roles" /> : null}
           {roles && !visibleRoles.length ? (

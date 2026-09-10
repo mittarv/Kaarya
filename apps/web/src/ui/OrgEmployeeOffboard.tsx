@@ -5,6 +5,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import FormModal from "./FormModal";
+import SettingsFold from "./SettingsFold";
 
 const DEACTIVATED = "exited";
 
@@ -102,53 +103,49 @@ export default function OrgEmployeeOffboard({
 
   if (isDeactivated) {
     return (
-      <section className="card employee-offboard">
-        <div className="god-section-head">
-          <div>
-            <h2>Offboarded</h2>
-            <p className="hint">This employee is deactivated and excluded from active headcount.</p>
-          </div>
+      <SettingsFold
+        title="Offboarded"
+        hint="This employee is deactivated and excluded from active headcount."
+      >
+        <div className="employee-offboard-fold">
           <span className="status-pill is-attention">Deactivated</span>
+          {person.lastWorkingDay || person.offboardNote ? (
+            <dl className="offboard-meta">
+              {person.lastWorkingDay ? (
+                <>
+                  <dt>Last working day</dt>
+                  <dd>{person.lastWorkingDay}</dd>
+                </>
+              ) : null}
+              {person.offboardNote ? (
+                <>
+                  <dt>Note</dt>
+                  <dd>{person.offboardNote}</dd>
+                </>
+              ) : null}
+            </dl>
+          ) : null}
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => void onReactivate()}>
+            {busy ? (
+              <Loader2 size={16} className="icon-spin" aria-hidden />
+            ) : (
+              <UserPlus size={16} aria-hidden />
+            )}
+            Reactivate employee
+          </Button>
         </div>
-        {person.lastWorkingDay || person.offboardNote ? (
-          <dl className="offboard-meta">
-            {person.lastWorkingDay ? (
-              <>
-                <dt>Last working day</dt>
-                <dd>{person.lastWorkingDay}</dd>
-              </>
-            ) : null}
-            {person.offboardNote ? (
-              <>
-                <dt>Note</dt>
-                <dd>{person.offboardNote}</dd>
-              </>
-            ) : null}
-          </dl>
-        ) : null}
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => void onReactivate()}>
-          {busy ? (
-            <Loader2 size={16} className="icon-spin" aria-hidden />
-          ) : (
-            <UserPlus size={16} aria-hidden />
-          )}
-          Reactivate employee
-        </Button>
-      </section>
+      </SettingsFold>
     );
   }
 
   const blockers = check?.blockers.filter((row) => row.id !== "already_offboarded") ?? [];
 
   return (
-    <section className="card employee-offboard">
-      <div className="god-section-head">
-        <div>
-          <h2>Offboard employee</h2>
-          <p className="hint">
-            Deactivating removes this person from the active roster, manager pickers, and headcount.
-          </p>
-        </div>
+    <SettingsFold
+      title="Offboard employee"
+      hint="Deactivating removes this person from the active roster, manager pickers, and headcount."
+    >
+      <div className="employee-offboard-fold">
         <Button
           type="button"
           variant="ghost"
@@ -159,28 +156,28 @@ export default function OrgEmployeeOffboard({
           <UserMinus size={16} aria-hidden />
           Deactivate
         </Button>
-      </div>
 
-      {loading ? (
-        <p className="hint">Checking requirements…</p>
-      ) : blockers.length ? (
-        <div className="offboard-blockers">
-          <p className="offboard-blockers-title">
-            <AlertTriangle size={16} aria-hidden />
-            Complete these before deactivating
-          </p>
-          <ul>
-            {blockers.map((row) => (
-              <li key={row.id}>
-                <strong>{row.label}</strong>
-                <span>{row.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="hint">No blockers — you can deactivate this employee when ready.</p>
-      )}
+        {loading ? (
+          <p className="hint">Checking requirements…</p>
+        ) : blockers.length ? (
+          <div className="offboard-blockers">
+            <p className="offboard-blockers-title">
+              <AlertTriangle size={16} aria-hidden />
+              Complete these before deactivating
+            </p>
+            <ul>
+              {blockers.map((row) => (
+                <li key={row.id}>
+                  <strong>{row.label}</strong>
+                  <span>{row.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="hint">No blockers — you can deactivate this employee when ready.</p>
+        )}
+      </div>
 
       <FormModal
         open={modalOpen}
@@ -209,6 +206,6 @@ export default function OrgEmployeeOffboard({
           />
         </label>
       </FormModal>
-    </section>
+    </SettingsFold>
   );
 }

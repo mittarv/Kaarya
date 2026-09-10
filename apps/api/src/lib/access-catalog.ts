@@ -184,7 +184,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "access_permissions",
     moduleId: "administration",
-    name: "Access",
+    name: "User Access Management",
     description: "System access roles and what features each role can open.",
     locked: false,
     route: "/app/access",
