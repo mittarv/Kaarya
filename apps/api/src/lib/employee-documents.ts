@@ -15,17 +15,17 @@ export const allowedDocumentMime = (mime: string) => Object.hasOwn(DOC_TYPES, mi
 export const maxDocumentBytes = 10 * 1024 * 1024;
 
 export const EMPLOYEE_DOCUMENT_TYPES = [
-  { key: "offer_letter", label: "Offer letter" },
-  { key: "employment_contract", label: "Employment contract" },
-  { key: "id_proof", label: "ID proof" },
-  { key: "address_proof", label: "Address proof" },
-  { key: "resume", label: "Resume / CV" },
-  { key: "education_certificate", label: "Education certificate" },
-  { key: "experience_letter", label: "Experience letter" },
-  { key: "salary_slip", label: "Salary slip" },
-  { key: "tax_form", label: "Tax form" },
-  { key: "bank_details", label: "Bank details" },
-  { key: "other", label: "Other" },
+  { key: "offer_letter", label: "Offer letter", category: "Employment" },
+  { key: "employment_contract", label: "Employment contract", category: "Employment" },
+  { key: "id_proof", label: "ID proof", category: "Identity" },
+  { key: "address_proof", label: "Address proof", category: "Identity" },
+  { key: "resume", label: "Resume / CV", category: "Career" },
+  { key: "education_certificate", label: "Education certificate", category: "Education" },
+  { key: "experience_letter", label: "Experience letter", category: "Career" },
+  { key: "salary_slip", label: "Salary slip", category: "Payroll" },
+  { key: "tax_form", label: "Tax form", category: "Statutory" },
+  { key: "bank_details", label: "Bank details", category: "Banking" },
+  { key: "other", label: "Other", category: "Other" },
 ] as const;
 
 export type EmployeeDocumentTypeKey = (typeof EMPLOYEE_DOCUMENT_TYPES)[number]["key"];
@@ -34,6 +34,16 @@ const documentTypeKeys = new Set<string>(EMPLOYEE_DOCUMENT_TYPES.map((row) => ro
 
 export const documentTypeLabel = (key: string) =>
   EMPLOYEE_DOCUMENT_TYPES.find((row) => row.key === key)?.label ?? key.replace(/_/g, " ");
+
+export const documentCategory = (key: string) =>
+  EMPLOYEE_DOCUMENT_TYPES.find((row) => row.key === key)?.category ?? "Other";
+
+export const DOCUMENT_VERIFICATION_STATUSES = ["unverified", "pending", "verified"] as const;
+
+export const normalizeVerificationStatus = (value?: string | null) => {
+  const next = value?.trim().toLowerCase() || "unverified";
+  return (DOCUMENT_VERIFICATION_STATUSES as readonly string[]).includes(next) ? next : "unverified";
+};
 
 export const normalizeDocumentMeta = (input: { documentType?: string; title?: string }) => {
   const documentType = input.documentType?.trim() || "other";
@@ -59,6 +69,8 @@ export const saveEmployeeDocument = async (input: {
   fileName: string;
   mimeType: string;
   buffer: Buffer;
+  expiresOn?: Date | null;
+  verificationStatus?: string;
 }) => {
   const mime = input.mimeType.toLowerCase();
   if (!allowedDocumentMime(mime)) {
@@ -82,6 +94,8 @@ export const saveEmployeeDocument = async (input: {
       fileSize: input.buffer.length,
       storageKey,
       uploadedByUserId: input.uploadedByUserId,
+      expiresOn: input.expiresOn ?? null,
+      verificationStatus: normalizeVerificationStatus(input.verificationStatus),
     },
     include: {
       uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -115,16 +129,21 @@ export const serializeEmployeeDocument = (row: {
   mimeType: string;
   fileSize: number;
   createdAt: Date;
+  expiresOn?: Date | null;
+  verificationStatus?: string | null;
   uploadedBy: { id: string; firstName: string; lastName: string; email: string } | null;
 }) => ({
   id: row.id,
   documentType: row.documentType,
   documentTypeLabel: documentTypeLabel(row.documentType),
+  category: documentCategory(row.documentType),
   title: row.title,
   fileName: row.fileName,
   mimeType: row.mimeType,
   fileSize: row.fileSize,
   uploadedAt: row.createdAt.toISOString(),
+  expiresOn: row.expiresOn ? row.expiresOn.toISOString().slice(0, 10) : null,
+  verificationStatus: normalizeVerificationStatus(row.verificationStatus),
   uploadedBy: row.uploadedBy
     ? {
         id: row.uploadedBy.id,

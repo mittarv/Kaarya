@@ -71,7 +71,7 @@ const SHORT_NAMES: Record<string, string> = {
   admin_overview: "Overview",
   my_space: "My Space",
   my_space_home: "My Space",
-  my_profile: "Profile settings",
+  my_profile: "Profile",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -173,14 +173,12 @@ export default function OrgShell({
             end: true,
             group: "space",
           },
-          ...(mySpace.children ?? [])
-            .filter((child) => child.id !== "my_profile")
-            .map((child) => ({
-              id: child.id,
-              to: child.to,
-              name: displayName(child.id, child.name),
-              group: groupFor(child.id, child.to, orgBase),
-            })),
+          ...(mySpace.children ?? []).map((child) => ({
+            id: child.id,
+            to: child.to,
+            name: displayName(child.id, child.name),
+            group: groupFor(child.id, child.to, orgBase),
+          })),
         ]
       : [];
     const fromNav: SidebarLink[] = nav.map((item) => ({
@@ -414,7 +412,7 @@ export default function OrgShell({
                     }
                   }}
                 >
-                  Profile settings
+                  Profile
                 </NavLink>
                 <button
                   type="button"

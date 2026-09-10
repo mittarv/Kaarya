@@ -14,6 +14,7 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE: "Deleted",
   DELETED: "Deleted",
   EXPORT: "Exported",
+  REVEAL: "Revealed",
   INVITE: "Invited",
   INVITED: "Invited",
   CONFIGURATION_CHANGE: "Updated",
@@ -34,12 +35,14 @@ const FEATURE_LABELS: Record<string, string> = {
   access_permissions: "Access permissions",
   audit_trail: "Activity log",
   employee_records: "People",
+  my_profile: "Profile",
   general: "General",
 };
 
 const MODULE_LABELS: Record<string, string> = {
   administration: "Administration",
   operations: "Operations",
+  my_space: "My Space",
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -52,6 +55,9 @@ const ENTITY_LABELS: Record<string, string> = {
   audit_log: "Activity log",
   membership: "Employee",
   invite: "Invite",
+  employee_profile: "Profile",
+  employee_field: "Sensitive field",
+  employee_document: "Document",
 };
 
 const FIELD_LABELS: Record<string, string> = {

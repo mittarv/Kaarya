@@ -12,6 +12,8 @@ type Props = {
   userId: string;
   canReveal: boolean;
   disabled?: boolean;
+  revealPath?: string;
+  emptyLabel?: string;
   onRevealed?: (value: string, extra?: { salaryGradeId?: string | null }) => void;
   onHidden?: () => void;
   children?: (value: string, editable: boolean) => ReactNode;
@@ -26,6 +28,8 @@ export default function SensitiveField({
   userId,
   canReveal,
   disabled = false,
+  revealPath,
+  emptyLabel = "",
   onRevealed,
   onHidden,
   children,
@@ -75,7 +79,7 @@ export default function SensitiveField({
         success: true;
         message: string;
         data: { fieldKey: string; value: string | null; salaryGradeId?: string | null };
-      }>(`/api/org/employees/${userId}/reveal-field`, {
+      }>(revealPath || `/api/org/employees/${userId}/reveal-field`, {
         method: "POST",
         body: JSON.stringify({ fieldKey }),
       });
@@ -134,7 +138,7 @@ export default function SensitiveField({
   if (compact) {
     return (
       <span className="sensitive-field-compact">
-        <span>{visibleValue || "—"}</span>
+        <span>{visibleValue || emptyLabel || "—"}</span>
         {actionButtons}
       </span>
     );
