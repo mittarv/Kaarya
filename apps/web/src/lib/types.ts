@@ -460,6 +460,7 @@ export type PeopleOptions = {
   designations: Designation[];
   salaryGrades: SalaryGrade[];
   employeeTypes?: EmployeeType[];
+  companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
 };
 

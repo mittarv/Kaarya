@@ -1,6 +1,6 @@
 import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
@@ -507,6 +507,7 @@ function PersonDirectoryCard({
 
 function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = permissions.includes("people.invite");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -532,15 +533,58 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
-  const [search, setSearch] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [designationFilter, setDesignationFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [employmentTypeFilter, setEmploymentTypeFilter] = useState("");
-  const [page, setPage] = useState(1);
-  const [roster, setRoster] = useState<"active" | "deactivated">("active");
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => (searchParams.get("search") ?? "").trim());
+  const [departmentFilter, setDepartmentFilter] = useState(() => searchParams.get("departmentId") ?? "");
+  const [companyFilter, setCompanyFilter] = useState(() => searchParams.get("companyId") ?? "");
+  const [designationFilter, setDesignationFilter] = useState(() => searchParams.get("designationId") ?? "");
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("employmentStatus") ?? "");
+  const [employmentTypeFilter, setEmploymentTypeFilter] = useState(
+    () => searchParams.get("employmentType") ?? "",
+  );
+  const [sortBy, setSortBy] = useState(() => searchParams.get("sortBy") ?? "name");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(
+    () => (searchParams.get("sortOrder") === "desc" ? "desc" : "asc"),
+  );
+  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1));
+  const [roster, setRoster] = useState<"active" | "deactivated">(
+    () => (searchParams.get("roster") === "deactivated" ? "deactivated" : "active"),
+  );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
+  const loadSeq = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (debouncedSearch) next.set("search", debouncedSearch);
+    if (companyFilter) next.set("companyId", companyFilter);
+    if (departmentFilter) next.set("departmentId", departmentFilter);
+    if (designationFilter) next.set("designationId", designationFilter);
+    if (statusFilter) next.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter) next.set("employmentType", employmentTypeFilter);
+    if (sortBy !== "name") next.set("sortBy", sortBy);
+    if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
+    if (roster !== "active") next.set("roster", roster);
+    if (page > 1) next.set("page", String(page));
+    setSearchParams(next, { replace: true });
+  }, [
+    debouncedSearch,
+    companyFilter,
+    departmentFilter,
+    designationFilter,
+    statusFilter,
+    employmentTypeFilter,
+    sortBy,
+    sortOrder,
+    page,
+    roster,
+    setSearchParams,
+  ]);
 
   const closeInviteModal = () => {
     if (inviting) {
@@ -551,12 +595,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   };
 
   const load = async () => {
+    const seq = ++loadSeq.current;
     const params = new URLSearchParams();
-    if (search.trim()) params.set("search", search.trim());
+    if (debouncedSearch) params.set("search", debouncedSearch);
+    if (companyFilter) params.set("companyId", companyFilter);
     if (departmentFilter) params.set("departmentId", departmentFilter);
     if (designationFilter) params.set("designationId", designationFilter);
     if (statusFilter) params.set("employmentStatus", statusFilter);
     if (employmentTypeFilter) params.set("employmentType", employmentTypeFilter);
+    params.set("sortBy", sortBy);
+    params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
     params.set("perPage", "20");
@@ -578,6 +626,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       requests[1],
       requests[2] ?? Promise.resolve(null),
     ]);
+    if (seq !== loadSeq.current) {
+      return;
+    }
     setPeople(peopleBody.data);
     setDirectoryScope(peopleBody.data.directoryScope ?? null);
     setOptions(optionsBody.data);
@@ -613,11 +664,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       .finally(() => setLoading(false));
   }, [
     showError,
-    search,
+    debouncedSearch,
+    companyFilter,
     departmentFilter,
     designationFilter,
     statusFilter,
     employmentTypeFilter,
+    sortBy,
+    sortOrder,
     page,
     roster,
   ]);
@@ -851,6 +905,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           />
           <Select
             className="people-filter-control"
+            value={companyFilter}
+            onChange={(next) => {
+              setPage(1);
+              setCompanyFilter(next);
+            }}
+            placeholder="All companies"
+            options={[
+              { value: "", label: "All companies" },
+              ...(options?.companies?.map((row) => ({ value: row.id, label: row.name })) ?? []),
+            ]}
+          />
+          <Select
+            className="people-filter-control"
             value={departmentFilter}
             onChange={(next) => {
               setPage(1);
@@ -859,7 +926,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             placeholder="All departments"
             options={[
               { value: "", label: "All departments" },
-              ...(options?.departments.map((row) => ({ value: row.id, label: row.name })) ?? []),
+              ...(options?.departments
+                .filter((row) => !companyFilter || row.companyId === companyFilter)
+                .map((row) => ({ value: row.id, label: row.name })) ?? []),
             ]}
           />
           <Select
@@ -873,6 +942,34 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             options={[
               { value: "", label: "All job titles" },
               ...(options?.designations.map((row) => ({ value: row.id, label: row.name })) ?? []),
+            ]}
+          />
+          <Select
+            className="people-filter-control"
+            value={sortBy}
+            onChange={(next) => {
+              setPage(1);
+              setSortBy(next || "name");
+            }}
+            placeholder="Sort by"
+            options={[
+              { value: "name", label: "Sort by name" },
+              { value: "employeeNumber", label: "Sort by employee ID" },
+              { value: "department", label: "Sort by department" },
+              { value: "joinedOn", label: "Sort by join date" },
+            ]}
+          />
+          <Select
+            className="people-filter-control"
+            value={sortOrder}
+            onChange={(next) => {
+              setPage(1);
+              setSortOrder(next === "desc" ? "desc" : "asc");
+            }}
+            placeholder="Order"
+            options={[
+              { value: "asc", label: "Ascending" },
+              { value: "desc", label: "Descending" },
             ]}
           />
           {roster === "active" ? (
