@@ -295,9 +295,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             >
               <ChevronLeft size={18} strokeWidth={2.2} aria-hidden />
             </Button>
-            <span>
-              Page {list.page}
-            </span>
+            <span>Page {list.page}</span>
             <Button
               variant="ghost"
               type="button"

@@ -642,7 +642,9 @@ export default function OrgAccessPage({
         <section className="card">
           <div className="god-section-head">
             <h2>Admin</h2>
-            <p className="hint">Organization owner. Full access including User Access Management.</p>
+            <p className="hint">
+              Organization owner. Full access including User Access Management.
+            </p>
           </div>
           {!roles ? <LoadingMark label="Loading access roles" /> : null}
           {roles && !visibleRoles.length ? (
