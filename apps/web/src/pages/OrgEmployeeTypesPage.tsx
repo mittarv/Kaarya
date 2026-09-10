@@ -141,7 +141,7 @@ export default function OrgEmployeeTypesPage({
   }
 
   return (
-    <div className="org-stack">
+    <div className="org-stack employee-types-pane">
       <div className="struct-pane-head">
         <div>
           <p className="hint">
