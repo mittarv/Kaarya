@@ -851,6 +851,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
         <div className="people-directory-toolbar">
           <input
+            className="people-filter-control"
             type="search"
             placeholder="Search by name, email, or employee ID"
             value={search}
@@ -860,6 +861,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             }}
           />
           <Select
+            className="people-filter-control"
             value={departmentFilter}
             onChange={(next) => {
               setPage(1);
@@ -872,6 +874,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             ]}
           />
           <Select
+            className="people-filter-control"
             value={designationFilter}
             onChange={(next) => {
               setPage(1);
@@ -885,6 +888,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           />
           {roster === "active" ? (
             <Select
+              className="people-filter-control"
               value={statusFilter}
               onChange={(next) => {
                 setPage(1);
@@ -899,6 +903,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             />
           ) : null}
           <Select
+            className="people-filter-control"
             value={employmentTypeFilter}
             onChange={(next) => {
               setPage(1);
