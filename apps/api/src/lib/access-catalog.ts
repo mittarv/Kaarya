@@ -246,6 +246,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "documents.read",
+    featureId: "people_directory",
+    name: "View documents",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "documents.upload",
+    featureId: "people_directory",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "documents.delete",
+    featureId: "people_directory",
+    name: "Delete documents",
+    action: "delete",
+    locked: false,
+  },
+  {
     id: "structure.view",
     featureId: "org_structure",
     name: "View",

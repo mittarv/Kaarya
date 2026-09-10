@@ -78,6 +78,7 @@ describe("field sensitivity", () => {
     expect(protectedField.masked).toBe(true);
     expect(protectedField.value).toBe("+91 9876543210");
     expect(protectedField.maskedValue).toBe("**********3210");
+    expect(protectedField.revealRequiresReason).toBe(false);
   });
 
   it("protectFields returns masked field list", () => {

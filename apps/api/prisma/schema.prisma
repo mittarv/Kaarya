@@ -216,6 +216,8 @@ model Membership {
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
   @@index([organizationId, roleSlug])
+  @@index([organizationId, employmentStatus, departmentId])
+  @@index([organizationId, designationId])
   @@index([reportsToMembershipId])
   @@map("hrms_ce_memberships")
 }

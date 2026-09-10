@@ -227,6 +227,7 @@ export type PersonSummary = {
   employmentStatus: string;
   reportsTo?: { userId: string; name: string } | null;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
 };
 
 export type PendingInvite = {
@@ -353,6 +354,8 @@ export type PersonRecord = {
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
+  updatedAt?: string | null;
   canRevealSensitive?: boolean;
   lastWorkingDay?: string | null;
   offboardNote?: string | null;

@@ -338,6 +338,10 @@ export const getProtectedField = (
   };
 };
 
+/** True when policy requires a reason and the provided reason is blank. */
+export const revealReasonMissing = (requiresReason: boolean, reason: string | undefined | null) =>
+  requiresReason && !reason?.trim();
+
 export const loadCustomFieldDefinitions = async (organizationId: string) =>
   prisma.employeeCustomFieldDefinition.findMany({
     where: { organizationId },

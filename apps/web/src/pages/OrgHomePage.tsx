@@ -14,7 +14,7 @@ import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
+import SensitiveField, { fieldIsMasked, fieldRequiresRevealReason } from "../ui/SensitiveField";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -983,6 +983,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 masked={fieldIsMasked(member.maskedFields, "phone")}
                                 userId={member.id}
                                 canReveal={canRevealPhone}
+                                revealRequiresReason={fieldRequiresRevealReason(
+                                  member.revealRequiresReasonFields,
+                                  "phone",
+                                )}
                               />
                             ) : (
                               "—"
