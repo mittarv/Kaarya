@@ -377,14 +377,31 @@ export type LeaveType = {
   status: string;
 };
 
+export type HolidayType = "public" | "company" | "optional";
+
+export type Holiday = {
+  id: string;
+  calendarId: string;
+  name: string;
+  date: string;
+  holidayType: HolidayType;
+  holidayTypeLabel: string;
+  description: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type HolidayCalendar = {
   id: string;
+  organizationId?: string;
   name: string;
   year: number;
-  country: string | null;
+  country: string;
   status: string;
-  company: { id: string; name: string } | null;
-  holidays: Array<{ id: string; name: string; date: string; optional: boolean }>;
+  holidayCount: number;
+  holidays?: Holiday[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ShiftType = {
