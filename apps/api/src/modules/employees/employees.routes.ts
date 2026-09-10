@@ -14,10 +14,7 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import {
-  directoryOrderBy,
-  isDirectorySortField,
-} from "../../lib/people-directory-query.js";
+import { directoryOrderBy, isDirectorySortField } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -470,48 +467,48 @@ employeesRouter.get(
     await ensureDefaultEmployeeTypes(req.organizationId!);
     const [departments, designations, salaryGrades, employeeTypes, managers, companies] =
       await Promise.all([
-      prisma.department.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          description: true,
-          companyId: true,
-          company: { select: { id: true, name: true } },
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          description: true,
-          department: { select: { id: true, name: true } },
-        },
-        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-      }),
-      prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      }),
-      prisma.employeeType.findMany({
-        where: { organizationId: req.organizationId },
-        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-      }),
-      prisma.membership.findMany({
-        where: { organizationId: req.organizationId, employmentStatus: "active" },
-        include: { user: true },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
-      }),
-      prisma.company.findMany({
-        where: { organizationId: req.organizationId, status: "ACTIVE" },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
-    ]);
+        prisma.department.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            description: true,
+            companyId: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.designation.findMany({
+          where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            description: true,
+            department: { select: { id: true, name: true } },
+          },
+          orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+        }),
+        prisma.salaryGrade.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        }),
+        prisma.employeeType.findMany({
+          where: { organizationId: req.organizationId },
+          orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+        }),
+        prisma.membership.findMany({
+          where: { organizationId: req.organizationId, employmentStatus: "active" },
+          include: { user: true },
+          orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        }),
+        prisma.company.findMany({
+          where: { organizationId: req.organizationId, status: "ACTIVE" },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
     res.json({
       success: true,
       data: {

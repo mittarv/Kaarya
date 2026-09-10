@@ -1,6 +1,13 @@
 import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { api } from "../lib/api";
 import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
@@ -534,21 +541,31 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [loading, setLoading] = useState(true);
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
-  const [debouncedSearch, setDebouncedSearch] = useState(() => (searchParams.get("search") ?? "").trim());
-  const [departmentFilter, setDepartmentFilter] = useState(() => searchParams.get("departmentId") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() =>
+    (searchParams.get("search") ?? "").trim(),
+  );
+  const [departmentFilter, setDepartmentFilter] = useState(
+    () => searchParams.get("departmentId") ?? "",
+  );
   const [companyFilter, setCompanyFilter] = useState(() => searchParams.get("companyId") ?? "");
-  const [designationFilter, setDesignationFilter] = useState(() => searchParams.get("designationId") ?? "");
-  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("employmentStatus") ?? "");
+  const [designationFilter, setDesignationFilter] = useState(
+    () => searchParams.get("designationId") ?? "",
+  );
+  const [statusFilter, setStatusFilter] = useState(
+    () => searchParams.get("employmentStatus") ?? "",
+  );
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState(
     () => searchParams.get("employmentType") ?? "",
   );
   const [sortBy, setSortBy] = useState(() => searchParams.get("sortBy") ?? "name");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(
-    () => (searchParams.get("sortOrder") === "desc" ? "desc" : "asc"),
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() =>
+    searchParams.get("sortOrder") === "desc" ? "desc" : "asc",
   );
-  const [page, setPage] = useState(() => Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1));
-  const [roster, setRoster] = useState<"active" | "deactivated">(
-    () => (searchParams.get("roster") === "deactivated" ? "deactivated" : "active"),
+  const [page, setPage] = useState(() =>
+    Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
+  );
+  const [roster, setRoster] = useState<"active" | "deactivated">(() =>
+    searchParams.get("roster") === "deactivated" ? "deactivated" : "active",
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
