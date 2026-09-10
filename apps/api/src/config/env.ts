@@ -19,6 +19,14 @@ const envSchema = z.object({
   SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/god"),
   APP_URL: z.string().optional(),
 
+  /** Max employee document upload size in bytes (default 10 MiB, ceiling 25 MiB). */
+  EMPLOYEE_DOCUMENT_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(25 * 1024 * 1024)
+    .default(10 * 1024 * 1024),
+
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
   SMTP_USERNAME: z.string().optional(),
@@ -75,6 +83,7 @@ export const env = {
   appUrl: data.APP_URL || data.WEB_APP_URL,
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
+  employeeDocumentMaxBytes: data.EMPLOYEE_DOCUMENT_MAX_BYTES,
   storage,
   smtp: {
     host: data.SMTP_HOST ?? "smtp.gmail.com",

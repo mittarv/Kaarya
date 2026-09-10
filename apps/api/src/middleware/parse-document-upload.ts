@@ -1,7 +1,12 @@
 import Busboy from "busboy";
 import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
-import { allowedDocumentMime, maxDocumentBytes } from "../lib/employee-documents.js";
+import {
+  allowedDocumentMime,
+  documentSizeLimitMessage,
+  maxDocumentBytes,
+} from "../lib/employee-documents.js";
+import { verifyDocumentMime } from "../lib/document-mime.js";
 
 export type DocumentUpload = {
   buffer: Buffer;
@@ -17,7 +22,7 @@ export type DocumentUploadRequest = Request & {
   documentUpload?: DocumentUpload;
 };
 
-const EXT_MIME: Record<string, string> = {
+export const DOCUMENT_EXT_MIME: Record<string, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   jpg: "image/jpeg",
@@ -25,13 +30,13 @@ const EXT_MIME: Record<string, string> = {
   png: "image/png",
 };
 
-const inferMime = (mimeType: string, filename: string) => {
+export const inferDocumentUploadMime = (mimeType: string, filename: string) => {
   const normalized = mimeType.trim().toLowerCase();
   if (normalized && allowedDocumentMime(normalized)) {
     return normalized;
   }
   const ext = path.extname(filename).replace(/^\./, "").toLowerCase();
-  return EXT_MIME[ext] ?? normalized;
+  return DOCUMENT_EXT_MIME[ext] ?? normalized;
 };
 
 export const parseDocumentUpload = (
@@ -45,16 +50,19 @@ export const parseDocumentUpload = (
     return;
   }
 
+  const limit = maxDocumentBytes();
   const busboy = Busboy({
     headers: req.headers,
-    limits: { files: 1, fileSize: maxDocumentBytes },
+    limits: { files: 1, fileSize: limit },
   });
 
   let upload:
-    Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus"> | undefined;
+    | Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus">
+    | undefined;
   const fields: Record<string, string> = {};
   let rejected = false;
   let tooLarge = false;
+  let mimeMismatch: string | null = null;
 
   busboy.on("field", (name, value) => {
     fields[name] = String(value).trim();
@@ -66,8 +74,19 @@ export const parseDocumentUpload = (
       return;
     }
 
-    const mime = inferMime(info.mimeType, info.filename);
-    if (!allowedDocumentMime(mime)) {
+    const mime = inferDocumentUploadMime(info.mimeType, info.filename);
+    if (
+      !allowedDocumentMime(mime) &&
+      !DOCUMENT_EXT_MIME[path.extname(info.filename).replace(/^\./, "").toLowerCase()]
+    ) {
+      // Still buffer if extension unknown — magic-byte check decides later when possible.
+      if (!mime) {
+        rejected = true;
+        stream.resume();
+        return;
+      }
+    }
+    if (mime && !allowedDocumentMime(mime) && mime !== "application/zip") {
       rejected = true;
       stream.resume();
       return;
@@ -80,9 +99,15 @@ export const parseDocumentUpload = (
     });
     stream.on("end", () => {
       if (!tooLarge && chunks.length > 0) {
+        const buffer = Buffer.concat(chunks);
+        const verified = verifyDocumentMime(buffer, mime || "");
+        if (!verified.ok) {
+          mimeMismatch = verified.message;
+          return;
+        }
         upload = {
-          buffer: Buffer.concat(chunks),
-          mime,
+          buffer,
+          mime: verified.mime,
           fileName: info.filename || "document",
         };
       }
@@ -95,7 +120,7 @@ export const parseDocumentUpload = (
 
   busboy.on("finish", () => {
     if (tooLarge) {
-      res.status(400).json({ success: false, message: "Document must be under 10 MB." });
+      res.status(400).json({ success: false, message: documentSizeLimitMessage() });
       return;
     }
     if (rejected) {
@@ -105,13 +130,17 @@ export const parseDocumentUpload = (
       });
       return;
     }
+    if (mimeMismatch) {
+      res.status(400).json({ success: false, message: mimeMismatch });
+      return;
+    }
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a document file." });
       return;
     }
     req.documentUpload = {
       ...upload,
-      documentType: fields.documentType || "",
+      documentType: fields.documentType || "other",
       title: fields.title || "",
       expiresOn: fields.expiresOn || "",
       verificationStatus: fields.verificationStatus || "",
