@@ -28,6 +28,7 @@ import CompanyFields from "../ui/CompanyFields";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 type EntityForm = {
   name: string;
@@ -681,62 +682,68 @@ export default function OrgCompanyPage({
                 </label>
               }
             />
-            <fieldset className="company-block">
-              <legend>Addresses</legend>
-              <AddressSection
-                title="Registered office"
-                prefix="registeredOffice"
-                value={form.registeredOffice}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly}
-                highlightMissing={Boolean(entitySetupGap?.length)}
-                onChange={updateRegisteredOffice}
-              />
-              {!readOnly ? (
-                <label className="checkbox-row company-same-as">
-                  <input
-                    type="checkbox"
-                    checked={allMirrored}
-                    onChange={(event) => setAllAddressMirrors(event.target.checked)}
-                    disabled={!addressHasContent(form.registeredOffice)}
-                  />
-                  Use registered office for headquarters and corporate address
-                </label>
-              ) : null}
-              <AddressSection
-                title="Headquarters"
-                prefix="headquarters"
-                value={form.headquarters}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly || sameAsRegistered.headquarters}
-                sameAsRegistered={sameAsRegistered.headquarters}
-                onSameAsRegisteredChange={
-                  readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
-                }
-                onChange={(headquarters) => {
-                  setSameAsRegistered((current) => ({ ...current, headquarters: false }));
-                  setForm({ ...form, headquarters });
-                }}
-              />
-              <AddressSection
-                title="Corporate address"
-                prefix="corporate"
-                value={form.corporate}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly || sameAsRegistered.corporate}
-                sameAsRegistered={sameAsRegistered.corporate}
-                onSameAsRegisteredChange={
-                  readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
-                }
-                onChange={(corporate) => {
-                  setSameAsRegistered((current) => ({ ...current, corporate: false }));
-                  setForm({ ...form, corporate });
-                }}
-              />
-            </fieldset>
+            <div className="company-fields">
+              <SettingsFold
+                title="Addresses"
+                hint="Registered office, headquarters, and corporate address for this company."
+                openWhen={!readOnly && Boolean(entitySetupGap?.length)}
+                nested
+              >
+                <AddressSection
+                  title="Registered office"
+                  prefix="registeredOffice"
+                  value={form.registeredOffice}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly}
+                  highlightMissing={Boolean(entitySetupGap?.length)}
+                  onChange={updateRegisteredOffice}
+                />
+                {!readOnly ? (
+                  <label className="checkbox-row company-same-as">
+                    <input
+                      type="checkbox"
+                      checked={allMirrored}
+                      onChange={(event) => setAllAddressMirrors(event.target.checked)}
+                      disabled={!addressHasContent(form.registeredOffice)}
+                    />
+                    Use registered office for headquarters and corporate address
+                  </label>
+                ) : null}
+                <AddressSection
+                  title="Headquarters"
+                  prefix="headquarters"
+                  value={form.headquarters}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly || sameAsRegistered.headquarters}
+                  sameAsRegistered={sameAsRegistered.headquarters}
+                  onSameAsRegisteredChange={
+                    readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
+                  }
+                  onChange={(headquarters) => {
+                    setSameAsRegistered((current) => ({ ...current, headquarters: false }));
+                    setForm({ ...form, headquarters });
+                  }}
+                />
+                <AddressSection
+                  title="Corporate address"
+                  prefix="corporate"
+                  value={form.corporate}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly || sameAsRegistered.corporate}
+                  sameAsRegistered={sameAsRegistered.corporate}
+                  onSameAsRegisteredChange={
+                    readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
+                  }
+                  onChange={(corporate) => {
+                    setSameAsRegistered((current) => ({ ...current, corporate: false }));
+                    setForm({ ...form, corporate });
+                  }}
+                />
+              </SettingsFold>
+            </div>
           </div>
           <div className="company-edit-actions hero-actions">
             {!readOnly ? (

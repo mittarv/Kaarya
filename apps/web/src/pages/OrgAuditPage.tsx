@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -288,19 +288,23 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             <Button
               variant="ghost"
               type="button"
+              className="people-pagination-arrow"
               disabled={page <= 1}
+              aria-label="Previous page"
               onClick={() => setPage((current) => Math.max(1, current - 1))}
             >
-              Previous
+              <ChevronLeft size={18} strokeWidth={2.2} aria-hidden />
             </Button>
             <span>Page {list.page}</span>
             <Button
               variant="ghost"
               type="button"
+              className="people-pagination-arrow"
               disabled={page * list.pageSize >= list.total}
+              aria-label="Next page"
               onClick={() => setPage((current) => current + 1)}
             >
-              Next
+              <ChevronRight size={18} strokeWidth={2.2} aria-hidden />
             </Button>
           </div>
         ) : null}

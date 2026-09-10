@@ -8,6 +8,7 @@ import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 const downloadName = (row: EmployeeDocument) => {
   const ext = row.fileName.includes(".") ? row.fileName.slice(row.fileName.lastIndexOf(".")) : "";
@@ -151,7 +152,11 @@ export default function OrgEmployeeDocuments({
   };
 
   if (loading) {
-    return <LoadingMark label="Loading documents" />;
+    return (
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+        <LoadingMark label="Loading documents" />
+      </SettingsFold>
+    );
   }
 
   const educationDocuments = documents.filter(
@@ -162,9 +167,8 @@ export default function OrgEmployeeDocuments({
   );
 
   return (
-    <section className="card employee-documents">
-      <div className="god-section-head">
-        <h2>Documents</h2>
+    <>
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
         <div className="employee-documents-actions">
           {educationDocuments.length ? (
             <button
@@ -186,58 +190,62 @@ export default function OrgEmployeeDocuments({
             </Button>
           ) : null}
         </div>
-      </div>
-      {visibleDocuments.length ? (
-        <div className="data-table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Document</th>
-                <th>Type</th>
-                <th>File</th>
-                <th>Size</th>
-                <th>Uploaded</th>
-                <th>By</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {visibleDocuments.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.title}</td>
-                  <td>{row.documentTypeLabel}</td>
-                  <td className="muted">{row.fileName}</td>
-                  <td>{Math.round(row.fileSize / 1024)} KB</td>
-                  <td>{new Date(row.uploadedAt).toLocaleString()}</td>
-                  <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
-                    {row.uploadedBy?.name || "—"}
-                  </td>
-                  <td className="row-actions">
-                    <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
-                      View
-                    </button>
-                    {canEdit ? (
+        {visibleDocuments.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Type</th>
+                  <th>File</th>
+                  <th>Size</th>
+                  <th>Uploaded</th>
+                  <th>By</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDocuments.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.title}</td>
+                    <td>{row.documentTypeLabel}</td>
+                    <td className="muted">{row.fileName}</td>
+                    <td>{Math.round(row.fileSize / 1024)} KB</td>
+                    <td>{new Date(row.uploadedAt).toLocaleString()}</td>
+                    <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
+                      {row.uploadedBy?.name || "—"}
+                    </td>
+                    <td className="row-actions">
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void onDelete(row.id)}
+                        onClick={() => void onDownload(row)}
                       >
-                        Delete
+                        View
                       </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="hint">
-          {educationDocuments.length
-            ? "Education documents are hidden. Click the book icon to view them."
-            : "No documents uploaded for this employee yet."}
-        </p>
-      )}
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => void onDelete(row.id)}
+                        >
+                          Delete
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="hint">
+            {educationDocuments.length
+              ? "Education documents are hidden. Click the book icon to view them."
+              : "No documents uploaded for this employee yet."}
+          </p>
+        )}
+      </SettingsFold>
 
       <FormModal
         open={uploadOpen}
@@ -282,6 +290,6 @@ export default function OrgEmployeeDocuments({
           {file ? <span className="hint">{file.name}</span> : null}
         </label>
       </FormModal>
-    </section>
+    </>
   );
 }

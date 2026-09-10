@@ -4157,11 +4157,14 @@ form.card:has(.company-fields) {
 .loading-mark {
   display: grid;
   place-items: center;
+  place-content: center;
   justify-items: center;
   text-align: center;
   gap: 0.75rem;
   padding: 1.5rem 0.75rem;
   width: 100%;
+  min-height: 10rem;
+  margin-inline: auto;
 }
 
 .loading-mark.has-text p {
@@ -4179,6 +4182,16 @@ form.card:has(.company-fields) {
   margin: 0;
   padding: 1.5rem;
   background: var(--bg);
+}
+
+.loading-mark.is-spinner {
+  min-height: 12rem;
+}
+
+.employee-route-modal .loading-mark,
+.profile-route-modal .loading-mark,
+.guide-modal .loading-mark {
+  min-height: min(36vh, 16rem);
 }
 
 .loading-mark img {
@@ -4433,7 +4446,10 @@ form.card:has(.company-fields) {
 .company-fields.is-readonly textarea,
 .card.is-readonly input,
 .card.is-readonly select,
-.card.is-readonly textarea {
+.card.is-readonly textarea,
+form.is-readonly input,
+form.is-readonly select,
+form.is-readonly textarea {
   background: color-mix(in srgb, var(--cream) 55%, var(--surface));
   color: var(--text);
   cursor: default;
@@ -5447,10 +5463,42 @@ form .hero-actions {
   color: var(--text);
 }
 
+.myspace-admin-note > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.myspace-admin-note-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: -0.15rem -0.2rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.myspace-admin-note-close:hover,
+.myspace-admin-note-close:focus-visible {
+  color: var(--text);
+  background: color-mix(in srgb, var(--navy) 8%, transparent);
+}
+
 .myspace-admin-note svg {
   flex: 0 0 auto;
   margin-top: 0.12rem;
   color: var(--teal-deep);
+}
+
+.myspace-admin-note-close svg {
+  margin-top: 0;
+  color: inherit;
 }
 
 .setup-checklist {
@@ -5700,6 +5748,15 @@ form .hero-actions {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--line);
+}
+
+.people-pagination .people-pagination-arrow {
+  min-width: 2.2rem;
+  width: 2.2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .people-pagination .btn:disabled {
@@ -5967,14 +6024,31 @@ form .hero-actions {
 }
 
 .role-types-modal {
+  width: min(40rem, 100%);
+  display: grid;
+  gap: 0.85rem;
   border: 0;
   box-shadow: 0 24px 70px color-mix(in srgb, var(--navy) 28%, transparent);
 }
 
+.role-types-modal .role-types-grid {
+  grid-template-columns: 1fr;
+  width: 100%;
+}
+
+.role-types-modal .role-types-card,
+.role-types-modal .role-types-foot {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .role-types-modal .role-types-card {
-  border: 0;
-  background: color-mix(in srgb, var(--cream) 35%, var(--surface));
-  padding: 0.85rem 0.1rem 0.25rem;
+  padding: 0.85rem 0.95rem;
+}
+
+.role-types-modal .role-types-card.is-access {
+  border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--line));
+  background: color-mix(in srgb, var(--teal) 6%, var(--surface));
 }
 
 .role-types-explainer {
@@ -7981,8 +8055,27 @@ html[data-theme="dark"] .palette-preset.is-active {
 
 .employee-documents-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.employee-documents-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.employee-offboard-fold {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.employee-offboard .is-danger-text,
+.employee-offboard-fold .is-danger-text {
+  color: var(--danger, #b42318);
 }
 
 .profile-modal-head {
@@ -8243,19 +8336,6 @@ html[data-theme="dark"] .palette-preset.is-active {
 
 .not-found-actions .btn {
   width: auto;
-}
-
-.employee-documents-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.employee-documents-actions .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 /* Compact structure controls on phones while retaining a readable, scrollable
