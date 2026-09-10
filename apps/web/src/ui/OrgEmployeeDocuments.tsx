@@ -167,77 +167,85 @@ export default function OrgEmployeeDocuments({
   );
 
   return (
-    <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
-      <div className="employee-documents-actions">
-        {educationDocuments.length ? (
-          <button
-            type="button"
-            className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-            onClick={() => setEducationVisible((visible) => !visible)}
-            aria-expanded={educationVisible}
-            aria-label={educationVisible ? "Hide education documents" : "Show education documents"}
-            title={educationVisible ? "Hide education documents" : "Show education documents"}
-          >
-            <BookOpen size={16} aria-hidden />
-          </button>
-        ) : null}
-        {canEdit ? (
-          <Button type="button" variant="ghost" onClick={openUpload}>
-            Upload document
-          </Button>
-        ) : null}
-      </div>
-      {visibleDocuments.length ? (
-        <div className="data-table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Document</th>
-                <th>Type</th>
-                <th>File</th>
-                <th>Size</th>
-                <th>Uploaded</th>
-                <th>By</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {visibleDocuments.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.title}</td>
-                  <td>{row.documentTypeLabel}</td>
-                  <td className="muted">{row.fileName}</td>
-                  <td>{Math.round(row.fileSize / 1024)} KB</td>
-                  <td>{new Date(row.uploadedAt).toLocaleString()}</td>
-                  <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
-                    {row.uploadedBy?.name || "—"}
-                  </td>
-                  <td className="row-actions">
-                    <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
-                      View
-                    </button>
-                    {canEdit ? (
+    <>
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+        <div className="employee-documents-actions">
+          {educationDocuments.length ? (
+            <button
+              type="button"
+              className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
+              onClick={() => setEducationVisible((visible) => !visible)}
+              aria-expanded={educationVisible}
+              aria-label={
+                educationVisible ? "Hide education documents" : "Show education documents"
+              }
+              title={educationVisible ? "Hide education documents" : "Show education documents"}
+            >
+              <BookOpen size={16} aria-hidden />
+            </button>
+          ) : null}
+          {canEdit ? (
+            <Button type="button" variant="ghost" onClick={openUpload}>
+              Upload document
+            </Button>
+          ) : null}
+        </div>
+        {visibleDocuments.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Type</th>
+                  <th>File</th>
+                  <th>Size</th>
+                  <th>Uploaded</th>
+                  <th>By</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDocuments.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.title}</td>
+                    <td>{row.documentTypeLabel}</td>
+                    <td className="muted">{row.fileName}</td>
+                    <td>{Math.round(row.fileSize / 1024)} KB</td>
+                    <td>{new Date(row.uploadedAt).toLocaleString()}</td>
+                    <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
+                      {row.uploadedBy?.name || "—"}
+                    </td>
+                    <td className="row-actions">
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void onDelete(row.id)}
+                        onClick={() => void onDownload(row)}
                       >
-                        Delete
+                        View
                       </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="hint">
-          {educationDocuments.length
-            ? "Education documents are hidden. Click the book icon to view them."
-            : "No documents uploaded for this employee yet."}
-        </p>
-      )}
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => void onDelete(row.id)}
+                        >
+                          Delete
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="hint">
+            {educationDocuments.length
+              ? "Education documents are hidden. Click the book icon to view them."
+              : "No documents uploaded for this employee yet."}
+          </p>
+        )}
+      </SettingsFold>
 
       <FormModal
         open={uploadOpen}
@@ -282,6 +290,6 @@ export default function OrgEmployeeDocuments({
           {file ? <span className="hint">{file.name}</span> : null}
         </label>
       </FormModal>
-    </SettingsFold>
+    </>
   );
 }

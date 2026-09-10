@@ -141,43 +141,45 @@ export default function OrgEmployeeOffboard({
   const blockers = check?.blockers.filter((row) => row.id !== "already_offboarded") ?? [];
 
   return (
-    <SettingsFold
-      title="Offboard employee"
-      hint="Deactivating removes this person from the active roster, manager pickers, and headcount."
-    >
-      <div className="employee-offboard-fold">
-        <Button
-          type="button"
-          variant="ghost"
-          className="is-danger-text"
-          disabled={loading || busy || Boolean(blockers.length)}
-          onClick={() => setModalOpen(true)}
-        >
-          <UserMinus size={16} aria-hidden />
-          Deactivate
-        </Button>
+    <>
+      <SettingsFold
+        title="Offboard employee"
+        hint="Deactivating removes this person from the active roster, manager pickers, and headcount."
+      >
+        <div className="employee-offboard-fold">
+          <Button
+            type="button"
+            variant="ghost"
+            className="is-danger-text"
+            disabled={loading || busy || Boolean(blockers.length)}
+            onClick={() => setModalOpen(true)}
+          >
+            <UserMinus size={16} aria-hidden />
+            Deactivate
+          </Button>
 
-        {loading ? (
-          <p className="hint">Checking requirements…</p>
-        ) : blockers.length ? (
-          <div className="offboard-blockers">
-            <p className="offboard-blockers-title">
-              <AlertTriangle size={16} aria-hidden />
-              Complete these before deactivating
-            </p>
-            <ul>
-              {blockers.map((row) => (
-                <li key={row.id}>
-                  <strong>{row.label}</strong>
-                  <span>{row.detail}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <p className="hint">No blockers — you can deactivate this employee when ready.</p>
-        )}
-      </div>
+          {loading ? (
+            <p className="hint">Checking requirements…</p>
+          ) : blockers.length ? (
+            <div className="offboard-blockers">
+              <p className="offboard-blockers-title">
+                <AlertTriangle size={16} aria-hidden />
+                Complete these before deactivating
+              </p>
+              <ul>
+                {blockers.map((row) => (
+                  <li key={row.id}>
+                    <strong>{row.label}</strong>
+                    <span>{row.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="hint">No blockers — you can deactivate this employee when ready.</p>
+          )}
+        </div>
+      </SettingsFold>
 
       <FormModal
         open={modalOpen}
@@ -206,6 +208,6 @@ export default function OrgEmployeeOffboard({
           />
         </label>
       </FormModal>
-    </SettingsFold>
+    </>
   );
 }

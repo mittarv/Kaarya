@@ -8338,20 +8338,6 @@ html[data-theme="dark"] .palette-preset.is-active {
   width: auto;
 }
 
-.employee-documents-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.employee-documents-actions .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 /* Compact structure controls on phones while retaining a readable, scrollable
    table instead of letting columns collapse into each other. */
 @media (max-width: 639px) {
