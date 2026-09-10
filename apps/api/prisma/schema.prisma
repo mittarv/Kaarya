@@ -326,7 +326,6 @@ model PasswordReset {
 model Department {
   id               String   @id @default(uuid())
   organizationId   String
-  companyId        String
   name             String
   nameKey          String
   code             String?
@@ -339,7 +338,6 @@ model Department {
   updatedAt        DateTime @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
   head         Membership?   @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
   createdBy    User?         @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
@@ -349,7 +347,6 @@ model Department {
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
-  @@index([companyId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
 }
@@ -455,7 +452,6 @@ model Company {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
-  departments  Department[]
   holidayCalendars HolidayCalendar[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)

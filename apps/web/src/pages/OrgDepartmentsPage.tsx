@@ -11,15 +11,16 @@ import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
 type DepartmentOptions = {
-  companies: Array<{ id: string; name: string }>;
   heads: DepartmentHead[];
 };
 
 type DepartmentForm = {
   name: string;
-  companyId: string;
   headEmployeeId: string;
+  status: "active" | "inactive";
 };
+
+type StatusFilter = "all" | "active" | "inactive";
 
 type DepartmentDependencies = {
   employees: number;
@@ -27,24 +28,39 @@ type DepartmentDependencies = {
   total: number;
 };
 
-const emptyForm = (companyId = ""): DepartmentForm => ({
+const emptyForm = (): DepartmentForm => ({
   name: "",
-  companyId,
   headEmployeeId: "",
+  status: "active",
 });
 
 const formFromDepartment = (department: Department): DepartmentForm => ({
   name: department.name,
-  companyId: department.companyId || department.company?.id || "",
   headEmployeeId: department.headEmployeeId || department.head?.id || "",
+  status: department.status === "inactive" ? "inactive" : "active",
 });
 
 const snapshot = (form: DepartmentForm) =>
   JSON.stringify({
     name: form.name.trim(),
-    companyId: form.companyId,
     headEmployeeId: form.headEmployeeId,
+    status: form.status,
   });
+
+const formatStamp = (value?: string | null) => {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
 
 const headLabel = (head: DepartmentHead) => {
   const name = shortDisplayName(
@@ -94,6 +110,7 @@ export default function OrgDepartmentsPage({
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [options, setOptions] = useState<DepartmentOptions | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
@@ -118,11 +135,17 @@ export default function OrgDepartmentsPage({
     return optionBody.data;
   };
 
-  const fetchDepartments = async (query = search) => {
+  const fetchDepartments = async (query = search, status = statusFilter) => {
+    const params = new URLSearchParams();
     const needle = query.trim();
-    const path = needle
-      ? `/api/org/departments?search=${encodeURIComponent(needle)}`
-      : "/api/org/departments";
+    if (needle) {
+      params.set("search", needle);
+    }
+    if (status !== "all") {
+      params.set("status", status);
+    }
+    const qs = params.toString();
+    const path = qs ? `/api/org/departments?${qs}` : "/api/org/departments";
     const deptBody = await api<{ success: true; data: Department[] }>(path);
     return deptBody.data;
   };
@@ -152,7 +175,7 @@ export default function OrgDepartmentsPage({
     searchBootstrapped.current = true;
     const handle = window.setTimeout(() => {
       setSearching(true);
-      void fetchDepartments(search)
+      void fetchDepartments(search, statusFilter)
         .then((rows) => {
           if (requestId !== searchRequestId.current) {
             return;
@@ -172,15 +195,13 @@ export default function OrgDepartmentsPage({
         });
     }, delay);
     return () => window.clearTimeout(handle);
-  }, [search, showError]);
+  }, [search, statusFilter, showError]);
 
-  const defaultCompanyId = options?.companies[0]?.id || "";
-  const showCompany = (options?.companies.length || 0) > 1;
   const dirty = snapshot(form) !== baseline;
   const rows = departments ?? [];
 
   const openCreate = () => {
-    const next = emptyForm(defaultCompanyId);
+    const next = emptyForm();
     setModal("create");
     setEditing(null);
     setForm(next);
@@ -247,8 +268,8 @@ export default function OrgDepartmentsPage({
     if (!value.name.trim()) {
       next.name = "Department name is required.";
     }
-    if (showCompany && !value.companyId) {
-      next.companyId = "Company/entity was not found in this organization.";
+    if (value.status !== "active" && value.status !== "inactive") {
+      next.status = "Select Active or Inactive.";
     }
     return next;
   };
@@ -271,8 +292,8 @@ export default function OrgDepartmentsPage({
         method: modal === "edit" ? "PUT" : "POST",
         body: JSON.stringify({
           name: form.name.trim(),
-          companyId: form.companyId || defaultCompanyId || null,
           headEmployeeId: form.headEmployeeId.trim() || null,
+          status: form.status,
         }),
       });
       showSuccess(body.message);
@@ -361,9 +382,9 @@ export default function OrgDepartmentsPage({
     <>
       <div className="struct-pane-intro">
         <p>
-          <strong>Departments</strong> are required before anyone can be invited. Start with real
-          teams (Engineering, HR, Finance). Leave <strong>Department head</strong> empty until
-          people exist — assign heads from their profile later.
+          <strong>Departments</strong> are organization-wide master data, independent of Company /
+          Entity. They are required before anyone can be invited. Leave{" "}
+          <strong>Department head</strong> empty until people exist — assign heads later.
         </p>
       </div>
       <div className="struct-toolbar">
@@ -372,14 +393,28 @@ export default function OrgDepartmentsPage({
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search departments…"
+            placeholder="Search by department or head…"
           />
         </label>
+        <Select
+          className="people-filter-control"
+          value={statusFilter}
+          onChange={(next) => setStatusFilter((next as StatusFilter) || "all")}
+          options={[
+            { value: "all", label: "All statuses" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ]}
+        />
         {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
       </div>
       {departments === null ? <LoadingMark label="Loading departments" /> : null}
       {departments && searching ? <p className="hint">Searching…</p> : null}
-      {departments && !searching && departments.length === 0 && !search.trim() ? (
+      {departments &&
+      !searching &&
+      departments.length === 0 &&
+      !search.trim() &&
+      statusFilter === "all" ? (
         <div className="struct-empty-panel">
           <h3>Create your first department</h3>
           <p>
@@ -389,7 +424,10 @@ export default function OrgDepartmentsPage({
           {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
         </div>
       ) : null}
-      {departments && !searching && departments.length === 0 && search.trim() ? (
+      {departments &&
+      !searching &&
+      departments.length === 0 &&
+      (search.trim() || statusFilter !== "all") ? (
         <p className="empty-state">No departments found.</p>
       ) : null}
       {rows.length ? (
@@ -398,9 +436,10 @@ export default function OrgDepartmentsPage({
             <thead>
               <tr>
                 <th>Department name</th>
-                <th>Head / Manager</th>
+                <th>Department Head</th>
                 <th>Status</th>
-                {showCompany ? <th>Company / entity</th> : null}
+                <th>Created</th>
+                <th>Last updated</th>
                 {canManage ? <th>Actions</th> : null}
               </tr>
             </thead>
@@ -418,11 +457,8 @@ export default function OrgDepartmentsPage({
                       {row.status === "inactive" ? "Inactive" : "Active"}
                     </span>
                   </td>
-                  {showCompany ? (
-                    <td className={row.company?.name ? undefined : "is-empty-cell"}>
-                      {row.company?.name || "—"}
-                    </td>
-                  ) : null}
+                  <td>{formatStamp(row.createdAt)}</td>
+                  <td>{formatStamp(row.updatedAt)}</td>
                   {canManage ? (
                     <td>
                       <div className="row-actions">
@@ -496,26 +532,6 @@ export default function OrgDepartmentsPage({
                 />
                 {fields.name ? <span className="field-error">{fields.name}</span> : null}
               </label>
-              {showCompany ? (
-                <label>
-                  Company / entity
-                  <Select
-                    value={form.companyId}
-                    onChange={(next) => setForm({ ...form, companyId: next })}
-                    placeholder="Select company"
-                    options={[
-                      { value: "", label: "Select company" },
-                      ...(options?.companies || []).map((company) => ({
-                        value: company.id,
-                        label: company.name,
-                      })),
-                    ]}
-                  />
-                  {fields.companyId ? (
-                    <span className="field-error">{fields.companyId}</span>
-                  ) : null}
-                </label>
-              ) : null}
               <HeadPicker
                 heads={options?.heads || []}
                 currentHead={editing?.head ?? null}
@@ -523,6 +539,20 @@ export default function OrgDepartmentsPage({
                 error={fields.headEmployeeId}
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               />
+              <label>
+                <FieldLabel required>Status</FieldLabel>
+                <Select
+                  value={form.status}
+                  onChange={(next) =>
+                    setForm({ ...form, status: next === "inactive" ? "inactive" : "active" })
+                  }
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
+                />
+                {fields.status ? <span className="field-error">{fields.status}</span> : null}
+              </label>
               <div className="hero-actions">
                 <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
                   Cancel
