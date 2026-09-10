@@ -11,6 +11,7 @@ import {
   Shield,
   UserRound,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -25,7 +26,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { useAppSnackbar } from "../lib/app-snackbar";
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access",
+  access_permissions: "UAM",
   people_directory: "People",
   org_structure: "Structure",
   leave_management: "Leave",
@@ -66,6 +67,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);
+  const [adminNoteOpen, setAdminNoteOpen] = useState(true);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -137,7 +139,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </div>
       </header>
 
-      {isOrgAdmin ? (
+      {isOrgAdmin && adminNoteOpen ? (
         <p className="myspace-admin-note">
           <Info size={18} strokeWidth={2.2} aria-hidden />
           <span>
@@ -147,13 +149,20 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
             </Link>
             . My Space is your personal profile and shortcuts.
           </span>
+          <button
+            type="button"
+            className="myspace-admin-note-close"
+            aria-label="Dismiss"
+            onClick={() => setAdminNoteOpen(false)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden />
+          </button>
         </p>
       ) : null}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
         <Callout
           title="Complete your profile"
-          items={workspace.missingProfileFields}
           action={{
             label: "Open Profile",
             to: rewriteNavRoute(slug, "/app/profile"),

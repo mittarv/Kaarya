@@ -306,7 +306,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         </div>
       </header>
 
-      <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
+      <form className={editing ? "" : "is-readonly"} onSubmit={onSave}>
         <SettingsFold
           title="Identity and job"
           hint={
@@ -315,7 +315,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               : "Employee ID, name, department, job role, and optional profile details."
           }
           openWhen={editing}
-          nested
         >
           <div className="grid-2">
             <label>
@@ -599,27 +598,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               </label>
             </>
           )}
+          {canEdit && editing ? (
+            <div className="hero-actions">
+              <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : pending ? "Save invite details" : "Save job details"}
+              </Button>
+            </div>
+          ) : null}
         </SettingsFold>
-        {canEdit && editing ? (
-          <div className="hero-actions">
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : pending ? "Save invite details" : "Save job details"}
-            </Button>
-          </div>
-        ) : null}
       </form>
 
       {!pending ? (
         <>
-          <form className={`card ${editing ? "" : "is-readonly"}`} onSubmit={onSave}>
+          <form className={editing ? "" : "is-readonly"} onSubmit={onSave}>
             <SettingsFold
               title="Personal details"
               hint="Optional for HR edits. Invitees complete required fields themselves after joining."
               openWhen={editing}
-              nested
             >
               <div className="grid-2">
                 <SensitiveField
@@ -1119,17 +1117,17 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   </label>
                 </div>
               </SettingsFold>
+              {canEdit && editing ? (
+                <div className="hero-actions">
+                  <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={saving}>
+                    {saving ? "Saving…" : "Save personal details"}
+                  </Button>
+                </div>
+              ) : null}
             </SettingsFold>
-            {canEdit && editing ? (
-              <div className="hero-actions">
-                <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Save personal details"}
-                </Button>
-              </div>
-            ) : null}
           </form>
           {!pending && personId ? (
             <OrgEmployeeDocuments userId={personId} canEdit={canEdit} />

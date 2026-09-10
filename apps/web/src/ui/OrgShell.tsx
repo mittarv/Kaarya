@@ -58,7 +58,7 @@ type SidebarLink = {
 };
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access",
+  access_permissions: "UAM",
   people_directory: "People",
   org_structure: "Structure",
   leave_management: "Leave",

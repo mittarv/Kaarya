@@ -1,5 +1,5 @@
 import { BookOpen, CircleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -10,6 +10,7 @@ import FilePicker from "../ui/FilePicker";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 const downloadName = (row: EmployeeDocument) => {
   const ext = row.fileName.includes(".") ? row.fileName.slice(row.fileName.lastIndexOf(".")) : "";
@@ -190,10 +191,6 @@ export default function OrgEmployeeDocuments({
     }
   };
 
-  if (loading) {
-    return <LoadingMark label="Loading documents" />;
-  }
-
   const educationDocuments = documents.filter(
     (document) => document.documentType === "education_certificate",
   );
@@ -201,67 +198,54 @@ export default function OrgEmployeeDocuments({
     (document) => document.documentType !== "education_certificate" || educationVisible,
   );
 
-  return (
-    <section className={nested ? "employee-documents" : "card employee-documents"}>
-      {nested ? null : (
-        <div className="god-section-head">
-          <h2>Documents</h2>
-          <div className="employee-documents-actions">
-            {educationDocuments.length ? (
-              <button
-                type="button"
-                className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-                onClick={() => setEducationVisible((visible) => !visible)}
-                aria-expanded={educationVisible}
-                aria-label={
-                  educationVisible ? "Hide education documents" : "Show education documents"
-                }
-                title={educationVisible ? "Hide education documents" : "Show education documents"}
-              >
-                <BookOpen size={16} aria-hidden />
-              </button>
-            ) : null}
-            {canEdit ? (
-              <Button type="button" variant="ghost" onClick={openUpload}>
-                Upload document
-              </Button>
-            ) : null}
+  const educationToggle = educationDocuments.length ? (
+    <button
+      type="button"
+      className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
+      onClick={() => setEducationVisible((visible) => !visible)}
+      aria-expanded={educationVisible}
+      aria-label={educationVisible ? "Hide education documents" : "Show education documents"}
+      title={educationVisible ? "Hide education documents" : "Show education documents"}
+    >
+      <BookOpen size={16} aria-hidden />
+      {nested ? (educationVisible ? "Hide education" : "Show education") : null}
+    </button>
+  ) : null;
+
+  const uploadButton = canEdit ? (
+    <Button type="button" variant="ghost" onClick={openUpload}>
+      Upload document
+    </Button>
+  ) : null;
+
+  const wrapBody = (body: ReactNode) =>
+    nested ? (
+      <section className="employee-documents">{body}</section>
+    ) : (
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+        {body}
+      </SettingsFold>
+    );
+
+  if (loading) {
+    return wrapBody(<LoadingMark label="Loading documents" />);
+  }
+
+  const list = (
+    <>
+      {nested ? (
+        showToolbar || educationDocuments.length ? (
+          <div className="employee-documents-actions profile-documents-toolbar">
+            {educationToggle}
+            {showToolbar ? uploadButton : null}
           </div>
+        ) : null
+      ) : (
+        <div className="employee-documents-actions">
+          {educationToggle}
+          {uploadButton}
         </div>
       )}
-      {nested && showToolbar ? (
-        <div className="employee-documents-actions profile-documents-toolbar">
-          {educationDocuments.length ? (
-            <button
-              type="button"
-              className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-              onClick={() => setEducationVisible((visible) => !visible)}
-              aria-expanded={educationVisible}
-            >
-              <BookOpen size={16} aria-hidden />
-              {educationVisible ? "Hide education" : "Show education"}
-            </button>
-          ) : null}
-          {canEdit ? (
-            <Button type="button" variant="ghost" onClick={openUpload}>
-              Upload document
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {nested && !showToolbar && educationDocuments.length ? (
-        <div className="employee-documents-actions profile-documents-toolbar">
-          <button
-            type="button"
-            className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-            onClick={() => setEducationVisible((visible) => !visible)}
-            aria-expanded={educationVisible}
-          >
-            <BookOpen size={16} aria-hidden />
-            {educationVisible ? "Hide education" : "Show education"}
-          </button>
-        </div>
-      ) : null}
       {visibleDocuments.length ? (
         <div className="data-table-wrap">
           <table className="data-table">
@@ -337,7 +321,12 @@ export default function OrgEmployeeDocuments({
           )}
         </p>
       )}
+    </>
+  );
 
+  return (
+    <>
+      {wrapBody(list)}
       <FormModal
         open={uploadOpen}
         title="Upload document"
@@ -388,6 +377,6 @@ export default function OrgEmployeeDocuments({
           />
         </label>
       </FormModal>
-    </section>
+    </>
   );
 }

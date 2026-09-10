@@ -149,7 +149,7 @@ describe("buildOrgSetupProgress", () => {
     ).toBe(false);
   });
 
-  it("counts only consecutive completed steps from the start", () => {
+  it("counts every completed step in the progress total", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: false,
@@ -159,7 +159,7 @@ describe("buildOrgSetupProgress", () => {
       accessReviewed: true,
       nonAdminOnboarded: true,
     });
-    expect(progress.completedCount).toBe(0);
+    expect(progress.completedCount).toBe(3);
     expect(progress.nextStep?.id).toBe("entity_registered_office");
     expect(progress.steps[0].missingFields).toEqual(["Company logo"]);
     expect(progress.complete).toBe(false);

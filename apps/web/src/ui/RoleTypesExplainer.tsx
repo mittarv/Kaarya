@@ -20,7 +20,15 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
         <BookOpen size={18} aria-hidden />
       </button>
       {open ? (
-        <div className="guide-overlay" role="presentation">
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setOpen(false);
+            }
+          }}
+        >
           <div
             className="guide-modal role-types-modal"
             role="dialog"
@@ -50,7 +58,7 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
                     Created under a department in <strong>Structure → Job titles</strong>
                   </li>
                   <li>
-                    Set View / Edit permissions under <strong>Administration → Access</strong>
+                    Set View / Edit permissions under <strong>Administration → UAM</strong>
                   </li>
                   <li>Assigned when you invite someone or edit their profile</li>
                   <li>
@@ -67,7 +75,7 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
             ) : (
               <p className="role-types-foot">
                 <strong>Where do permissions live?</strong> On the job title. After creating a title
-                under a department, open <strong>Administration → Access</strong> to configure what
+                under a department, open <strong>Administration → UAM</strong> to configure what
                 people with that title can open.
               </p>
             )}
