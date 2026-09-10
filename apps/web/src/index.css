@@ -6474,6 +6474,117 @@ form .hero-actions {
   align-items: start;
 }
 
+.card-compact:has(.struct-card) > .org-stack {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-pane-head {
+  display: contents;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-pane-head .hint {
+  margin: 0;
+  grid-column: 1 / -1;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-pane-head .btn {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+}
+
+.card-compact:has(.struct-card) > .org-stack .people-directory-toolbar {
+  display: block;
+  margin: 0;
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.card-compact:has(.struct-card) > .org-stack .people-directory-toolbar input {
+  width: min(100%, 21rem);
+  height: 2.5rem;
+  box-sizing: border-box;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  grid-column: 1 / -1;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card {
+  min-width: 0;
+  min-height: 0;
+  padding: 0.8rem 0.9rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card-head > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card-title {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card-head > div:first-child .row-actions {
+  margin-top: 0;
+  gap: 0.45rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card-head .row-actions {
+  flex-shrink: 0;
+  gap: 0.35rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card > .hint {
+  margin: 0.65rem 0 0;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 1.35rem;
+  padding: 0.15rem 0.42rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--surface) 88%, var(--line));
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card .badge.is-success {
+  border-color: color-mix(in srgb, var(--success, #059669) 28%, var(--line));
+  background: color-mix(in srgb, var(--success, #059669) 10%, var(--surface));
+  color: var(--success, #059669);
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card .workspace-icon-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 0.45rem;
+}
+
+.card-compact:has(.struct-card) > .org-stack .struct-card .workspace-icon-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
 .job-title-row {
   padding: 0.65rem 0.25rem;
 }
