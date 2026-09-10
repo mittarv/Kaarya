@@ -14,11 +14,7 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
-import {
-  requireAuth,
-  requireAnyPermission,
-  type AuthedRequest,
-} from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 
 const router = Router({ mergeParams: true });
 
@@ -35,11 +31,8 @@ const loadMembership = async (organizationId: string, userId: string) =>
     },
   });
 
-const scopePermissionFor = (
-  req: AuthedRequest,
-  preferred: string,
-  fallback: string,
-) => ((req.permissions || []).includes(preferred) ? preferred : fallback);
+const scopePermissionFor = (req: AuthedRequest, preferred: string, fallback: string) =>
+  (req.permissions || []).includes(preferred) ? preferred : fallback;
 
 const ensureDocumentAccess = async (
   req: AuthedRequest,

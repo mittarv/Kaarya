@@ -7,10 +7,12 @@ describe("ENTITY directory scope", () => {
     expect(entityScopeWhere(null)).toEqual({ id: { in: [] } });
   });
 
-  it("filters by department.companyId", () => {
-    expect(entityScopeWhere("company-1")).toEqual({
-      department: { companyId: "company-1" },
-    });
+  it("filters by department.companyId so Company A cannot see Company B", () => {
+    const companyA = entityScopeWhere("company-a");
+    const companyB = entityScopeWhere("company-b");
+    expect(companyA).toEqual({ department: { companyId: "company-a" } });
+    expect(companyB).toEqual({ department: { companyId: "company-b" } });
+    expect(companyA).not.toEqual(companyB);
   });
 
   it("matches only same company", () => {

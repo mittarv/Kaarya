@@ -17,11 +17,11 @@ This document separates **current baseline**, **gaps vs Plane tickets**, **targe
 
 ## 2. Ticket summaries (Plane)
 
-| Ticket | Title | Role in platform |
-| --- | --- | --- |
-| **HRMS-22** | Employee Records — Core Profile + Documents | Canonical CRUD/lifecycle, masking, audit, document entry point |
-| **HRMS-20** | Document Repository — MVP | Upload/list/download/delete pipeline, private storage, validation, audit |
-| **HRMS-23** | Employee Directory — List + Search | Paginated discovery UI/API over Membership; filters + search + sort |
+| Ticket      | Title                                       | Role in platform                                                         |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| **HRMS-22** | Employee Records — Core Profile + Documents | Canonical CRUD/lifecycle, masking, audit, document entry point           |
+| **HRMS-20** | Document Repository — MVP                   | Upload/list/download/delete pipeline, private storage, validation, audit |
+| **HRMS-23** | Employee Directory — List + Search          | Paginated discovery UI/API over Membership; filters + search + sort      |
 
 **Shared out of scope (all three):** org-wide document library, versioning, folders, public links, org chart UI, custom employee fields (V1), client-side full-directory filtering.
 
@@ -31,13 +31,13 @@ This document separates **current baseline**, **gaps vs Plane tickets**, **targe
 
 ### 3.1 Canonical model (already present)
 
-| Concern | Implementation | Location |
-| --- | --- | --- |
-| Identity | `User` | `schema.prisma` |
-| Employee record | `Membership` (+ org FKs) | `schema.prisma` |
-| Extended PII | `EmployeeProfile` | `schema.prisma` |
-| Documents | `EmployeeDocument` (type, title, fileName, mimeType, fileSize, storageKey) | `schema.prisma` |
-| Entity link | `Department.companyId` → `Company` | **not** on Membership |
+| Concern         | Implementation                                                             | Location              |
+| --------------- | -------------------------------------------------------------------------- | --------------------- |
+| Identity        | `User`                                                                     | `schema.prisma`       |
+| Employee record | `Membership` (+ org FKs)                                                   | `schema.prisma`       |
+| Extended PII    | `EmployeeProfile`                                                          | `schema.prisma`       |
+| Documents       | `EmployeeDocument` (type, title, fileName, mimeType, fileSize, storageKey) | `schema.prisma`       |
+| Entity link     | `Department.companyId` → `Company`                                         | **not** on Membership |
 
 ### 3.2 What already works
 
@@ -50,20 +50,20 @@ This document separates **current baseline**, **gaps vs Plane tickets**, **targe
 
 ### 3.3 Gap analysis vs tickets
 
-| Gap | Tickets | Severity | Notes |
-| --- | --- | --- | --- |
-| `ENTITY` scope treated like `ORGANIZATION` | 22, 23 | **High** | `directoryScopeFilter` returns `null` for ENTITY — leaks across companies |
-| No `companyId` / entity filter on directory | 23 | **High** | Ticket requires Entity/Company filter via join |
-| No `sortBy` / `sortOrder` | 23 | Medium | Fixed name sort only |
-| Document ops gated by `people.edit` / `people.read` only | 20, 22 | **High** | Need least-privilege `documents.*` permissions (catalog only) |
-| Reveal ignores `revealRequiresReason` | 22 | **High** | Policy exists; endpoint does not enforce |
-| No optimistic concurrency on employee PATCH | 22 | Medium | Prefer `expectedUpdatedAt` check |
-| MIME trusted from client / extension | 20 | **High** | Need content-signature (magic-byte) validation |
-| Upload buffers whole file; orphan objects on partial failure | 20 | Medium | Compensating cleanup + configurable limit |
-| Document delete access check uses `people.read` after requiring `people.edit` | 20 | Medium | Bug in `employee-documents.routes.ts` |
-| Directory search indexes missing | 23 | Medium | Index-only migration on existing columns |
-| Frontend search not debounced / filters not URL-backed | 23 | Medium | UX + stale response races |
-| CI does not run tests; almost no route/integration coverage | all | **High** | Design requires tests + CI |
+| Gap                                                                           | Tickets | Severity | Notes                                                                     |
+| ----------------------------------------------------------------------------- | ------- | -------- | ------------------------------------------------------------------------- |
+| `ENTITY` scope treated like `ORGANIZATION`                                    | 22, 23  | **High** | `directoryScopeFilter` returns `null` for ENTITY — leaks across companies |
+| No `companyId` / entity filter on directory                                   | 23      | **High** | Ticket requires Entity/Company filter via join                            |
+| No `sortBy` / `sortOrder`                                                     | 23      | Medium   | Fixed name sort only                                                      |
+| Document ops gated by `people.edit` / `people.read` only                      | 20, 22  | **High** | Need least-privilege `documents.*` permissions (catalog only)             |
+| Reveal ignores `revealRequiresReason`                                         | 22      | **High** | Policy exists; endpoint does not enforce                                  |
+| No optimistic concurrency on employee PATCH                                   | 22      | Medium   | Prefer `expectedUpdatedAt` check                                          |
+| MIME trusted from client / extension                                          | 20      | **High** | Need content-signature (magic-byte) validation                            |
+| Upload buffers whole file; orphan objects on partial failure                  | 20      | Medium   | Compensating cleanup + configurable limit                                 |
+| Document delete access check uses `people.read` after requiring `people.edit` | 20      | Medium   | Bug in `employee-documents.routes.ts`                                     |
+| Directory search indexes missing                                              | 23      | Medium   | Index-only migration on existing columns                                  |
+| Frontend search not debounced / filters not URL-backed                        | 23      | Medium   | UX + stale response races                                                 |
+| CI does not run tests; almost no route/integration coverage                   | all     | **High** | Design requires tests + CI                                                |
 
 ---
 
@@ -103,28 +103,28 @@ This document separates **current baseline**, **gaps vs Plane tickets**, **targe
 
 ### 4.2 Rejected alternatives
 
-| Rejected | Why |
-| --- | --- |
-| New `Membership.companyId` | Redundant with department→company; only needed for department-less employees (deferred) |
-| Duplicate directory table | Violates HRMS-23 “single model” |
-| Public signed URLs without auth gate | Ticket forbids public access |
-| Role-name checks (`if role === 'hr'`) | Catalog permissions already exist |
-| Full-file client filtering | Breaks scale + authorization |
-| Premature Elasticsearch | MySQL `LIKE` + indexes sufficient for V1 |
+| Rejected                              | Why                                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| New `Membership.companyId`            | Redundant with department→company; only needed for department-less employees (deferred) |
+| Duplicate directory table             | Violates HRMS-23 “single model”                                                         |
+| Public signed URLs without auth gate  | Ticket forbids public access                                                            |
+| Role-name checks (`if role === 'hr'`) | Catalog permissions already exist                                                       |
+| Full-file client filtering            | Breaks scale + authorization                                                            |
+| Premature Elasticsearch               | MySQL `LIKE` + indexes sufficient for V1                                                |
 
 ---
 
 ## 5. Authorization matrix
 
-| Action | Permission | Scope applied |
-| --- | --- | --- |
-| List directory | `people.read` | SELF / TEAM / DEPARTMENT / ENTITY / ORGANIZATION |
-| View employee | `people.read` | same |
-| Edit employee | `people.edit` | same |
-| Reveal sensitive | `people.reveal_sensitive` | must also pass `people.read` scope to target |
-| List/download docs | `documents.read` (fallback: `people.read` during rollout) | employee scope |
-| Upload docs | `documents.upload` (fallback: `people.edit`) | employee scope |
-| Delete docs | `documents.delete` (fallback: `people.edit`) | employee scope |
+| Action             | Permission                                                | Scope applied                                    |
+| ------------------ | --------------------------------------------------------- | ------------------------------------------------ |
+| List directory     | `people.read`                                             | SELF / TEAM / DEPARTMENT / ENTITY / ORGANIZATION |
+| View employee      | `people.read`                                             | same                                             |
+| Edit employee      | `people.edit`                                             | same                                             |
+| Reveal sensitive   | `people.reveal_sensitive`                                 | must also pass `people.read` scope to target     |
+| List/download docs | `documents.read` (fallback: `people.read` during rollout) | employee scope                                   |
+| Upload docs        | `documents.upload` (fallback: `people.edit`)              | employee scope                                   |
+| Delete docs        | `documents.delete` (fallback: `people.edit`)              | employee scope                                   |
 
 **ENTITY filter algorithm**
 
@@ -149,14 +149,14 @@ else membership.department.companyId == viewerCompanyId
 
 Query:
 
-| Param | Notes |
-| --- | --- |
-| `search` | name, email, employeeNumber (+ phone only if reveal-capable) |
-| `departmentId`, `designationId`, `employmentStatus`, `employmentType`, `roster` | existing |
-| `companyId` | **new filter** via `department.companyId` |
-| `sortBy` | `name` \| `employeeNumber` \| `department` \| `joinedOn` |
-| `sortOrder` | `asc` \| `desc` |
-| `page`, `perPage` | existing |
+| Param                                                                           | Notes                                                        |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `search`                                                                        | name, email, employeeNumber (+ phone only if reveal-capable) |
+| `departmentId`, `designationId`, `employmentStatus`, `employmentType`, `roster` | existing                                                     |
+| `companyId`                                                                     | **new filter** via `department.companyId`                    |
+| `sortBy`                                                                        | `name` \| `employeeNumber` \| `department` \| `joinedOn`     |
+| `sortOrder`                                                                     | `asc` \| `desc`                                              |
+| `page`, `perPage`                                                               | existing                                                     |
 
 ### 6.3 Employee update — `PATCH /api/org/employees/:userId`
 
@@ -172,10 +172,10 @@ If policy `revealRequiresReason` and reason empty → `400`.
 
 ### 6.5 Documents — `/api/org/employees/:userId/documents`
 
-- `GET /` list  
-- `POST /` multipart (`document`, `documentType`, `title`)  
-- `GET /:documentId/download` authenticated  
-- `DELETE /:documentId`  
+- `GET /` list
+- `POST /` multipart (`document`, `documentType`, `title`)
+- `GET /:documentId/download` authenticated
+- `DELETE /:documentId`
 
 Always constrain `organizationId` + `membershipId` of path employee. Never trust client storage keys.
 
@@ -203,39 +203,39 @@ User name/email search continues via join; consider covering indexes later if EX
 
 ## 8. Document pipeline (HRMS-20)
 
-1. AuthZ → resolve membership by path `userId` + org  
-2. Validate size (config: `EMPLOYEE_DOCUMENT_MAX_BYTES`, default 10MiB; ticket mentions 25MiB as product ceiling — expose via env)  
-3. Infer declared MIME; **verify magic bytes**  
-4. `putObject` private key  
-5. Insert `EmployeeDocument` row  
-6. On DB failure after put → **delete object** (compensating)  
-7. Audit `DOCUMENT_UPLOADED` without file bytes  
-8. Download: AuthZ → load row scoped to membership → stream/send → audit  
+1. AuthZ → resolve membership by path `userId` + org
+2. Validate size (config: `EMPLOYEE_DOCUMENT_MAX_BYTES`, default 10MiB; ticket mentions 25MiB as product ceiling — expose via env)
+3. Infer declared MIME; **verify magic bytes**
+4. `putObject` private key
+5. Insert `EmployeeDocument` row
+6. On DB failure after put → **delete object** (compensating)
+7. Audit `DOCUMENT_UPLOADED` without file bytes
+8. Download: AuthZ → load row scoped to membership → stream/send → audit
 9. Delete: AuthZ → delete row then object (or object then row with reconcile job later)
 
 ---
 
 ## 9. Frontend boundaries
 
-| Area | Target |
-| --- | --- |
-| Directory | Debounced search (300ms), abort/stale ignore; filters in URL query; pagination reset on criteria change |
-| Employee page | Section isolation; documents panel uses document permissions |
-| Reveal | Prompt for reason when policy requires; never trust client-unmasked cache without server reveal |
-| Errors | Shared envelopes; accessible empty/loading states |
+| Area          | Target                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| Directory     | Debounced search (300ms), abort/stale ignore; filters in URL query; pagination reset on criteria change |
+| Employee page | Section isolation; documents panel uses document permissions                                            |
+| Reveal        | Prompt for reason when policy requires; never trust client-unmasked cache without server reveal         |
+| Errors        | Shared envelopes; accessible empty/loading states                                                       |
 
 ---
 
 ## 10. Non-functional requirements
 
-| Area | Target |
-| --- | --- |
-| Directory p95 | < 300ms for 10k members with indexes (single org, typical filters) |
-| Upload memory | Bound by configured max bytes; prefer stream-to-storage in follow-up |
-| Privacy | No public URLs; tenant + membership scoping on every query |
-| Audit | Create/update/deactivate/reveal/document CUD logged |
-| Tests | Route/integration for scope, reveal reason, document ownership; CI runs `pnpm test` |
-| Observability | Structured logs with `organizationId`, `membershipId`, `documentId` |
+| Area          | Target                                                                              |
+| ------------- | ----------------------------------------------------------------------------------- |
+| Directory p95 | < 300ms for 10k members with indexes (single org, typical filters)                  |
+| Upload memory | Bound by configured max bytes; prefer stream-to-storage in follow-up                |
+| Privacy       | No public URLs; tenant + membership scoping on every query                          |
+| Audit         | Create/update/deactivate/reveal/document CUD logged                                 |
+| Tests         | Route/integration for scope, reveal reason, document ownership; CI runs `pnpm test` |
+| Observability | Structured logs with `organizationId`, `membershipId`, `documentId`                 |
 
 ---
 
@@ -255,23 +255,23 @@ flowchart LR
   T23 --> E2E
 ```
 
-1. **Foundation + HRMS-22** (this PR branch)  
-2. **HRMS-20** and **HRMS-23** in parallel from the 22 branch tip  
-3. Cross-feature verification before marking Plane tickets Done  
+1. **Foundation + HRMS-22** (this PR branch)
+2. **HRMS-20** and **HRMS-23** in parallel from the 22 branch tip
+3. Cross-feature verification before marking Plane tickets Done
 
 ### Definition of ready
 
-- Plane acceptance criteria mapped  
-- Design approved for schema stance (no new columns)  
-- Branch from current `dev`  
+- Plane acceptance criteria mapped
+- Design approved for schema stance (no new columns)
+- Branch from current `dev`
 
 ### Definition of done
 
-- Ticket acceptance checklist green  
-- Tests covering new AuthZ paths in CI  
-- No public document URLs  
-- ENTITY scope + company filter verified  
-- Reveal reason enforced when configured  
+- Ticket acceptance checklist green
+- Tests covering new AuthZ paths in CI
+- No public document URLs
+- ENTITY scope + company filter verified
+- Reveal reason enforced when configured
 
 ---
 
@@ -279,67 +279,67 @@ flowchart LR
 
 ### HRMS-22
 
-| Criterion | Plan |
-| --- | --- |
-| Canonical employee model | Keep Membership + Profile |
-| CRUD + deactivate | Harden existing routes + concurrency |
-| Documents from record | Existing panel; permissions split |
-| Masking / reveal | Enforce reason policy |
-| Audit | Existing + fill gaps on reveal deny/reason |
-| Search/filter (record listing) | Shared with 23 |
+| Criterion                      | Plan                                       |
+| ------------------------------ | ------------------------------------------ |
+| Canonical employee model       | Keep Membership + Profile                  |
+| CRUD + deactivate              | Harden existing routes + concurrency       |
+| Documents from record          | Existing panel; permissions split          |
+| Masking / reveal               | Enforce reason policy                      |
+| Audit                          | Existing + fill gaps on reveal deny/reason |
+| Search/filter (record listing) | Shared with 23                             |
 
 ### HRMS-20
 
-| Criterion | Plan |
-| --- | --- |
-| Employee-scoped docs | Already |
-| Upload/list/download/delete | Harden validation + cleanup |
-| Private storage | Already BlobStorage |
-| MIME + size validation | Magic bytes + env max |
-| AuthZ before every op | `documents.*` + membership scope |
-| Audit | Dedicated document actions |
-| Compensating failure handling | Delete object if DB write fails |
+| Criterion                     | Plan                             |
+| ----------------------------- | -------------------------------- |
+| Employee-scoped docs          | Already                          |
+| Upload/list/download/delete   | Harden validation + cleanup      |
+| Private storage               | Already BlobStorage              |
+| MIME + size validation        | Magic bytes + env max            |
+| AuthZ before every op         | `documents.*` + membership scope |
+| Audit                         | Dedicated document actions       |
+| Compensating failure handling | Delete object if DB write fails  |
 
 ### HRMS-23
 
-| Criterion | Plan |
-| --- | --- |
-| Single data source | Membership queries only |
-| Search name/email/ID | Existing + indexes |
+| Criterion                    | Plan                    |
+| ---------------------------- | ----------------------- |
+| Single data source           | Membership queries only |
+| Search name/email/ID         | Existing + indexes      |
 | Filters incl. Entity/Company | `companyId` query param |
-| Pagination | Existing |
-| Sort | `sortBy` / `sortOrder` |
-| Permission-aware | Scope filter + masking |
-| Debounced UX | Frontend |
+| Pagination                   | Existing                |
+| Sort                         | `sortBy` / `sortOrder`  |
+| Permission-aware             | Scope filter + masking  |
+| Debounced UX                 | Frontend                |
 
 ---
 
 ## 13. Risks & mitigations
 
-| Risk | Mitigation |
-| --- | --- |
-| ENTITY previously over-broad | Fix filter + add tenant/entity isolation tests |
-| Permission rename breaks UI | Temporary fallback to `people.*` during rollout |
-| Magic-byte false negatives | Allowlist signatures; clear error messages |
-| Migration half-applied indexes | Idempotent `CREATE INDEX` migration |
-| Stacked PRs drift | 20/23 branch from 22 tip; rebase on `dev` after 22 merges |
+| Risk                           | Mitigation                                                |
+| ------------------------------ | --------------------------------------------------------- |
+| ENTITY previously over-broad   | Fix filter + add tenant/entity isolation tests            |
+| Permission rename breaks UI    | Temporary fallback to `people.*` during rollout           |
+| Magic-byte false negatives     | Allowlist signatures; clear error messages                |
+| Migration half-applied indexes | Idempotent `CREATE INDEX` migration                       |
+| Stacked PRs drift              | 20/23 branch from 22 tip; rebase on `dev` after 22 merges |
 
 ---
 
 ## 14. Open assumptions
 
-1. Every employee with ENTITY-scoped access has a `departmentId` with a `companyId`. Department-less employees are out of ENTITY visibility until a later PRD.  
-2. Product accepts env-configurable max upload ≤ 25MB.  
-3. `documents.*` permissions are seeded into org role templates and editable in Access UI like other catalog permissions.  
+1. Every employee with ENTITY-scoped access has a `departmentId` with a `companyId`. Department-less employees are out of ENTITY visibility until a later PRD.
+2. Product accepts env-configurable max upload ≤ 25MB.
+3. `documents.*` permissions are seeded into org role templates and editable in Access UI like other catalog permissions.
 4. Directory “Entity/Company” filter is optional UI control for users with org/entity-wide scope.
 
 ---
 
 ## 15. Ownership
 
-| Area | Owner |
-| --- | --- |
-| API employees / documents | Backend |
-| Access catalog / scopes | Backend |
-| People UI / documents panel | Frontend |
-| Plane acceptance sign-off | Product / QA |
+| Area                        | Owner        |
+| --------------------------- | ------------ |
+| API employees / documents   | Backend      |
+| Access catalog / scopes     | Backend      |
+| People UI / documents panel | Frontend     |
+| Plane acceptance sign-off   | Product / QA |

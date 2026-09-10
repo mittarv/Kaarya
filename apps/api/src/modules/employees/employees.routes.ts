@@ -14,10 +14,7 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import {
-  directoryScopeFilter,
-  resolvePermissionScope,
-} from "../../lib/people-directory-scope.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
   loadCustomFieldValues,
