@@ -477,11 +477,11 @@ export type Department = {
   code?: string | null;
   description?: string | null;
   status?: string;
-  companyId?: string;
-  company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
   tools?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type SalaryGrade = {

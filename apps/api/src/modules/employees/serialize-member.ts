@@ -164,7 +164,7 @@ export const SELF_PROFILE_MASK_KEYS = new Set([
 
 export const memberInclude = {
   user: true,
-  department: { include: { company: { select: { id: true, name: true } } } },
+  department: true,
   designation: true,
   salaryGrade: true,
   profile: true,
@@ -202,7 +202,6 @@ export const serializeMember = (
     department: {
       id: string;
       name: string;
-      company?: { id: string; name: string } | null;
     } | null;
     designation: { id: string; name: string } | null;
     salaryGrade: { id: string; name: string } | null;
@@ -236,7 +235,6 @@ export const serializeMember = (
         email: membership.reportsTo.user.email,
       }
     : null;
-  const company = membership.department?.company ?? null;
   const result = {
     id: membership.user.id,
     membershipId: membership.id,
@@ -260,7 +258,7 @@ export const serializeMember = (
     department: membership.department
       ? { id: membership.department.id, name: membership.department.name }
       : null,
-    company,
+    company: null as { id: string; name: string } | null,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
     employmentType: membership.employmentType,
