@@ -14,6 +14,11 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
+import {
+  applyCompanyDirectoryFilter,
+  directoryOrderBy,
+  isDirectorySortField,
+} from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -277,6 +282,10 @@ employeesRouter.get(
       typeof req.query.employmentStatus === "string" ? req.query.employmentStatus.trim() : "";
     const employmentType =
       typeof req.query.employmentType === "string" ? req.query.employmentType.trim() : "";
+    const companyId = typeof req.query.companyId === "string" ? req.query.companyId.trim() : "";
+    const sortByRaw = typeof req.query.sortBy === "string" ? req.query.sortBy.trim() : "name";
+    const sortBy = isDirectorySortField(sortByRaw) ? sortByRaw : "name";
+    const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
     const roster =
       typeof req.query.roster === "string" && req.query.roster.trim() === "deactivated"
         ? "deactivated"
@@ -307,6 +316,9 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
+    if (companyId) {
+      applyCompanyDirectoryFilter(where, companyId);
+    }
     if (designationId) where.designationId = designationId;
     if (employmentStatus) {
       where.employmentStatus = employmentStatus;
@@ -333,6 +345,8 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
 
+    const orderBy = directoryOrderBy(sortBy, sortOrder);
+
     const [total, members, pending, policies, activeTotal, deactivatedTotal] = await Promise.all([
       prisma.membership.count({ where }),
       prisma.membership.findMany({
@@ -343,7 +357,7 @@ employeesRouter.get(
           designation: true,
           reportsTo: { include: { user: true } },
         },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        orderBy,
         skip: (page - 1) * perPage,
         take: perPage,
       }),
@@ -443,37 +457,50 @@ employeesRouter.get(
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
     await ensureDefaultEmployeeTypes(req.organizationId!);
-    const [departments, designations, salaryGrades, employeeTypes, managers] = await Promise.all([
-      prisma.department.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        select: { id: true, name: true, code: true, description: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          description: true,
-          department: { select: { id: true, name: true } },
-        },
-        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-      }),
-      prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      }),
-      prisma.employeeType.findMany({
-        where: { organizationId: req.organizationId },
-        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-      }),
-      prisma.membership.findMany({
-        where: { organizationId: req.organizationId, employmentStatus: "active" },
-        include: { user: true },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
-      }),
-    ]);
+    const [departments, designations, salaryGrades, employeeTypes, managers, companies] =
+      await Promise.all([
+        prisma.department.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            description: true,
+            companyId: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.designation.findMany({
+          where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            description: true,
+            department: { select: { id: true, name: true } },
+          },
+          orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+        }),
+        prisma.salaryGrade.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        }),
+        prisma.employeeType.findMany({
+          where: { organizationId: req.organizationId },
+          orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+        }),
+        prisma.membership.findMany({
+          where: { organizationId: req.organizationId, employmentStatus: "active" },
+          include: { user: true },
+          orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        }),
+        prisma.company.findMany({
+          where: { organizationId: req.organizationId, status: "ACTIVE" },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
     res.json({
       success: true,
       data: {
@@ -481,6 +508,7 @@ employeesRouter.get(
         designations,
         salaryGrades,
         employeeTypes,
+        companies,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,

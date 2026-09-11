@@ -72,7 +72,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, { ...init, headers, cache: "no-store" });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
     throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
   }
 
@@ -82,7 +85,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.delete("If-Modified-Since");
     try {
       response = await fetch(path, { ...init, headers, cache: "reload" });
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw err;
+      }
       throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
     }
   }
