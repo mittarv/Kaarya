@@ -1,7 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
-import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../../lib/audit.js";
 import { Prisma, prisma } from "../../../lib/prisma.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../../middleware/auth.js";
+import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../../middleware/auth.js";
 import { HOLIDAY_CALENDAR_MESSAGES } from "./holiday-calendar.constants.js";
 import {
   holidayDateMatchesYear,
@@ -23,8 +22,8 @@ const runAsync =
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
 
-const readGuards = [requireAuth, requirePermission("leave.view")] as const;
-const writeGuards = [requireAuth, requirePermission("leave.edit")] as const;
+/** Organization (instance) superadmin only — calendars are not entity-scoped. */
+const guards = [requireAuth, requireSuperadmin] as const;
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -45,9 +44,9 @@ const notFound = (res: Response, message: string = HOLIDAY_CALENDAR_MESSAGES.not
 const isUniqueConflict = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-const loadCalendar = (organizationId: string, id: string, includeHolidays = false) =>
+const loadCalendar = (id: string, includeHolidays = false) =>
   prisma.holidayCalendar.findFirst({
-    where: { id, organizationId },
+    where: { id },
     include: {
       _count: { select: { holidays: true } },
       ...(includeHolidays ? { holidays: { orderBy: { date: "asc" as const } } } : {}),
@@ -56,24 +55,11 @@ const loadCalendar = (organizationId: string, id: string, includeHolidays = fals
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
-const calendarSnapshot = (row: {
-  name: string;
-  year: number;
-  country: string;
-  status: string;
-}) => ({
-  name: row.name,
-  year: row.year,
-  country: row.country,
-  status: row.status,
-});
-
-/** GET /api/org/holiday-calendars */
+/** GET /api/platform/holiday-calendars */
 router.get(
   "/",
-  ...readGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const status =
       typeof req.query.status === "string" && req.query.status !== "all"
@@ -92,7 +78,6 @@ router.get(
 
     const rows = await prisma.holidayCalendar.findMany({
       where: {
-        organizationId,
         ...(status ? { status } : {}),
         ...(year !== null ? { year } : {}),
         ...(country ? { country } : {}),
@@ -116,12 +101,11 @@ router.get(
   }),
 );
 
-/** POST /api/org/holiday-calendars */
+/** POST /api/platform/holiday-calendars */
 router.post(
   "/",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
     const parsed = parseCalendarCreate(req.body);
     if (!parsed.data) {
       fieldError(res, parsed.errors);
@@ -131,25 +115,12 @@ router.post(
     try {
       const row = await prisma.holidayCalendar.create({
         data: {
-          organizationId,
           name: parsed.data.name,
           year: parsed.data.year,
           country: parsed.data.country,
           status: parsed.data.status,
         },
         include: { _count: { select: { holidays: true } } },
-      });
-
-      await writeAuditLog(prisma, {
-        organizationId,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "HOLIDAY_CALENDAR_CREATED",
-        entityType: "holiday_calendar",
-        entityId: row.id,
-        feature: "policies",
-        description: `Created holiday calendar ${row.name} (${row.country} ${row.year}).`,
-        updatedValues: calendarSnapshot(row),
       });
 
       res.status(201).json({
@@ -172,12 +143,12 @@ router.post(
   }),
 );
 
-/** GET /api/org/holiday-calendars/:id */
+/** GET /api/platform/holiday-calendars/:id */
 router.get(
   "/:id",
-  ...readGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const row = await loadCalendar(req.organizationId!, paramId(req.params.id), true);
+    const row = await loadCalendar(paramId(req.params.id), true);
     if (!row) {
       notFound(res);
       return;
@@ -186,14 +157,13 @@ router.get(
   }),
 );
 
-/** PUT /api/org/holiday-calendars/:id */
+/** PUT /api/platform/holiday-calendars/:id */
 router.put(
   "/:id",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
     const id = paramId(req.params.id);
-    const existing = await loadCalendar(organizationId, id, false);
+    const existing = await loadCalendar(id, false);
     if (!existing) {
       notFound(res);
       return;
@@ -234,24 +204,6 @@ router.put(
         },
       });
 
-      const previous = calendarSnapshot(existing);
-      const updated = calendarSnapshot(row);
-      const diff = snapshotDiff(previous, updated);
-
-      await writeAuditLog(prisma, {
-        organizationId,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "HOLIDAY_CALENDAR_UPDATED",
-        entityType: "holiday_calendar",
-        entityId: row.id,
-        feature: "policies",
-        description: `Updated holiday calendar ${row.name}.`,
-        changedFields: diff.changedFields,
-        previousValues: diff.previousValues,
-        updatedValues: diff.updatedValues,
-      });
-
       res.json({
         success: true,
         message: "Holiday calendar updated.",
@@ -272,13 +224,12 @@ router.put(
   }),
 );
 
-/** PATCH /api/org/holiday-calendars/:id/status */
+/** PATCH /api/platform/holiday-calendars/:id/status */
 router.patch(
   "/:id/status",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
-    const existing = await loadCalendar(organizationId, paramId(req.params.id), false);
+    const existing = await loadCalendar(paramId(req.params.id), false);
     if (!existing) {
       notFound(res);
       return;
@@ -296,19 +247,6 @@ router.patch(
       include: { _count: { select: { holidays: true } } },
     });
 
-    await writeAuditLog(prisma, {
-      organizationId,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "HOLIDAY_CALENDAR_STATUS_CHANGED",
-      entityType: "holiday_calendar",
-      entityId: row.id,
-      feature: "policies",
-      description: `Set holiday calendar ${row.name} to ${status}.`,
-      previousValues: { status: existing.status },
-      updatedValues: { status: row.status },
-    });
-
     res.json({
       success: true,
       message:
@@ -318,43 +256,28 @@ router.patch(
   }),
 );
 
-/** DELETE /api/org/holiday-calendars/:id */
+/** DELETE /api/platform/holiday-calendars/:id */
 router.delete(
   "/:id",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
-    const existing = await loadCalendar(organizationId, paramId(req.params.id), false);
+    const existing = await loadCalendar(paramId(req.params.id), false);
     if (!existing) {
       notFound(res);
       return;
     }
 
     await prisma.holidayCalendar.delete({ where: { id: existing.id } });
-
-    await writeAuditLog(prisma, {
-      organizationId,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "HOLIDAY_CALENDAR_DELETED",
-      entityType: "holiday_calendar",
-      entityId: existing.id,
-      feature: "policies",
-      description: `Deleted holiday calendar ${existing.name}.`,
-      previousValues: calendarSnapshot(existing),
-    });
-
     res.json({ success: true, message: "Holiday calendar deleted." });
   }),
 );
 
-/** POST /api/org/holiday-calendars/:id/holidays */
+/** POST /api/platform/holiday-calendars/:id/holidays */
 router.post(
   "/:id/holidays",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
-    const calendar = await loadCalendar(organizationId, paramId(req.params.id), false);
+    const calendar = await loadCalendar(paramId(req.params.id), false);
     if (!calendar) {
       notFound(res);
       return;
@@ -382,23 +305,6 @@ router.post(
         },
       });
 
-      await writeAuditLog(prisma, {
-        organizationId,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "HOLIDAY_CREATED",
-        entityType: "holiday",
-        entityId: row.id,
-        feature: "policies",
-        description: `Added holiday ${row.name} on ${parsed.data.date}.`,
-        updatedValues: {
-          name: row.name,
-          date: parsed.data.date,
-          holidayType: row.holidayType,
-        },
-        metadata: { calendarId: calendar.id },
-      });
-
       res.status(201).json({
         success: true,
         message: "Holiday added.",
@@ -419,14 +325,13 @@ router.post(
   }),
 );
 
-/** PUT /api/org/holiday-calendars/holidays/:id */
+/** PUT /api/platform/holiday-calendars/holidays/:id */
 router.put(
   "/holidays/:id",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
     const holiday = await prisma.holiday.findFirst({
-      where: { id: paramId(req.params.id), calendar: { organizationId } },
+      where: { id: paramId(req.params.id) },
       include: { calendar: true },
     });
     if (!holiday) {
@@ -461,35 +366,6 @@ router.put(
         },
       });
 
-      const previous = {
-        name: holiday.name,
-        date: holiday.date.toISOString().slice(0, 10),
-        holidayType: holiday.holidayType,
-        description: holiday.description,
-      };
-      const updated = {
-        name: row.name,
-        date: row.date.toISOString().slice(0, 10),
-        holidayType: row.holidayType,
-        description: row.description,
-      };
-      const diff = snapshotDiff(previous, updated);
-
-      await writeAuditLog(prisma, {
-        organizationId,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "HOLIDAY_UPDATED",
-        entityType: "holiday",
-        entityId: row.id,
-        feature: "policies",
-        description: `Updated holiday ${row.name}.`,
-        changedFields: diff.changedFields,
-        previousValues: diff.previousValues,
-        updatedValues: diff.updatedValues,
-        metadata: { calendarId: holiday.calendarId },
-      });
-
       res.json({
         success: true,
         message: "Holiday updated.",
@@ -510,14 +386,13 @@ router.put(
   }),
 );
 
-/** DELETE /api/org/holiday-calendars/holidays/:id */
+/** DELETE /api/platform/holiday-calendars/holidays/:id */
 router.delete(
   "/holidays/:id",
-  ...writeGuards,
+  ...guards,
   runAsync(async (req, res) => {
-    const organizationId = req.organizationId!;
     const holiday = await prisma.holiday.findFirst({
-      where: { id: paramId(req.params.id), calendar: { organizationId } },
+      where: { id: paramId(req.params.id) },
     });
     if (!holiday) {
       notFound(res, HOLIDAY_CALENDAR_MESSAGES.holidayNotFound);
@@ -525,24 +400,6 @@ router.delete(
     }
 
     await prisma.holiday.delete({ where: { id: holiday.id } });
-
-    await writeAuditLog(prisma, {
-      organizationId,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "HOLIDAY_DELETED",
-      entityType: "holiday",
-      entityId: holiday.id,
-      feature: "policies",
-      description: `Removed holiday ${holiday.name}.`,
-      previousValues: {
-        name: holiday.name,
-        date: holiday.date.toISOString().slice(0, 10),
-        holidayType: holiday.holidayType,
-      },
-      metadata: { calendarId: holiday.calendarId },
-    });
-
     res.json({ success: true, message: "Holiday removed." });
   }),
 );

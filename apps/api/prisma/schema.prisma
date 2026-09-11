@@ -141,7 +141,6 @@ model Organization {
   employeeCustomFieldDefinitions EmployeeCustomFieldDefinition[]
   employeeDocuments              EmployeeDocument[]
   leaveTypes             LeaveType[]
-  holidayCalendars       HolidayCalendar[]
   shiftTypes             ShiftType[]
   employeeTypes          EmployeeType[]
 
@@ -629,21 +628,20 @@ model LeaveType {
 }
 
 model HolidayCalendar {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  year           Int
-  country        String   @db.VarChar(2)
-  status         String   @default("active")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id        String   @id @default(uuid())
+  name      String
+  year      Int
+  country   String   @db.VarChar(2)
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  holidays     Holiday[]
+  holidays Holiday[]
 
-  @@unique([organizationId, country, year])
-  @@index([organizationId])
-  @@index([organizationId, status])
+  /// Organization-level (instance) scope: one calendar per country + year.
+  @@unique([country, year])
+  @@index([status])
+  @@index([year, country])
   @@map("hrms_ce_holiday_calendars")
 }
 
