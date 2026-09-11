@@ -74,20 +74,36 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </section>
 
       <section className="intro-how" id="how">
-        <p className="eyebrow">Three layers. One instance.</p>
-        <h2>Instance, organization, then entity.</h2>
+        <p className="eyebrow">Three layers. One organization.</p>
+        {/* <h2>Instance, organization, then entity.</h2> */}
+        <h2>Organization, then entity.</h2>
         <div className="intro-how-grid">
           <article>
-            <h3>Instance</h3>
-            <p>The server you host. Superadmin sets SMTP, auth, and onboards organizations.</p>
-          </article>
-          <article>
+            {/* <h3>Instance</h3> */}
             <h3>Organization</h3>
-            <p>Each company tenant with its own admins, people, and policies.</p>
+            <p>
+              {/* This install. The first account is Instance Superadmin: SMTP, signup policy, and the
+              list of organizations. */}
+              This install. The first account is Organization Superadmin: SMTP, signup policy, and
+              the list of entities.
+            </p>
           </article>
           <article>
+            {/* <h3>Organization</h3> */}
             <h3>Entity</h3>
-            <p>Legal companies under one organization when you need more than one.</p>
+            <p>
+              A company account. Branding, entity admins, and invited users live here — like a Plane
+              workspace.
+            </p>
+          </article>
+          <article>
+            <h3>Company</h3>
+            <p>
+              {/* A legal employer inside that org. Payroll, leave calendars, and contracts sit on the
+              entity, not the instance. */}
+              A legal employer inside that entity. Payroll, leave calendars, and contracts sit on
+              the company, not the organization.
+            </p>
           </article>
         </div>
       </section>
@@ -102,7 +118,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
           </article>
           <article>
             <h3>Modular</h3>
-            <p>Turn modules on per organization as the product grows.</p>
+            <p>Leave, attendance, payroll, and more turn on per entity when you need them.</p>
           </article>
           <article>
             <h3>Open source</h3>
@@ -115,20 +131,20 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </section>
 
       <section className="intro-cta">
-        <p className="eyebrow">{setupDone ? "Instance admin" : "Secure this instance"}</p>
+        <p className="eyebrow">{setupDone ? "Organization admin" : "Secure this organization"}</p>
         <h2>
           {isSuperadmin
             ? "Continue to the platform."
             : setupDone
-              ? "Sign in as Instance Superadmin."
-              : "Create the Instance Superadmin next."}
+              ? "Sign in as Organization Superadmin."
+              : "Create the Organization Superadmin next."}
         </h2>
         <p className="lede">
           {isSuperadmin
-            ? "Manage organizations, email, and authentication for this instance."
+            ? "Manage entities, email, and authentication for this organization."
             : setupDone
-              ? "Use your instance administrator email and password."
-              : "Email and password for whoever ran this install. SMTP and organizations come after, in Superadmin."}
+              ? "Use your organization administrator email and password."
+              : "Email and password for whoever ran this install. SMTP and entities come after, in Superadmin."}
         </p>
         <div className="hero-actions">
           <Button onClick={primary.onClick}>

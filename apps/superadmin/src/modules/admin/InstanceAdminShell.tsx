@@ -13,7 +13,7 @@ type Props = {
 export default function InstanceAdminShell({ children }: Props) {
   const navigate = useNavigate();
   const user = readUser();
-  const userLabel = user ? `${user.firstName} ${user.lastName}` : "Instance admin";
+  const userLabel = user ? `${user.firstName} ${user.lastName}` : "Organization admin";
   const userInitials = userLabel
     .split(/\s+/)
     .map((part) => part[0])
@@ -33,12 +33,12 @@ export default function InstanceAdminShell({ children }: Props) {
 
   return (
     <div className={`instance-admin${collapsed ? " is-sidebar-collapsed" : ""}`}>
-      <aside className="instance-admin-sidebar" aria-label="Instance admin">
+      <aside className="instance-admin-sidebar" aria-label="Organization admin">
         <div className="instance-admin-sidebar-top">
           <div className="instance-admin-brand">
             <BrandMark size="sm" />
             <div className="instance-admin-brand-copy">
-              <strong>Instance admin</strong>
+              <strong>Organization admin</strong>
               <span>Mitt Arv HRMS</span>
             </div>
           </div>

@@ -6,9 +6,32 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   confirmLabel?: string | null;
+  size?: "md" | "xl";
 };
 
-export default function GuideModal({ title, children, onClose, confirmLabel = "Got it" }: Props) {
+function CloseX({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="admin-modal-close" onClick={onClick} aria-label="Close">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          d="M18 6L6 18M6 6l12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+export default function GuideModal({
+  title,
+  children,
+  onClose,
+  confirmLabel = "Got it",
+  size = "md",
+}: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -22,7 +45,7 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
   return (
     <div className="guide-overlay" role="presentation" onClick={onClose}>
       <div
-        className="guide-modal"
+        className={`guide-modal${size === "xl" ? " guide-modal-xl" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-title"
@@ -30,9 +53,9 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
       >
         <div className="guide-modal-head">
           <h2 id="guide-title">{title}</h2>
-          <button type="button" className="text-btn" onClick={onClose}>
-            Close
-          </button>
+          {/* Close text replaced with X */}
+          {/* <button type="button" className="text-btn" onClick={onClose}>Close</button> */}
+          <CloseX onClick={onClose} />
         </div>
         <div className="guide-modal-body">{children}</div>
         {confirmLabel ? (
@@ -49,7 +72,8 @@ export function SmtpGuide() {
   return (
     <ol className="guide-steps">
       <li>
-        <h3>Use a mailbox this instance can send from</h3>
+        {/* <h3>Use a mailbox this instance can send from</h3> */}
+        <h3>Use a mailbox this organization can send from</h3>
         <p>
           Invites, welcomes, and payroll notices go through this SMTP account. Gmail works with an
           app password. A company mail server works too.
@@ -68,10 +92,14 @@ export function SmtpGuide() {
         </p>
       </li>
       <li>
-        <h3>Save it on this instance</h3>
+        {/* <h3>Save it on this instance</h3> */}
+        <h3>Save it on this organization</h3>
         <p>
-          Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from Instance Admin — it is not stuck in a .env file.
+          {/* Instance admin always signs in with email and password. SMTP lives in the database so you
+          can change it later from Instance Admin — it is not stuck in a .env file. */}
+          Organization Superadmin always signs in with email and password. SMTP lives in the
+          database so you can change it later from Organization Admin — it is not stuck in a .env
+          file.
         </p>
       </li>
     </ol>
@@ -96,15 +124,20 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both here. They are stored encrypted on this instance. Org admins and employees then
+          {/* Paste both here. They are stored encrypted on this instance. Org admins and employees then
           see Google on the login screen. Instance admin never uses Google — only email and
-          password.
+          password. */}
+          Paste both here. They are stored encrypted on this organization. Entity admins and
+          employees then see Google on the login screen. Organization Superadmin never uses Google —
+          only email and password.
         </p>
       </li>
       <li>
         <h3>You can add this later</h3>
         <p>
-          Start with email and password only, then turn Google on from the organization card. If you
+          {/* Start with email and password only, then turn Google on from the organization card. If you
+          choose Google only, the login screen shows only Continue with Google. */}
+          Start with email and password only, then turn Google on from the entity card. If you
           choose Google only, the login screen shows only Continue with Google.
         </p>
       </li>

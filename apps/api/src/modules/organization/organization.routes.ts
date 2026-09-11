@@ -96,13 +96,15 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid organization.",
+      message: parsed.error.issues[0]?.message ?? "Invalid entity.",
     });
     return;
   }
 
-  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
-  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
+  const passwordLoginEnabled = true;
+  const googleLoginEnabled = false;
+  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
+  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const authError = validateAuthMode(
     {
@@ -127,7 +129,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     res.status(409).json({
       success: false,
       code: "duplicate_organization",
-      message: "Organization name already exists.",
+      message: "Entity name already exists.",
     });
     return;
   }
@@ -200,7 +202,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
 
   res.status(201).json({
     success: true,
-    message: `Organization created. Invite sent to ${adminEmail}.`,
+    message: `Entity created. Invite sent to ${adminEmail}.`,
     data: {
       organization: exposeOrg(created.organization, instanceGoogleConfigured),
       inviteUrl,
@@ -211,7 +213,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
 organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req, res) => {
   const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
 
@@ -224,8 +226,10 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
     return;
   }
 
-  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
-  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
+  const passwordLoginEnabled = true;
+  const googleLoginEnabled = false;
+  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
+  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
   const googleClientSecret = parsed.data.googleClientSecret?.trim();
@@ -271,7 +275,7 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
 organizationRouter.patch("/:id/status", requireAuth, requireSuperadmin, async (req, res) => {
   const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
 
@@ -288,9 +292,7 @@ organizationRouter.patch("/:id/status", requireAuth, requireSuperadmin, async (r
     res.json({
       success: true,
       message:
-        parsed.data.status === "ACTIVE"
-          ? "Organization is already active."
-          : "Organization is already stopped.",
+        parsed.data.status === "ACTIVE" ? "Entity is already active." : "Access is already paused.",
       data: exposeOrg(existing),
     });
     return;
@@ -306,7 +308,51 @@ organizationRouter.patch("/:id/status", requireAuth, requireSuperadmin, async (r
     message:
       parsed.data.status === "ACTIVE"
         ? `${existing.name} is active again. Members can sign in.`
-        : `${existing.name} has been stopped. Members cannot sign in until you re-enable it.`,
+        : `${existing.name} access has been paused. Members cannot sign in until you restore access.`,
+    data: exposeOrg(updated),
+  });
+});
+
+organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res) => {
+  const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Entity not found." });
+    return;
+  }
+
+  const parsed = z.object({ name: z.string().min(2) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid entity name.",
+    });
+    return;
+  }
+
+  const name = parsed.data.name.trim();
+  if (name !== existing.name) {
+    const taken = await prisma.organization.findUnique({
+      where: { name },
+      select: { id: true },
+    });
+    if (taken) {
+      res.status(409).json({
+        success: false,
+        code: "duplicate_organization",
+        message: "Entity name already exists.",
+      });
+      return;
+    }
+  }
+
+  const updated = await prisma.organization.update({
+    where: { id: existing.id },
+    data: { name },
+  });
+
+  res.json({
+    success: true,
+    message: "Entity name updated.",
     data: exposeOrg(updated),
   });
 });
@@ -314,7 +360,7 @@ organizationRouter.patch("/:id/status", requireAuth, requireSuperadmin, async (r
 organizationRouter.delete("/:id", requireAuth, requireSuperadmin, async (req, res) => {
   const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
 

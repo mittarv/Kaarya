@@ -7,7 +7,7 @@ type Props = {
   badge?: ReactNode;
   mark?: ReactNode;
   footer?: ReactNode;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
   children: ReactNode;
 };
 

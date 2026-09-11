@@ -157,9 +157,7 @@ export default function OrgOnboardPage() {
     <div className="app-shell org-workspace">
       <SiteHeader
         badge={
-          workspace?.organization.name ||
-          user?.memberships?.[0]?.organization.name ||
-          "Organization"
+          workspace?.organization.name || user?.memberships?.[0]?.organization.name || "Entity"
         }
         cta={
           <Button

@@ -30,4 +30,11 @@ export const orgPath = (slug: string, section = "") => {
   return origin ? `${origin}${path}` : path;
 };
 
+/** Company workspace login on the web app (not instance admin). */
+export const orgLoginPath = (slug: string) => {
+  const path = `/login?org=${encodeURIComponent(slug)}`;
+  const origin = webAppOrigin();
+  return origin ? `${origin}${path}` : path;
+};
+
 export const appRoot = () => "";

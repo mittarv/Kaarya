@@ -12,7 +12,7 @@ import ProductFrame from "../ui/ProductFrame";
 
 const STEPS = [
   { id: "tour", label: "How it works" },
-  { id: "account", label: "Instance superadmin" },
+  { id: "account", label: "Organization Superadmin" },
   { id: "mail", label: "Mail (SMTP)" },
 ] as const;
 
@@ -193,44 +193,44 @@ function TourStep({
   return (
     <section className="tour">
       <div className="tour-intro">
-        <p className="eyebrow">Secure the instance</p>
-        <h1>Instance, then organizations, then entities.</h1>
+        <p className="eyebrow">Secure the organization</p>
+        {/* <h1>Instance, then organizations, then entities.</h1> */}
+        <h1>Organization, then entities.</h1>
         <p className="lede">
-          The first person on this install becomes Instance Superadmin and signs in with email and
-          password. SMTP is required on this step so invites can go out. Google sign-in is per
-          organization, later.
+          The first person on this install becomes Organization Superadmin and signs in with email
+          and password. SMTP is required on this step so invites can go out. Google sign-in is per
+          entity, later.
         </p>
       </div>
       <ol className="tour-grid">
         <li>
           <span>01</span>
-          <h2>Instance</h2>
+          {/* <h2>Instance</h2> */}
+          <h2>Organization</h2>
           <p>
-            This server. You own health, mail, and which organizations exist. Always email and
-            password.
+            This server. You own health, mail, and which entities exist. Always email and password.
           </p>
         </li>
         <li>
           <span>02</span>
-          <h2>Organization</h2>
-          <p>
-            A company account. Choose email and password, Google, or both for that org’s people.
-          </p>
+          {/* <h2>Organization</h2> */}
+          <h2>Entity</h2>
+          <p>A company account. Email and password is required for that entity’s people.</p>
         </li>
         <li>
           <span>03</span>
-          <h2>Entity</h2>
-          <p>A legal employer inside the org. Payroll and leave calendars belong here.</p>
+          <h2>Company</h2>
+          <p>A legal employer inside the entity. Payroll and leave calendars belong here.</p>
         </li>
       </ol>
       <div className="hero-actions">
         <Button variant="ghost" onClick={onBack}>
           Back to intro
         </Button>
-        <Button onClick={onContinue}>Continue to Instance Superadmin</Button>
+        <Button onClick={onContinue}>Continue to Organization Superadmin</Button>
       </div>
       <p className="setup-alt">
-        Already an instance admin?{" "}
+        Already an organization admin?{" "}
         <button type="button" className="text-btn" onClick={onSignIn}>
           Sign in
         </button>
@@ -271,24 +271,26 @@ function AccountStep({
   return (
     <section className="setup-account">
       <div className="setup-account-copy">
-        <p className="eyebrow">Instance setup</p>
-        <h1>{isLogin ? "Sign in as Instance Superadmin" : "Create the Instance Superadmin"}</h1>
+        <p className="eyebrow">Organization setup</p>
+        <h1>
+          {isLogin ? "Sign in as Organization Superadmin" : "Create the Organization Superadmin"}
+        </h1>
         <p className="lede">
           {isLogin
-            ? "Instance admin always uses email and password — never Google."
-            : "Email and password for whoever ran this install. Next you will add SMTP so this instance can send mail."}
+            ? "Organization admin always uses email and password — never Google."
+            : "Email and password for whoever ran this install. Next you will add SMTP so this organization can send mail."}
         </p>
         <p className="setup-alt">
           {isLogin ? (
             <>
               Need to create the first account?{" "}
               <button type="button" className="text-btn" onClick={onShowCreate}>
-                Create Instance Superadmin
+                Create Organization Superadmin
               </button>
             </>
           ) : (
             <>
-              Already an instance superadmin?{" "}
+              Already an organization superadmin?{" "}
               <button type="button" className="text-btn" onClick={onShowLogin}>
                 Sign in
               </button>
@@ -413,9 +415,9 @@ function MailStep({
     <section className="setup-account">
       <div className="setup-account-copy">
         <p className="eyebrow">Required</p>
-        <h1>Connect SMTP so this instance can send mail.</h1>
+        <h1>Connect SMTP so this organization can send mail.</h1>
         <p className="lede">
-          Invites and welcomes use this mailbox. You can edit it later from Instance Admin.
+          Invites and welcomes use this mailbox. You can edit it later from Organization Admin.
         </p>
         <button type="button" className="text-btn" onClick={onOpenGuide}>
           Show me how (Gmail app password and host/port)
@@ -479,7 +481,7 @@ function MailStep({
             Back
           </Button>
           <Button type="submit" disabled={saving}>
-            {saving ? "Creating account…" : "Create Instance Superadmin"}
+            {saving ? "Creating account…" : "Create Organization Superadmin"}
           </Button>
         </div>
       </form>

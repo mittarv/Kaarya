@@ -145,7 +145,7 @@ export default function SignupPage() {
         </label>
 
         <label htmlFor="signup-org">
-          <FieldLabel required>Organization name</FieldLabel>
+          <FieldLabel required>Entity name</FieldLabel>
           <input
             id="signup-org"
             type="text"

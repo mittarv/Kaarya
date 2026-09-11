@@ -241,7 +241,7 @@ export default function OrgHomePage() {
 
   return (
     <OrgShell
-      orgName={org.name || user?.memberships?.[0]?.organization.name || "Organization"}
+      orgName={org.name || user?.memberships?.[0]?.organization.name || "Entity"}
       logoUrl={org.logoUrl}
       userName={resolvedUserName}
       userRole={workspace.access?.roleDetail.name || workspace.role}

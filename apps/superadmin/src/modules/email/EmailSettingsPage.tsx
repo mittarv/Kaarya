@@ -55,7 +55,8 @@ export default function EmailSettingsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Secure emails from your own instance"
+        // title="Secure emails from your own instance"
+        title="Secure emails from your own organization"
         description="Mitt Arv sends invites, welcome messages, and notifications through this SMTP account. Misconfiguration can cause delivery failures."
         showStats
         actions={
@@ -68,7 +69,7 @@ export default function EmailSettingsPage() {
       <div className="admin-page-body">
         <p className="admin-inline-note">
           {smtp.isEditable
-            ? "Stored in the instance database. Required for organization invites."
+            ? "Stored in the organization database. Required for entity invites."
             : "Configured from environment variables. Those values win over the database and cannot be edited here."}
         </p>
 

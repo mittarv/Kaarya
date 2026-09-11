@@ -54,7 +54,8 @@ export const schemeColor = (org: OrgRow, key: string, fallback: string) => {
 };
 
 export const orgStatusLabel = (status: string) => {
-  if (status === "SUSPENDED") return "Stopped";
+  if (status === "SUSPENDED") return "Paused";
+  // if (status === "SUSPENDED") return "Stopped";
   if (status === "INACTIVE") return "Inactive";
   return "Active";
 };

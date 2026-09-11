@@ -18,7 +18,8 @@ export const HRMS_MODULES: HrmsModule[] = [
   },
   {
     id: "organization",
-    name: "Organization",
+    // name: "Organization",
+    name: "Entity",
     description: "Company profile, branding, and structure",
     core: true,
     defaultEnabled: true,

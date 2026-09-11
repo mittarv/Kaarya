@@ -26,7 +26,7 @@ function PlatformOutlet() {
     return (
       <div className="boot-screen is-loading">
         <img src={brandLogoSrc} alt="Mitt Arv" />
-        <p>Loading instance settings…</p>
+        <p>Loading organization settings…</p>
       </div>
     );
   }

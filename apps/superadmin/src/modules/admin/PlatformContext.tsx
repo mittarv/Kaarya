@@ -113,7 +113,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         });
         setInstanceGoogleConfigured(googleBody.data.configured);
       } catch {
-        setErrorState("Could not load instance settings.");
+        setErrorState("Could not load organization settings.");
       } finally {
         setLoading(false);
       }

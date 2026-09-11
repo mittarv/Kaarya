@@ -54,6 +54,7 @@ export default function OnboardOrgModal({
         : current.moduleIds.filter((id) => id !== module.id),
     }));
   };
+  void toggleModule;
 
   const onSubmit = submitHandler(async () => {
     setSaving(true);
@@ -65,7 +66,9 @@ export default function OnboardOrgModal({
           adminEmail: form.adminEmail,
           moduleIds: form.moduleIds,
           colors: form.colors,
-          ...form.auth,
+          passwordLoginEnabled: true,
+          googleLoginEnabled: false,
+          // ...form.auth,
         }),
       });
       onCreated(body.message);
@@ -77,14 +80,18 @@ export default function OnboardOrgModal({
 
   return (
     <>
-      <GuideModal title="Onboard an organization" onClose={onClose} confirmLabel={null}>
+      {/* <GuideModal title="Onboard an organization" onClose={onClose} confirmLabel={null}> */}
+      <GuideModal title="Onboard an entity" onClose={onClose} confirmLabel={null} size="xl">
         <form className="admin-modal-form" onSubmit={onSubmit}>
           <p className="admin-help">
-            Create a tenant, choose how its people sign in, pick modules, then send the admin
+            {/* Create a tenant, choose how its people sign in, pick modules, then send the admin
+            invite. */}
+            Create a tenant, choose how its people sign in, pick brand colors, then send the admin
             invite.
           </p>
           <label className="admin-field">
-            <span>Organization name</span>
+            {/* <span>Organization name</span> */}
+            <span>Entity name</span>
             <input
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
@@ -109,6 +116,7 @@ export default function OnboardOrgModal({
             redirectUri={redirectUri}
             onOpenGoogleGuide={() => setGuide("google")}
           />
+          {/* Modules in catalog — commented, do not delete
           <fieldset className="mod-fieldset">
             <legend>Modules</legend>
             <div className="mod-chips">
@@ -130,9 +138,10 @@ export default function OnboardOrgModal({
               })}
             </div>
           </fieldset>
-          <details className="god-details">
-            <summary>Brand colors</summary>
-            <p className="hint">Pick three. The organization workspace updates automatically.</p>
+          */}
+          <div className="god-details is-open">
+            <p className="god-details-title">Brand colors</p>
+            <p className="hint">Pick a palette. The live preview updates as you choose.</p>
             {catalog.length ? (
               <ColorPalette
                 catalog={catalog}
@@ -141,13 +150,14 @@ export default function OnboardOrgModal({
                 onChange={(colors) => setForm({ ...form, colors })}
               />
             ) : null}
-          </details>
+          </div>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" className="admin-btn-primary" disabled={saving}>
-              {saving ? "Creating organization…" : "Create organization and email admin"}
+              {/* {saving ? "Creating organization…" : "Create organization and email admin"} */}
+              {saving ? "Creating entity…" : "Create entity and email admin"}
             </Button>
           </div>
         </form>
