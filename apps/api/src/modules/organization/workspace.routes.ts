@@ -1,4 +1,5 @@
 import { Router } from "express";
+import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { buildColorScheme } from "../../lib/colors.js";
@@ -7,7 +8,7 @@ import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
-import { seedOrgRoles } from "../../lib/permissions.js";
+import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
@@ -23,9 +24,41 @@ import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
 import { syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
+import {
+  applyFieldMasking,
+  loadCustomFieldValues,
+  loadFieldPolicies,
+  readFieldValue,
+} from "../../lib/field-sensitivity.js";
+import {
+  deleteEmployeeDocumentFile,
+  EMPLOYEE_DOCUMENT_TYPES,
+  normalizeDocumentMeta,
+  readEmployeeDocumentFile,
+  saveEmployeeDocument,
+  serializeEmployeeDocument,
+} from "../../lib/employee-documents.js";
+import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
+import {
+  parseDocumentUpload,
+  type DocumentUploadRequest,
+} from "../../middleware/parse-document-upload.js";
+import {
+  memberInclude,
+  SELF_PROFILE_MASK_KEYS,
+  serializeMember,
+} from "../employees/serialize-member.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
+const selfProfileEdit = [requireAuth, requireOrgMember, requirePermission("profile.edit")] as const;
+const selfDocumentsManage = [
+  requireAuth,
+  requireOrgMember,
+  requirePermission("profile.documents_manage"),
+] as const;
+const grants = (req: AuthedRequest, permission: Permission) =>
+  (req.permissions || []).includes(permission);
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
@@ -163,83 +196,218 @@ workspaceRouter.get("/me/access", ...member, async (req: AuthedRequest, res) => 
   res.json({ success: true, data: await currentAccess(req) });
 });
 
+const loadDepartmentTools = async (departmentId: string | null | undefined) => {
+  if (!departmentId) return null;
+  const rows = await prisma.departmentModule.findMany({ where: { departmentId } });
+  return rows.length ? rows : null;
+};
+
+const selfProfileSnapshot = (input: {
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  profile: {
+    dateOfBirth: Date | string | null | undefined;
+    gender: string | null | undefined;
+    nationality: string | null | undefined;
+    maritalStatus: string | null | undefined;
+    personalEmail: string | null | undefined;
+    bloodGroup: string | null | undefined;
+    preferredName: string | null | undefined;
+    alternatePhone: string | null | undefined;
+    emergencyContactName: string | null | undefined;
+    emergencyContactPhone: string | null | undefined;
+    emergencyContactRelation: string | null | undefined;
+    addressLine1: string | null | undefined;
+    addressLine2: string | null | undefined;
+    city: string | null | undefined;
+    state: string | null | undefined;
+    postalCode: string | null | undefined;
+    country: string | null | undefined;
+    identityDocumentType: string | null | undefined;
+    identityIssuingCountry: string | null | undefined;
+    identityExpiresOn: Date | string | null | undefined;
+    identityVerificationStatus: string | null | undefined;
+    governmentId: string | null | undefined;
+    bankAccountHolderName: string | null | undefined;
+    bankName: string | null | undefined;
+    bankCode: string | null | undefined;
+    bankBranch: string | null | undefined;
+    bankAccountType: string | null | undefined;
+    bankVerificationStatus: string | null | undefined;
+    bankAccountNumber: string | null | undefined;
+    taxIdentifier: string | null | undefined;
+    uan: string | null | undefined;
+    pfNumber: string | null | undefined;
+    esicNumber: string | null | undefined;
+  } | null;
+}) => {
+  const dateOnly = (value: Date | string | null | undefined) =>
+    value instanceof Date ? value.toISOString().slice(0, 10) : (value ?? null);
+  return {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    phone: input.phone,
+    preferredName: input.profile?.preferredName ?? null,
+    alternatePhone: input.profile?.alternatePhone ?? null,
+    dateOfBirth: dateOnly(input.profile?.dateOfBirth),
+    gender: input.profile?.gender ?? null,
+    nationality: input.profile?.nationality ?? null,
+    maritalStatus: input.profile?.maritalStatus ?? null,
+    personalEmail: input.profile?.personalEmail ?? null,
+    bloodGroup: input.profile?.bloodGroup ?? null,
+    emergencyContactName: input.profile?.emergencyContactName ?? null,
+    emergencyContactPhone: input.profile?.emergencyContactPhone ?? null,
+    emergencyContactRelation: input.profile?.emergencyContactRelation ?? null,
+    addressLine1: input.profile?.addressLine1 ?? null,
+    addressLine2: input.profile?.addressLine2 ?? null,
+    city: input.profile?.city ?? null,
+    state: input.profile?.state ?? null,
+    postalCode: input.profile?.postalCode ?? null,
+    country: input.profile?.country ?? null,
+    identityDocumentType: input.profile?.identityDocumentType ?? null,
+    identityIssuingCountry: input.profile?.identityIssuingCountry ?? null,
+    identityExpiresOn: dateOnly(input.profile?.identityExpiresOn),
+    identityVerificationStatus: input.profile?.identityVerificationStatus ?? null,
+    governmentId: input.profile?.governmentId ?? null,
+    bankAccountHolderName: input.profile?.bankAccountHolderName ?? null,
+    bankName: input.profile?.bankName ?? null,
+    bankCode: input.profile?.bankCode ?? null,
+    bankBranch: input.profile?.bankBranch ?? null,
+    bankAccountType: input.profile?.bankAccountType ?? null,
+    bankVerificationStatus: input.profile?.bankVerificationStatus ?? null,
+    bankAccountNumber: input.profile?.bankAccountNumber ?? null,
+    taxIdentifier: input.profile?.taxIdentifier ?? null,
+    uan: input.profile?.uan ?? null,
+    pfNumber: input.profile?.pfNumber ?? null,
+    esicNumber: input.profile?.esicNumber ?? null,
+  };
+};
+
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
-    include: { profile: true, user: true },
+    include: memberInclude,
   });
-  if (!membership) {
+  if (!membership || membership.organizationId !== req.organizationId) {
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const fields = {
+  const [modules, departmentTools, policies, customFields, documents] = await Promise.all([
+    prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
+    loadDepartmentTools(membership.departmentId),
+    loadFieldPolicies(req.organizationId!),
+    loadCustomFieldValues(membership.id),
+    prisma.employeeDocument.findMany({
+      where: { organizationId: req.organizationId!, membershipId: membership.id },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  const record = serializeMember(membership, modules, departmentTools, undefined, customFields);
+  const selfPolicies = policies.filter((policy) => SELF_PROFILE_MASK_KEYS.has(policy.key));
+  const maskedFields = applyFieldMasking(record as Record<string, unknown>, selfPolicies);
+  const missingFields = missingEmployeeProfileFieldLabels({
     phone: membership.user.phone,
     dateOfBirth: membership.profile?.dateOfBirth,
     gender: membership.profile?.gender,
-    nationality: membership.profile?.nationality,
-    maritalStatus: membership.profile?.maritalStatus,
-    personalEmail: membership.profile?.personalEmail,
-    bloodGroup: membership.profile?.bloodGroup,
+    addressLine1: membership.profile?.addressLine1,
+    city: membership.profile?.city,
+    country: membership.profile?.country,
     emergencyContactName: membership.profile?.emergencyContactName,
     emergencyContactPhone: membership.profile?.emergencyContactPhone,
-    emergencyContactRelation: membership.profile?.emergencyContactRelation,
-    addressLine1: membership.profile?.addressLine1,
-    addressLine2: membership.profile?.addressLine2,
-    city: membership.profile?.city,
-    state: membership.profile?.state,
-    postalCode: membership.profile?.postalCode,
-    country: membership.profile?.country,
-  };
+  });
   res.json({
     success: true,
     data: {
-      firstName: membership.user.firstName,
-      lastName: membership.user.lastName,
-      email: membership.user.email,
-      avatarUrl: membership.user.avatarUrl,
-      employeeNumber: membership.employeeNumber,
-      roleSlug: membership.roleSlug,
-      profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
-      missingFields: missingEmployeeProfileFieldLabels({
-        phone: fields.phone,
-        dateOfBirth: fields.dateOfBirth,
-        gender: fields.gender,
-        addressLine1: fields.addressLine1,
-        city: fields.city,
-        country: fields.country,
-        emergencyContactName: fields.emergencyContactName,
-        emergencyContactPhone: fields.emergencyContactPhone,
-      }),
+      ...record,
       profile: {
-        ...fields,
-        dateOfBirth: fields.dateOfBirth ? fields.dateOfBirth.toISOString().slice(0, 10) : null,
+        ...record.profile,
+        phone: membership.user.phone,
+      },
+      profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
+      missingFields,
+      maskedFields,
+      canRevealSensitive: true,
+      documents: documents.map(serializeEmployeeDocument),
+      documentTypes: EMPLOYEE_DOCUMENT_TYPES,
+      permissions: {
+        canEditJob: false,
+        canEditPersonal: grants(req, "profile.edit"),
+        canEditIdentity: grants(req, "profile.edit"),
+        canEditBank: grants(req, "profile.edit"),
+        canEditStatutory: grants(req, "profile.edit"),
+        canManageDocuments: grants(req, "profile.documents_manage"),
+        canRevealSensitive: true,
       },
     },
   });
 });
 
-const employeeSelfProfileSchema = z.object({
-  firstName: z.string().trim().min(1).max(191).optional(),
-  lastName: z.string().trim().min(1).max(191).optional(),
-  phone: z.string().trim().min(1).max(191),
-  dateOfBirth: z.string().trim().min(1),
-  gender: z.string().trim().min(1).max(64),
-  nationality: optionalText,
-  maritalStatus: optionalText,
-  personalEmail: optionalText,
-  bloodGroup: optionalText,
-  emergencyContactName: z.string().trim().min(1).max(191),
-  emergencyContactPhone: z.string().trim().min(1).max(191),
-  emergencyContactRelation: optionalText,
-  addressLine1: z.string().trim().min(1).max(191),
-  addressLine2: optionalText,
-  city: z.string().trim().min(1).max(191),
-  state: optionalText,
-  postalCode: optionalText,
-  country: z.string().trim().min(1).max(191),
-});
+const requiredPersonal = z.string().trim().min(1).max(191);
+const employeeSelfProfileSchema = z
+  .object({
+    section: z.enum(["personal", "identity", "bank", "statutory"]).optional(),
+    firstName: z.string().trim().min(1).max(191).optional(),
+    lastName: z.string().trim().min(1).max(191).optional(),
+    phone: z.string().trim().min(1).max(191).optional(),
+    dateOfBirth: z.string().trim().min(1).optional(),
+    gender: z.string().trim().min(1).max(64).optional(),
+    nationality: optionalText,
+    maritalStatus: optionalText,
+    personalEmail: optionalText,
+    bloodGroup: optionalText,
+    preferredName: optionalText,
+    alternatePhone: optionalText,
+    emergencyContactName: z.string().trim().min(1).max(191).optional(),
+    emergencyContactPhone: z.string().trim().min(1).max(191).optional(),
+    emergencyContactRelation: optionalText,
+    addressLine1: z.string().trim().min(1).max(191).optional(),
+    addressLine2: optionalText,
+    city: z.string().trim().min(1).max(191).optional(),
+    state: optionalText,
+    postalCode: optionalText,
+    country: z.string().trim().min(1).max(191).optional(),
+    identityDocumentType: optionalText,
+    identityIssuingCountry: optionalText,
+    identityExpiresOn: optionalText,
+    governmentId: optionalText,
+    bankAccountHolderName: optionalText,
+    bankName: optionalText,
+    bankCode: optionalText,
+    bankBranch: optionalText,
+    bankAccountType: optionalText,
+    bankAccountNumber: optionalText,
+    taxIdentifier: optionalText,
+    uan: optionalText,
+    pfNumber: optionalText,
+    esicNumber: optionalText,
+  })
+  .superRefine((data, ctx) => {
+    if ((data.section ?? "personal") !== "personal") {
+      return;
+    }
+    const required = [
+      "phone",
+      "dateOfBirth",
+      "gender",
+      "emergencyContactName",
+      "emergencyContactPhone",
+      "addressLine1",
+      "city",
+      "country",
+    ] as const;
+    for (const field of required) {
+      const value = data[field];
+      if (typeof value !== "string" || !requiredPersonal.safeParse(value).success) {
+        ctx.addIssue({ code: "custom", path: [field], message: "Required" });
+      }
+    }
+  });
 
-workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) => {
+workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedRequest, res) => {
   const parsed = employeeSelfProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -252,77 +420,137 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
     return;
   }
 
-  const membership = await prisma.membership.findUnique({ where: { id: req.membershipId } });
-  if (!membership) {
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    include: { profile: true, user: true },
+  });
+  if (!membership || membership.organizationId !== req.organizationId) {
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
 
   const values = parsed.data;
-  const dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
-  if (Number.isNaN(dateOfBirth.getTime())) {
-    res.status(400).json({ success: false, message: "Enter a valid date of birth." });
+  const section = values.section ?? "personal";
+  const current = membership.profile;
+  let dateOfBirth: Date | null | undefined;
+  if (section === "personal") {
+    dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
+    if (Number.isNaN(dateOfBirth.getTime())) {
+      res.status(400).json({ success: false, message: "Enter a valid date of birth." });
+      return;
+    }
+  }
+
+  const identityExpiresOn =
+    values.identityExpiresOn === undefined
+      ? undefined
+      : values.identityExpiresOn
+        ? new Date(`${values.identityExpiresOn}T00:00:00.000Z`)
+        : null;
+  if (identityExpiresOn && Number.isNaN(identityExpiresOn.getTime())) {
+    res.status(400).json({ success: false, message: "Enter a valid identity expiry date." });
     return;
   }
 
+  const verificationResets = verificationResetsForNumberChange({
+    current,
+    next: values,
+  });
+
+  const definedFields = <T extends Record<string, unknown>>(row: T) =>
+    Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as T;
+
+  const personalUpdate = {
+    dateOfBirth,
+    gender: values.gender,
+    nationality: values.nationality ?? null,
+    maritalStatus: values.maritalStatus ?? null,
+    personalEmail: values.personalEmail ?? null,
+    bloodGroup: values.bloodGroup ?? null,
+    preferredName: values.preferredName ?? null,
+    alternatePhone: values.alternatePhone ?? null,
+    emergencyContactName: values.emergencyContactName,
+    emergencyContactPhone: values.emergencyContactPhone,
+    emergencyContactRelation: values.emergencyContactRelation ?? null,
+    addressLine1: values.addressLine1,
+    addressLine2: values.addressLine2 ?? null,
+    city: values.city,
+    state: values.state ?? null,
+    postalCode: values.postalCode ?? null,
+    country: values.country,
+  };
+  const identityUpdate = definedFields({
+    identityDocumentType: values.identityDocumentType,
+    identityIssuingCountry: values.identityIssuingCountry,
+    identityExpiresOn,
+    governmentId: values.governmentId,
+    ...verificationResets,
+  });
+  const bankUpdate = definedFields({
+    bankAccountHolderName: values.bankAccountHolderName,
+    bankName: values.bankName,
+    bankCode: values.bankCode,
+    bankBranch: values.bankBranch,
+    bankAccountType: values.bankAccountType,
+    bankAccountNumber: values.bankAccountNumber,
+    ...verificationResets,
+  });
+  const statutoryUpdate = definedFields({
+    taxIdentifier: values.taxIdentifier,
+    uan: values.uan,
+    pfNumber: values.pfNumber,
+    esicNumber: values.esicNumber,
+  });
+  const sectionUpdate =
+    section === "identity"
+      ? identityUpdate
+      : section === "bank"
+        ? bankUpdate
+        : section === "statutory"
+          ? statutoryUpdate
+          : personalUpdate;
+
+  const before = selfProfileSnapshot({
+    firstName: membership.user.firstName,
+    lastName: membership.user.lastName,
+    phone: membership.user.phone,
+    profile: membership.profile,
+  });
+
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: membership.userId },
-      data: {
-        phone: values.phone,
-        ...(values.firstName ? { firstName: values.firstName } : {}),
-        ...(values.lastName ? { lastName: values.lastName } : {}),
-      },
-    });
+    if (section === "personal") {
+      await tx.user.update({
+        where: { id: membership.userId },
+        data: {
+          phone: values.phone,
+          ...(values.firstName ? { firstName: values.firstName } : {}),
+          ...(values.lastName ? { lastName: values.lastName } : {}),
+        },
+      });
+    }
     await tx.employeeProfile.upsert({
       where: { membershipId: membership.id },
       create: {
         membershipId: membership.id,
-        dateOfBirth,
-        gender: values.gender,
-        nationality: values.nationality ?? null,
-        maritalStatus: values.maritalStatus ?? null,
-        personalEmail: values.personalEmail ?? null,
-        bloodGroup: values.bloodGroup ?? null,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
-        emergencyContactRelation: values.emergencyContactRelation ?? null,
-        addressLine1: values.addressLine1,
-        addressLine2: values.addressLine2 ?? null,
-        city: values.city,
-        state: values.state ?? null,
-        postalCode: values.postalCode ?? null,
-        country: values.country,
+        ...sectionUpdate,
       },
-      update: {
-        dateOfBirth,
-        gender: values.gender,
-        nationality: values.nationality ?? null,
-        maritalStatus: values.maritalStatus ?? null,
-        personalEmail: values.personalEmail ?? null,
-        bloodGroup: values.bloodGroup ?? null,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
-        emergencyContactRelation: values.emergencyContactRelation ?? null,
-        addressLine1: values.addressLine1,
-        addressLine2: values.addressLine2 ?? null,
-        city: values.city,
-        state: values.state ?? null,
-        postalCode: values.postalCode ?? null,
-        country: values.country,
-      },
+      update: sectionUpdate,
     });
+    const profileRow = await tx.employeeProfile.findUnique({
+      where: { membershipId: membership.id },
+    });
+    const userRow = await tx.user.findUnique({ where: { id: membership.userId } });
     const profileComplete =
       membership.roleSlug === "org_admin" ||
       isEmployeeProfileComplete({
-        phone: values.phone,
-        dateOfBirth,
-        gender: values.gender,
-        addressLine1: values.addressLine1,
-        city: values.city,
-        country: values.country,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
+        phone: userRow?.phone,
+        dateOfBirth: profileRow?.dateOfBirth,
+        gender: profileRow?.gender,
+        addressLine1: profileRow?.addressLine1,
+        city: profileRow?.city,
+        country: profileRow?.country,
+        emergencyContactName: profileRow?.emergencyContactName,
+        emergencyContactPhone: profileRow?.emergencyContactPhone,
       });
     await tx.membership.update({
       where: { id: membership.id },
@@ -334,12 +562,31 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
     where: { id: membership.id },
     include: { profile: true, user: true },
   });
+  const after = selfProfileSnapshot({
+    firstName: fresh?.user.firstName || values.firstName || membership.user.firstName,
+    lastName: fresh?.user.lastName || values.lastName || membership.user.lastName,
+    phone: fresh?.user.phone ?? values.phone ?? membership.user.phone,
+    profile: fresh?.profile ?? membership.profile,
+  });
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+    action: "UPDATE",
+    entityType: "employee_profile",
+    entityId: membership.id,
+    module: "my_space",
+    feature: "my_profile",
+    source: "profile",
+    description: "Updated personal details from Profile.",
+    ...snapshotDiff(before, after),
+  });
 
   res.json({
     success: true,
     message: "Profile saved.",
     data: {
-      profileComplete: true,
+      profileComplete: fresh?.profileComplete ?? membership.profileComplete,
       firstName: fresh?.user.firstName,
       lastName: fresh?.user.lastName,
       email: fresh?.user.email,
@@ -348,6 +595,245 @@ workspaceRouter.patch("/me/profile", ...member, async (req: AuthedRequest, res) 
     },
   });
 });
+
+const revealFieldSchema = z.object({
+  fieldKey: z.string().trim().min(1),
+});
+
+workspaceRouter.post("/me/profile/reveal-field", ...member, async (req: AuthedRequest, res) => {
+  const parsed = revealFieldSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Choose a field to show." });
+    return;
+  }
+  if (!SELF_PROFILE_MASK_KEYS.has(parsed.data.fieldKey)) {
+    res.status(400).json({ success: false, message: "That field cannot be revealed here." });
+    return;
+  }
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    include: memberInclude,
+  });
+  if (!membership || membership.organizationId !== req.organizationId) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+  const policies = await loadFieldPolicies(req.organizationId!);
+  const policy = policies.find((row) => row.key === parsed.data.fieldKey);
+  if (!policy?.sensitive) {
+    res.status(400).json({ success: false, message: "That field is not marked sensitive." });
+    return;
+  }
+  const [modules, departmentTools, customFields] = await Promise.all([
+    prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
+    loadDepartmentTools(membership.departmentId),
+    loadCustomFieldValues(membership.id),
+  ]);
+  const record = serializeMember(
+    membership,
+    modules,
+    departmentTools,
+    undefined,
+    customFields,
+  ) as Record<string, unknown>;
+  const value = readFieldValue(record, parsed.data.fieldKey);
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+    action: "REVEAL",
+    entityType: "employee_field",
+    entityId: `${membership.id}:${parsed.data.fieldKey}`,
+    module: "my_space",
+    feature: "my_profile",
+    source: "profile",
+    description: `Revealed ${policy.label} on own profile.`,
+    metadata: { fieldKey: parsed.data.fieldKey, membershipId: membership.id },
+  });
+  res.json({
+    success: true,
+    message: "Field revealed.",
+    data: { fieldKey: parsed.data.fieldKey, value },
+  });
+});
+
+const ownDocument = async (req: AuthedRequest, documentId: string) =>
+  prisma.employeeDocument.findFirst({
+    where: {
+      id: documentId,
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId!,
+    },
+  });
+
+workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
+  const rows = await prisma.employeeDocument.findMany({
+    where: { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    include: {
+      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({
+    success: true,
+    data: rows.map(serializeEmployeeDocument),
+    documentTypes: EMPLOYEE_DOCUMENT_TYPES,
+    canManage: (req.permissions || []).includes("profile.documents_manage"),
+  });
+});
+
+workspaceRouter.post(
+  "/me/profile/documents",
+  ...selfDocumentsManage,
+  parseDocumentUpload,
+  async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    const upload = req.documentUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a document file." });
+      return;
+    }
+    const meta = normalizeDocumentMeta({
+      documentType: upload.documentType,
+      title: upload.title,
+    });
+    if (!meta.ok) {
+      res.status(400).json({ success: false, message: meta.message });
+      return;
+    }
+    const expiresOn =
+      upload.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
+        ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
+        : null;
+    try {
+      const row = await saveEmployeeDocument({
+        organizationId: req.organizationId!,
+        membershipId: req.membershipId!,
+        uploadedByUserId: req.user!.id,
+        documentType: meta.documentType,
+        title: meta.title,
+        fileName: upload.fileName,
+        mimeType: upload.mime,
+        buffer: upload.buffer,
+        expiresOn,
+        verificationStatus: "unverified",
+      });
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "CREATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        module: "my_space",
+        feature: "my_profile",
+        source: "profile",
+        description: `Uploaded document ${meta.title} from Profile.`,
+        metadata: {
+          membershipId: req.membershipId,
+          documentType: meta.documentType,
+          title: meta.title,
+        },
+      });
+      res.status(201).json({
+        success: true,
+        message: "Document uploaded.",
+        data: serializeEmployeeDocument(row),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not upload document.",
+      });
+    }
+  },
+);
+
+workspaceRouter.get(
+  "/me/profile/documents/:documentId/download",
+  ...member,
+  async (req: AuthedRequest, res) => {
+    const row = await ownDocument(req, String(req.params.documentId));
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const buffer = await readEmployeeDocumentFile({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      storageKey: row.storageKey,
+    });
+    const inline =
+      String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "EXPORT",
+      entityType: "employee_document",
+      entityId: row.id,
+      module: "my_space",
+      feature: "my_profile",
+      source: "profile",
+      description: `${inline ? "Previewed" : "Downloaded"} document ${row.title} from Profile.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: row.title,
+        documentType: row.documentType,
+      },
+    });
+    const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+    const ext = path.extname(row.fileName) || "";
+    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
+    );
+    res.send(buffer);
+  },
+);
+
+workspaceRouter.delete(
+  "/me/profile/documents/:documentId",
+  ...selfDocumentsManage,
+  async (req: AuthedRequest, res) => {
+    const row = await ownDocument(req, String(req.params.documentId));
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    if (row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only delete documents you uploaded.",
+      });
+      return;
+    }
+    await deleteEmployeeDocumentFile({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      storageKey: row.storageKey,
+    });
+    await prisma.employeeDocument.delete({ where: { id: row.id } });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "DELETE",
+      entityType: "employee_document",
+      entityId: row.id,
+      module: "my_space",
+      feature: "my_profile",
+      source: "profile",
+      description: `Deleted document ${row.title} from Profile.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: row.title,
+        documentType: row.documentType,
+      },
+    });
+    res.json({ success: true, message: "Document deleted." });
+  },
+);
 
 workspaceRouter.post(
   "/me/profile/avatar",

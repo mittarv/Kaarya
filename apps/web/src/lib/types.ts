@@ -227,6 +227,7 @@ export type PersonSummary = {
   employmentStatus: string;
   reportsTo?: { userId: string; name: string } | null;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
 };
 
 export type PendingInvite = {
@@ -305,11 +306,13 @@ export type PersonRecord = {
     email: string;
   } | null;
   department: { id: string; name: string } | null;
+  company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
   employmentType: string | null;
   employmentStatus: string;
   joinedOn: string | null;
+  confirmedOn?: string | null;
   workLocation: string | null;
   profile: {
     dateOfBirth: string | null;
@@ -318,6 +321,8 @@ export type PersonRecord = {
     maritalStatus: string | null;
     personalEmail: string | null;
     bloodGroup: string | null;
+    preferredName?: string | null;
+    alternatePhone?: string | null;
     emergencyContactName: string | null;
     emergencyContactPhone: string | null;
     emergencyContactRelation: string | null;
@@ -327,14 +332,30 @@ export type PersonRecord = {
     state: string | null;
     postalCode: string | null;
     country: string | null;
+    identityDocumentType?: string | null;
+    identityIssuingCountry?: string | null;
+    identityExpiresOn?: string | null;
+    identityVerificationStatus?: string | null;
+    bankAccountHolderName?: string | null;
+    bankName?: string | null;
+    bankCode?: string | null;
+    bankBranch?: string | null;
+    bankAccountType?: string | null;
+    bankVerificationStatus?: string | null;
     bankAccountNumber: string | null;
     governmentId: string | null;
     taxIdentifier: string | null;
+    uan?: string | null;
+    pfNumber?: string | null;
+    esicNumber?: string | null;
+    phone?: string | null;
   };
   customFields?: Record<string, string>;
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
+  updatedAt?: string | null;
   canRevealSensitive?: boolean;
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
@@ -352,17 +373,21 @@ export type EmployeeDocument = {
   id: string;
   documentType: string;
   documentTypeLabel: string;
+  category?: string;
   title: string;
   fileName: string;
   mimeType: string;
   fileSize: number;
   uploadedAt: string;
+  expiresOn?: string | null;
+  verificationStatus?: string;
   uploadedBy: { id: string; name: string; email: string } | null;
 };
 
 export type EmployeeDocumentType = {
   key: string;
   label: string;
+  category?: string;
 };
 
 export type LeaveType = {
@@ -452,6 +477,7 @@ export type PeopleOptions = {
   designations: Designation[];
   salaryGrades: SalaryGrade[];
   employeeTypes?: EmployeeType[];
+  companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
 };
 
@@ -468,11 +494,11 @@ export type Department = {
   code?: string | null;
   description?: string | null;
   status?: string;
-  companyId?: string;
-  company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
   tools?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type SalaryGrade = {

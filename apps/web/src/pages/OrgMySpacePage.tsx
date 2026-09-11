@@ -9,7 +9,9 @@ import {
   LayoutDashboard,
   Settings,
   Shield,
+  UserRound,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -24,7 +26,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { useAppSnackbar } from "../lib/app-snackbar";
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access",
+  access_permissions: "UAM",
   people_directory: "People",
   org_structure: "Structure",
   leave_management: "Leave",
@@ -35,7 +37,7 @@ const SHORT_NAMES: Record<string, string> = {
   audit_trail: "Audit",
   org_settings: "Settings",
   admin_overview: "Overview",
-  my_profile: "Profile settings",
+  my_profile: "Profile",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -50,6 +52,7 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   audit_trail: Fingerprint,
   org_settings: Settings,
   admin_overview: Gauge,
+  my_profile: UserRound,
 };
 
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
@@ -64,6 +67,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);
+  const [adminNoteOpen, setAdminNoteOpen] = useState(true);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -112,7 +116,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const shortcuts =
     access?.navigation.flatMap((item) =>
       item.id === "my_space"
-        ? (item.children ?? []).filter((child) => child.id !== "my_profile")
+        ? (item.children ?? [])
         : item.children?.length
           ? item.children
           : [{ id: item.id, name: item.name, to: item.to }],
@@ -135,7 +139,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </div>
       </header>
 
-      {isOrgAdmin ? (
+      {isOrgAdmin && adminNoteOpen ? (
         <p className="myspace-admin-note">
           <Info size={18} strokeWidth={2.2} aria-hidden />
           <span>
@@ -145,15 +149,22 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
             </Link>
             . My Space is your personal profile and shortcuts.
           </span>
+          <button
+            type="button"
+            className="myspace-admin-note-close"
+            aria-label="Dismiss"
+            onClick={() => setAdminNoteOpen(false)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden />
+          </button>
         </p>
       ) : null}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
         <Callout
           title="Complete your profile"
-          items={workspace.missingProfileFields}
           action={{
-            label: "Open Profile settings",
+            label: "Open Profile",
             to: rewriteNavRoute(slug, "/app/profile"),
           }}
         >

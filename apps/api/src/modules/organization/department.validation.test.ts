@@ -6,7 +6,7 @@ describe("validateDepartment", () => {
   const valid = {
     name: "  Finance  ",
     headEmployeeId: "membership-1",
-    companyId: "company-1",
+    status: "active",
   };
 
   it("trims the department name and accepts a head", () => {
@@ -15,7 +15,7 @@ describe("validateDepartment", () => {
     expect(result.values?.name).toBe("Finance");
     expect(result.values?.nameKey).toBe("finance");
     expect(result.values?.headEmployeeId).toBe("membership-1");
-    expect(result.values?.companyId).toBe("company-1");
+    expect(result.values?.status).toBe("active");
   });
 
   it("rejects a blank or whitespace name", () => {
@@ -32,16 +32,30 @@ describe("validateDepartment", () => {
     expect(result.fields).toEqual({});
     expect(result.values?.name).toBe("Finance");
     expect(result.values?.headEmployeeId).toBeNull();
+    expect(result.values?.status).toBe("active");
   });
 
   it("accepts headMembershipId as an alias", () => {
     const result = validateDepartment({
       name: "HR",
       headMembershipId: "membership-2",
+      status: "inactive",
     });
     expect(result.fields).toEqual({});
     expect(result.values?.headEmployeeId).toBe("membership-2");
-    expect(result.values?.companyId).toBeNull();
+    expect(result.values?.status).toBe("inactive");
+  });
+
+  it("rejects invalid status values", () => {
+    expect(validateDepartment({ name: "Legal", status: "archived" }).fields.status).toBe(
+      DEPARTMENT_MESSAGES.statusInvalid,
+    );
+  });
+
+  it("does not require a company on create", () => {
+    const result = validateDepartment({ name: "Ops" });
+    expect(result.fields).toEqual({});
+    expect(result.values?.name).toBe("Ops");
   });
 
   it("treats names that differ only by case as the same key", () => {

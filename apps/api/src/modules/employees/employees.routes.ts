@@ -10,10 +10,22 @@ import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { normalizeEmployeeUpdateBody } from "../../lib/date-only.js";
 import {
+  ensureMemberAccessible,
+  loadDirectoryViewer,
+  wouldCreateReportsToCycle,
+} from "../../lib/employee-access.js";
+import {
+  applyCompanyDirectoryFilter,
+  directoryOrderBy,
+  isDirectorySortField,
+} from "../../lib/people-directory-query.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import {
   applyFieldMasking,
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
+  revealReasonMissing,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
@@ -21,18 +33,14 @@ import {
   loadOffboardCheck,
 } from "../../lib/employee-offboard.js";
 import {
-  directoryScopeFilter,
-  ensureMemberAccessible,
-  loadDirectoryViewer,
-  resolvePermissionScope,
-  wouldCreateReportsToCycle,
-} from "../../lib/employee-access.js";
-import {
   assignableRoleSlugs,
   DEFAULT_ACCESS_ROLE_SLUG,
   PROTECTED_ROLE_SLUG,
 } from "../../lib/permissions.js";
-import { EMPLOYEE_DOCUMENT_TYPES } from "../../lib/employee-documents.js";
+import {
+  DOCUMENT_VERIFICATION_STATUSES,
+  EMPLOYEE_DOCUMENT_TYPES,
+} from "../../lib/employee-documents.js";
 import {
   loadOrgSetupSignals,
   setupPriorInviteStepsComplete,
@@ -44,9 +52,12 @@ import { sendMail } from "../notifications/mailer.js";
 import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
+import { emptyProfile, memberInclude, serializeMember } from "./serialize-member.js";
+import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
 const optionalText = z.string().trim().max(191).optional().nullable();
+const verificationStatus = z.enum(DOCUMENT_VERIFICATION_STATUSES).optional().nullable();
 
 const loadDepartmentTools = async (departmentId: string | null | undefined) => {
   if (!departmentId) return null;
@@ -109,12 +120,15 @@ const updateSchema = z.object({
   employmentStatus: z.enum(["active", "on_leave", "exited"]).optional(),
   joinedOn: dateOnly,
   workLocation: optionalText,
+  confirmedOn: dateOnly,
   dateOfBirth: dateOnly,
   gender: optionalText,
   nationality: optionalText,
   maritalStatus: optionalText,
   personalEmail: optionalText,
   bloodGroup: optionalText,
+  preferredName: optionalText,
+  alternatePhone: optionalText,
   emergencyContactName: optionalText,
   emergencyContactPhone: optionalText,
   emergencyContactRelation: optionalText,
@@ -124,186 +138,69 @@ const updateSchema = z.object({
   state: optionalText,
   postalCode: optionalText,
   country: optionalText,
+  identityDocumentType: optionalText,
+  identityIssuingCountry: optionalText,
+  identityExpiresOn: dateOnly,
+  identityVerificationStatus: verificationStatus,
+  bankAccountHolderName: optionalText,
+  bankName: optionalText,
+  bankCode: optionalText,
+  bankBranch: optionalText,
+  bankAccountType: optionalText,
+  bankVerificationStatus: verificationStatus,
   bankAccountNumber: optionalText,
   governmentId: optionalText,
   taxIdentifier: optionalText,
+  uan: optionalText,
+  pfNumber: optionalText,
+  esicNumber: optionalText,
   customFields: z.record(z.string(), z.string().trim().max(2000)).optional(),
+  expectedUpdatedAt: z.string().datetime().optional(),
 });
 
 const toDate = (value: string | null | undefined) =>
   value ? new Date(`${value}T00:00:00.000Z`) : null;
-const fromDate = (value: Date | null | undefined) =>
-  value ? value.toISOString().slice(0, 10) : null;
 
-const memberInclude = {
-  user: true,
-  department: true,
-  designation: true,
-  salaryGrade: true,
-  profile: true,
-  moduleAccess: true,
-  reportsTo: {
-    include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
-  },
-} as const;
+const optionalTextField = (value: string | null | undefined, create: boolean) =>
+  value === undefined ? (create ? null : undefined) : value;
+const optionalDateField = (value: string | null | undefined, create: boolean) =>
+  value === undefined ? (create ? null : undefined) : toDate(value);
 
-const serializeMember = (
-  membership: {
-    id: string;
-    roleSlug: string;
-    employeeNumber: string | null;
-    departmentId: string | null;
-    designationId: string | null;
-    salaryGradeId: string | null;
-    employmentType: string | null;
-    employmentStatus: string;
-    joinedOn: Date | null;
-    lastWorkingDay?: Date | null;
-    offboardNote?: string | null;
-    workLocation: string | null;
-    profileComplete: boolean;
-    user: {
-      id: string;
-      email: string;
-      firstName: string;
-      lastName: string;
-      phone: string | null;
-      avatarUrl: string | null;
-    };
-    department: { id: string; name: string } | null;
-    designation: { id: string; name: string } | null;
-    salaryGrade: { id: string; name: string } | null;
-    profile: {
-      dateOfBirth: Date | null;
-      gender: string | null;
-      nationality: string | null;
-      maritalStatus: string | null;
-      personalEmail: string | null;
-      bloodGroup: string | null;
-      emergencyContactName: string | null;
-      emergencyContactPhone: string | null;
-      emergencyContactRelation: string | null;
-      addressLine1: string | null;
-      addressLine2: string | null;
-      city: string | null;
-      state: string | null;
-      postalCode: string | null;
-      country: string | null;
-      bankAccountNumber: string | null;
-      governmentId: string | null;
-      taxIdentifier: string | null;
-    } | null;
-    moduleAccess: Array<{ moduleId: string; allowed: boolean }>;
-    reportsToMembershipId?: string | null;
-    reportsTo?: {
-      id: string;
-      user: { id: string; firstName: string; lastName: string; email: string };
-    } | null;
-  },
-  orgModules: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
-  departmentTools?: Array<{ moduleId: string; allowed: boolean }> | null,
-  sensitivity?: { policies: Awaited<ReturnType<typeof loadFieldPolicies>> },
-  customFields?: Record<string, string>,
-) => {
-  const tools = resolveMemberTools({
-    roleSlug: membership.roleSlug,
-    orgModules,
-    membershipOverrides: membership.moduleAccess,
-    departmentTools,
-  });
-
-  const profile = membership.profile;
-  const manager = membership.reportsTo
-    ? {
-        membershipId: membership.reportsTo.id,
-        userId: membership.reportsTo.user.id,
-        name: [membership.reportsTo.user.firstName, membership.reportsTo.user.lastName]
-          .filter(Boolean)
-          .join(" "),
-        email: membership.reportsTo.user.email,
-      }
-    : null;
-  const result = {
-    id: membership.user.id,
-    membershipId: membership.id,
-    email: membership.user.email,
-    firstName: membership.user.firstName,
-    lastName: membership.user.lastName,
-    phone: membership.user.phone,
-    avatarUrl: membership.user.avatarUrl,
-    roleSlug: membership.roleSlug,
-    roleName:
-      membership.designation?.name ||
-      (membership.roleSlug === "org_admin"
-        ? roleLabel(membership.roleSlug)
-        : roleLabel(membership.roleSlug)),
-    employeeNumber: membership.employeeNumber,
-    departmentId: membership.departmentId,
-    designationId: membership.designationId,
-    salaryGradeId: membership.salaryGradeId,
-    reportsToMembershipId: membership.reportsToMembershipId ?? null,
-    reportsTo: manager,
-    department: membership.department,
-    designation: membership.designation,
-    salaryGrade: membership.salaryGrade,
-    employmentType: membership.employmentType,
-    employmentStatus: membership.employmentStatus,
-    joinedOn: fromDate(membership.joinedOn),
-    lastWorkingDay: fromDate(membership.lastWorkingDay),
-    offboardNote: membership.offboardNote ?? null,
-    workLocation: membership.workLocation,
-    profileComplete: membership.profileComplete,
-    profile: {
-      dateOfBirth: fromDate(profile?.dateOfBirth),
-      gender: profile?.gender ?? null,
-      nationality: profile?.nationality ?? null,
-      maritalStatus: profile?.maritalStatus ?? null,
-      personalEmail: profile?.personalEmail ?? null,
-      bloodGroup: profile?.bloodGroup ?? null,
-      emergencyContactName: profile?.emergencyContactName ?? null,
-      emergencyContactPhone: profile?.emergencyContactPhone ?? null,
-      emergencyContactRelation: profile?.emergencyContactRelation ?? null,
-      addressLine1: profile?.addressLine1 ?? null,
-      addressLine2: profile?.addressLine2 ?? null,
-      city: profile?.city ?? null,
-      state: profile?.state ?? null,
-      postalCode: profile?.postalCode ?? null,
-      country: profile?.country ?? null,
-      bankAccountNumber: profile?.bankAccountNumber ?? null,
-      governmentId: profile?.governmentId ?? null,
-      taxIdentifier: profile?.taxIdentifier ?? null,
-    },
-    customFields: customFields ?? {},
-    tools,
-  };
-  if (sensitivity?.policies.length) {
-    const maskedFields = applyFieldMasking(result as Record<string, unknown>, sensitivity.policies);
-    return { ...result, maskedFields };
-  }
-  return result;
-};
-
-const emptyProfile = {
-  dateOfBirth: null as string | null,
-  gender: null as string | null,
-  nationality: null as string | null,
-  maritalStatus: null as string | null,
-  personalEmail: null as string | null,
-  bloodGroup: null as string | null,
-  emergencyContactName: null as string | null,
-  emergencyContactPhone: null as string | null,
-  emergencyContactRelation: null as string | null,
-  addressLine1: null as string | null,
-  addressLine2: null as string | null,
-  city: null as string | null,
-  state: null as string | null,
-  postalCode: null as string | null,
-  country: null as string | null,
-  bankAccountNumber: null as string | null,
-  governmentId: null as string | null,
-  taxIdentifier: null as string | null,
-};
-
+const employeeProfileWrite = (data: z.infer<typeof updateSchema>, create: boolean) => ({
+  dateOfBirth: optionalDateField(data.dateOfBirth, create),
+  gender: optionalTextField(data.gender, create),
+  nationality: optionalTextField(data.nationality, create),
+  maritalStatus: optionalTextField(data.maritalStatus, create),
+  personalEmail: optionalTextField(data.personalEmail, create),
+  bloodGroup: optionalTextField(data.bloodGroup, create),
+  preferredName: optionalTextField(data.preferredName, create),
+  alternatePhone: optionalTextField(data.alternatePhone, create),
+  emergencyContactName: optionalTextField(data.emergencyContactName, create),
+  emergencyContactPhone: optionalTextField(data.emergencyContactPhone, create),
+  emergencyContactRelation: optionalTextField(data.emergencyContactRelation, create),
+  addressLine1: optionalTextField(data.addressLine1, create),
+  addressLine2: optionalTextField(data.addressLine2, create),
+  city: optionalTextField(data.city, create),
+  state: optionalTextField(data.state, create),
+  postalCode: optionalTextField(data.postalCode, create),
+  country: optionalTextField(data.country, create),
+  identityDocumentType: optionalTextField(data.identityDocumentType, create),
+  identityIssuingCountry: optionalTextField(data.identityIssuingCountry, create),
+  identityExpiresOn: optionalDateField(data.identityExpiresOn, create),
+  identityVerificationStatus: optionalTextField(data.identityVerificationStatus, create),
+  bankAccountHolderName: optionalTextField(data.bankAccountHolderName, create),
+  bankName: optionalTextField(data.bankName, create),
+  bankCode: optionalTextField(data.bankCode, create),
+  bankBranch: optionalTextField(data.bankBranch, create),
+  bankAccountType: optionalTextField(data.bankAccountType, create),
+  bankVerificationStatus: optionalTextField(data.bankVerificationStatus, create),
+  bankAccountNumber: optionalTextField(data.bankAccountNumber, create),
+  governmentId: optionalTextField(data.governmentId, create),
+  taxIdentifier: optionalTextField(data.taxIdentifier, create),
+  uan: optionalTextField(data.uan, create),
+  pfNumber: optionalTextField(data.pfNumber, create),
+  esicNumber: optionalTextField(data.esicNumber, create),
+});
 const serializeInvite = async (
   invite: { id: string; email: string; roleSlug: string; draft: unknown; expiresAt: Date },
   organizationId: string,
@@ -352,6 +249,7 @@ const serializeInvite = async (
     employmentType: draft.employmentType || null,
     employmentStatus: draft.employmentStatus || "active",
     joinedOn: draft.joinedOn || null,
+    confirmedOn: null,
     workLocation: draft.workLocation || null,
     profileComplete: false,
     profile: { ...emptyProfile, ...draft.profile },
@@ -384,6 +282,10 @@ employeesRouter.get(
       typeof req.query.employmentStatus === "string" ? req.query.employmentStatus.trim() : "";
     const employmentType =
       typeof req.query.employmentType === "string" ? req.query.employmentType.trim() : "";
+    const companyId = typeof req.query.companyId === "string" ? req.query.companyId.trim() : "";
+    const sortByRaw = typeof req.query.sortBy === "string" ? req.query.sortBy.trim() : "name";
+    const sortBy = isDirectorySortField(sortByRaw) ? sortByRaw : "name";
+    const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
     const roster =
       typeof req.query.roster === "string" && req.query.roster.trim() === "deactivated"
         ? "deactivated"
@@ -402,7 +304,7 @@ employeesRouter.get(
       return;
     }
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
-    const scopeFilter = directoryScopeFilter(directoryScope, viewer);
+    const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
     const setupSignals = await loadOrgSetupSignals(req.organizationId!);
     const hideOrgAdminUntilSetup = !setupPriorInviteStepsComplete(setupSignals);
@@ -414,6 +316,9 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
+    if (companyId) {
+      applyCompanyDirectoryFilter(where, companyId);
+    }
     if (designationId) where.designationId = designationId;
     if (employmentStatus) {
       where.employmentStatus = employmentStatus;
@@ -440,6 +345,8 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
 
+    const orderBy = directoryOrderBy(sortBy, sortOrder);
+
     const [total, members, pending, policies, activeTotal, deactivatedTotal] = await Promise.all([
       prisma.membership.count({ where }),
       prisma.membership.findMany({
@@ -450,7 +357,7 @@ employeesRouter.get(
           designation: true,
           reportsTo: { include: { user: true } },
         },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        orderBy,
         skip: (page - 1) * perPage,
         take: perPage,
       }),
@@ -499,7 +406,10 @@ employeesRouter.get(
               : null,
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          return { ...row, maskedFields };
+          const revealRequiresReasonFields = policies
+            .filter((policy) => policy.sensitive && policy.revealRequiresReason)
+            .map((policy) => policy.key);
+          return { ...row, maskedFields, revealRequiresReasonFields };
         }),
         pendingInvites: canSeePending
           ? await Promise.all(
@@ -547,37 +457,50 @@ employeesRouter.get(
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
     await ensureDefaultEmployeeTypes(req.organizationId!);
-    const [departments, designations, salaryGrades, employeeTypes, managers] = await Promise.all([
-      prisma.department.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        select: { id: true, name: true, code: true, description: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          description: true,
-          department: { select: { id: true, name: true } },
-        },
-        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-      }),
-      prisma.salaryGrade.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      }),
-      prisma.employeeType.findMany({
-        where: { organizationId: req.organizationId },
-        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-      }),
-      prisma.membership.findMany({
-        where: { organizationId: req.organizationId, employmentStatus: "active" },
-        include: { user: true },
-        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
-      }),
-    ]);
+    const [departments, designations, salaryGrades, employeeTypes, managers, companies] =
+      await Promise.all([
+        prisma.department.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            description: true,
+            companyId: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.designation.findMany({
+          where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
+          select: {
+            id: true,
+            name: true,
+            departmentId: true,
+            description: true,
+            department: { select: { id: true, name: true } },
+          },
+          orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+        }),
+        prisma.salaryGrade.findMany({
+          where: { organizationId: req.organizationId, status: "active" },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        }),
+        prisma.employeeType.findMany({
+          where: { organizationId: req.organizationId },
+          orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+        }),
+        prisma.membership.findMany({
+          where: { organizationId: req.organizationId, employmentStatus: "active" },
+          include: { user: true },
+          orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+        }),
+        prisma.company.findMany({
+          where: { organizationId: req.organizationId, status: "ACTIVE" },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
     res.json({
       success: true,
       data: {
@@ -585,6 +508,7 @@ employeesRouter.get(
         designations,
         salaryGrades,
         employeeTypes,
+        companies,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,
@@ -1276,6 +1200,30 @@ employeesRouter.post(
       res.status(400).json({ success: false, message: "That field is not marked sensitive." });
       return;
     }
+
+    if (revealReasonMissing(policy.revealRequiresReason, parsed.data.reason)) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "REVEAL_DENIED",
+        entityType: "employee_field",
+        entityId: `${membership.id}:${parsed.data.fieldKey}`,
+        feature: "employee_records",
+        description: `Reveal denied for ${parsed.data.fieldKey} (reason required).`,
+        metadata: {
+          membershipId: membership.id,
+          fieldKey: parsed.data.fieldKey,
+          reason: null,
+        },
+      });
+      res.status(400).json({
+        success: false,
+        message: "A reason is required to reveal this field.",
+        code: "reveal_reason_required",
+      });
+      return;
+    }
     const [modules, departmentTools, customFields] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -1373,6 +1321,7 @@ employeesRouter.patch(
 
     const membership = await prisma.membership.findFirst({
       where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      include: { profile: true },
     });
     if (!membership) {
       res.status(404).json({ success: false, message: "Person not found." });
@@ -1381,6 +1330,18 @@ employeesRouter.patch(
 
     const access = await ensureMemberAccessible(req, res, membership, "people.edit");
     if (!access) {
+      return;
+    }
+
+    if (
+      parsed.data.expectedUpdatedAt &&
+      membership.updatedAt.toISOString() !== parsed.data.expectedUpdatedAt
+    ) {
+      res.status(409).json({
+        success: false,
+        message: "This record changed since you loaded it. Refresh and try again.",
+        code: "stale_record",
+      });
       return;
     }
 
@@ -1463,6 +1424,7 @@ employeesRouter.patch(
         employmentType: membership.employmentType,
         employmentStatus: membership.employmentStatus,
         workLocation: membership.workLocation,
+        confirmedOn: membership.confirmedOn,
       };
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
@@ -1486,6 +1448,8 @@ employeesRouter.patch(
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
             joinedOn: parsed.data.joinedOn === undefined ? undefined : toDate(parsed.data.joinedOn),
+            confirmedOn:
+              parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
             workLocation:
               parsed.data.workLocation === undefined ? undefined : parsed.data.workLocation,
           },
@@ -1494,64 +1458,22 @@ employeesRouter.patch(
           where: { membershipId: membership.id },
           create: {
             membershipId: membership.id,
-            dateOfBirth: toDate(parsed.data.dateOfBirth),
-            gender: parsed.data.gender ?? null,
-            nationality: parsed.data.nationality ?? null,
-            maritalStatus: parsed.data.maritalStatus ?? null,
-            personalEmail: parsed.data.personalEmail ?? null,
-            bloodGroup: parsed.data.bloodGroup ?? null,
-            emergencyContactName: parsed.data.emergencyContactName ?? null,
-            emergencyContactPhone: parsed.data.emergencyContactPhone ?? null,
-            emergencyContactRelation: parsed.data.emergencyContactRelation ?? null,
-            addressLine1: parsed.data.addressLine1 ?? null,
-            addressLine2: parsed.data.addressLine2 ?? null,
-            city: parsed.data.city ?? null,
-            state: parsed.data.state ?? null,
-            postalCode: parsed.data.postalCode ?? null,
-            country: parsed.data.country ?? null,
-            bankAccountNumber: parsed.data.bankAccountNumber ?? null,
-            governmentId: parsed.data.governmentId ?? null,
-            taxIdentifier: parsed.data.taxIdentifier ?? null,
+            ...employeeProfileWrite(parsed.data, true),
+            ...verificationResetsForNumberChange({
+              current: membership.profile,
+              next: parsed.data,
+              explicitIdentityStatus: parsed.data.identityVerificationStatus,
+              explicitBankStatus: parsed.data.bankVerificationStatus,
+            }),
           },
           update: {
-            dateOfBirth:
-              parsed.data.dateOfBirth === undefined ? undefined : toDate(parsed.data.dateOfBirth),
-            gender: parsed.data.gender === undefined ? undefined : parsed.data.gender,
-            nationality:
-              parsed.data.nationality === undefined ? undefined : parsed.data.nationality,
-            maritalStatus:
-              parsed.data.maritalStatus === undefined ? undefined : parsed.data.maritalStatus,
-            personalEmail:
-              parsed.data.personalEmail === undefined ? undefined : parsed.data.personalEmail,
-            bloodGroup: parsed.data.bloodGroup === undefined ? undefined : parsed.data.bloodGroup,
-            emergencyContactName:
-              parsed.data.emergencyContactName === undefined
-                ? undefined
-                : parsed.data.emergencyContactName,
-            emergencyContactPhone:
-              parsed.data.emergencyContactPhone === undefined
-                ? undefined
-                : parsed.data.emergencyContactPhone,
-            emergencyContactRelation:
-              parsed.data.emergencyContactRelation === undefined
-                ? undefined
-                : parsed.data.emergencyContactRelation,
-            addressLine1:
-              parsed.data.addressLine1 === undefined ? undefined : parsed.data.addressLine1,
-            addressLine2:
-              parsed.data.addressLine2 === undefined ? undefined : parsed.data.addressLine2,
-            city: parsed.data.city === undefined ? undefined : parsed.data.city,
-            state: parsed.data.state === undefined ? undefined : parsed.data.state,
-            postalCode: parsed.data.postalCode === undefined ? undefined : parsed.data.postalCode,
-            country: parsed.data.country === undefined ? undefined : parsed.data.country,
-            bankAccountNumber:
-              parsed.data.bankAccountNumber === undefined
-                ? undefined
-                : parsed.data.bankAccountNumber,
-            governmentId:
-              parsed.data.governmentId === undefined ? undefined : parsed.data.governmentId,
-            taxIdentifier:
-              parsed.data.taxIdentifier === undefined ? undefined : parsed.data.taxIdentifier,
+            ...employeeProfileWrite(parsed.data, false),
+            ...verificationResetsForNumberChange({
+              current: membership.profile,
+              next: parsed.data,
+              explicitIdentityStatus: parsed.data.identityVerificationStatus,
+              explicitBankStatus: parsed.data.bankVerificationStatus,
+            }),
           },
         });
         if (parsed.data.customFields) {
@@ -1615,6 +1537,10 @@ employeesRouter.patch(
             parsed.data.workLocation === undefined
               ? membership.workLocation
               : parsed.data.workLocation,
+          confirmedOn:
+            parsed.data.confirmedOn === undefined
+              ? membership.confirmedOn
+              : toDate(parsed.data.confirmedOn),
         };
         await writeAuditLog(tx, {
           organizationId: req.organizationId!,

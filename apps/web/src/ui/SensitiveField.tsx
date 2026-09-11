@@ -2,6 +2,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import FormModal from "./FormModal";
 import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display";
 
 type Props = {
@@ -11,7 +12,10 @@ type Props = {
   masked: boolean;
   userId: string;
   canReveal: boolean;
+  revealRequiresReason?: boolean;
   disabled?: boolean;
+  revealPath?: string;
+  emptyLabel?: string;
   onRevealed?: (value: string, extra?: { salaryGradeId?: string | null }) => void;
   onHidden?: () => void;
   children?: (value: string, editable: boolean) => ReactNode;
@@ -25,7 +29,10 @@ export default function SensitiveField({
   masked,
   userId,
   canReveal,
+  revealRequiresReason = false,
   disabled = false,
+  revealPath,
+  emptyLabel = "",
   onRevealed,
   onHidden,
   children,
@@ -36,11 +43,17 @@ export default function SensitiveField({
   const [plainValue, setPlainValue] = useState<string | null>(null);
   const [maskedOriginal, setMaskedOriginal] = useState(value);
   const [busy, setBusy] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState("");
 
   useEffect(() => {
     setRevealed(false);
     setPlainValue(null);
     setMaskedOriginal(value);
+    setReasonOpen(false);
+    setReason("");
+    setReasonError("");
   }, [userId, fieldKey]);
 
   useEffect(() => {
@@ -65,7 +78,7 @@ export default function SensitiveField({
     plainValue,
   });
 
-  const applyReveal = async () => {
+  const revealWithReason = async (nextReason?: string) => {
     if (!canReveal || busy) {
       return;
     }
@@ -75,20 +88,45 @@ export default function SensitiveField({
         success: true;
         message: string;
         data: { fieldKey: string; value: string | null; salaryGradeId?: string | null };
-      }>(`/api/org/employees/${userId}/reveal-field`, {
+      }>(revealPath || `/api/org/employees/${userId}/reveal-field`, {
         method: "POST",
-        body: JSON.stringify({ fieldKey }),
+        body: JSON.stringify({ fieldKey, reason: nextReason }),
       });
       const next = body.data.value ?? "";
       setPlainValue(next);
       setRevealed(true);
       onRevealed?.(next, { salaryGradeId: body.data.salaryGradeId });
       showSuccess(body.message || "Field revealed.");
+      setReasonOpen(false);
+      setReason("");
+      setReasonError("");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not reveal field.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const requestReveal = () => {
+    if (!canReveal || busy) {
+      return;
+    }
+    if (revealRequiresReason) {
+      setReason("");
+      setReasonError("");
+      setReasonOpen(true);
+      return;
+    }
+    void revealWithReason();
+  };
+
+  const submitReason = async () => {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setReasonError("A reason is required to reveal this field.");
+      return;
+    }
+    await revealWithReason(trimmed);
   };
 
   const hideValue = () => {
@@ -105,7 +143,7 @@ export default function SensitiveField({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          void applyReveal();
+          requestReveal();
         }}
         disabled={busy}
       >
@@ -131,43 +169,89 @@ export default function SensitiveField({
       </button>
     ) : null;
 
+  const reasonModal = (
+    <FormModal
+      open={reasonOpen}
+      title={`Reveal ${label}`}
+      description="Enter a reason for this reveal. It is recorded in the activity log."
+      busy={busy}
+      submitLabel="Reveal"
+      onClose={() => {
+        if (!busy) {
+          setReasonOpen(false);
+          setReasonError("");
+        }
+      }}
+      onSubmit={submitReason}
+    >
+      <label>
+        Reason
+        <input
+          value={reason}
+          onChange={(event) => {
+            setReason(event.target.value);
+            if (reasonError) setReasonError("");
+          }}
+          placeholder="Why do you need to see this field?"
+          autoFocus
+          required
+        />
+      </label>
+      {reasonError ? <p className="field-error">{reasonError}</p> : null}
+    </FormModal>
+  );
+
   if (compact) {
     return (
-      <span className="sensitive-field-compact">
-        <span>{visibleValue || "—"}</span>
-        {actionButtons}
-      </span>
+      <>
+        <span className="sensitive-field-compact">
+          <span>{visibleValue || emptyLabel || "—"}</span>
+          {actionButtons}
+        </span>
+        {reasonModal}
+      </>
     );
   }
 
   if (children) {
     return (
-      <label className="sensitive-field-wrap">
-        <span className="sensitive-field-label">{label}</span>
-        <div className="sensitive-field-row">
-          <div className="sensitive-field-input">{children(visibleValue, editable)}</div>
-          {actionButtons}
-        </div>
-      </label>
+      <>
+        <label className="sensitive-field-wrap">
+          <span className="sensitive-field-label">{label}</span>
+          <div className="sensitive-field-row">
+            <div className="sensitive-field-input">{children(visibleValue, editable)}</div>
+            {actionButtons}
+          </div>
+        </label>
+        {reasonModal}
+      </>
     );
   }
 
   return (
-    <label className="sensitive-field-wrap">
-      <span className="sensitive-field-label">{label}</span>
-      <div className="sensitive-field-row">
-        <input
-          className="sensitive-field-input"
-          value={visibleValue}
-          disabled={!editable}
-          readOnly={isLocked}
-          aria-label={label}
-        />
-        {actionButtons}
-      </div>
-    </label>
+    <>
+      <label className="sensitive-field-wrap">
+        <span className="sensitive-field-label">{label}</span>
+        <div className="sensitive-field-row">
+          <input
+            className="sensitive-field-input"
+            value={visibleValue}
+            disabled={!editable}
+            readOnly={isLocked}
+            aria-label={label}
+          />
+          {actionButtons}
+        </div>
+      </label>
+      {reasonModal}
+    </>
   );
 }
 
 export const fieldIsMasked = (maskedFields: string[] | undefined, key: string) =>
   Boolean(maskedFields?.includes(key));
+
+export const fieldRequiresRevealReason = (
+  revealRequiresReasonFields: string[] | undefined,
+  key: string,
+) => Boolean(revealRequiresReasonFields?.includes(key));

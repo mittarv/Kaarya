@@ -195,6 +195,7 @@ model Membership {
   offboardNote     String?   @db.VarChar(500)
   workLocation           String?
   reportsToMembershipId  String?
+  confirmedOn            DateTime? @db.Date
   profileComplete        Boolean   @default(false)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
@@ -215,6 +216,8 @@ model Membership {
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
   @@index([organizationId, roleSlug])
+  @@index([organizationId, employmentStatus, departmentId])
+  @@index([organizationId, designationId])
   @@index([reportsToMembershipId])
   @@map("hrms_ce_memberships")
 }
@@ -228,6 +231,8 @@ model EmployeeProfile {
   maritalStatus            String?
   personalEmail            String?
   bloodGroup               String?
+  preferredName            String?
+  alternatePhone           String?
   emergencyContactName     String?
   emergencyContactPhone    String?
   emergencyContactRelation String?
@@ -237,9 +242,22 @@ model EmployeeProfile {
   state                    String?
   postalCode               String?
   country                  String?
+  identityDocumentType     String?
+  identityIssuingCountry   String?
+  identityExpiresOn        DateTime? @db.Date
+  identityVerificationStatus String?
+  bankAccountHolderName    String?
+  bankName                 String?
+  bankCode                 String?   @db.VarChar(64)
+  bankBranch               String?
+  bankAccountType          String?
+  bankVerificationStatus   String?
   bankAccountNumber        String?   @db.VarChar(64)
   governmentId             String?   @db.VarChar(64)
   taxIdentifier            String?   @db.VarChar(64)
+  uan                      String?   @db.VarChar(64)
+  pfNumber                 String?   @db.VarChar(64)
+  esicNumber               String?   @db.VarChar(64)
   updatedAt                DateTime  @updatedAt
 
   membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
@@ -310,7 +328,6 @@ model PasswordReset {
 model Department {
   id               String   @id @default(uuid())
   organizationId   String
-  companyId        String
   name             String
   nameKey          String
   code             String?
@@ -323,7 +340,6 @@ model Department {
   updatedAt        DateTime @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
   head         Membership?   @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
   createdBy    User?         @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
@@ -333,7 +349,6 @@ model Department {
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
-  @@index([companyId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
 }
@@ -440,6 +455,7 @@ model Company {
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
   departments  Department[]
+  holidayCalendars HolidayCalendar[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
@@ -576,10 +592,12 @@ model EmployeeDocument {
   fileName         String
   mimeType         String
   fileSize         Int
-  storageKey       String
-  uploadedByUserId String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  storageKey         String
+  uploadedByUserId   String?
+  expiresOn          DateTime? @db.Date
+  verificationStatus String    @default("unverified")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)

@@ -114,16 +114,8 @@ const departmentStepCopy = (signals: { departmentCount: number; jobRoleCount: nu
   };
 };
 
-const consecutiveCompletedCount = (steps: Array<{ complete: boolean }>) => {
-  let count = 0;
-  for (const step of steps) {
-    if (!step.complete) {
-      break;
-    }
-    count++;
-  }
-  return count;
-};
+const completedStepCount = (steps: Array<{ complete: boolean }>) =>
+  steps.filter((step) => step.complete).length;
 
 export const loadOrgSetupSignals = async (organizationId: string) => {
   const [org, company, departmentCount, jobRoleCount, nonAdminMembers, nonAdminInvites] =
@@ -249,7 +241,7 @@ export const buildOrgSetupProgress = (signals: {
     },
   ];
 
-  const completedCount = consecutiveCompletedCount(rawSteps);
+  const completedCount = completedStepCount(rawSteps);
   const nextRaw = rawSteps.find((step) => !step.complete) ?? null;
   const steps: SetupProgressStep[] = rawSteps.map((step) => ({
     ...step,

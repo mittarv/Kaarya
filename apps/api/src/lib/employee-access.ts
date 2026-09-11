@@ -1,6 +1,7 @@
 import type { Response } from "express";
 import type { AuthedRequest } from "../middleware/auth.js";
 import type { AccessScope } from "./access-catalog.js";
+import type { Permission } from "./permissions.js";
 import { prisma } from "./prisma.js";
 import {
   directoryScopeFilter,
@@ -11,6 +12,8 @@ import {
 } from "./people-directory-scope.js";
 
 export type { DirectoryMember, DirectoryViewer, AccessScope };
+
+export { directoryScopeFilter, memberInDirectoryScope, resolvePermissionScope };
 
 export const loadDirectoryViewer = async (req: AuthedRequest): Promise<DirectoryViewer | null> => {
   if (!req.membershipId) {
@@ -49,7 +52,7 @@ export const ensureMemberAccessible = async (
         departmentId: string | null;
         reportsToMembershipId?: string | null;
       },
-  permission: "people.read" | "people.edit" = "people.read",
+  permission: Permission = "people.read",
 ): Promise<{ viewer: DirectoryViewer; scope: AccessScope } | null> => {
   const member: DirectoryMember = {
     membershipId: "membershipId" in target ? target.membershipId : target.id,
@@ -65,7 +68,7 @@ export const ensureMemberAccessible = async (
     return null;
   }
   const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
-  if (!memberInDirectoryScope(scope, viewer, member)) {
+  if (!(await memberInDirectoryScope(req.organizationId!, scope, viewer, member))) {
     res.status(403).json({ success: false, message: "You do not have access to this person." });
     return null;
   }
@@ -104,5 +107,3 @@ export const wouldCreateReportsToCycle = async (
   }
   return false;
 };
-
-export { directoryScopeFilter, memberInDirectoryScope, resolvePermissionScope };

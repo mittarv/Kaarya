@@ -94,8 +94,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_profile",
     moduleId: "my_space",
-    name: "Profile settings",
-    description: "View and edit your own profile and photo.",
+    name: "Profile",
+    description: "View and update your own employment and personal profile.",
     locked: true,
     route: "/app/profile",
     productModuleId: null,
@@ -184,7 +184,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "access_permissions",
     moduleId: "administration",
-    name: "Access",
+    name: "User Access Management",
     description: "System access roles and what features each role can open.",
     locked: false,
     route: "/app/access",
@@ -215,7 +215,20 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
 
 export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   { id: "space.view", featureId: "my_space_home", name: "View", action: "view", locked: true },
-  { id: "profile.edit", featureId: "my_profile", name: "Edit", action: "edit", locked: true },
+  {
+    id: "profile.edit",
+    featureId: "my_profile",
+    name: "Edit personal details",
+    action: "edit",
+    locked: true,
+  },
+  {
+    id: "profile.documents_manage",
+    featureId: "my_profile",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
     id: "people.invite",
@@ -230,6 +243,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "people_directory",
     name: "Reveal sensitive fields",
     action: "view",
+    locked: false,
+  },
+  {
+    id: "documents.read",
+    featureId: "people_directory",
+    name: "View documents",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "documents.upload",
+    featureId: "people_directory",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "documents.delete",
+    featureId: "people_directory",
+    name: "Delete documents",
+    action: "delete",
     locked: false,
   },
   {
@@ -568,7 +602,7 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home" && feature.id !== "my_profile")
+      .filter((feature) => feature.id !== "my_space_home")
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {
