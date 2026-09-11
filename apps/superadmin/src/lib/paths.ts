@@ -1,5 +1,6 @@
-const WEB_PORT = String(process.env.WEB_PORT ?? 3000);
-const SUPERADMIN_PORT = String(process.env.SUPERADMIN_PORT ?? 3001);
+/** Local Vite defaults — browser has no Node `process`; override via VITE_WEB_APP_URL. */
+const WEB_PORT = "3000";
+const SUPERADMIN_PORT = "3001";
 
 /** Origin of the org workspace app when superadmin is on a separate port. */
 export const webAppOrigin = () => {
