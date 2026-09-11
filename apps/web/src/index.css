@@ -3459,7 +3459,7 @@ textarea[aria-invalid="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 10.5rem;
+  max-width: 12.75rem;
   opacity: 1;
   transition:
     opacity 0.2s ease,
@@ -6759,44 +6759,90 @@ form .hero-actions {
   display: none;
 }
 
-.access-role-list {
-  display: grid;
+.access-page {
   gap: 0.75rem;
 }
 
-.access-page {
-  gap: 0.85rem;
-}
-
-.access-help-row {
+.access-page-head {
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
-.access-page .access-structure-sync {
+
+.access-page-head h1 {
   margin: 0;
+  max-width: none;
 }
 
-.access-role-sections {
+.access-page-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.access-search {
   display: grid;
-  gap: 0.85rem;
-  min-width: 0;
+  gap: 0.3rem;
+  min-width: min(18rem, 100%);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
-.access-role-sections > .card {
+.access-search input {
+  min-height: 2.4rem;
+  font-weight: 500;
+}
+
+.access-board {
+  display: grid;
+  gap: 1rem;
   min-width: 0;
   padding: 1rem;
 }
 
-@media (min-width: 1100px) {
-  .access-role-sections {
-    grid-template-columns: minmax(18rem, 0.8fr) minmax(0, 1.2fr);
-    align-items: start;
-  }
+.access-role-tabs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
 
-  .access-role-sections > .card:last-child {
-    max-height: calc(100svh - 8rem);
-    overflow: auto;
-  }
+.access-role-tab {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.access-role-tab:hover,
+.access-role-tab:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+
+.access-role-tab.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+html[data-theme="dark"] .access-role-tab:not(.is-active) {
+  background: color-mix(in srgb, var(--surface) 88%, #000);
 }
 
 .access-config {
@@ -6804,36 +6850,13 @@ form .hero-actions {
   gap: 1rem;
 }
 
-.access-role-title {
-  display: grid;
-  gap: 0.25rem;
-  text-align: left;
-}
-
-.access-role-title .status-pill {
-  justify-self: start;
-}
-
-.access-role-title em {
-  font-style: normal;
-  font-weight: 400;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.access-role-action {
-  flex-shrink: 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
 .access-capability-groups {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.15rem;
 }
 
 .access-module-group h3 {
-  margin: 0 0 0.65rem;
+  margin: 0 0 0.45rem;
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -6846,45 +6869,33 @@ form .hero-actions {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.65rem;
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 768px) {
-  .access-feature-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1200px) {
-  .access-feature-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  gap: 0;
 }
 
 .access-feature-card {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.85rem 0.95rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--line) 14%, var(--surface));
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
-.access-feature-copy {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.access-feature-copy strong {
+.access-feature-card strong {
   font-size: 0.9375rem;
+  min-width: 8rem;
 }
 
-.access-feature-copy p {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  color: var(--muted);
+.access-permission-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
 }
 
 .access-structure-sync {
@@ -6999,12 +7010,6 @@ form .hero-actions {
   margin-top: 0.65rem;
   padding-top: 0.65rem;
   border-top: 1px dashed var(--line);
-}
-
-.access-permission-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
 }
 
 .access-permission-chip {
@@ -7283,7 +7288,6 @@ html[data-theme="dark"] .workspace-collapse-btn,
 html[data-theme="dark"] .data-table th,
 html[data-theme="dark"] .data-table td,
 html[data-theme="dark"] .struct-accordion-head,
-html[data-theme="dark"] .access-feature-card,
 html[data-theme="dark"] .guide-modal,
 html[data-theme="dark"] .custom-select-trigger {
   color: var(--text);
@@ -7291,14 +7295,12 @@ html[data-theme="dark"] .custom-select-trigger {
 
 html[data-theme="dark"] .data-table th,
 html[data-theme="dark"] .data-table td,
-html[data-theme="dark"] .access-feature-card,
 html[data-theme="dark"] .struct-accordion,
 html[data-theme="dark"] .guide-modal,
 html[data-theme="dark"] .custom-select-trigger {
   border-color: color-mix(in srgb, var(--text) 18%, var(--line));
 }
 
-html[data-theme="dark"] .access-feature-card,
 html[data-theme="dark"] .struct-accordion-head,
 html[data-theme="dark"] .guide-modal,
 html[data-theme="dark"] .custom-select-trigger {

@@ -13,7 +13,7 @@ import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
-import { orgLoginPath } from "../../lib/paths";
+import { orgPath } from "../../lib/paths";
 import { useState } from "react";
 
 export default function OrganizationsPage() {
@@ -170,11 +170,11 @@ export default function OrganizationsPage() {
                           </span>
                           <a
                             className="org-table-open"
-                            href={orgLoginPath(org.slug || org.subdomain)}
+                            href={orgPath(org.slug || org.subdomain)}
                             target="_blank"
                             rel="noreferrer"
-                            title={`Open login for ${org.name}`}
-                            aria-label={`Open login for ${org.name}`}
+                            title={`Open ${org.name}`}
+                            aria-label={`Open ${org.name}`}
                           >
                             <IconArrowUpRight width={14} height={14} />
                           </a>
