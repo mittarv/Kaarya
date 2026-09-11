@@ -69,10 +69,7 @@ export default function App() {
     <BrowserRouter basename="/god">
       <Routes>
         {/* Public landing — always the intro marketing screen */}
-        <Route
-          path="/"
-          element={<IntroPage setupDone={setupDone} isSuperadmin={isSuperadmin} />}
-        />
+        <Route path="/" element={<IntroPage setupDone={setupDone} isSuperadmin={isSuperadmin} />} />
         <Route
           path="/setup"
           element={
@@ -87,9 +84,7 @@ export default function App() {
         />
         <Route
           path="/login"
-          element={
-            isSuperadmin ? <Navigate to={PLATFORM_HOME} replace /> : <LoginPage />
-          }
+          element={isSuperadmin ? <Navigate to={PLATFORM_HOME} replace /> : <LoginPage />}
         />
         <Route
           path="/platform"
@@ -106,15 +101,7 @@ export default function App() {
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
         </Route>
-        <Route
-          path="*"
-          element={
-            <NotFoundPage
-              homeTo="/"
-              homeLabel="Back to intro"
-            />
-          }
-        />
+        <Route path="*" element={<NotFoundPage homeTo="/" homeLabel="Back to intro" />} />
       </Routes>
     </BrowserRouter>
   );

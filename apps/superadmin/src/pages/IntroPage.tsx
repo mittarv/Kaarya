@@ -115,9 +115,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </section>
 
       <section className="intro-cta">
-        <p className="eyebrow">
-          {setupDone ? "Instance admin" : "Secure this instance"}
-        </p>
+        <p className="eyebrow">{setupDone ? "Instance admin" : "Secure this instance"}</p>
         <h2>
           {isSuperadmin
             ? "Continue to the platform."
