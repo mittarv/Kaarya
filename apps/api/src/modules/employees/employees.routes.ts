@@ -10,23 +10,23 @@ import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { normalizeEmployeeUpdateBody } from "../../lib/date-only.js";
 import {
+  ensureMemberAccessible,
+  loadDirectoryViewer,
+  wouldCreateReportsToCycle,
+} from "../../lib/employee-access.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import {
   applyFieldMasking,
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
+  revealReasonMissing,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
   DEACTIVATED_EMPLOYMENT_STATUS,
   loadOffboardCheck,
 } from "../../lib/employee-offboard.js";
-import {
-  directoryScopeFilter,
-  ensureMemberAccessible,
-  loadDirectoryViewer,
-  resolvePermissionScope,
-  wouldCreateReportsToCycle,
-} from "../../lib/employee-access.js";
 import {
   assignableRoleSlugs,
   DEFAULT_ACCESS_ROLE_SLUG,
@@ -150,6 +150,7 @@ const updateSchema = z.object({
   pfNumber: optionalText,
   esicNumber: optionalText,
   customFields: z.record(z.string(), z.string().trim().max(2000)).optional(),
+  expectedUpdatedAt: z.string().datetime().optional(),
 });
 
 const toDate = (value: string | null | undefined) =>
@@ -294,7 +295,7 @@ employeesRouter.get(
       return;
     }
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
-    const scopeFilter = directoryScopeFilter(directoryScope, viewer);
+    const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
     const setupSignals = await loadOrgSetupSignals(req.organizationId!);
     const hideOrgAdminUntilSetup = !setupPriorInviteStepsComplete(setupSignals);
@@ -391,7 +392,10 @@ employeesRouter.get(
               : null,
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          return { ...row, maskedFields };
+          const revealRequiresReasonFields = policies
+            .filter((policy) => policy.sensitive && policy.revealRequiresReason)
+            .map((policy) => policy.key);
+          return { ...row, maskedFields, revealRequiresReasonFields };
         }),
         pendingInvites: canSeePending
           ? await Promise.all(
@@ -1168,6 +1172,30 @@ employeesRouter.post(
       res.status(400).json({ success: false, message: "That field is not marked sensitive." });
       return;
     }
+
+    if (revealReasonMissing(policy.revealRequiresReason, parsed.data.reason)) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "REVEAL_DENIED",
+        entityType: "employee_field",
+        entityId: `${membership.id}:${parsed.data.fieldKey}`,
+        feature: "employee_records",
+        description: `Reveal denied for ${parsed.data.fieldKey} (reason required).`,
+        metadata: {
+          membershipId: membership.id,
+          fieldKey: parsed.data.fieldKey,
+          reason: null,
+        },
+      });
+      res.status(400).json({
+        success: false,
+        message: "A reason is required to reveal this field.",
+        code: "reveal_reason_required",
+      });
+      return;
+    }
     const [modules, departmentTools, customFields] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -1274,6 +1302,18 @@ employeesRouter.patch(
 
     const access = await ensureMemberAccessible(req, res, membership, "people.edit");
     if (!access) {
+      return;
+    }
+
+    if (
+      parsed.data.expectedUpdatedAt &&
+      membership.updatedAt.toISOString() !== parsed.data.expectedUpdatedAt
+    ) {
+      res.status(409).json({
+        success: false,
+        message: "This record changed since you loaded it. Refresh and try again.",
+        code: "stale_record",
+      });
       return;
     }
 

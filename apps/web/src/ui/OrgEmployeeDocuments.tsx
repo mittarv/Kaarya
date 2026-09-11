@@ -35,6 +35,8 @@ const canPreview = (mime: string) => mime.startsWith("image/") || mime === "appl
 export default function OrgEmployeeDocuments({
   userId,
   canEdit,
+  canUpload,
+  canDelete,
   endpointBase,
   nested = false,
   typesEndpoint = "/api/org/employees/document-types",
@@ -46,6 +48,8 @@ export default function OrgEmployeeDocuments({
 }: {
   userId?: string;
   canEdit: boolean;
+  canUpload?: boolean;
+  canDelete?: boolean;
   endpointBase?: string;
   nested?: boolean;
   typesEndpoint?: string;
@@ -55,6 +59,8 @@ export default function OrgEmployeeDocuments({
   onBindUpload?: (open: () => void) => void;
   onDocumentsChange?: (documents: EmployeeDocument[]) => void;
 }) {
+  const allowUpload = canUpload ?? canEdit;
+  const allowDelete = canDelete ?? canEdit;
   const base = endpointBase || `/api/org/employees/${userId}/documents`;
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -212,7 +218,7 @@ export default function OrgEmployeeDocuments({
     </button>
   ) : null;
 
-  const uploadButton = canEdit ? (
+  const uploadButton = allowUpload ? (
     <Button type="button" variant="ghost" onClick={openUpload}>
       Upload document
     </Button>
@@ -290,7 +296,7 @@ export default function OrgEmployeeDocuments({
                     <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
                       Download
                     </button>
-                    {canEdit ? (
+                    {allowDelete ? (
                       <button
                         type="button"
                         className="text-btn"
