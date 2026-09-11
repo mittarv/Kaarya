@@ -148,21 +148,21 @@ export default function OrgEmployeeTypesPage({
             Define categories of employees (e.g. User, Full-time, Part-time, Contractor, Intern).
           </p>
         </div>
-        {canManage && (
-          <Button type="button" onClick={openCreate}>
-            <Plus size={16} strokeWidth={2.2} aria-hidden />
-            Add employee type
-          </Button>
-        )}
       </div>
 
-      <div className="people-directory-toolbar">
+      <div className="employee-types-toolbar">
         <input
           type="search"
           placeholder="Search employee types…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {canManage ? (
+          <Button type="button" onClick={openCreate}>
+            <Plus size={16} strokeWidth={2.2} aria-hidden />
+            Add employee type
+          </Button>
+        ) : null}
       </div>
 
       {filtered.length === 0 ? (

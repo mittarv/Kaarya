@@ -6475,40 +6475,29 @@ form .hero-actions {
 }
 
 .employee-types-pane {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
 .employee-types-pane .struct-pane-head {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem 1rem;
-}
-
-.employee-types-pane .struct-pane-head > div:first-child {
-  grid-column: 1 / -1;
+  display: block;
+  margin: 0;
 }
 
 .employee-types-pane .struct-pane-head .hint {
   margin: 0;
 }
 
-.employee-types-pane .struct-pane-head .btn {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
+.employee-types-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
 }
 
-.employee-types-pane .people-directory-toolbar {
-  display: block;
-  margin: 0;
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.employee-types-pane .people-directory-toolbar input {
+.employee-types-toolbar input[type="search"] {
   width: min(100%, 21rem);
   height: 2.5rem;
   box-sizing: border-box;
@@ -6518,6 +6507,9 @@ form .hero-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+.employee-types-pane .struct-empty-panel {
   grid-column: 1 / -1;
 }
 
