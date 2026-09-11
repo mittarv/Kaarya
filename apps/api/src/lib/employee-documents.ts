@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { env } from "../config/env.js";
+import { verifyDocumentMime } from "./document-mime.js";
+import { logger } from "./logger.js";
 import { getBlobStorage } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
@@ -12,7 +15,12 @@ const DOC_TYPES: Record<string, string> = {
 
 export const allowedDocumentMime = (mime: string) => Object.hasOwn(DOC_TYPES, mime.toLowerCase());
 
-export const maxDocumentBytes = 10 * 1024 * 1024;
+export const maxDocumentBytes = () => env.employeeDocumentMaxBytes;
+
+export const documentSizeLimitMessage = () => {
+  const mb = Math.round((maxDocumentBytes() / (1024 * 1024)) * 10) / 10;
+  return `Document must be under ${mb} MB.`;
+};
 
 export const EMPLOYEE_DOCUMENT_TYPES = [
   { key: "offer_letter", label: "Offer letter", category: "Employment" },
@@ -72,35 +80,55 @@ export const saveEmployeeDocument = async (input: {
   expiresOn?: Date | null;
   verificationStatus?: string;
 }) => {
-  const mime = input.mimeType.toLowerCase();
+  const verified = verifyDocumentMime(input.buffer, input.mimeType);
+  if (!verified.ok) {
+    throw new Error(verified.message);
+  }
+  const mime = verified.mime;
   if (!allowedDocumentMime(mime)) {
     throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
   }
-  if (input.buffer.length > maxDocumentBytes) {
-    throw new Error("Document must be under 10 MB.");
+  if (input.buffer.length > maxDocumentBytes()) {
+    throw new Error(documentSizeLimitMessage());
   }
   const ext = DOC_TYPES[mime]!;
   const storageKey = `${randomUUID()}.${ext}`;
   const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
-  await getBlobStorage().putObject(objectKey, input.buffer, mime);
-  return prisma.employeeDocument.create({
-    data: {
-      organizationId: input.organizationId,
-      membershipId: input.membershipId,
-      documentType: input.documentType,
-      title: input.title,
-      fileName: input.fileName,
-      mimeType: mime,
-      fileSize: input.buffer.length,
-      storageKey,
-      uploadedByUserId: input.uploadedByUserId,
-      expiresOn: input.expiresOn ?? null,
-      verificationStatus: normalizeVerificationStatus(input.verificationStatus),
-    },
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-  });
+  const storage = getBlobStorage();
+  await storage.putObject(objectKey, input.buffer, mime);
+  try {
+    return await prisma.employeeDocument.create({
+      data: {
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        documentType: input.documentType,
+        title: input.title,
+        fileName: input.fileName,
+        mimeType: mime,
+        fileSize: input.buffer.length,
+        storageKey,
+        uploadedByUserId: input.uploadedByUserId,
+        expiresOn: input.expiresOn ?? null,
+        verificationStatus: normalizeVerificationStatus(input.verificationStatus),
+      },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+  } catch (error) {
+    try {
+      await storage.deleteObject(objectKey);
+    } catch (cleanupError) {
+      logger.warn(
+        {
+          objectKey,
+          err: cleanupError instanceof Error ? cleanupError.message : cleanupError,
+        },
+        "Failed to delete orphaned employee document blob after DB write failure",
+      );
+    }
+    throw error;
+  }
 };
 
 export const readEmployeeDocumentFile = async (input: {
