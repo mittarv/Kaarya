@@ -6515,7 +6515,7 @@ form .hero-actions {
   justify-self: end;
 }
 
-.employee-types-pane .people-directory-toolbar input {
+.employee-types-pane .employee-types-toolbar input[type="search"] {
   width: min(100%, 21rem);
   height: 2.5rem;
   box-sizing: border-box;
