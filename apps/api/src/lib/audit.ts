@@ -41,6 +41,13 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "apikey",
   "databaseurl",
   "cookie",
+  "governmentid",
+  "bankaccountnumber",
+  "bankcode",
+  "taxidentifier",
+  "uan",
+  "pfnumber",
+  "esicnumber",
 ]);
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;

@@ -126,6 +126,7 @@ export default function OrgCompleteProfilePage() {
       await api("/api/org/me/profile", {
         method: "PATCH",
         body: JSON.stringify({
+          section: "personal",
           phone: form.phone,
           dateOfBirth: form.dateOfBirth,
           gender: form.gender,

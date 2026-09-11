@@ -8,7 +8,7 @@ import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
-import { seedOrgRoles } from "../../lib/permissions.js";
+import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
@@ -38,6 +38,7 @@ import {
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
+import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 import {
   parseDocumentUpload,
   type DocumentUploadRequest,
@@ -51,6 +52,13 @@ import {
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
 const selfProfileEdit = [requireAuth, requireOrgMember, requirePermission("profile.edit")] as const;
+const selfDocumentsManage = [
+  requireAuth,
+  requireOrgMember,
+  requirePermission("profile.documents_manage"),
+] as const;
+const grants = (req: AuthedRequest, permission: Permission) =>
+  (req.permissions || []).includes(permission);
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
@@ -216,32 +224,65 @@ const selfProfileSnapshot = (input: {
     state: string | null | undefined;
     postalCode: string | null | undefined;
     country: string | null | undefined;
+    identityDocumentType: string | null | undefined;
+    identityIssuingCountry: string | null | undefined;
+    identityExpiresOn: Date | string | null | undefined;
+    identityVerificationStatus: string | null | undefined;
+    governmentId: string | null | undefined;
+    bankAccountHolderName: string | null | undefined;
+    bankName: string | null | undefined;
+    bankCode: string | null | undefined;
+    bankBranch: string | null | undefined;
+    bankAccountType: string | null | undefined;
+    bankVerificationStatus: string | null | undefined;
+    bankAccountNumber: string | null | undefined;
+    taxIdentifier: string | null | undefined;
+    uan: string | null | undefined;
+    pfNumber: string | null | undefined;
+    esicNumber: string | null | undefined;
   } | null;
-}) => ({
-  firstName: input.firstName,
-  lastName: input.lastName,
-  phone: input.phone,
-  preferredName: input.profile?.preferredName ?? null,
-  alternatePhone: input.profile?.alternatePhone ?? null,
-  dateOfBirth:
-    input.profile?.dateOfBirth instanceof Date
-      ? input.profile.dateOfBirth.toISOString().slice(0, 10)
-      : (input.profile?.dateOfBirth ?? null),
-  gender: input.profile?.gender ?? null,
-  nationality: input.profile?.nationality ?? null,
-  maritalStatus: input.profile?.maritalStatus ?? null,
-  personalEmail: input.profile?.personalEmail ?? null,
-  bloodGroup: input.profile?.bloodGroup ?? null,
-  emergencyContactName: input.profile?.emergencyContactName ?? null,
-  emergencyContactPhone: input.profile?.emergencyContactPhone ?? null,
-  emergencyContactRelation: input.profile?.emergencyContactRelation ?? null,
-  addressLine1: input.profile?.addressLine1 ?? null,
-  addressLine2: input.profile?.addressLine2 ?? null,
-  city: input.profile?.city ?? null,
-  state: input.profile?.state ?? null,
-  postalCode: input.profile?.postalCode ?? null,
-  country: input.profile?.country ?? null,
-});
+}) => {
+  const dateOnly = (value: Date | string | null | undefined) =>
+    value instanceof Date ? value.toISOString().slice(0, 10) : (value ?? null);
+  return {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    phone: input.phone,
+    preferredName: input.profile?.preferredName ?? null,
+    alternatePhone: input.profile?.alternatePhone ?? null,
+    dateOfBirth: dateOnly(input.profile?.dateOfBirth),
+    gender: input.profile?.gender ?? null,
+    nationality: input.profile?.nationality ?? null,
+    maritalStatus: input.profile?.maritalStatus ?? null,
+    personalEmail: input.profile?.personalEmail ?? null,
+    bloodGroup: input.profile?.bloodGroup ?? null,
+    emergencyContactName: input.profile?.emergencyContactName ?? null,
+    emergencyContactPhone: input.profile?.emergencyContactPhone ?? null,
+    emergencyContactRelation: input.profile?.emergencyContactRelation ?? null,
+    addressLine1: input.profile?.addressLine1 ?? null,
+    addressLine2: input.profile?.addressLine2 ?? null,
+    city: input.profile?.city ?? null,
+    state: input.profile?.state ?? null,
+    postalCode: input.profile?.postalCode ?? null,
+    country: input.profile?.country ?? null,
+    identityDocumentType: input.profile?.identityDocumentType ?? null,
+    identityIssuingCountry: input.profile?.identityIssuingCountry ?? null,
+    identityExpiresOn: dateOnly(input.profile?.identityExpiresOn),
+    identityVerificationStatus: input.profile?.identityVerificationStatus ?? null,
+    governmentId: input.profile?.governmentId ?? null,
+    bankAccountHolderName: input.profile?.bankAccountHolderName ?? null,
+    bankName: input.profile?.bankName ?? null,
+    bankCode: input.profile?.bankCode ?? null,
+    bankBranch: input.profile?.bankBranch ?? null,
+    bankAccountType: input.profile?.bankAccountType ?? null,
+    bankVerificationStatus: input.profile?.bankVerificationStatus ?? null,
+    bankAccountNumber: input.profile?.bankAccountNumber ?? null,
+    taxIdentifier: input.profile?.taxIdentifier ?? null,
+    uan: input.profile?.uan ?? null,
+    pfNumber: input.profile?.pfNumber ?? null,
+    esicNumber: input.profile?.esicNumber ?? null,
+  };
+};
 
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
   const membership = await prisma.membership.findUnique({
@@ -294,53 +335,77 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
         canEditJob: false,
-        canEditPersonal: true,
-        canEditIdentity: true,
-        canEditBank: true,
-        canEditStatutory: true,
-        canManageDocuments: true,
+        canEditPersonal: grants(req, "profile.edit"),
+        canEditIdentity: grants(req, "profile.edit"),
+        canEditBank: grants(req, "profile.edit"),
+        canEditStatutory: grants(req, "profile.edit"),
+        canManageDocuments: grants(req, "profile.documents_manage"),
         canRevealSensitive: true,
       },
     },
   });
 });
 
-const employeeSelfProfileSchema = z.object({
-  firstName: z.string().trim().min(1).max(191).optional(),
-  lastName: z.string().trim().min(1).max(191).optional(),
-  phone: z.string().trim().min(1).max(191),
-  dateOfBirth: z.string().trim().min(1),
-  gender: z.string().trim().min(1).max(64),
-  nationality: optionalText,
-  maritalStatus: optionalText,
-  personalEmail: optionalText,
-  bloodGroup: optionalText,
-  preferredName: optionalText,
-  alternatePhone: optionalText,
-  emergencyContactName: z.string().trim().min(1).max(191),
-  emergencyContactPhone: z.string().trim().min(1).max(191),
-  emergencyContactRelation: optionalText,
-  addressLine1: z.string().trim().min(1).max(191),
-  addressLine2: optionalText,
-  city: z.string().trim().min(1).max(191),
-  state: optionalText,
-  postalCode: optionalText,
-  country: z.string().trim().min(1).max(191),
-  identityDocumentType: optionalText,
-  identityIssuingCountry: optionalText,
-  identityExpiresOn: optionalText,
-  governmentId: optionalText,
-  bankAccountHolderName: optionalText,
-  bankName: optionalText,
-  bankCode: optionalText,
-  bankBranch: optionalText,
-  bankAccountType: optionalText,
-  bankAccountNumber: optionalText,
-  taxIdentifier: optionalText,
-  uan: optionalText,
-  pfNumber: optionalText,
-  esicNumber: optionalText,
-});
+const requiredPersonal = z.string().trim().min(1).max(191);
+const employeeSelfProfileSchema = z
+  .object({
+    section: z.enum(["personal", "identity", "bank", "statutory"]).optional(),
+    firstName: z.string().trim().min(1).max(191).optional(),
+    lastName: z.string().trim().min(1).max(191).optional(),
+    phone: z.string().trim().min(1).max(191).optional(),
+    dateOfBirth: z.string().trim().min(1).optional(),
+    gender: z.string().trim().min(1).max(64).optional(),
+    nationality: optionalText,
+    maritalStatus: optionalText,
+    personalEmail: optionalText,
+    bloodGroup: optionalText,
+    preferredName: optionalText,
+    alternatePhone: optionalText,
+    emergencyContactName: z.string().trim().min(1).max(191).optional(),
+    emergencyContactPhone: z.string().trim().min(1).max(191).optional(),
+    emergencyContactRelation: optionalText,
+    addressLine1: z.string().trim().min(1).max(191).optional(),
+    addressLine2: optionalText,
+    city: z.string().trim().min(1).max(191).optional(),
+    state: optionalText,
+    postalCode: optionalText,
+    country: z.string().trim().min(1).max(191).optional(),
+    identityDocumentType: optionalText,
+    identityIssuingCountry: optionalText,
+    identityExpiresOn: optionalText,
+    governmentId: optionalText,
+    bankAccountHolderName: optionalText,
+    bankName: optionalText,
+    bankCode: optionalText,
+    bankBranch: optionalText,
+    bankAccountType: optionalText,
+    bankAccountNumber: optionalText,
+    taxIdentifier: optionalText,
+    uan: optionalText,
+    pfNumber: optionalText,
+    esicNumber: optionalText,
+  })
+  .superRefine((data, ctx) => {
+    if ((data.section ?? "personal") !== "personal") {
+      return;
+    }
+    const required = [
+      "phone",
+      "dateOfBirth",
+      "gender",
+      "emergencyContactName",
+      "emergencyContactPhone",
+      "addressLine1",
+      "city",
+      "country",
+    ] as const;
+    for (const field of required) {
+      const value = data[field];
+      if (typeof value !== "string" || !requiredPersonal.safeParse(value).success) {
+        ctx.addIssue({ code: "custom", path: [field], message: "Required" });
+      }
+    }
+  });
 
 workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedRequest, res) => {
   const parsed = employeeSelfProfileSchema.safeParse(req.body);
@@ -365,10 +430,15 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   }
 
   const values = parsed.data;
-  const dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
-  if (Number.isNaN(dateOfBirth.getTime())) {
-    res.status(400).json({ success: false, message: "Enter a valid date of birth." });
-    return;
+  const section = values.section ?? "personal";
+  const current = membership.profile;
+  let dateOfBirth: Date | null | undefined;
+  if (section === "personal") {
+    dateOfBirth = new Date(`${values.dateOfBirth}T00:00:00.000Z`);
+    if (Number.isNaN(dateOfBirth.getTime())) {
+      res.status(400).json({ success: false, message: "Enter a valid date of birth." });
+      return;
+    }
   }
 
   const identityExpiresOn =
@@ -382,22 +452,63 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     return;
   }
 
-  const profileSection = {
+  const verificationResets = verificationResetsForNumberChange({
+    current,
+    next: values,
+  });
+
+  const definedFields = <T extends Record<string, unknown>>(row: T) =>
+    Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as T;
+
+  const personalUpdate = {
+    dateOfBirth,
+    gender: values.gender,
+    nationality: values.nationality ?? null,
+    maritalStatus: values.maritalStatus ?? null,
+    personalEmail: values.personalEmail ?? null,
+    bloodGroup: values.bloodGroup ?? null,
+    preferredName: values.preferredName ?? null,
+    alternatePhone: values.alternatePhone ?? null,
+    emergencyContactName: values.emergencyContactName,
+    emergencyContactPhone: values.emergencyContactPhone,
+    emergencyContactRelation: values.emergencyContactRelation ?? null,
+    addressLine1: values.addressLine1,
+    addressLine2: values.addressLine2 ?? null,
+    city: values.city,
+    state: values.state ?? null,
+    postalCode: values.postalCode ?? null,
+    country: values.country,
+  };
+  const identityUpdate = definedFields({
     identityDocumentType: values.identityDocumentType,
     identityIssuingCountry: values.identityIssuingCountry,
     identityExpiresOn,
     governmentId: values.governmentId,
+    ...verificationResets,
+  });
+  const bankUpdate = definedFields({
     bankAccountHolderName: values.bankAccountHolderName,
     bankName: values.bankName,
     bankCode: values.bankCode,
     bankBranch: values.bankBranch,
     bankAccountType: values.bankAccountType,
     bankAccountNumber: values.bankAccountNumber,
+    ...verificationResets,
+  });
+  const statutoryUpdate = definedFields({
     taxIdentifier: values.taxIdentifier,
     uan: values.uan,
     pfNumber: values.pfNumber,
     esicNumber: values.esicNumber,
-  };
+  });
+  const sectionUpdate =
+    section === "identity"
+      ? identityUpdate
+      : section === "bank"
+        ? bankUpdate
+        : section === "statutory"
+          ? statutoryUpdate
+          : personalUpdate;
 
   const before = selfProfileSnapshot({
     firstName: membership.user.firstName,
@@ -407,82 +518,39 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   });
 
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: membership.userId },
-      data: {
-        phone: values.phone,
-        ...(values.firstName ? { firstName: values.firstName } : {}),
-        ...(values.lastName ? { lastName: values.lastName } : {}),
-      },
-    });
+    if (section === "personal") {
+      await tx.user.update({
+        where: { id: membership.userId },
+        data: {
+          phone: values.phone,
+          ...(values.firstName ? { firstName: values.firstName } : {}),
+          ...(values.lastName ? { lastName: values.lastName } : {}),
+        },
+      });
+    }
     await tx.employeeProfile.upsert({
       where: { membershipId: membership.id },
       create: {
         membershipId: membership.id,
-        dateOfBirth,
-        gender: values.gender,
-        nationality: values.nationality ?? null,
-        maritalStatus: values.maritalStatus ?? null,
-        personalEmail: values.personalEmail ?? null,
-        bloodGroup: values.bloodGroup ?? null,
-        preferredName: values.preferredName ?? null,
-        alternatePhone: values.alternatePhone ?? null,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
-        emergencyContactRelation: values.emergencyContactRelation ?? null,
-        addressLine1: values.addressLine1,
-        addressLine2: values.addressLine2 ?? null,
-        city: values.city,
-        state: values.state ?? null,
-        postalCode: values.postalCode ?? null,
-        country: values.country,
-        identityDocumentType: values.identityDocumentType ?? null,
-        identityIssuingCountry: values.identityIssuingCountry ?? null,
-        identityExpiresOn: identityExpiresOn ?? null,
-        governmentId: values.governmentId ?? null,
-        bankAccountHolderName: values.bankAccountHolderName ?? null,
-        bankName: values.bankName ?? null,
-        bankCode: values.bankCode ?? null,
-        bankBranch: values.bankBranch ?? null,
-        bankAccountType: values.bankAccountType ?? null,
-        bankAccountNumber: values.bankAccountNumber ?? null,
-        taxIdentifier: values.taxIdentifier ?? null,
-        uan: values.uan ?? null,
-        pfNumber: values.pfNumber ?? null,
-        esicNumber: values.esicNumber ?? null,
+        ...sectionUpdate,
       },
-      update: {
-        dateOfBirth,
-        gender: values.gender,
-        nationality: values.nationality ?? null,
-        maritalStatus: values.maritalStatus ?? null,
-        personalEmail: values.personalEmail ?? null,
-        bloodGroup: values.bloodGroup ?? null,
-        preferredName: values.preferredName ?? null,
-        alternatePhone: values.alternatePhone ?? null,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
-        emergencyContactRelation: values.emergencyContactRelation ?? null,
-        addressLine1: values.addressLine1,
-        addressLine2: values.addressLine2 ?? null,
-        city: values.city,
-        state: values.state ?? null,
-        postalCode: values.postalCode ?? null,
-        country: values.country,
-        ...profileSection,
-      },
+      update: sectionUpdate,
     });
+    const profileRow = await tx.employeeProfile.findUnique({
+      where: { membershipId: membership.id },
+    });
+    const userRow = await tx.user.findUnique({ where: { id: membership.userId } });
     const profileComplete =
       membership.roleSlug === "org_admin" ||
       isEmployeeProfileComplete({
-        phone: values.phone,
-        dateOfBirth,
-        gender: values.gender,
-        addressLine1: values.addressLine1,
-        city: values.city,
-        country: values.country,
-        emergencyContactName: values.emergencyContactName,
-        emergencyContactPhone: values.emergencyContactPhone,
+        phone: userRow?.phone,
+        dateOfBirth: profileRow?.dateOfBirth,
+        gender: profileRow?.gender,
+        addressLine1: profileRow?.addressLine1,
+        city: profileRow?.city,
+        country: profileRow?.country,
+        emergencyContactName: profileRow?.emergencyContactName,
+        emergencyContactPhone: profileRow?.emergencyContactPhone,
       });
     await tx.membership.update({
       where: { id: membership.id },
@@ -497,26 +565,8 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   const after = selfProfileSnapshot({
     firstName: fresh?.user.firstName || values.firstName || membership.user.firstName,
     lastName: fresh?.user.lastName || values.lastName || membership.user.lastName,
-    phone: fresh?.user.phone ?? values.phone,
-    profile: fresh?.profile ?? {
-      dateOfBirth,
-      gender: values.gender,
-      nationality: values.nationality ?? null,
-      maritalStatus: values.maritalStatus ?? null,
-      personalEmail: values.personalEmail ?? null,
-      bloodGroup: values.bloodGroup ?? null,
-      preferredName: values.preferredName ?? null,
-      alternatePhone: values.alternatePhone ?? null,
-      emergencyContactName: values.emergencyContactName,
-      emergencyContactPhone: values.emergencyContactPhone,
-      emergencyContactRelation: values.emergencyContactRelation ?? null,
-      addressLine1: values.addressLine1,
-      addressLine2: values.addressLine2 ?? null,
-      city: values.city,
-      state: values.state ?? null,
-      postalCode: values.postalCode ?? null,
-      country: values.country,
-    },
+    phone: fresh?.user.phone ?? values.phone ?? membership.user.phone,
+    profile: fresh?.profile ?? membership.profile,
   });
   await writeAuditLog(prisma, {
     organizationId: req.organizationId!,
@@ -536,7 +586,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     success: true,
     message: "Profile saved.",
     data: {
-      profileComplete: true,
+      profileComplete: fresh?.profileComplete ?? membership.profileComplete,
       firstName: fresh?.user.firstName,
       lastName: fresh?.user.lastName,
       email: fresh?.user.email,
@@ -634,7 +684,7 @@ workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedReques
 
 workspaceRouter.post(
   "/me/profile/documents",
-  ...member,
+  ...selfDocumentsManage,
   parseDocumentUpload,
   async (req: DocumentUploadRequest & AuthedRequest, res) => {
     const upload = req.documentUpload;
@@ -744,11 +794,18 @@ workspaceRouter.get(
 
 workspaceRouter.delete(
   "/me/profile/documents/:documentId",
-  ...member,
+  ...selfDocumentsManage,
   async (req: AuthedRequest, res) => {
     const row = await ownDocument(req, String(req.params.documentId));
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    if (row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only delete documents you uploaded.",
+      });
       return;
     }
     await deleteEmployeeDocumentFile({

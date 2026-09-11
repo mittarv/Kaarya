@@ -234,31 +234,33 @@ export default function OrgProfilePage({
 
   const onSave = submitHandler(async () => {
     if (!editingSection) return;
-    const phoneError = validateMobileNumber(form.phone, countries, form.country);
-    if (phoneError) {
-      showError(phoneError);
-      return;
-    }
-    if (form.alternatePhone) {
-      const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
-      if (alternateError) {
-        showError(`Alternate phone: ${alternateError}`);
+    if (editingSection === "personal") {
+      const phoneError = validateMobileNumber(form.phone, countries, form.country);
+      if (phoneError) {
+        showError(phoneError);
         return;
       }
-    }
-    const emergencyPhoneError = validateMobileNumber(
-      form.emergencyContactPhone,
-      countries,
-      form.country,
-    );
-    if (emergencyPhoneError) {
-      showError(`Emergency contact mobile: ${emergencyPhoneError}`);
-      return;
-    }
-    const postalError = validatePostalCode(form.postalCode, countries, form.country);
-    if (postalError) {
-      showError(postalError);
-      return;
+      if (form.alternatePhone) {
+        const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
+        if (alternateError) {
+          showError(`Alternate phone: ${alternateError}`);
+          return;
+        }
+      }
+      const emergencyPhoneError = validateMobileNumber(
+        form.emergencyContactPhone,
+        countries,
+        form.country,
+      );
+      if (emergencyPhoneError) {
+        showError(`Emergency contact mobile: ${emergencyPhoneError}`);
+        return;
+      }
+      const postalError = validatePostalCode(form.postalCode, countries, form.country);
+      if (postalError) {
+        showError(postalError);
+        return;
+      }
     }
     const fieldValue = (formKey: string, maskedKey: string) => {
       if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
@@ -270,6 +272,56 @@ export default function OrgProfilePage({
       }
       return value || null;
     };
+    const payload =
+      editingSection === "identity"
+        ? {
+            section: "identity" as const,
+            identityDocumentType: form.identityDocumentType || null,
+            identityIssuingCountry: form.identityIssuingCountry || null,
+            identityExpiresOn: form.identityExpiresOn || null,
+            governmentId: fieldValue("governmentId", "profile.governmentId"),
+          }
+        : editingSection === "bank"
+          ? {
+              section: "bank" as const,
+              bankAccountHolderName: form.bankAccountHolderName || null,
+              bankName: form.bankName || null,
+              bankCode: fieldValue("bankCode", "profile.bankCode"),
+              bankBranch: form.bankBranch || null,
+              bankAccountType: form.bankAccountType || null,
+              bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
+            }
+          : editingSection === "statutory"
+            ? {
+                section: "statutory" as const,
+                taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
+                uan: fieldValue("uan", "profile.uan"),
+                pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
+                esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
+              }
+            : {
+                section: "personal" as const,
+                firstName: form.firstName,
+                lastName: form.lastName,
+                phone: form.phone,
+                preferredName: form.preferredName || null,
+                alternatePhone: form.alternatePhone || null,
+                dateOfBirth: form.dateOfBirth,
+                gender: form.gender,
+                nationality: form.nationality || null,
+                maritalStatus: form.maritalStatus || null,
+                personalEmail: form.personalEmail || null,
+                bloodGroup: form.bloodGroup || null,
+                emergencyContactName: form.emergencyContactName,
+                emergencyContactPhone: form.emergencyContactPhone,
+                emergencyContactRelation: form.emergencyContactRelation || null,
+                addressLine1: form.addressLine1,
+                addressLine2: form.addressLine2 || null,
+                city: form.city,
+                state: form.state || null,
+                postalCode: form.postalCode || null,
+                country: form.country,
+              };
     setSaving(true);
     try {
       const body = await api<{
@@ -278,50 +330,17 @@ export default function OrgProfilePage({
         data: { firstName?: string; lastName?: string; email?: string; phone?: string | null };
       }>("/api/org/me/profile", {
         method: "PATCH",
-        body: JSON.stringify({
-          firstName: form.firstName,
-          lastName: form.lastName,
-          phone: form.phone,
-          preferredName: form.preferredName || null,
-          alternatePhone: form.alternatePhone || null,
-          dateOfBirth: form.dateOfBirth,
-          gender: form.gender,
-          nationality: form.nationality || null,
-          maritalStatus: form.maritalStatus || null,
-          personalEmail: form.personalEmail || null,
-          bloodGroup: form.bloodGroup || null,
-          emergencyContactName: form.emergencyContactName,
-          emergencyContactPhone: form.emergencyContactPhone,
-          emergencyContactRelation: form.emergencyContactRelation || null,
-          addressLine1: form.addressLine1,
-          addressLine2: form.addressLine2 || null,
-          city: form.city,
-          state: form.state || null,
-          postalCode: form.postalCode || null,
-          country: form.country,
-          identityDocumentType: form.identityDocumentType || null,
-          identityIssuingCountry: form.identityIssuingCountry || null,
-          identityExpiresOn: form.identityExpiresOn || null,
-          governmentId: fieldValue("governmentId", "profile.governmentId"),
-          bankAccountHolderName: form.bankAccountHolderName || null,
-          bankName: form.bankName || null,
-          bankCode: fieldValue("bankCode", "profile.bankCode"),
-          bankBranch: form.bankBranch || null,
-          bankAccountType: form.bankAccountType || null,
-          bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
-          taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
-          uan: fieldValue("uan", "profile.uan"),
-          pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
-          esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
-        }),
+        body: JSON.stringify(payload),
       });
 
       let avatarUrl = photoRemoved ? null : (meta?.avatarUrl ?? null);
-      if (photoFile) {
-        avatarUrl = await uploadProfilePhoto(photoFile);
-      } else if (photoRemoved && meta?.avatarUrl) {
-        await removeProfilePhoto();
-        avatarUrl = null;
+      if (editingSection === "personal") {
+        if (photoFile) {
+          avatarUrl = await uploadProfilePhoto(photoFile);
+        } else if (photoRemoved && meta?.avatarUrl) {
+          await removeProfilePhoto();
+          avatarUrl = null;
+        }
       }
 
       const token = getToken();
@@ -396,10 +415,11 @@ export default function OrgProfilePage({
   const countryName =
     findCountryOption(countries, meta.profile.country)?.name ||
     displayValue(meta.profile.country === "IN" ? "India" : meta.profile.country);
-  const canEditPersonal = meta.permissions?.canEditPersonal !== false;
+  const canEditPersonal = Boolean(meta.permissions?.canEditPersonal);
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
+  const canManageDocuments = Boolean(meta.permissions?.canManageDocuments);
   const missing = (value: string | null | undefined) => !value?.trim();
   const sectionEdit = (
     section: "personal" | "identity" | "bank" | "statutory",
@@ -1205,7 +1225,7 @@ export default function OrgProfilePage({
           nested
           showToolbar
           emptyLabel={EMPTY_VALUE}
-          canEdit
+          canEdit={canManageDocuments}
           endpointBase="/api/org/me/profile/documents"
           initialTypes={meta.documentTypes}
           onDocumentsChange={onDocumentsChange}

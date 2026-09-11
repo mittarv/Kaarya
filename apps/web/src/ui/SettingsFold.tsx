@@ -4,7 +4,6 @@ import { ChevronDown } from "lucide-react";
 type Props = {
   title: string;
   hint?: string;
-  summary?: ReactNode;
   badge?: ReactNode;
   tone?: "default" | "accent" | "warning";
   children: ReactNode;

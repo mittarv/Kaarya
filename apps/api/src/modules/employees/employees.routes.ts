@@ -32,7 +32,10 @@ import {
   DEFAULT_ACCESS_ROLE_SLUG,
   PROTECTED_ROLE_SLUG,
 } from "../../lib/permissions.js";
-import { EMPLOYEE_DOCUMENT_TYPES } from "../../lib/employee-documents.js";
+import {
+  DOCUMENT_VERIFICATION_STATUSES,
+  EMPLOYEE_DOCUMENT_TYPES,
+} from "../../lib/employee-documents.js";
 import {
   loadOrgSetupSignals,
   setupPriorInviteStepsComplete,
@@ -45,9 +48,11 @@ import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./p
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 import { emptyProfile, memberInclude, serializeMember } from "./serialize-member.js";
+import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
 const optionalText = z.string().trim().max(191).optional().nullable();
+const verificationStatus = z.enum(DOCUMENT_VERIFICATION_STATUSES).optional().nullable();
 
 const loadDepartmentTools = async (departmentId: string | null | undefined) => {
   if (!departmentId) return null;
@@ -131,13 +136,13 @@ const updateSchema = z.object({
   identityDocumentType: optionalText,
   identityIssuingCountry: optionalText,
   identityExpiresOn: dateOnly,
-  identityVerificationStatus: optionalText,
+  identityVerificationStatus: verificationStatus,
   bankAccountHolderName: optionalText,
   bankName: optionalText,
   bankCode: optionalText,
   bankBranch: optionalText,
   bankAccountType: optionalText,
-  bankVerificationStatus: optionalText,
+  bankVerificationStatus: verificationStatus,
   bankAccountNumber: optionalText,
   governmentId: optionalText,
   taxIdentifier: optionalText,
@@ -1260,6 +1265,7 @@ employeesRouter.patch(
 
     const membership = await prisma.membership.findFirst({
       where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      include: { profile: true },
     });
     if (!membership) {
       res.status(404).json({ success: false, message: "Person not found." });
@@ -1385,8 +1391,22 @@ employeesRouter.patch(
           create: {
             membershipId: membership.id,
             ...employeeProfileWrite(parsed.data, true),
+            ...verificationResetsForNumberChange({
+              current: membership.profile,
+              next: parsed.data,
+              explicitIdentityStatus: parsed.data.identityVerificationStatus,
+              explicitBankStatus: parsed.data.bankVerificationStatus,
+            }),
           },
-          update: employeeProfileWrite(parsed.data, false),
+          update: {
+            ...employeeProfileWrite(parsed.data, false),
+            ...verificationResetsForNumberChange({
+              current: membership.profile,
+              next: parsed.data,
+              explicitIdentityStatus: parsed.data.identityVerificationStatus,
+              explicitBankStatus: parsed.data.bankVerificationStatus,
+            }),
+          },
         });
         if (parsed.data.customFields) {
           const definitions = await tx.employeeCustomFieldDefinition.findMany({
