@@ -1364,7 +1364,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   </label>
                 </div>
               </fieldset>
-              <div className="row-actions">
+              <div className="form-save-actions">
                 <Button
                   type="button"
                   variant="ghost"

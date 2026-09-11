@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   Building2,
   CalendarDays,
   ClipboardList,
-  Fingerprint,
-  Gauge,
+  Clock3,
+  History,
+  House,
   Info,
   LayoutDashboard,
+  Network,
   Settings,
-  Shield,
+  UserCog,
   UserRound,
   Users,
+  Wallet,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -41,18 +45,20 @@ const SHORT_NAMES: Record<string, string> = {
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
-  access_permissions: Shield,
+  access_permissions: UserCog,
   people_directory: Users,
-  org_structure: ClipboardList,
+  org_structure: Network,
   leave_management: CalendarDays,
-  knowledge_base: LayoutDashboard,
-  team_attendance: CalendarDays,
-  payroll_admin: LayoutDashboard,
+  knowledge_base: BookOpen,
+  team_attendance: Clock3,
+  payroll_admin: Wallet,
   company_profile: Building2,
-  audit_trail: Fingerprint,
+  audit_trail: History,
   org_settings: Settings,
-  admin_overview: Gauge,
+  admin_overview: LayoutDashboard,
   my_profile: UserRound,
+  my_space: House,
+  my_space_home: House,
 };
 
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {

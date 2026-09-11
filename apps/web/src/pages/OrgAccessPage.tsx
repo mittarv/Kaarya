@@ -549,26 +549,14 @@ export default function OrgAccessPage({
     <div className="org-stack access-page">
       <header className="app-hero access-page-head">
         <h1>User Access Management</h1>
-        <div className="access-page-actions">
-          <label className="access-search">
-            <span className="sr-only">Search roles</span>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Admin, job title, department…"
-            />
-          </label>
-          {canManage ? (
-            <Button
-              type="button"
-              className={saving ? "is-busy" : ""}
-              disabled={saving || !dirty}
-              onClick={() => void onSave()}
-            >
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
-          ) : null}
-        </div>
+        <label className="access-search">
+          <span className="sr-only">Search roles</span>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by admin, job title, or department"
+          />
+        </label>
       </header>
 
       <section className="card access-board">
@@ -618,6 +606,19 @@ export default function OrgAccessPage({
 
         {draft && catalog && configRole ? renderConfigPanel(configRole) : null}
       </section>
+
+      {canManage ? (
+        <div className="form-save-actions">
+          <Button
+            type="button"
+            className={saving ? "is-busy" : ""}
+            disabled={saving || !dirty}
+            onClick={() => void onSave()}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      ) : null}
 
       {confirmLeave ? (
         <div className="guide-overlay" role="presentation">

@@ -21,9 +21,7 @@ export default function InstanceAdminShell({ children }: Props) {
     .slice(0, 2)
     .toUpperCase();
 
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("hrms_admin_sidebar_collapsed") === "1",
-  );
+  const [collapsed, setCollapsed] = useState(true);
 
   useEffect(() => {
     resetInstanceTheme();

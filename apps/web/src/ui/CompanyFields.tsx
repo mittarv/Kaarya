@@ -23,6 +23,7 @@ type Props = {
   required?: Array<"cin" | "legalName" | "logo">;
   readOnly?: boolean;
   detailsExtra?: ReactNode;
+  showFinancial?: boolean;
 };
 
 export default function CompanyFields({
@@ -32,6 +33,7 @@ export default function CompanyFields({
   required = [],
   readOnly = false,
   detailsExtra,
+  showFinancial = false,
 }: Props) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -113,7 +115,7 @@ export default function CompanyFields({
   };
 
   const requireLegal = required.includes("legalName");
-  const requireCin = required.includes("cin") || isIndiaCountry(value.country);
+  const requireCin = required.includes("cin");
   const requireLogo = required.includes("logo");
   const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
@@ -173,7 +175,7 @@ export default function CompanyFields({
                 onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
                 placeholder={
                   isIndiaCountry(value.country)
-                    ? "Corporate Identity Number"
+                    ? "Optional Corporate Identity Number"
                     : "Optional registration ID"
                 }
                 required={!readOnly && requireCin}
@@ -302,49 +304,50 @@ export default function CompanyFields({
         </fieldset>
       </SettingsFold>
 
-      <SettingsFold title="Financial details" nested>
-        <fieldset className="company-block" disabled={readOnly}>
-          <legend className="sr-only">Financial details</legend>
-          <div className="grid-3">
-            <label>
-              <FieldLabel required={!readOnly && Boolean(value.country)}>Currency</FieldLabel>
-              <Select
-                value={value.currency}
-                onChange={(next) => set({ currency: next })}
-                required={!readOnly && Boolean(value.country)}
-                disabled={readOnly}
-                placeholder="Select currency"
-                options={[
-                  { value: "", label: "Select currency" },
-                  ...currencyOptions.map((code) => ({ value: code, label: code })),
-                ]}
-              />
-            </label>
-            <label>
-              Fiscal year starts
-              <Select
-                value={value.fiscalYearStartMonth}
-                onChange={(next) => set({ fiscalYearStartMonth: next })}
-                disabled={readOnly}
-                placeholder="Not set"
-                options={[
-                  { value: "", label: "Not set" },
-                  ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
-                ]}
-              />
-            </label>
-            <label>
-              Tax / GST ID
-              <input
-                value={value.taxId}
-                onChange={(e) => set({ taxId: e.target.value })}
-                placeholder="Optional"
-                readOnly={readOnly}
-              />
-            </label>
-          </div>
-        </fieldset>
-      </SettingsFold>
+      {showFinancial ? (
+        <SettingsFold title="Financial details" nested>
+          <fieldset className="company-block" disabled={readOnly}>
+            <legend className="sr-only">Financial details</legend>
+            <div className="grid-3">
+              <label>
+                <FieldLabel>Currency</FieldLabel>
+                <Select
+                  value={value.currency}
+                  onChange={(next) => set({ currency: next })}
+                  disabled={readOnly}
+                  placeholder="Select currency"
+                  options={[
+                    { value: "", label: "Select currency" },
+                    ...currencyOptions.map((code) => ({ value: code, label: code })),
+                  ]}
+                />
+              </label>
+              <label>
+                Fiscal year starts
+                <Select
+                  value={value.fiscalYearStartMonth}
+                  onChange={(next) => set({ fiscalYearStartMonth: next })}
+                  disabled={readOnly}
+                  placeholder="Not set"
+                  options={[
+                    { value: "", label: "Not set" },
+                    ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
+                  ]}
+                />
+              </label>
+              <label>
+                Tax / GST ID
+                <input
+                  value={value.taxId}
+                  onChange={(e) => set({ taxId: e.target.value })}
+                  placeholder="Optional"
+                  readOnly={readOnly}
+                />
+              </label>
+            </div>
+          </fieldset>
+        </SettingsFold>
+      ) : null}
     </div>
   );
 }

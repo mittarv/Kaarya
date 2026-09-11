@@ -2120,8 +2120,8 @@ body.is-instance-admin {
 }
 
 .instance-admin {
-  --admin-sidebar: 15.5rem;
-  --admin-rail: 4.5rem;
+  --admin-sidebar: max-content;
+  --admin-rail: 4.25rem;
   --admin-border: #e4e4e7;
   --admin-muted: #71717a;
   --admin-text: #18181b;
@@ -2150,9 +2150,9 @@ body.is-instance-admin {
 .instance-admin-sidebar {
   display: grid;
   grid-template-rows: auto 1fr auto;
-  width: var(--admin-sidebar);
-  min-width: var(--admin-sidebar);
-  max-width: var(--admin-sidebar);
+  width: max-content;
+  min-width: 12.25rem;
+  max-width: 14.25rem;
   border-right: 1px solid var(--admin-border);
   background: var(--admin-surface);
   min-height: 100svh;
@@ -2802,11 +2802,16 @@ body.is-instance-admin {
   color: var(--admin-text);
 }
 
-.admin-form-actions {
+.admin-form-actions,
+.form-save-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  justify-content: flex-end;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--admin-border);
 }
 
 .admin-empty {

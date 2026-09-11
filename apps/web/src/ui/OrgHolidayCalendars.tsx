@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Sun } from "lucide-react";
+import { Sun, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { findCountryOption } from "../lib/country-options";
@@ -483,9 +483,14 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
                   Add holiday
                 </Button>
               ) : null}
-              <Button type="button" variant="ghost" onClick={closeDetail}>
-                Close
-              </Button>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={closeDetail}
+              >
+                <X size={16} />
+              </button>
             </div>
           </div>
 

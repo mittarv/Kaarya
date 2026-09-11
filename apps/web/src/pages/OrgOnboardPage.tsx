@@ -20,7 +20,6 @@ import {
 } from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
 import { uploadOrgLogo } from "../lib/upload-logo";
-import { isIndiaCountry } from "../lib/country-options";
 import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
@@ -105,10 +104,6 @@ export default function OrgOnboardPage() {
       showError("Parent entity name is required.");
       return;
     }
-    if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
-      return;
-    }
     if (!form.country.trim()) {
       showError("Country is required.");
       return;
@@ -174,9 +169,8 @@ export default function OrgOnboardPage() {
             Complete entity details for {workspace?.organization.name || "your organization"}.
           </h1>
           <p className="lede">
-            Parent entity name is required before you can open the dashboard
-            {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
-            A logo is optional. Other details are saved and restored if you leave and come back.
+            Parent entity name is required before you can open the dashboard. Logo, CIN, and other
+            details are optional and can be added later.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
@@ -187,9 +181,9 @@ export default function OrgOnboardPage() {
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
             onError={showError}
-            required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
+            required={["legalName"]}
           />
-          <div className="hero-actions">
+          <div className="form-save-actions">
             <Button type="submit" disabled={saving} className="btn-sm">
               {saving ? "Saving…" : "Save and continue"}
             </Button>

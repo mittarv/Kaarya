@@ -553,7 +553,7 @@ export default function OrgDepartmentsPage({
                 />
                 {fields.status ? <span className="field-error">{fields.status}</span> : null}
               </label>
-              <div className="hero-actions">
+              <div className="form-save-actions">
                 <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
                   Cancel
                 </Button>
@@ -577,7 +577,7 @@ export default function OrgDepartmentsPage({
             <h2 id="discard-dept">
               You have unsaved changes. Are you sure you want to discard them?
             </h2>
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button variant="ghost" onClick={() => setConfirmClose(false)}>
                 Continue editing
               </Button>
@@ -607,7 +607,7 @@ export default function OrgDepartmentsPage({
                   : ""}
               </p>
             ) : null}
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button
                 variant="ghost"
                 onClick={() => {

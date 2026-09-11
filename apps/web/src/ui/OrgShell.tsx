@@ -6,17 +6,17 @@ import {
   CalendarDays,
   ChevronsLeft,
   ChevronsRight,
-  ClipboardList,
   Clock3,
-  Fingerprint,
-  Gauge,
+  History,
+  House,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  Network,
   Settings,
-  Shield,
   Sun,
+  UserCog,
   UserRound,
   Users,
   Wallet,
@@ -75,15 +75,15 @@ const SHORT_NAMES: Record<string, string> = {
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
-  my_space: LayoutDashboard,
-  my_space_home: LayoutDashboard,
+  my_space: House,
+  my_space_home: House,
   my_profile: UserRound,
-  admin_overview: Gauge,
+  admin_overview: LayoutDashboard,
   company_profile: Building2,
   people_directory: Users,
-  org_structure: ClipboardList,
-  access_permissions: Shield,
-  audit_trail: Fingerprint,
+  org_structure: Network,
+  access_permissions: UserCog,
+  audit_trail: History,
   org_settings: Settings,
   leave_management: CalendarDays,
   knowledge_base: BookOpen,
@@ -103,17 +103,17 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (ICON_BY_ID[id]) return ICON_BY_ID[id];
   if (to.includes("profile")) return UserRound;
   if (to.includes("settings")) return Settings;
-  if (to.includes("overview")) return Gauge;
+  if (to.includes("overview")) return LayoutDashboard;
   if (to.includes("people")) return Users;
   if (to.includes("company")) return Building2;
-  if (to.includes("access")) return Shield;
-  if (to.includes("audit")) return Fingerprint;
-  if (to.includes("structure")) return ClipboardList;
+  if (to.includes("access")) return UserCog;
+  if (to.includes("audit")) return History;
+  if (to.includes("structure")) return Network;
   if (to.includes("leave")) return CalendarDays;
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
-  return LayoutDashboard;
+  return House;
 };
 
 const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
@@ -161,9 +161,7 @@ export default function OrgShell({
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
-  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [sessionUser, setSessionUser] = useState(readUser);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
