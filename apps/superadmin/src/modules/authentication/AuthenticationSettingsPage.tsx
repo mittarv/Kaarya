@@ -27,8 +27,10 @@ export default function AuthenticationSettingsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Google sign-in for organizations"
-        description="Configure one Google OAuth client for this instance. Each organization can then turn Google sign-in on or off without entering credentials again."
+        // title="Google sign-in for organizations"
+        title="Google sign-in for entities"
+        // description="Configure one Google OAuth client for this instance. Each organization can then turn Google sign-in on or off without entering credentials again."
+        description="Configure one Google OAuth client for this organization. Each entity can then turn Google sign-in on or off without entering credentials again."
         showStats
         actions={
           <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
@@ -39,8 +41,10 @@ export default function AuthenticationSettingsPage() {
 
       <div className="admin-page-body">
         <p className="admin-inline-note">
-          Instance superadmin always signs in with email and password. Organization admins and
-          employees can use Google when their org enables it.
+          {/* Instance superadmin always signs in with email and password. Organization admins and
+          employees can use Google when their org enables it. */}
+          Organization Superadmin always signs in with email and password. Entity admins and
+          employees can use Google when their entity enables it.
         </p>
 
         <form className="admin-card admin-form-card" onSubmit={onSave}>
@@ -85,7 +89,7 @@ export default function AuthenticationSettingsPage() {
           <p className="admin-inline-note">
             After saving credentials, open{" "}
             <Link to="../organizations" className="admin-text-link">
-              Organizations
+              Entities
             </Link>{" "}
             and enable Google sign-in per tenant.
           </p>

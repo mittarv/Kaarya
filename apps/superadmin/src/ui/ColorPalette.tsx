@@ -36,78 +36,85 @@ export default function ColorPalette({
 
   return (
     <div className="palette">
-      <div className="preset-row">
-        {presets.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className={`preset ${preset.values.primary === value.primary ? "is-active" : ""}`}
-            onClick={() => onChange({ ...preset.values })}
-          >
-            <span className="preset-swatches">
-              {Object.values(preset.values).map((color, index) => (
-                <i key={`${preset.id}-${index}`} style={{ background: color }} />
-              ))}
-            </span>
-            {preset.name}
-          </button>
-        ))}
-      </div>
+      <div className="palette-layout">
+        <div className="palette-controls">
+          <div className="preset-row">
+            {presets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={`preset ${preset.values.primary === value.primary ? "is-active" : ""}`}
+                onClick={() => onChange({ ...preset.values })}
+              >
+                <span className="preset-swatches">
+                  {Object.values(preset.values).map((color, index) => (
+                    <i key={`${preset.id}-${index}`} style={{ background: color }} />
+                  ))}
+                </span>
+                {preset.name}
+              </button>
+            ))}
+          </div>
 
-      <div className="color-grid">
-        {catalog.map((token) => {
-          const current =
-            value[token.key] ||
-            scheme.tokens.find((item) => item.key === token.key)?.value ||
-            "#0f766e";
-          const derived = token.auto && !value[token.key];
-          return (
-            <label key={token.key} className="color-field">
-              <span>
-                {token.label}
-                {derived ? " · auto" : ""}
-              </span>
-              <span className="color-input">
-                <input
-                  type="color"
-                  value={current}
-                  disabled={derived}
-                  onChange={(event) => {
-                    if (token.auto) {
-                      onChange({ ...value, [token.key]: event.target.value });
-                      return;
-                    }
-                    const next = { ...value, [token.key]: event.target.value };
-                    if (!value.surface) {
-                      delete next.surface;
-                    }
-                    onChange(next);
-                  }}
-                />
-                <code>{current}</code>
-              </span>
-              {token.auto ? (
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() => {
-                    if (value[token.key]) {
-                      const next = { ...value };
-                      delete next[token.key];
-                      onChange(next);
-                    } else {
-                      onChange({ ...value, [token.key]: current });
-                    }
-                  }}
-                >
-                  {value[token.key] ? "Use auto" : "Override"}
-                </button>
-              ) : null}
-            </label>
-          );
-        })}
+          <div className="color-grid">
+            {catalog.map((token) => {
+              const current =
+                value[token.key] ||
+                scheme.tokens.find((item) => item.key === token.key)?.value ||
+                "#0f766e";
+              const derived = token.auto && !value[token.key];
+              return (
+                <label key={token.key} className="color-field">
+                  <span>
+                    {token.label}
+                    {derived ? " · auto" : ""}
+                  </span>
+                  <span className="color-input">
+                    <input
+                      type="color"
+                      value={current}
+                      disabled={derived}
+                      onChange={(event) => {
+                        if (token.auto) {
+                          onChange({ ...value, [token.key]: event.target.value });
+                          return;
+                        }
+                        const next = { ...value, [token.key]: event.target.value };
+                        if (!value.surface) {
+                          delete next.surface;
+                        }
+                        onChange(next);
+                      }}
+                    />
+                    <code>{current}</code>
+                  </span>
+                  {token.auto ? (
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => {
+                        if (value[token.key]) {
+                          const next = { ...value };
+                          delete next[token.key];
+                          onChange(next);
+                        } else {
+                          onChange({ ...value, [token.key]: current });
+                        }
+                      }}
+                    >
+                      {value[token.key] ? "Use auto" : "Override"}
+                    </button>
+                  ) : null}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+        <div className="palette-preview-wrap">
+          <p className="palette-preview-label">Live preview</p>
+          <PalettePreview scheme={scheme} />
+        </div>
       </div>
-      <PalettePreview scheme={scheme} />
     </div>
   );
 }

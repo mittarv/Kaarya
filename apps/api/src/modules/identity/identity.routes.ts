@@ -559,9 +559,10 @@ identityRouter.post("/google", async (req, res) => {
   });
 
   if (existing?.isPlatformSuperadmin) {
-    res
-      .status(403)
-      .json({ success: false, message: "Instance admin signs in with email and password only." });
+    res.status(403).json({
+      success: false,
+      message: "Organization Superadmin signs in with email and password only.",
+    });
     return;
   }
 

@@ -56,31 +56,38 @@ export default function IntroPage() {
       </section>
 
       <section className="intro-how" id="how">
-        <p className="eyebrow">Three layers. One instance.</p>
-        <h2>Instance, organization, then entity.</h2>
+        <p className="eyebrow">Three layers. One organization.</p>
+        {/* <h2>Instance, organization, then entity.</h2> */}
+        <h2>Organization, then entity.</h2>
         <ol className="tour-grid">
           <li>
             <span>01</span>
-            <h3>Instance</h3>
+            {/* <h3>Instance</h3> */}
+            <h3>Organization</h3>
             <p>
-              This install. The first account is Instance Superadmin: SMTP, signup policy, and the
-              list of organizations.
+              {/* This install. The first account is Instance Superadmin: SMTP, signup policy, and the
+              list of organizations. */}
+              This install. The first account is Organization Superadmin: SMTP, signup policy, and
+              the list of entities.
             </p>
           </li>
           <li>
             <span>02</span>
-            <h3>Organization</h3>
+            {/* <h3>Organization</h3> */}
+            <h3>Entity</h3>
             <p>
-              A company account. Branding, org admins, and invited users live here — like a Plane
+              A company account. Branding, entity admins, and invited users live here — like a Plane
               workspace.
             </p>
           </li>
           <li>
             <span>03</span>
-            <h3>Entity</h3>
+            <h3>Company</h3>
             <p>
-              A legal employer inside that org. Payroll, leave calendars, and contracts sit on the
-              entity, not the instance.
+              {/* A legal employer inside that org. Payroll, leave calendars, and contracts sit on the
+              entity, not the instance. */}
+              A legal employer inside that entity. Payroll, leave calendars, and contracts sit on
+              the company, not the organization.
             </p>
           </li>
         </ol>
@@ -99,7 +106,7 @@ export default function IntroPage() {
           </article>
           <article>
             <h3>Modular</h3>
-            <p>Leave, attendance, payroll, and more turn on per organization when you need them.</p>
+            <p>Leave, attendance, payroll, and more turn on per entity when you need them.</p>
           </article>
           <article>
             <h3>Open source</h3>
@@ -112,10 +119,11 @@ export default function IntroPage() {
       </section>
 
       <section className="intro-cta">
-        <p className="eyebrow">Secure this instance</p>
-        <h2>Create the Instance Superadmin next.</h2>
+        <p className="eyebrow">Secure this organization</p>
+        {/* <h2>Create the Instance Superadmin next.</h2> */}
+        <h2>Create the Organization Superadmin next.</h2>
         <p className="lede">
-          Email and password for whoever ran this install. SMTP and organizations come after, in
+          Email and password for whoever ran this install. SMTP and entities come after, in
           Superadmin.
         </p>
         <div className="hero-actions">

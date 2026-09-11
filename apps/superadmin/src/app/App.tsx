@@ -132,7 +132,7 @@ function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolea
   if (!user.isPlatformSuperadmin) {
     const slug = orgSlugFromUser(user);
     window.location.href = slug ? orgPath(slug) : "/";
-    return <p className="hint">Organization workspaces live under your organization URL…</p>;
+    return <p className="hint">Entity workspaces live under your entity URL…</p>;
   }
   return children;
 }

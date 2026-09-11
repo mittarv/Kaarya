@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
@@ -35,40 +34,69 @@ export default function EditOrganizationModal({
   onError,
 }: Props) {
   const [auth, setAuth] = useState<AuthState>({
-    passwordLoginEnabled: org.passwordLoginEnabled !== false,
-    googleLoginEnabled: Boolean(org.googleLoginEnabled),
+    passwordLoginEnabled: true,
+    googleLoginEnabled: false,
+    // passwordLoginEnabled: org.passwordLoginEnabled !== false,
+    // googleLoginEnabled: Boolean(org.googleLoginEnabled),
   });
+  const [name, setName] = useState(org.name);
+  const [editingDetails, setEditingDetails] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setName(org.name);
+    setAuth({
+      passwordLoginEnabled: true,
+      googleLoginEnabled: false,
+    });
+    setEditingDetails(false);
+  }, [org]);
 
   const admin = org.memberships?.[0]?.user;
   const pendingInvite = org.invites?.[0]?.email;
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
+  void enabledModules;
+  const googleDisabled = true;
+  // const googleDisabled = !instanceGoogleConfigured && !org.googleConfigured;
 
   const onSave = async () => {
     setSaving(true);
     onError("");
     try {
-      const body = await api<{ success: true; message: string }>(
-        `/api/platform/organizations/${org.id}/auth`,
-        { method: "PATCH", body: JSON.stringify(auth) },
-      );
-      onSaved(body.message);
+      const trimmedName = name.trim();
+      if (trimmedName.length < 2) {
+        onError("Entity name must be at least 2 characters.");
+        return;
+      }
+      if (trimmedName !== org.name) {
+        await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name: trimmedName }),
+        });
+      }
+      await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}/auth`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          passwordLoginEnabled: true,
+          googleLoginEnabled: false,
+          // ...auth,
+        }),
+      });
+      onSaved("Entity updated.");
       onClose();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Could not save sign-in settings.");
+      onError(err instanceof Error ? err.message : "Could not save entity settings.");
     } finally {
       setSaving(false);
     }
   };
 
-  const googleDisabled = !instanceGoogleConfigured && !org.googleConfigured;
-
   return (
     <AdminModal
       onClose={onClose}
       title={org.name}
-      subtitle={org.subdomain}
+      // subtitle={org.subdomain}
       size="lg"
       mark={
         <div
@@ -101,14 +129,38 @@ export default function EditOrganizationModal({
     >
       <div className="org-edit-layout">
         <section className="org-edit-section">
-          <h3 className="org-edit-section-title">Overview</h3>
+          <div className="org-edit-section-head">
+            <h3 className="org-edit-section-title">Overview</h3>
+            {!editingDetails ? (
+              <button
+                type="button"
+                className="admin-link-btn"
+                onClick={() => setEditingDetails(true)}
+              >
+                Edit
+              </button>
+            ) : null}
+          </div>
+          {editingDetails ? (
+            <label className="admin-field">
+              {/* <span>Organization name</span> */}
+              <span>Entity name</span>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+                minLength={2}
+              />
+            </label>
+          ) : null}
           <dl className="org-edit-facts">
             <div>
               <dt>Sign-in today</dt>
-              <dd>{authLabelForOrg(org)}</dd>
+              <dd>{authLabelForOrg({ ...org, ...auth })}</dd>
             </div>
             <div>
-              <dt>Organization admin</dt>
+              {/* <dt>Organization admin</dt> */}
+              <dt>Entity admin</dt>
               <dd>
                 {admin ? (
                   <>
@@ -142,6 +194,7 @@ export default function EditOrganizationModal({
           </dl>
         </section>
 
+        {/* Modules in catalog — commented, do not delete
         <section className="org-edit-section">
           <h3 className="org-edit-section-title">Modules</h3>
           {enabledModules.length ? (
@@ -156,51 +209,41 @@ export default function EditOrganizationModal({
             <p className="org-edit-empty">No modules enabled for this organization.</p>
           )}
         </section>
+        */}
 
         <section className="org-edit-section">
           <h3 className="org-edit-section-title">Sign-in methods</h3>
           <p className="org-edit-section-hint">
-            Choose how admins and employees sign in. Instance superadmin always uses email and
-            password.
+            {/* Choose how admins and employees sign in. Instance superadmin always uses email and
+            password. */}
+            Email and password is required. Organization Superadmin always uses email and password.
           </p>
 
           <div className="auth-toggle-cards">
-            <label className={`auth-toggle-card${auth.passwordLoginEnabled ? " is-on" : ""}`}>
-              <input
-                type="checkbox"
-                checked={auth.passwordLoginEnabled}
-                onChange={(event) =>
-                  setAuth((current) => ({ ...current, passwordLoginEnabled: event.target.checked }))
-                }
-              />
+            <label className="auth-toggle-card is-on is-locked">
+              <input type="checkbox" checked disabled readOnly />
               <span className="auth-toggle-card-copy">
                 <strong>Email and password</strong>
-                <small>People set a password from their invite email.</small>
+                <small>
+                  People set a password from their invite email. This method is required.
+                </small>
               </span>
             </label>
 
-            <label
-              className={`auth-toggle-card${auth.googleLoginEnabled ? " is-on" : ""}${googleDisabled ? " is-disabled" : ""}`}
-            >
-              <input
-                type="checkbox"
-                checked={auth.googleLoginEnabled}
-                disabled={googleDisabled}
-                onChange={(event) =>
-                  setAuth((current) => ({ ...current, googleLoginEnabled: event.target.checked }))
-                }
-              />
+            <label className={`auth-toggle-card is-disabled${googleDisabled ? "" : ""}`}>
+              <input type="checkbox" checked={false} disabled />
               <span className="auth-toggle-card-copy">
                 <strong>Google sign-in</strong>
                 <small>
                   {instanceGoogleConfigured
-                    ? "Uses the instance Google OAuth client."
+                    ? "Uses the organization Google OAuth client."
                     : "Configure Google OAuth in Authentication first."}
                 </small>
               </span>
             </label>
           </div>
 
+          {/*
           {googleDisabled ? (
             <p className="org-edit-note">
               <Link to="../authentication" className="admin-text-link">
@@ -209,6 +252,7 @@ export default function EditOrganizationModal({
               on this instance before enabling Google for organizations.
             </p>
           ) : null}
+          */}
         </section>
       </div>
     </AdminModal>

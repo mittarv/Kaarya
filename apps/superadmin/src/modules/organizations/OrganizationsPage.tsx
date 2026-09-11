@@ -1,5 +1,6 @@
 import { usePlatform } from "../admin/PlatformContext";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import { IconArrowUpRight } from "../admin/icons";
 import Button from "../../ui/Button";
 import {
   authLabelForOrg,
@@ -13,6 +14,7 @@ import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
 import { brandAsset } from "../../lib/brand";
+import { orgLoginPath } from "../../lib/paths";
 import { useState } from "react";
 
 export default function OrganizationsPage() {
@@ -45,7 +47,8 @@ export default function OrganizationsPage() {
       setConfirmStop(null);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not stop organization.");
+      // setError(err instanceof Error ? err.message : "Could not stop organization.");
+      setError(err instanceof Error ? err.message : "Could not pause the access.");
     } finally {
       setActionBusy(false);
     }
@@ -62,7 +65,8 @@ export default function OrganizationsPage() {
       setNotice(body.message);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+      // setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+      setError(err instanceof Error ? err.message : "Could not restore entity access.");
     } finally {
       setActionBusy(false);
     }
@@ -81,7 +85,8 @@ export default function OrganizationsPage() {
       setConfirmDelete(null);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete organization.");
+      // setError(err instanceof Error ? err.message : "Could not delete organization.");
+      setError(err instanceof Error ? err.message : "Could not delete entity.");
     } finally {
       setActionBusy(false);
     }
@@ -90,11 +95,14 @@ export default function OrganizationsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Organizations on this instance"
-        description="See all tenants and control how each one signs in. Each organization is a separate workspace with its own admins and employees."
+        // title="Organizations on this instance"
+        title="Entities on this organization"
+        // description="See all tenants and control how each one signs in. Each organization is a separate workspace with its own admins and employees."
+        description="See all tenants and control how each one signs in. Each entity is a separate workspace with its own admins and employees."
         actions={
           <Button type="button" className="admin-btn-primary" onClick={() => setOnboardOpen(true)}>
-            Onboard organization
+            {/* Onboard organization */}
+            Onboard entity
           </Button>
         }
         showStats
@@ -102,26 +110,31 @@ export default function OrganizationsPage() {
 
       <div className="admin-page-body">
         <div className="admin-section-intro">
-          <h2>All organizations · {orgs.length}</h2>
+          {/* <h2>All organizations · {orgs.length}</h2> */}
+          <h2>All entities · {orgs.length}</h2>
           <p>
-            Open an organization to review details and sign-in settings, stop access, or delete when
+            {/* Open an organization to review details and sign-in settings, stop access, or delete when
+            needed. */}
+            Open an entity to review details and sign-in settings, pause the access, or delete when
             needed.
           </p>
         </div>
 
-        {loading ? <p className="admin-loading">Loading organizations…</p> : null}
+        {loading ? <p className="admin-loading">Loading entities…</p> : null}
 
         {!loading && orgs.length === 0 ? (
           <div className="admin-card admin-empty">
             <img src={brandAsset("hero-illustration.svg")} alt="" />
-            <h3>No organizations yet</h3>
+            {/* <h3>No organizations yet</h3> */}
+            <h3>No entities yet</h3>
             <p>Onboard the first company to send an admin invite and start tenant setup.</p>
             <Button
               type="button"
               className="admin-btn-primary"
               onClick={() => setOnboardOpen(true)}
             >
-              Onboard organization
+              {/* Onboard organization */}
+              Onboard entity
             </Button>
           </div>
         ) : null}
@@ -138,6 +151,7 @@ export default function OrganizationsPage() {
                 const moduleNames = modules
                   .filter((module) => enabled.has(module.id))
                   .map((module) => module.name);
+                void moduleNames;
 
                 return (
                   <li key={org.id} className="org-table-row">
@@ -151,7 +165,24 @@ export default function OrganizationsPage() {
                       <div className="org-table-copy">
                         <div className="org-table-title">
                           <strong>{org.name}</strong>
+                          <span
+                            className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}
+                          >
+                            {orgStatusLabel(org.status)}
+                          </span>
+                          <a
+                            className="org-table-open"
+                            href={orgLoginPath(org.slug || org.subdomain)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={`Open login for ${org.name}`}
+                            aria-label={`Open login for ${org.name}`}
+                          >
+                            <IconArrowUpRight width={14} height={14} />
+                          </a>
+                          {/* Duplicate name/slug — keep slug commented
                           <span className="org-table-slug">{org.subdomain}</span>
+                          */}
                         </div>
                         <p className="org-table-meta">
                           {admin
@@ -160,17 +191,14 @@ export default function OrganizationsPage() {
                               ? `Invite sent to ${pending}`
                               : "No admin yet"}
                         </p>
+                        {/* Modules in catalog — commented, do not delete
                         {moduleNames.length ? (
                           <p className="org-table-modules">{moduleNames.join(" · ")}</p>
                         ) : null}
+                        */}
                       </div>
                     </div>
                     <div className="org-table-badges">
-                      <span
-                        className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}
-                      >
-                        {orgStatusLabel(org.status)}
-                      </span>
                       <span className="admin-badge is-neutral">{authLabelForOrg(org)}</span>
                     </div>
                     <div className="org-table-actions">
@@ -188,7 +216,9 @@ export default function OrganizationsPage() {
                           disabled={actionBusy}
                           onClick={() => setConfirmStop(org)}
                         >
-                          Stop
+                          {/* Stop */}
+                          {/* Pause Entity */}
+                          Pause the Access
                         </button>
                       ) : (
                         <button
@@ -197,7 +227,7 @@ export default function OrganizationsPage() {
                           disabled={actionBusy}
                           onClick={() => void onEnableOrg(org)}
                         >
-                          Re-enable
+                          Restore access
                         </button>
                       )}
                       <button
@@ -247,13 +277,17 @@ export default function OrganizationsPage() {
 
       {confirmStop ? (
         <GuideModal
-          title={`Stop ${confirmStop.name}?`}
+          // title={`Stop ${confirmStop.name}?`}
+          // title={`Pause Entity`}
+          title="Pause the Access"
           onClose={() => setConfirmStop(null)}
           confirmLabel={null}
         >
           <p>
-            Members will not be able to sign in or use this organization until you re-enable it.
-            Data is kept on the instance.
+            {/* Members will not be able to sign in or use this organization until you re-enable it.
+            Data is kept on the instance. */}
+            Members will not be able to sign in or use {confirmStop.name} until you restore access.
+            Data is kept on the organization.
           </p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmStop(null)}>
@@ -265,7 +299,8 @@ export default function OrganizationsPage() {
               disabled={actionBusy}
               onClick={() => void onStopOrg()}
             >
-              {actionBusy ? "Stopping…" : "Stop organization"}
+              {/* {actionBusy ? "Stopping…" : "Stop organization"} */}
+              {actionBusy ? "Pausing…" : "Pause the Access"}
             </Button>
           </div>
         </GuideModal>
@@ -278,8 +313,10 @@ export default function OrganizationsPage() {
           confirmLabel={null}
         >
           <p>
-            This permanently removes the organization, all members, departments, and records. This
-            cannot be undone.
+            {/* This permanently removes the organization, all members, departments, and records. This
+            cannot be undone. */}
+            This permanently removes the entity, all members, departments, and records. This cannot
+            be undone.
           </p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmDelete(null)}>

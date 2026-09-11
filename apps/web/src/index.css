@@ -808,6 +808,17 @@ textarea:focus-visible,
   font-weight: 500;
 }
 
+.check.is-locked {
+  cursor: default;
+}
+
+.check.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+  pointer-events: none;
+}
+
 .palette {
   display: grid;
   gap: 0.55rem;

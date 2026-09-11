@@ -11,9 +11,12 @@ export const validateAuthMode = (
   input: AuthModeInput,
   options?: { existingSecret?: boolean; instanceGoogleConfigured?: boolean },
 ) => {
-  if (!input.passwordLoginEnabled && !input.googleLoginEnabled) {
-    return "Turn on email & password, Google, or both.";
+  if (!input.passwordLoginEnabled) {
+    return "Email and password sign-in is required.";
   }
+  // if (!input.passwordLoginEnabled && !input.googleLoginEnabled) {
+  //   return "Turn on email & password, Google, or both.";
+  // }
   if (input.googleLoginEnabled && !options?.instanceGoogleConfigured) {
     if (!input.googleClientId?.trim()) {
       return "Google Client ID is required when Google sign-in is on.";

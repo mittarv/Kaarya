@@ -68,7 +68,9 @@ function GodModeHandoff() {
     return (
       <div className="boot-screen">
         <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
-        <p>Instance admin is not reachable. Confirm the superadmin app is running on port 3001.</p>
+        <p>
+          Organization admin is not reachable. Confirm the superadmin app is running on port 3001.
+        </p>
       </div>
     );
   }
@@ -140,14 +142,14 @@ export default function App() {
             <Route path="/god/*" element={<GodModeHandoff />} />
             <Route path="/god-mode/*" element={<GodModeHandoff />} />
             <Route path="/signup" element={<SignupPage />} />
-            <Route path="/login" element={<Navigate to="/" replace />} />
+            <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+            <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
             <Route
               path={GOD_MODE_LOGIN_PATH}
               element={<Navigate to={godPath("login")} replace />}
             />
-            <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
             <Route path="/invite/:token" element={<InvitePage />} />
             <Route
               path="/:orgSlug/onboard"
@@ -195,11 +197,9 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
       />
     );
   }
-  if (decision === "login") {
-    return <Navigate to="/" replace />;
-  }
-  if (decision === "god") {
-    return <Navigate to={godPath("platform/general")} replace />;
+  if (decision === "login" || decision === "god") {
+    const to = orgSlug ? `/login?org=${encodeURIComponent(orgSlug)}` : "/login";
+    return <Navigate to={to} replace />;
   }
   return children;
 }

@@ -1,5 +1,5 @@
-const WEB_PORT = String(process.env.WEB_PORT ?? 3000);
-const SUPERADMIN_PORT = String(process.env.SUPERADMIN_PORT ?? 3001);
+const WEB_PORT = String(import.meta.env.VITE_WEB_PORT ?? 3000);
+const SUPERADMIN_PORT = String(import.meta.env.VITE_SUPERADMIN_PORT ?? 3001);
 
 /** Origin of the org workspace app when superadmin is on a separate port. */
 export const webAppOrigin = () => {
@@ -25,6 +25,13 @@ export const godPath = (section = "") => {
 
 export const orgPath = (slug: string, section = "") => {
   const path = section ? `/${slug}/${section.replace(/^\/+/, "")}` : `/${slug}`;
+  const origin = webAppOrigin();
+  return origin ? `${origin}${path}` : path;
+};
+
+/** Company workspace login on the web app (not instance admin). */
+export const orgLoginPath = (slug: string) => {
+  const path = `/login?org=${encodeURIComponent(slug)}`;
   const origin = webAppOrigin();
   return origin ? `${origin}${path}` : path;
 };

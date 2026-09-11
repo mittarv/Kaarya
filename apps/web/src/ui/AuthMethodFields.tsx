@@ -1,5 +1,5 @@
+import { useEffect } from "react";
 import Button from "./Button";
-import PasswordInput from "./PasswordInput";
 
 export type AuthMethodValue = {
   passwordLoginEnabled: boolean;
@@ -26,65 +26,46 @@ export default function AuthMethodFields({
   secretHint = "Required if Google is on",
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
+  void googleConfigured;
+  void redirectUri;
+  void onOpenGoogleGuide;
+  void secretHint;
+  void set;
+
+  useEffect(() => {
+    if (value.passwordLoginEnabled && !value.googleLoginEnabled) return;
+    onChange({ ...value, passwordLoginEnabled: true, googleLoginEnabled: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-assert when the two flags change
+  }, [value.passwordLoginEnabled, value.googleLoginEnabled]);
 
   return (
     <fieldset className="mod-fieldset">
-      <legend>How this org signs in</legend>
+      {/* <legend>How this org signs in</legend> */}
+      <legend>How this entity signs in</legend>
       <p className="hint">
-        Instance admin always uses email and password. Org admins and employees follow this setting.
-        You can change it later.
+        Email and password is required. Entity admins and employees follow this setting.
       </p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.passwordLoginEnabled}
-          onChange={(event) => set({ passwordLoginEnabled: event.target.checked })}
-        />
+      <label className="check is-locked">
+        <input type="checkbox" checked disabled readOnly />
         <span>
           <strong>Email and password</strong>
-          <small>People set a password from their invite.</small>
+          <small>People set a password from their invite. This method is required.</small>
         </span>
       </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.googleLoginEnabled}
-          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
-        />
+      <label className="check is-disabled">
+        <input type="checkbox" checked={false} disabled />
         <span>
           <strong>Google sign-in</strong>
           <small>Requires a Google OAuth Client ID and Secret.</small>
         </span>
       </label>
+      {/*
       {value.googleLoginEnabled ? (
         <div className="auth-google-fields">
-          <p className="hint">
-            Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
-          </p>
-          <button type="button" className="text-btn" onClick={onOpenGoogleGuide}>
-            How to create Google OAuth credentials
-          </button>
-          <label>
-            Google Client ID
-            <input
-              value={value.googleClientId}
-              onChange={(e) => set({ googleClientId: e.target.value })}
-              required
-              autoComplete="off"
-            />
-          </label>
-          <label>
-            Google Client Secret <em>{googleConfigured ? "(leave blank to keep current)" : ""}</em>
-            <PasswordInput
-              value={value.googleClientSecret}
-              onChange={(e) => set({ googleClientSecret: e.target.value })}
-              required={!googleConfigured}
-              autoComplete="new-password"
-              placeholder={googleConfigured ? "Unchanged" : secretHint}
-            />
-          </label>
+          ...
         </div>
       ) : null}
+      */}
     </fieldset>
   );
 }
