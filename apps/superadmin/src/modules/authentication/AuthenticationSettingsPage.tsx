@@ -1,35 +1,68 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import { IconPencil } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
+import type { GoogleForm } from "../admin/utils";
+
+const snapshot = (value: GoogleForm) =>
+  JSON.stringify({
+    clientId: value.clientId,
+    clientSecret: value.clientSecret,
+  });
 
 export default function AuthenticationSettingsPage() {
   const { google, setGoogle, redirectUri, setNotice, setError, reloadGoogle } = usePlatform();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(google);
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(google);
+    }
+  }, [google, editing]);
+
+  const dirty = useMemo(
+    () => editing && snapshot(draft) !== snapshot(google),
+    [draft, editing, google],
+  );
 
   const onSave = submitHandler(async () => {
+    if (!dirty) {
+      return;
+    }
     const body = await api<{ success: true; message: string }>("/api/platform/google", {
       method: "PUT",
       body: JSON.stringify({
-        clientId: google.clientId,
-        clientSecret: google.clientSecret || undefined,
+        clientId: draft.clientId,
+        clientSecret: draft.clientSecret || undefined,
       }),
     });
     setNotice(body.message);
-    setGoogle((current) => ({ ...current, clientSecret: "", secretSet: true }));
+    setGoogle({ ...draft, clientSecret: "", secretSet: true });
+    setDraft((current) => ({ ...current, clientSecret: "", secretSet: true }));
+    setEditing(false);
     await reloadGoogle();
   }, setError);
+
+  const onCancel = () => {
+    setDraft(google);
+    setEditing(false);
+  };
+
+  const value = editing ? draft : google;
+  const setField = (patch: Partial<GoogleForm>) =>
+    setDraft((current) => ({ ...current, ...patch }));
 
   return (
     <>
       <AdminPageHeader
-        // title="Google sign-in for organizations"
         title="Google sign-in for entities"
-        // description="Configure one Google OAuth client for this instance. Each organization can then turn Google sign-in on or off without entering credentials again."
         description="Configure one Google OAuth client for this organization. Each entity can then turn Google sign-in on or off without entering credentials again."
         showStats
         actions={
@@ -41,15 +74,25 @@ export default function AuthenticationSettingsPage() {
 
       <div className="admin-page-body">
         <p className="admin-inline-note">
-          {/* Instance superadmin always signs in with email and password. Organization admins and
-          employees can use Google when their org enables it. */}
-          Organization Superadmin always signs in with email and password. Entity admins and
+          Organization superadmins always sign in with email and password. Entity administrators and
           employees can use Google when their entity enables it.
         </p>
 
         <form className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
-            <h2>Google OAuth credentials</h2>
+            <div className="admin-form-section-head">
+              <h2>Google OAuth credentials</h2>
+              {!editing ? (
+                <button
+                  type="button"
+                  className="admin-icon-btn"
+                  aria-label="Edit Google OAuth credentials"
+                  onClick={() => setEditing(true)}
+                >
+                  <IconPencil width={15} height={15} />
+                </button>
+              ) : null}
+            </div>
             <p className="admin-help">
               Redirect URI to add in Google Cloud: <code className="guide-copy">{redirectUri}</code>
             </p>
@@ -57,32 +100,40 @@ export default function AuthenticationSettingsPage() {
               <label className="admin-field">
                 <span>Client ID</span>
                 <input
-                  value={google.clientId}
-                  onChange={(event) => setGoogle({ ...google, clientId: event.target.value })}
+                  value={value.clientId}
+                  onChange={(event) => setField({ clientId: event.target.value })}
                   required
                   autoComplete="off"
+                  disabled={!editing}
                 />
               </label>
               <label className="admin-field">
-                <span>
-                  Client Secret {google.secretSet ? <em>(leave blank to keep)</em> : null}
-                </span>
+                <span>Client secret</span>
                 <input
                   type="password"
-                  value={google.clientSecret}
-                  onChange={(event) => setGoogle({ ...google, clientSecret: event.target.value })}
-                  required={!google.secretSet}
+                  value={value.clientSecret}
+                  onChange={(event) => setField({ clientSecret: event.target.value })}
+                  required={!google.secretSet && editing}
                   autoComplete="new-password"
+                  disabled={!editing}
+                  placeholder={google.secretSet ? "Unchanged" : undefined}
                 />
               </label>
             </div>
           </div>
 
-          <div className="admin-form-footer">
-            <Button type="submit" className="admin-btn-primary">
-              Save changes
-            </Button>
-          </div>
+          {editing ? (
+            <div className="admin-form-footer">
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                Cancel
+              </Button>
+              {dirty ? (
+                <Button type="submit" className="admin-btn-primary">
+                  Save changes
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </form>
 
         {!google.secretSet ? (
@@ -91,7 +142,7 @@ export default function AuthenticationSettingsPage() {
             <Link to="../organizations" className="admin-text-link">
               Entities
             </Link>{" "}
-            and enable Google sign-in per tenant.
+            to enable Google sign-in for each entity.
           </p>
         ) : null}
       </div>

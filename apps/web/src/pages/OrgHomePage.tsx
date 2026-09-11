@@ -653,10 +653,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
       setOptions(optionsBody.data);
       if (setupBody) {
-        const priorStepsDone = setupBody.data.steps
-          .filter((step) => step.id !== "non_admin_member")
-          .every((step) => step.complete);
-        setInviteReady(priorStepsDone);
+        setInviteReady(true);
       } else {
         setInviteReady(null);
       }
@@ -853,19 +850,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 ? "only your profile"
                 : "a limited directory view"}{" "}
           based on your access scope.
-        </div>
-      ) : null}
-
-      {canInvite && inviteReady === false ? (
-        <div className="struct-empty-panel">
-          <h3>Finish Getting Started first</h3>
-          <p>
-            Complete steps 1–3 on Admin Overview (legal entity, departments and job titles, and
-            access review) before inviting anyone.
-          </p>
-          <Link to={orgPath(orgSlug, "overview")}>
-            <Button type="button">Go to Admin Overview</Button>
-          </Link>
         </div>
       ) : null}
 

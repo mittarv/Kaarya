@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
+import { IconPencil } from "../admin/icons";
 import {
+  adminDisplayName,
+  adminLine,
   authLabelForOrg,
   initials,
   orgStatusLabel,
   schemeColor,
+  uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
 
@@ -18,6 +22,7 @@ type AuthState = {
 
 type Props = {
   org: OrgRow;
+  orgs: OrgRow[];
   modules: HrmsModule[];
   instanceGoogleConfigured: boolean;
   onClose: () => void;
@@ -27,6 +32,7 @@ type Props = {
 
 export default function EditOrganizationModal({
   org,
+  orgs,
   modules,
   instanceGoogleConfigured,
   onClose,
@@ -36,12 +42,30 @@ export default function EditOrganizationModal({
   const [auth, setAuth] = useState<AuthState>({
     passwordLoginEnabled: true,
     googleLoginEnabled: false,
-    // passwordLoginEnabled: org.passwordLoginEnabled !== false,
-    // googleLoginEnabled: Boolean(org.googleLoginEnabled),
   });
   const [name, setName] = useState(org.name);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
+  const admin = org.memberships?.[0]?.user;
+  const pendingInvite = org.invites?.[0]?.email;
+  const existingAdmins = useMemo(
+    () =>
+      uniqueEntityAdmins(orgs).filter(
+        (item) => item.id !== admin?.id && item.email !== admin?.email,
+      ),
+    [orgs, admin?.id, admin?.email],
+  );
+  const [adminMode, setAdminMode] = useState<"current" | "shared" | "dedicated">(
+    admin ? "current" : pendingInvite ? "dedicated" : "dedicated",
+  );
+  const [sharedAdminUserId, setSharedAdminUserId] = useState(existingAdmins[0]?.id ?? "");
+  const [adminForm, setAdminForm] = useState({
+    firstName: admin?.firstName ?? "",
+    lastName: admin?.lastName ?? "",
+    email: admin?.email ?? pendingInvite ?? "",
+  });
+  const [applyToAll, setApplyToAll] = useState(false);
 
   useEffect(() => {
     setName(org.name);
@@ -50,15 +74,20 @@ export default function EditOrganizationModal({
       googleLoginEnabled: false,
     });
     setEditingDetails(false);
+    setEditingAdmin(false);
+    setApplyToAll(false);
+    setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
+    setAdminForm({
+      firstName: org.memberships?.[0]?.user?.firstName ?? "",
+      lastName: org.memberships?.[0]?.user?.lastName ?? "",
+      email: org.memberships?.[0]?.user?.email ?? org.invites?.[0]?.email ?? "",
+    });
   }, [org]);
 
-  const admin = org.memberships?.[0]?.user;
-  const pendingInvite = org.invites?.[0]?.email;
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
   void enabledModules;
   const googleDisabled = true;
-  // const googleDisabled = !instanceGoogleConfigured && !org.googleConfigured;
 
   const onSave = async () => {
     setSaving(true);
@@ -75,12 +104,49 @@ export default function EditOrganizationModal({
           body: JSON.stringify({ name: trimmedName }),
         });
       }
+
+      if (editingAdmin) {
+        const payload: Record<string, unknown> = {
+          applyToAllEntities: applyToAll,
+        };
+        if (adminMode === "shared") {
+          if (!sharedAdminUserId) {
+            onError("Select an existing administrator.");
+            return;
+          }
+          payload.userId = sharedAdminUserId;
+        } else if (adminMode === "current" && admin?.id) {
+          payload.userId = admin.id;
+          payload.email = adminForm.email.trim();
+          payload.firstName = adminForm.firstName.trim();
+          payload.lastName = adminForm.lastName.trim();
+          if (!adminForm.email.trim()) {
+            onError("Administrator email is required.");
+            return;
+          }
+        } else {
+          if (!adminForm.email.trim()) {
+            onError("Administrator email is required.");
+            return;
+          }
+          payload.email = adminForm.email.trim();
+          if (adminForm.firstName.trim()) payload.firstName = adminForm.firstName.trim();
+          if (adminForm.lastName.trim()) payload.lastName = adminForm.lastName.trim();
+        }
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}/admin`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        );
+        onSaved(body.message);
+        onClose();
+        return;
+      }
+
       await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}/auth`, {
         method: "PATCH",
         body: JSON.stringify({
           passwordLoginEnabled: true,
           googleLoginEnabled: false,
-          // ...auth,
         }),
       });
       onSaved("Entity updated.");
@@ -96,7 +162,6 @@ export default function EditOrganizationModal({
     <AdminModal
       onClose={onClose}
       title={org.name}
-      // subtitle={org.subdomain}
       size="lg"
       mark={
         <div
@@ -134,16 +199,16 @@ export default function EditOrganizationModal({
             {!editingDetails ? (
               <button
                 type="button"
-                className="admin-link-btn"
+                className="admin-icon-btn"
+                aria-label="Edit entity details"
                 onClick={() => setEditingDetails(true)}
               >
-                Edit
+                <IconPencil width={15} height={15} />
               </button>
             ) : null}
           </div>
           {editingDetails ? (
             <label className="admin-field">
-              {/* <span>Organization name</span> */}
               <span>Entity name</span>
               <input
                 value={name}
@@ -159,32 +224,9 @@ export default function EditOrganizationModal({
               <dd>{authLabelForOrg({ ...org, ...auth })}</dd>
             </div>
             <div>
-              {/* <dt>Organization admin</dt> */}
-              <dt>Entity admin</dt>
-              <dd>
-                {admin ? (
-                  <>
-                    <span className="org-edit-admin-name">
-                      {admin.firstName} {admin.lastName}
-                    </span>
-                    <span className="org-edit-admin-email">{admin.email}</span>
-                  </>
-                ) : pendingInvite ? (
-                  <>
-                    <span className="org-edit-admin-name">Invite pending</span>
-                    <span className="org-edit-admin-email">{pendingInvite}</span>
-                  </>
-                ) : (
-                  "No admin yet"
-                )}
-              </dd>
+              <dt>Parent entity name</dt>
+              <dd>{org.legalName || "Not set"}</dd>
             </div>
-            {org.legalName ? (
-              <div>
-                <dt>Legal name</dt>
-                <dd>{org.legalName}</dd>
-              </div>
-            ) : null}
             {org.country ? (
               <div>
                 <dt>Country</dt>
@@ -194,29 +236,147 @@ export default function EditOrganizationModal({
           </dl>
         </section>
 
-        {/* Modules in catalog — commented, do not delete
         <section className="org-edit-section">
-          <h3 className="org-edit-section-title">Modules</h3>
-          {enabledModules.length ? (
-            <ul className="org-edit-module-list">
-              {enabledModules.map((module) => (
-                <li key={module.id} className="org-edit-module-chip">
-                  {module.name}
-                </li>
-              ))}
-            </ul>
+          <div className="org-edit-section-head">
+            <h3 className="org-edit-section-title">Administrator</h3>
+            {!editingAdmin ? (
+              <button
+                type="button"
+                className="admin-icon-btn"
+                aria-label="Edit administrator"
+                onClick={() => setEditingAdmin(true)}
+              >
+                <IconPencil width={15} height={15} />
+              </button>
+            ) : null}
+          </div>
+          {!editingAdmin ? (
+            <p className="org-edit-admin-summary">
+              {admin ? (
+                adminLine(admin)
+              ) : pendingInvite ? (
+                <>Admin invitation pending · {pendingInvite}</>
+              ) : (
+                "No administrator assigned"
+              )}
+            </p>
           ) : (
-            <p className="org-edit-empty">No modules enabled for this organization.</p>
+            <div className="org-edit-admin-form">
+              <fieldset className="admin-choice-fieldset">
+                <legend>Administrator access</legend>
+                {admin ? (
+                  <label className={`admin-choice${adminMode === "current" ? " is-on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="edit-admin-mode"
+                      checked={adminMode === "current"}
+                      onChange={() => setAdminMode("current")}
+                    />
+                    <span>
+                      <strong>Edit this administrator</strong>
+                      <small>Update the name or email of the current administrator.</small>
+                    </span>
+                  </label>
+                ) : null}
+                <label className={`admin-choice${adminMode === "shared" ? " is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="edit-admin-mode"
+                    checked={adminMode === "shared"}
+                    disabled={existingAdmins.length === 0}
+                    onChange={() => setAdminMode("shared")}
+                  />
+                  <span>
+                    <strong>Use an existing administrator</strong>
+                    <small>
+                      {existingAdmins.length
+                        ? "Override this entity so an administrator from another entity can manage it."
+                        : "Available after another entity has an administrator."}
+                    </small>
+                  </span>
+                </label>
+                <label className={`admin-choice${adminMode === "dedicated" ? " is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="edit-admin-mode"
+                    checked={adminMode === "dedicated"}
+                    onChange={() => setAdminMode("dedicated")}
+                  />
+                  <span>
+                    <strong>Invite a dedicated administrator</strong>
+                    <small>Replace the current administrator with a new invitation.</small>
+                  </span>
+                </label>
+              </fieldset>
+
+              {adminMode === "shared" ? (
+                <label className="admin-field">
+                  <span>Administrator</span>
+                  <select
+                    value={sharedAdminUserId}
+                    onChange={(event) => setSharedAdminUserId(event.target.value)}
+                    required
+                  >
+                    {existingAdmins.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {adminDisplayName(item)} · {item.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <div className="admin-field-grid">
+                  <label className="admin-field">
+                    <span>First name</span>
+                    <input
+                      value={adminForm.firstName}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, firstName: event.target.value })
+                      }
+                      disabled={adminMode === "dedicated" && !admin}
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Last name</span>
+                    <input
+                      value={adminForm.lastName}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, lastName: event.target.value })
+                      }
+                      disabled={adminMode === "dedicated" && !admin}
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Email</span>
+                    <input
+                      type="email"
+                      value={adminForm.email}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, email: event.target.value })
+                      }
+                      required
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label className="admin-check">
+                <input
+                  type="checkbox"
+                  checked={applyToAll}
+                  onChange={(event) => setApplyToAll(event.target.checked)}
+                />
+                <span>Apply this administrator to all entities</span>
+              </label>
+            </div>
           )}
         </section>
-        */}
 
         <section className="org-edit-section">
           <h3 className="org-edit-section-title">Sign-in methods</h3>
           <p className="org-edit-section-hint">
-            {/* Choose how admins and employees sign in. Instance superadmin always uses email and
-            password. */}
-            Email and password is required. Organization Superadmin always uses email and password.
+            Email and password sign-in is required. Organization superadmins always use email and
+            password.
           </p>
 
           <div className="auth-toggle-cards">
@@ -225,7 +385,7 @@ export default function EditOrganizationModal({
               <span className="auth-toggle-card-copy">
                 <strong>Email and password</strong>
                 <small>
-                  People set a password from their invite email. This method is required.
+                  People set a password from their invitation email. This method is required.
                 </small>
               </span>
             </label>
@@ -242,17 +402,6 @@ export default function EditOrganizationModal({
               </span>
             </label>
           </div>
-
-          {/*
-          {googleDisabled ? (
-            <p className="org-edit-note">
-              <Link to="../authentication" className="admin-text-link">
-                Set up Google OAuth
-              </Link>{" "}
-              on this instance before enabling Google for organizations.
-            </p>
-          ) : null}
-          */}
         </section>
       </div>
     </AdminModal>

@@ -54,10 +54,7 @@ export const evaluateEntitySetup = (input: {
   const missing: string[] = [];
 
   if (!input.companyName?.trim()) {
-    missing.push("Company name");
-  }
-  if (!input.logoUrl?.trim()) {
-    missing.push("Company logo");
+    missing.push("Parent entity name");
   }
 
   const registered = input.registeredOffice;
@@ -99,13 +96,14 @@ const departmentStepCopy = (signals: { departmentCount: number; jobRoleCount: nu
   if (signals.departmentCount === 0) {
     return {
       title: "Create departments",
-      description: "Add at least one department under Structure.",
+      description:
+        "Add at least one department under Structure. This step can be completed at any time.",
     };
   }
   if (signals.jobRoleCount === 0) {
     return {
       title: "Create job titles",
-      description: "Add at least one job title. Invites need a job title to assign.",
+      description: "Add at least one job title. Employee invites require a job title.",
     };
   }
   return {
@@ -208,9 +206,9 @@ export const buildOrgSetupProgress = (signals: {
     {
       id: "entity_registered_office",
       order: 1,
-      title: "Complete the legal entity",
+      title: "Complete entity details",
       description:
-        "Confirm the default company and fill registered office (country and address). Payroll and contracts attach here.",
+        "Confirm the parent entity name and registered office (country and address). Payroll and contracts attach here.",
       complete: signals.entityComplete,
       href: "/app/company",
       missingFields: signals.entityComplete ? undefined : signals.entityMissingFields,
@@ -226,7 +224,8 @@ export const buildOrgSetupProgress = (signals: {
       id: "access_reviewed",
       order: 3,
       title: "Review job title access",
-      description: "Configure View and Edit permissions for each job title you added in Structure.",
+      description:
+        "Configure View and Edit permissions for each job title. You can do this independently of other steps.",
       complete: signals.accessReviewed,
       href: "/app/access",
     },
@@ -235,7 +234,7 @@ export const buildOrgSetupProgress = (signals: {
       order: 4,
       title: "Invite your first team member",
       description:
-        "Send an invite with a job role. What they can open comes from that role's access.",
+        "Send an invite with a job title. Access is determined by that title. Departments and job titles are required to send the invite.",
       complete: signals.nonAdminOnboarded,
       href: "/app/people",
     },
@@ -245,7 +244,7 @@ export const buildOrgSetupProgress = (signals: {
   const nextRaw = rawSteps.find((step) => !step.complete) ?? null;
   const steps: SetupProgressStep[] = rawSteps.map((step) => ({
     ...step,
-    locked: !step.complete && step.id !== nextRaw?.id,
+    locked: false,
   }));
   const nextStep = nextRaw ? (steps.find((step) => step.id === nextRaw.id) ?? null) : null;
 
@@ -296,25 +295,9 @@ export const setupPriorInviteStepsComplete = (signals: {
   departmentCount: number;
   jobRoleCount: number;
   accessReviewed: boolean;
-}) => {
-  if (!signals.onboardingComplete) {
-    return false;
-  }
-  return (
-    signals.entityComplete &&
-    signals.departmentCount > 0 &&
-    signals.jobRoleCount > 0 &&
-    signals.accessReviewed
-  );
-};
+}) => Boolean(signals.onboardingComplete);
 
 export const markOrgAccessReviewed = async (organizationId: string) => {
-  const signals = await loadOrgSetupSignals(organizationId);
-  if (!signals.entityComplete || signals.departmentCount === 0 || signals.jobRoleCount === 0) {
-    throw new Error(
-      "Complete the legal entity, create a department, and create at least one job title before reviewing access.",
-    );
-  }
   await prisma.organization.update({
     where: { id: organizationId },
     data: { setupAccessReviewedAt: new Date() },

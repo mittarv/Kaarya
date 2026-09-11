@@ -28,19 +28,11 @@ import {
   DEACTIVATED_EMPLOYMENT_STATUS,
   loadOffboardCheck,
 } from "../../lib/employee-offboard.js";
-import {
-  assignableRoleSlugs,
-  DEFAULT_ACCESS_ROLE_SLUG,
-  PROTECTED_ROLE_SLUG,
-} from "../../lib/permissions.js";
+import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
 import {
   DOCUMENT_VERIFICATION_STATUSES,
   EMPLOYEE_DOCUMENT_TYPES,
 } from "../../lib/employee-documents.js";
-import {
-  loadOrgSetupSignals,
-  setupPriorInviteStepsComplete,
-} from "../../lib/org-setup-progress.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -301,11 +293,7 @@ employeesRouter.get(
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
     const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
-    const setupSignals = await loadOrgSetupSignals(req.organizationId!);
-    const hideOrgAdminUntilSetup = !setupPriorInviteStepsComplete(setupSignals);
-    const orgAdminExclusion: Prisma.MembershipWhereInput = hideOrgAdminUntilSetup
-      ? { roleSlug: { not: PROTECTED_ROLE_SLUG } }
-      : {};
+    const orgAdminExclusion: Prisma.MembershipWhereInput = {};
 
     const where: Prisma.MembershipWhereInput = scopeFilter
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
@@ -534,15 +522,6 @@ employeesRouter.post(
         success: false,
         message:
           "Email, first name, last name, employee ID, department, and job title are required.",
-      });
-      return;
-    }
-
-    const setupSignals = await loadOrgSetupSignals(req.organizationId!);
-    if (!setupPriorInviteStepsComplete(setupSignals)) {
-      res.status(403).json({
-        success: false,
-        message: "Finish Getting Started on Admin Overview (steps 1–3) before inviting people.",
       });
       return;
     }

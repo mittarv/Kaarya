@@ -34,10 +34,10 @@ export default function OrgSetupChecklist({
       <div className="setup-checklist-head">
         <div>
           <p className="eyebrow">Getting started</p>
-          <h2>{compact ? "Setup steps" : "Finish setting up your organization"}</h2>
+          <h2>{compact ? "Setup steps" : "Complete organization setup"}</h2>
           {!compact ? (
             <p className="hint">
-              Complete each step in order. When a step is done, it disappears from the checklist.
+              Each step can be completed independently. Completed steps are removed from this list.
             </p>
           ) : null}
         </div>
@@ -62,14 +62,14 @@ export default function OrgSetupChecklist({
                 <strong>{step.title}</strong>
                 {entityMissing ? (
                   <Callout
-                    title="Complete company details"
+                    title="Complete entity details"
                     items={step.missingFields}
                     action={{
                       label: "Enter them on Company",
                       to: route(`${step.href}?setup=entity`),
                     }}
                   >
-                    A few required company fields are still empty.
+                    A few required entity fields are still empty.
                   </Callout>
                 ) : !compact && !step.complete ? (
                   <p>{step.description}</p>
@@ -95,7 +95,7 @@ export default function OrgSetupChecklist({
                   </div>
                 ) : null}
                 {step.locked ? (
-                  <p className="setup-checklist-locked-hint">Complete the previous step first.</p>
+                  <p className="setup-checklist-locked-hint">This step is currently unavailable.</p>
                 ) : null}
               </div>
             </li>

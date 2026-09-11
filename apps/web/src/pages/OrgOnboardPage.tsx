@@ -102,7 +102,7 @@ export default function OrgOnboardPage() {
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {
-      showError("Legal name is required.");
+      showError("Parent entity name is required.");
       return;
     }
     if (isIndiaCountry(form.country) && !form.cin.trim()) {
@@ -115,10 +115,6 @@ export default function OrgOnboardPage() {
     }
     if (!form.addressLine1.trim()) {
       showError("Address is required.");
-      return;
-    }
-    if (!form.logoUrl && !form.logoFile) {
-      showError("Organization logo is required.");
       return;
     }
     setSaving(true);
@@ -174,11 +170,13 @@ export default function OrgOnboardPage() {
       <main className="app-main">
         <header className="app-hero">
           <p className="eyebrow">Company details</p>
-          <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
+          <h1>
+            Complete entity details for {workspace?.organization.name || "your organization"}.
+          </h1>
           <p className="lede">
-            Legal name and organization logo are required before you can open the dashboard
+            Parent entity name is required before you can open the dashboard
             {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
-            Other details are saved and restored if you leave and come back.
+            A logo is optional. Other details are saved and restored if you leave and come back.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
@@ -189,9 +187,7 @@ export default function OrgOnboardPage() {
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
             onError={showError}
-            required={
-              isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
-            }
+            required={isIndiaCountry(form.country) ? ["cin", "legalName"] : ["legalName"]}
           />
           <div className="hero-actions">
             <Button type="submit" disabled={saving} className="btn-sm">

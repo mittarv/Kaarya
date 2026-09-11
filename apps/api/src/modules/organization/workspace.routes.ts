@@ -899,8 +899,8 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
       success: false,
       code: "legal_name_required",
       message: parsed.data.onboardingComplete
-        ? "Legal name is required to complete company details."
-        : "Legal name is required.",
+        ? "Parent entity name is required to complete company details."
+        : "Parent entity name is required.",
     });
     return;
   }
@@ -915,15 +915,6 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
     });
     return;
   }
-  if (parsed.data.onboardingComplete && !existing.logoUrl?.trim()) {
-    res.status(400).json({
-      success: false,
-      code: "logo_required",
-      message: "Organization logo is required to complete company details.",
-    });
-    return;
-  }
-
   const { onboardingComplete, ...profile } = parsed.data;
   const organization = await prisma.organization.update({
     where: { id: req.organizationId },

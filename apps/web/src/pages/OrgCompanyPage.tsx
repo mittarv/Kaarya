@@ -123,9 +123,6 @@ const validateClient = (form: EntityForm, countries: CountryOption[]) => {
   if (!form.name.trim()) {
     fields.name = "Company name is required.";
   }
-  if (!form.logoFile && (form.removeLogo || !form.logoUrl)) {
-    fields.logo = "Company logo is required.";
-  }
   const check = (prefix: string, value: AddressForm) => {
     const payload = payloadAddress(value, countries);
     if (!payload) {
@@ -374,15 +371,11 @@ export default function OrgCompanyPage({
       return;
     }
     if (!orgForm.legalName.trim()) {
-      showError("Legal name is required.");
+      showError("Parent entity name is required.");
       return;
     }
     if (isIndiaCountry(orgForm.country) && !orgForm.cin.trim()) {
       showError("CIN is required for Indian organizations.");
-      return;
-    }
-    if (!orgForm.logoUrl && !orgForm.logoFile) {
-      showError("Organization logo is required.");
       return;
     }
     const nextFields = validateClient(
@@ -571,9 +564,7 @@ export default function OrgCompanyPage({
       <div className="god-section-head company-profile-head">
         <div>
           <h2>Organization profile</h2>
-          <p className="hint">
-            Legal name, contact, location, and entity addresses for this organization.
-          </p>
+          <p className="hint">Parent entity name, contact, location, and entity addresses.</p>
         </div>
         {canEdit && readOnly && form ? (
           <Button type="button" onClick={startEdit}>
@@ -659,11 +650,7 @@ export default function OrgCompanyPage({
               readOnly={readOnly}
               onChange={setOrgForm}
               onError={showError}
-              required={
-                isIndiaCountry(orgForm.country)
-                  ? ["cin", "legalName", "logo"]
-                  : ["legalName", "logo"]
-              }
+              required={isIndiaCountry(orgForm.country) ? ["cin", "legalName"] : ["legalName"]}
               detailsExtra={
                 <label>
                   Parent company
