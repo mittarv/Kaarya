@@ -454,8 +454,6 @@ model Company {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
-  departments  Department[]
-  holidayCalendars HolidayCalendar[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 

@@ -26,32 +26,3 @@ export const directoryOrderBy = (
   }
   return [{ user: { firstName: sortOrder } }, { user: { lastName: sortOrder } }];
 };
-
-/**
- * Apply `?companyId=` to a directory membership filter.
- *
- * Company is scoped through `Department.companyId` (Membership has no company column).
- * If `where` already carries an ENTITY company scope that disagrees with the requested
- * company, the result set is forced empty instead of widening access.
- */
-export const applyCompanyDirectoryFilter = (
-  where: Prisma.MembershipWhereInput,
-  companyId: string,
-): void => {
-  if (!companyId) {
-    return;
-  }
-  const existingDept = where.department;
-  const scopedCompanyId =
-    existingDept &&
-    typeof existingDept === "object" &&
-    "companyId" in existingDept &&
-    typeof (existingDept as { companyId?: unknown }).companyId === "string"
-      ? (existingDept as { companyId: string }).companyId
-      : null;
-  if (scopedCompanyId && scopedCompanyId !== companyId) {
-    where.id = { in: [] };
-    return;
-  }
-  where.department = { is: { companyId } };
-};
