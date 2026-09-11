@@ -6475,14 +6475,15 @@ form .hero-actions {
 }
 
 .employee-types-pane {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
 .employee-types-pane .struct-pane-head {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem 1rem;
 }
@@ -6495,17 +6496,23 @@ form .hero-actions {
   margin: 0;
 }
 
-.employee-types-pane .struct-pane-head .btn {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
+.employee-types-pane .employee-types-toolbar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-.employee-types-pane .people-directory-toolbar {
+.employee-types-pane .employee-types-toolbar .people-directory-toolbar {
   display: block;
   margin: 0;
   grid-column: 1;
-  grid-row: 2;
+}
+
+.employee-types-pane .employee-types-toolbar .btn {
+  grid-column: 2;
+  justify-self: end;
 }
 
 .employee-types-pane .people-directory-toolbar input {
@@ -6514,6 +6521,7 @@ form .hero-actions {
   box-sizing: border-box;
 }
 
+.employee-types-pane .struct-empty-panel,
 .employee-types-pane .struct-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
