@@ -41,6 +41,13 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "apikey",
   "databaseurl",
   "cookie",
+  "governmentid",
+  "bankaccountnumber",
+  "bankcode",
+  "taxidentifier",
+  "uan",
+  "pfnumber",
+  "esicnumber",
 ]);
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;
@@ -114,6 +121,9 @@ export const humanAuditDescription = (input: {
     audit_log: "activity log",
     membership: "employee",
     invite: "invite",
+    employee_profile: "profile",
+    employee_field: "sensitive field",
+    employee_document: "document",
   };
   const actionLabels: Record<string, string> = {
     CREATE: "Created",
@@ -170,6 +180,8 @@ const featureForEntity = (entityType: string) => {
     case "membership":
     case "invite":
       return "employee_records";
+    case "employee_profile":
+      return "my_profile";
     default:
       return "general";
   }

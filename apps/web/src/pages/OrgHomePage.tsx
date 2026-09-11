@@ -144,11 +144,6 @@ export default function OrgHomePage() {
   const userSlug = orgSlugFromUser(user);
   const navTo = (path: string) => orgPath(slug, path);
 
-  const closeProfileModal = () => {
-    setProfileDirty(false);
-    navigate(navTo(""));
-  };
-
   if (userSlug && slug && userSlug !== slug) {
     return <Navigate to={orgPath(userSlug, rest)} replace />;
   }
@@ -217,7 +212,6 @@ export default function OrgHomePage() {
   ].filter(
     (item, index, all) =>
       item.id !== "tools_config" &&
-      item.id !== "my_profile" &&
       !item.to.endsWith("/tools") &&
       all.findIndex((row) => row.to === item.to) === index,
   );
@@ -249,18 +243,13 @@ export default function OrgHomePage() {
       profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
-      {section === "home" || section === "profile" ? (
-        <OrgMySpacePage workspace={workspace} />
-      ) : null}
+      {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "profile" ? (
-        <div className="profile-route-modal" role="presentation">
-          <OrgProfilePage
-            roleName={workspace.access?.roleDetail.name || workspace.role}
-            onUserNameChange={setDisplayName}
-            onDirtyChange={setProfileDirty}
-            onClose={closeProfileModal}
-          />
-        </div>
+        <OrgProfilePage
+          roleName={workspace.access?.roleDetail.name || workspace.role}
+          onUserNameChange={setDisplayName}
+          onDirtyChange={setProfileDirty}
+        />
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}

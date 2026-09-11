@@ -19,6 +19,11 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
 import SettingsFold from "../ui/SettingsFold";
+import {
+  BANK_ACCOUNT_TYPE_OPTIONS,
+  IDENTITY_DOCUMENT_OPTIONS,
+  VERIFICATION_STATUS_OPTIONS,
+} from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 
 type Props = {
@@ -143,7 +148,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
           joinedOn: toDateOnly(form.joinedOn),
+          confirmedOn: toDateOnly(form.confirmedOn),
           workLocation: form.workLocation || null,
+          preferredName: form.preferredName || null,
+          alternatePhone: fieldValue("alternatePhone", "profile.alternatePhone"),
           dateOfBirth: toDateOnly(fieldValue("dateOfBirth", "profile.dateOfBirth")),
           gender: form.gender || null,
           nationality: form.nationality || null,
@@ -162,9 +170,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           state: fieldValue("state", "profile.state"),
           postalCode: fieldValue("postalCode", "profile.postalCode"),
           country: form.country || null,
+          identityDocumentType: form.identityDocumentType || null,
+          identityIssuingCountry: form.identityIssuingCountry || null,
+          identityExpiresOn: toDateOnly(form.identityExpiresOn),
+          identityVerificationStatus: form.identityVerificationStatus || null,
+          bankAccountHolderName: form.bankAccountHolderName || null,
+          bankName: form.bankName || null,
+          bankCode: fieldValue("bankCode", "profile.bankCode"),
+          bankBranch: form.bankBranch || null,
+          bankAccountType: form.bankAccountType || null,
+          bankVerificationStatus: form.bankVerificationStatus || null,
           bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
           governmentId: fieldValue("governmentId", "profile.governmentId"),
           taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
+          uan: fieldValue("uan", "profile.uan"),
+          pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
+          esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
           customFields: Object.fromEntries(
             Object.entries(form)
               .filter(([key]) => key.startsWith("custom:"))
@@ -315,6 +336,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               />
             </label>
           </div>
+          <label>
+            Preferred name
+            <input
+              value={form.preferredName}
+              onChange={(e) => set("preferredName", e.target.value)}
+              disabled={locked}
+            />
+          </label>
           <div className="grid-2">
             <label>
               <FieldLabel required={editing}>Employee ID</FieldLabel>
@@ -423,7 +452,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     />
                   )}
                 </SensitiveField>
-                <div />
+                <SensitiveField
+                  fieldKey="profile.alternatePhone"
+                  label="Alternate phone"
+                  value={form.alternatePhone}
+                  masked={fieldIsMasked(masked, "profile.alternatePhone")}
+                  userId={person.id}
+                  canReveal={canReveal}
+                  disabled={locked}
+                  onRevealed={(value) => {
+                    markRevealed("profile.alternatePhone");
+                    set("alternatePhone", value);
+                  }}
+                >
+                  {(current, editable) => (
+                    <input
+                      value={current}
+                      onChange={(e) => set("alternatePhone", e.target.value)}
+                      disabled={!editable}
+                    />
+                  )}
+                </SensitiveField>
               </div>
               <div className="grid-2">
                 <SensitiveField
@@ -526,6 +575,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     type="date"
                     value={form.joinedOn}
                     onChange={(e) => set("joinedOn", e.target.value)}
+                    disabled={locked}
+                  />
+                </label>
+                <label>
+                  Confirmation date
+                  <input
+                    type="date"
+                    value={form.confirmedOn}
+                    onChange={(e) => set("confirmedOn", e.target.value)}
                     disabled={locked}
                   />
                 </label>
@@ -710,32 +768,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   disabled={locked}
                 />
               </label>
-              <SettingsFold title="Financial & identity" openWhen={editing} nested>
+              <SettingsFold title="Identity details" openWhen={editing} nested>
                 <div className="grid-2">
-                  <SensitiveField
-                    fieldKey="profile.bankAccountNumber"
-                    label="Bank account number"
-                    value={form.bankAccountNumber}
-                    masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.bankAccountNumber");
-                      set("bankAccountNumber", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("bankAccountNumber", e.target.value)}
-                        disabled={!editable}
-                      />
-                    )}
-                  </SensitiveField>
+                  <label>
+                    Document type
+                    <Select
+                      value={form.identityDocumentType}
+                      onChange={(next) => set("identityDocumentType", next)}
+                      disabled={locked}
+                      options={IDENTITY_DOCUMENT_OPTIONS}
+                    />
+                  </label>
                   <SensitiveField
                     fieldKey="profile.governmentId"
-                    label="Government ID"
+                    label="Document number"
                     value={form.governmentId}
                     masked={fieldIsMasked(masked, "profile.governmentId")}
                     userId={person.id}
@@ -756,9 +802,131 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   </SensitiveField>
                 </div>
                 <div className="grid-2">
+                  <label>
+                    Issuing country
+                    <CountrySelect
+                      value={form.identityIssuingCountry}
+                      onChange={(next) => set("identityIssuingCountry", next)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    Expiry date
+                    <input
+                      type="date"
+                      value={form.identityExpiresOn}
+                      onChange={(e) => set("identityExpiresOn", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Verification status
+                  <Select
+                    value={form.identityVerificationStatus}
+                    onChange={(next) => set("identityVerificationStatus", next)}
+                    disabled={locked}
+                    options={VERIFICATION_STATUS_OPTIONS}
+                  />
+                </label>
+              </SettingsFold>
+              <SettingsFold title="Bank details" openWhen={editing} nested>
+                <div className="grid-2">
+                  <label>
+                    Account holder name
+                    <input
+                      value={form.bankAccountHolderName}
+                      onChange={(e) => set("bankAccountHolderName", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    Bank name
+                    <input
+                      value={form.bankName}
+                      onChange={(e) => set("bankName", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                </div>
+                <div className="grid-2">
+                  <SensitiveField
+                    fieldKey="profile.bankAccountNumber"
+                    label="Account number"
+                    value={form.bankAccountNumber}
+                    masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.bankAccountNumber");
+                      set("bankAccountNumber", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("bankAccountNumber", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
+                  <SensitiveField
+                    fieldKey="profile.bankCode"
+                    label="IFSC / bank code"
+                    value={form.bankCode}
+                    masked={fieldIsMasked(masked, "profile.bankCode")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.bankCode");
+                      set("bankCode", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("bankCode", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
+                </div>
+                <div className="grid-2">
+                  <label>
+                    Branch
+                    <input
+                      value={form.bankBranch}
+                      onChange={(e) => set("bankBranch", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    Account type
+                    <Select
+                      value={form.bankAccountType}
+                      onChange={(next) => set("bankAccountType", next)}
+                      disabled={locked}
+                      options={BANK_ACCOUNT_TYPE_OPTIONS}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Verification status
+                  <Select
+                    value={form.bankVerificationStatus}
+                    onChange={(next) => set("bankVerificationStatus", next)}
+                    disabled={locked}
+                    options={VERIFICATION_STATUS_OPTIONS}
+                  />
+                </label>
+              </SettingsFold>
+              <SettingsFold title="Statutory details" openWhen={editing} nested>
+                <div className="grid-2">
                   <SensitiveField
                     fieldKey="profile.taxIdentifier"
-                    label="Tax identifier"
+                    label="PAN / tax identifier"
                     value={form.taxIdentifier}
                     masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                     userId={person.id}
@@ -777,12 +945,76 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       />
                     )}
                   </SensitiveField>
+                  <SensitiveField
+                    fieldKey="profile.uan"
+                    label="UAN"
+                    value={form.uan}
+                    masked={fieldIsMasked(masked, "profile.uan")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.uan");
+                      set("uan", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("uan", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
                 </div>
-                {sensitivityPolicies.some((row) => row.custom) ? (
+                <div className="grid-2">
+                  <SensitiveField
+                    fieldKey="profile.pfNumber"
+                    label="PF number"
+                    value={form.pfNumber}
+                    masked={fieldIsMasked(masked, "profile.pfNumber")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.pfNumber");
+                      set("pfNumber", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("pfNumber", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
+                  <SensitiveField
+                    fieldKey="profile.esicNumber"
+                    label="ESIC number"
+                    value={form.esicNumber}
+                    masked={fieldIsMasked(masked, "profile.esicNumber")}
+                    userId={person.id}
+                    canReveal={canReveal}
+                    disabled={locked}
+                    onRevealed={(value) => {
+                      markRevealed("profile.esicNumber");
+                      set("esicNumber", value);
+                    }}
+                  >
+                    {(current, editable) => (
+                      <input
+                        value={current}
+                        onChange={(e) => set("esicNumber", e.target.value)}
+                        disabled={!editable}
+                      />
+                    )}
+                  </SensitiveField>
+                </div>
+              </SettingsFold>
+              {sensitivityPolicies.some((row) => row.custom) ? (
+                <SettingsFold title="Custom fields" openWhen={editing} nested>
                   <div className="employee-custom-fields">
-                    <div className="god-section-head">
-                      <h3>Custom fields</h3>
-                    </div>
                     <div className="grid-2">
                       {sensitivityPolicies
                         .filter((row) => row.custom)
@@ -816,8 +1048,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         })}
                     </div>
                   </div>
-                ) : null}
-              </SettingsFold>
+                </SettingsFold>
+              ) : null}
               <SettingsFold title="Address" openWhen={editing} nested>
                 <SensitiveField
                   fieldKey="profile.addressLine1"
@@ -965,7 +1197,10 @@ function formFrom(person: PersonRecord): Record<string, string> {
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",
     joinedOn: dateInputValue(person.joinedOn),
+    confirmedOn: dateInputValue(person.confirmedOn),
     workLocation: blank(person.workLocation),
+    preferredName: blank(person.profile.preferredName),
+    alternatePhone: blank(person.profile.alternatePhone),
     dateOfBirth: looksMasked(person.profile.dateOfBirth)
       ? blank(person.profile.dateOfBirth)
       : dateInputValue(person.profile.dateOfBirth),
@@ -983,9 +1218,22 @@ function formFrom(person: PersonRecord): Record<string, string> {
     state: blank(person.profile.state),
     postalCode: blank(person.profile.postalCode),
     country: blank(person.profile.country),
+    identityDocumentType: blank(person.profile.identityDocumentType),
+    identityIssuingCountry: blank(person.profile.identityIssuingCountry),
+    identityExpiresOn: dateInputValue(person.profile.identityExpiresOn),
+    identityVerificationStatus: blank(person.profile.identityVerificationStatus),
+    bankAccountHolderName: blank(person.profile.bankAccountHolderName),
+    bankName: blank(person.profile.bankName),
+    bankCode: blank(person.profile.bankCode),
+    bankBranch: blank(person.profile.bankBranch),
+    bankAccountType: blank(person.profile.bankAccountType),
+    bankVerificationStatus: blank(person.profile.bankVerificationStatus),
     bankAccountNumber: blank(person.profile.bankAccountNumber),
     governmentId: blank(person.profile.governmentId),
     taxIdentifier: blank(person.profile.taxIdentifier),
+    uan: blank(person.profile.uan),
+    pfNumber: blank(person.profile.pfNumber),
+    esicNumber: blank(person.profile.esicNumber),
     ...Object.fromEntries(
       Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
     ),

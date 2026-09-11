@@ -94,8 +94,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_profile",
     moduleId: "my_space",
-    name: "Profile settings",
-    description: "View and edit your own profile and photo.",
+    name: "Profile",
+    description: "View and update your own employment and personal profile.",
     locked: true,
     route: "/app/profile",
     productModuleId: null,
@@ -215,7 +215,20 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
 
 export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   { id: "space.view", featureId: "my_space_home", name: "View", action: "view", locked: true },
-  { id: "profile.edit", featureId: "my_profile", name: "Edit", action: "edit", locked: true },
+  {
+    id: "profile.edit",
+    featureId: "my_profile",
+    name: "Edit personal details",
+    action: "edit",
+    locked: true,
+  },
+  {
+    id: "profile.documents_manage",
+    featureId: "my_profile",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
     id: "people.invite",
@@ -568,7 +581,7 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home" && feature.id !== "my_profile")
+      .filter((feature) => feature.id !== "my_space_home")
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {

@@ -86,6 +86,10 @@ router.post(
       res.status(400).json({ success: false, message: meta.message });
       return;
     }
+    const expiresOn =
+      upload.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
+        ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
+        : null;
     try {
       const row = await saveEmployeeDocument({
         organizationId: req.organizationId!,
@@ -96,6 +100,8 @@ router.post(
         fileName: upload.fileName,
         mimeType: upload.mime,
         buffer: upload.buffer,
+        expiresOn,
+        verificationStatus: upload.verificationStatus,
       });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -168,12 +174,14 @@ router.get(
         fileName: row.fileName,
       },
     });
+    const inline =
+      String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
     const ext = path.extname(row.fileName) || "";
     res.setHeader("Content-Type", row.mimeType);
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
+      `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
     res.send(buffer);
   },

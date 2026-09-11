@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Settings,
   Shield,
+  UserRound,
   Users,
   X,
   type LucideIcon,
@@ -36,7 +37,7 @@ const SHORT_NAMES: Record<string, string> = {
   audit_trail: "Audit",
   org_settings: "Settings",
   admin_overview: "Overview",
-  my_profile: "Profile settings",
+  my_profile: "Profile",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -51,6 +52,7 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   audit_trail: Fingerprint,
   org_settings: Settings,
   admin_overview: Gauge,
+  my_profile: UserRound,
 };
 
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
@@ -114,7 +116,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const shortcuts =
     access?.navigation.flatMap((item) =>
       item.id === "my_space"
-        ? (item.children ?? []).filter((child) => child.id !== "my_profile")
+        ? (item.children ?? [])
         : item.children?.length
           ? item.children
           : [{ id: item.id, name: item.name, to: item.to }],
@@ -162,7 +164,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <Callout
           title="Complete your profile"
           action={{
-            label: "Open Profile settings",
+            label: "Open Profile",
             to: rewriteNavRoute(slug, "/app/profile"),
           }}
         >
