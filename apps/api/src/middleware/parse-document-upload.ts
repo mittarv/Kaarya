@@ -50,10 +50,8 @@ export const parseDocumentUpload = (
     limits: { files: 1, fileSize: maxDocumentBytes },
   });
 
-  let upload: Omit<
-    DocumentUpload,
-    "documentType" | "title" | "expiresOn" | "verificationStatus"
-  > | undefined;
+  let upload:
+    Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus"> | undefined;
   const fields: Record<string, string> = {};
   let rejected = false;
   let tooLarge = false;

@@ -87,8 +87,7 @@ function ReadField({
   alert?: boolean;
   children?: ReactNode;
 }) {
-  const empty =
-    alert ?? (!children && (!value || value === EMPTY_VALUE));
+  const empty = alert ?? (!children && (!value || value === EMPTY_VALUE));
   return (
     <div className={`profile-read-field${empty ? " is-empty" : ""}${wide ? " is-wide" : ""}`}>
       <span className="profile-read-label">
@@ -410,7 +409,13 @@ export default function OrgProfilePage({
     if (editingSection === section) {
       return (
         <div className="profile-fold-edit-actions">
-          <Button type="button" variant="ghost" className="profile-fold-action" onClick={discardEdits} disabled={saving}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="profile-fold-action"
+            onClick={discardEdits}
+            disabled={saving}
+          >
             Cancel
           </Button>
           <Button type="submit" className="profile-fold-action" disabled={saving}>
@@ -467,8 +472,7 @@ export default function OrgProfilePage({
           <h1>Profile</h1>
         </div>
         <p className="lede">
-          Your employment record. Job and identity details are maintained in People &amp;
-          Structure.
+          Your employment record. Job and identity details are maintained in People &amp; Structure.
         </p>
       </header>
 
@@ -837,7 +841,10 @@ export default function OrgProfilePage({
                   fieldKey="profile.governmentId"
                   label="Document number"
                   value={form.governmentId || ""}
-                  masked={fieldIsMasked(masked, "profile.governmentId") && !revealedFields.has("profile.governmentId")}
+                  masked={
+                    fieldIsMasked(masked, "profile.governmentId") &&
+                    !revealedFields.has("profile.governmentId")
+                  }
                   userId={meta.id}
                   canReveal={canReveal}
                   revealPath={revealPath}
@@ -967,7 +974,10 @@ export default function OrgProfilePage({
                   fieldKey="profile.bankCode"
                   label="IFSC / bank code"
                   value={form.bankCode || ""}
-                  masked={fieldIsMasked(masked, "profile.bankCode") && !revealedFields.has("profile.bankCode")}
+                  masked={
+                    fieldIsMasked(masked, "profile.bankCode") &&
+                    !revealedFields.has("profile.bankCode")
+                  }
                   userId={meta.id}
                   canReveal={canReveal}
                   revealPath={revealPath}
@@ -1005,7 +1015,10 @@ export default function OrgProfilePage({
               </div>
               <ReadField
                 label="Verification status"
-                value={optionLabel(meta.profile.bankVerificationStatus, VERIFICATION_STATUS_OPTIONS)}
+                value={optionLabel(
+                  meta.profile.bankVerificationStatus,
+                  VERIFICATION_STATUS_OPTIONS,
+                )}
               />
             </div>
           ) : (
@@ -1032,7 +1045,10 @@ export default function OrgProfilePage({
               />
               <ReadField
                 label="Verification status"
-                value={optionLabel(meta.profile.bankVerificationStatus, VERIFICATION_STATUS_OPTIONS)}
+                value={optionLabel(
+                  meta.profile.bankVerificationStatus,
+                  VERIFICATION_STATUS_OPTIONS,
+                )}
               />
             </div>
           )}
@@ -1086,7 +1102,9 @@ export default function OrgProfilePage({
                   fieldKey="profile.uan"
                   label="UAN"
                   value={form.uan || ""}
-                  masked={fieldIsMasked(masked, "profile.uan") && !revealedFields.has("profile.uan")}
+                  masked={
+                    fieldIsMasked(masked, "profile.uan") && !revealedFields.has("profile.uan")
+                  }
                   userId={meta.id}
                   canReveal={canReveal}
                   revealPath={revealPath}
@@ -1110,7 +1128,10 @@ export default function OrgProfilePage({
                   fieldKey="profile.pfNumber"
                   label="PF number"
                   value={form.pfNumber || ""}
-                  masked={fieldIsMasked(masked, "profile.pfNumber") && !revealedFields.has("profile.pfNumber")}
+                  masked={
+                    fieldIsMasked(masked, "profile.pfNumber") &&
+                    !revealedFields.has("profile.pfNumber")
+                  }
                   userId={meta.id}
                   canReveal={canReveal}
                   revealPath={revealPath}
@@ -1132,7 +1153,10 @@ export default function OrgProfilePage({
                   fieldKey="profile.esicNumber"
                   label="ESIC number"
                   value={form.esicNumber || ""}
-                  masked={fieldIsMasked(masked, "profile.esicNumber") && !revealedFields.has("profile.esicNumber")}
+                  masked={
+                    fieldIsMasked(masked, "profile.esicNumber") &&
+                    !revealedFields.has("profile.esicNumber")
+                  }
                   userId={meta.id}
                   canReveal={canReveal}
                   revealPath={revealPath}
