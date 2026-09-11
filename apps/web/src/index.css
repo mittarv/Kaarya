@@ -5886,6 +5886,25 @@ form .hero-actions {
   padding-left: 1.1rem;
 }
 
+.policy-holiday-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+@media (max-width: 900px) {
+  .policy-holiday-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .policy-holiday-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
 .policy-form-modal {
   width: min(34rem, calc(100vw - 2rem));
 }

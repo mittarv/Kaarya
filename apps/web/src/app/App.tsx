@@ -89,7 +89,7 @@ function RootRoute() {
     return <LoginPage />;
   }
   if (user.isPlatformSuperadmin) {
-    return <Navigate to={godPath("platform/general")} replace />;
+    return <Navigate to={godPath("platform/overview")} replace />;
   }
   return <Navigate to={homePath(user)} replace />;
 }
@@ -197,9 +197,12 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
       />
     );
   }
-  if (decision === "login" || decision === "god") {
+  if (decision === "login") {
     const to = orgSlug ? `/login?org=${encodeURIComponent(orgSlug)}` : "/login";
     return <Navigate to={to} replace />;
+  }
+  if (decision === "god") {
+    return <Navigate to={godPath("platform/overview")} replace />;
   }
   return children;
 }
@@ -210,7 +213,7 @@ function Guard({ children, onboard = false }: { children: ReactNode; onboard?: b
     return <Navigate to="/" replace />;
   }
   if (user.isPlatformSuperadmin) {
-    return <Navigate to={godPath("platform/general")} replace />;
+    return <Navigate to={godPath("platform/overview")} replace />;
   }
   const slug = orgSlugFromUser(user);
   if (!slug) {

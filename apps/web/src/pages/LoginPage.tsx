@@ -27,7 +27,7 @@ const handoffToGod = (email?: string) => {
 
 const handoffToGodSession = (token: string, user: Parameters<typeof acceptSession>[1]) => {
   acceptSession(token, user);
-  window.location.assign(godPath("platform/general"));
+  window.location.assign(godPath("platform/overview"));
 };
 
 export default function LoginPage() {

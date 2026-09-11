@@ -380,6 +380,7 @@ h3 {
 .preset-row,
 .theme-preview,
 .intro-hero,
+.intro-how-grid,
 .intro-why-grid {
   display: grid;
   gap: var(--gap);
@@ -394,6 +395,7 @@ h3 {
 .preset-row,
 .theme-preview,
 .intro-hero,
+.intro-how-grid,
 .intro-why-grid,
 .tour-grid {
   grid-template-columns: 1fr;
@@ -467,6 +469,7 @@ h3 {
 
 .tour-grid li,
 .card,
+.intro-how-grid article,
 .intro-why-grid article {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -485,6 +488,7 @@ h3 {
 }
 
 .tour-grid p,
+.intro-how-grid p,
 .intro-why-grid p {
   margin: 0;
   color: var(--muted);
@@ -1231,15 +1235,6 @@ input[type="color"] {
   margin: 1rem 0 1.4rem;
 }
 
-.intro-hero-art {
-  width: 100%;
-  max-width: 760px;
-  max-height: min(42vw, 420px);
-  min-height: 180px;
-  object-fit: contain;
-  justify-self: center;
-}
-
 .intro-meaning,
 .intro-how,
 .intro-why,
@@ -1728,6 +1723,7 @@ input[type="color"] {
   }
 
   .tour-grid,
+  .intro-how-grid,
   .intro-why-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1761,7 +1757,7 @@ input[type="color"] {
   }
 
   .intro-hero {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 40rem);
   }
 
   .page-header {
@@ -1774,11 +1770,6 @@ input[type="color"] {
     gap: clamp(1.75rem, 4vw, 3rem);
     width: min(100%, 56rem);
     margin-inline: auto;
-  }
-
-  .intro-hero-art {
-    justify-self: end;
-    min-height: 280px;
   }
 
   .product-frame-split {

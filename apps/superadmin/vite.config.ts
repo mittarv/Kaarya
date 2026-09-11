@@ -27,7 +27,7 @@ const redirectOrgPathsToWeb = (): Plugin => ({
         pathname.startsWith("/brand") ||
         pathname.includes(".")
       ) {
-        // Vite base is `/god/`; bare `/god` 404s as plain text (blank screen).
+        // Vite base is `/god/`; bare `/god` must redirect (else blank base-URL page).
         if (pathname === "/" || pathname === "/god") {
           const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
           res.statusCode = 302;

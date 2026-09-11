@@ -14,7 +14,7 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 
 const router = Router({ mergeParams: true });
 
@@ -31,45 +31,59 @@ const loadMembership = async (organizationId: string, userId: string) =>
     },
   });
 
+const scopePermissionFor = (req: AuthedRequest, preferred: string, fallback: string) =>
+  (req.permissions || []).includes(preferred) ? preferred : fallback;
+
 const ensureDocumentAccess = async (
   req: AuthedRequest,
   res: import("express").Response,
-  permission: "people.read" | "people.edit",
+  preferred: string,
+  fallback: string,
 ) => {
   const membership = await loadMembership(req.organizationId!, paramId(req.params.userId));
   if (!membership) {
     res.status(404).json({ success: false, message: "Employee not found." });
     return null;
   }
-  const access = await ensureMemberAccessible(req, res, membership, permission);
+  const access = await ensureMemberAccessible(
+    req,
+    res,
+    membership,
+    scopePermissionFor(req, preferred, fallback),
+  );
   if (!access) {
     return null;
   }
   return membership;
 };
 
-router.get("/", requireAuth, requirePermission("people.read"), async (req: AuthedRequest, res) => {
-  const membership = await ensureDocumentAccess(req, res, "people.read");
-  if (!membership) {
-    return;
-  }
-  const rows = await prisma.employeeDocument.findMany({
-    where: { organizationId: req.organizationId!, membershipId: membership.id },
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ success: true, data: rows.map(serializeEmployeeDocument) });
-});
+router.get(
+  "/",
+  requireAuth,
+  requireAnyPermission("documents.read", "people.read"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "documents.read", "people.read");
+    if (!membership) {
+      return;
+    }
+    const rows = await prisma.employeeDocument.findMany({
+      where: { organizationId: req.organizationId!, membershipId: membership.id },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ success: true, data: rows.map(serializeEmployeeDocument) });
+  },
+);
 
 router.post(
   "/",
   requireAuth,
-  requirePermission("people.edit"),
+  requireAnyPermission("documents.upload", "people.edit"),
   parseDocumentUpload,
   async (req: DocumentUploadRequest & AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "people.edit");
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
     if (!membership) {
       return;
     }
@@ -136,9 +150,9 @@ router.post(
 router.get(
   "/:documentId/download",
   requireAuth,
-  requirePermission("people.read"),
+  requireAnyPermission("documents.read", "people.read"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "people.read");
+    const membership = await ensureDocumentAccess(req, res, "documents.read", "people.read");
     if (!membership) {
       return;
     }
@@ -190,9 +204,9 @@ router.get(
 router.delete(
   "/:documentId",
   requireAuth,
-  requirePermission("people.edit"),
+  requireAnyPermission("documents.delete", "people.edit"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "people.read");
+    const membership = await ensureDocumentAccess(req, res, "documents.delete", "people.edit");
     if (!membership) {
       return;
     }

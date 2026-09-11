@@ -15,11 +15,10 @@ export type AdminNavItem = {
 export const adminNav: AdminNavItem[] = [
   {
     id: "general",
-    path: "general",
-    label: "General",
-    // description: "Instance overview and key details.",
+    path: "overview",
+    label: "Overview",
     description: "Organization overview and key details.",
-    breadcrumb: "General",
+    breadcrumb: "Overview",
     Icon: IconGeneral,
   },
   {

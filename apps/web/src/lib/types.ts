@@ -227,6 +227,7 @@ export type PersonSummary = {
   employmentStatus: string;
   reportsTo?: { userId: string; name: string } | null;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
 };
 
 export type PendingInvite = {
@@ -353,6 +354,8 @@ export type PersonRecord = {
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
+  updatedAt?: string | null;
   canRevealSensitive?: boolean;
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
@@ -399,14 +402,31 @@ export type LeaveType = {
   status: string;
 };
 
+export type HolidayType = "public" | "company" | "optional";
+
+export type Holiday = {
+  id: string;
+  calendarId: string;
+  name: string;
+  date: string;
+  holidayType: HolidayType;
+  holidayTypeLabel: string;
+  description: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type HolidayCalendar = {
   id: string;
+  organizationId?: string;
   name: string;
   year: number;
-  country: string | null;
+  country: string;
   status: string;
-  company: { id: string; name: string } | null;
-  holidays: Array<{ id: string; name: string; date: string; optional: boolean }>;
+  holidayCount: number;
+  holidays?: Holiday[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ShiftType = {
@@ -457,6 +477,7 @@ export type PeopleOptions = {
   designations: Designation[];
   salaryGrades: SalaryGrade[];
   employeeTypes?: EmployeeType[];
+  companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
 };
 
@@ -473,11 +494,11 @@ export type Department = {
   code?: string | null;
   description?: string | null;
   status?: string;
-  companyId?: string;
-  company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
   tools?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type SalaryGrade = {
