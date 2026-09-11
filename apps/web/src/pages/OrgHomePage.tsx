@@ -569,7 +569,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
-  const loadSeq = useRef(0);
+  const loadAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -612,7 +612,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   };
 
   const load = async () => {
-    const seq = ++loadSeq.current;
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
+    const { signal } = controller;
     const params = new URLSearchParams();
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (companyFilter) params.set("companyId", companyFilter);
@@ -627,50 +630,60 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("perPage", "20");
     const query = params.toString();
 
-    const requests: [
-      Promise<{ success: true; data: PeopleDirectory }>,
-      Promise<{ success: true; data: PeopleOptions }>,
-      Promise<{ success: true; data: OrgSetupProgress }> | null,
-    ] = [
-      api<{ success: true; data: PeopleDirectory }>(
-        `/api/org/employees${query ? `?${query}` : ""}`,
-      ),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
-      canInvite ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress") : null,
-    ];
-    const [peopleBody, optionsBody, setupBody] = await Promise.all([
-      requests[0],
-      requests[1],
-      requests[2] ?? Promise.resolve(null),
-    ]);
-    if (seq !== loadSeq.current) {
-      return;
-    }
-    setPeople(peopleBody.data);
-    setDirectoryScope(peopleBody.data.directoryScope ?? null);
-    setOptions(optionsBody.data);
-    if (setupBody) {
-      const priorStepsDone = setupBody.data.steps
-        .filter((step) => step.id !== "non_admin_member")
-        .every((step) => step.complete);
-      setInviteReady(priorStepsDone);
-    } else {
-      setInviteReady(null);
-    }
-    if (!departmentId && optionsBody.data.departments[0]) {
-      setDepartmentId(optionsBody.data.departments[0].id);
-    }
-    const rolesInDept = optionsBody.data.designations.filter(
-      (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
-    );
-    if (!designationId && rolesInDept[0]) {
-      setDesignationId(rolesInDept[0].id);
-    }
-    if (optionsBody.data.employeeTypes?.length) {
-      const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
-      if (def) {
-        setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+    try {
+      const requests: [
+        Promise<{ success: true; data: PeopleDirectory }>,
+        Promise<{ success: true; data: PeopleOptions }>,
+        Promise<{ success: true; data: OrgSetupProgress }> | null,
+      ] = [
+        api<{ success: true; data: PeopleDirectory }>(
+          `/api/org/employees${query ? `?${query}` : ""}`,
+          { signal },
+        ),
+        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
+        canInvite
+          ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress", { signal })
+          : null,
+      ];
+      const [peopleBody, optionsBody, setupBody] = await Promise.all([
+        requests[0],
+        requests[1],
+        requests[2] ?? Promise.resolve(null),
+      ]);
+      if (signal.aborted) {
+        return;
       }
+      setPeople(peopleBody.data);
+      setDirectoryScope(peopleBody.data.directoryScope ?? null);
+      setOptions(optionsBody.data);
+      if (setupBody) {
+        const priorStepsDone = setupBody.data.steps
+          .filter((step) => step.id !== "non_admin_member")
+          .every((step) => step.complete);
+        setInviteReady(priorStepsDone);
+      } else {
+        setInviteReady(null);
+      }
+      if (!departmentId && optionsBody.data.departments[0]) {
+        setDepartmentId(optionsBody.data.departments[0].id);
+      }
+      const rolesInDept = optionsBody.data.designations.filter(
+        (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
+      );
+      if (!designationId && rolesInDept[0]) {
+        setDesignationId(rolesInDept[0].id);
+      }
+      if (optionsBody.data.employeeTypes?.length) {
+        const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
+        if (def) {
+          setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+        }
+      }
+    } catch (err) {
+      if (signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        return;
+      }
+      throw err;
     }
   };
 
@@ -679,6 +692,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     void load()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
       .finally(() => setLoading(false));
+    return () => loadAbort.current?.abort();
   }, [
     showError,
     debouncedSearch,
@@ -926,6 +940,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             onChange={(next) => {
               setPage(1);
               setCompanyFilter(next);
+              setDepartmentFilter("");
             }}
             placeholder="All companies"
             options={[

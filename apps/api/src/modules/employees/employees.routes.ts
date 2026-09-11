@@ -14,7 +14,11 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import { directoryOrderBy, isDirectorySortField } from "../../lib/people-directory-query.js";
+import {
+  applyCompanyDirectoryFilter,
+  directoryOrderBy,
+  isDirectorySortField,
+} from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -313,19 +317,7 @@ employeesRouter.get(
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
     if (companyId) {
-      const existingDept = where.department;
-      const scopedCompanyId =
-        existingDept &&
-        typeof existingDept === "object" &&
-        "companyId" in existingDept &&
-        typeof (existingDept as { companyId?: unknown }).companyId === "string"
-          ? (existingDept as { companyId: string }).companyId
-          : null;
-      if (scopedCompanyId && scopedCompanyId !== companyId) {
-        where.id = { in: [] };
-      } else {
-        where.department = { is: { companyId } };
-      }
+      applyCompanyDirectoryFilter(where, companyId);
     }
     if (designationId) where.designationId = designationId;
     if (employmentStatus) {
