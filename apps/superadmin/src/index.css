@@ -1136,15 +1136,6 @@ input[type="color"] {
   margin: 1rem 0 1.4rem;
 }
 
-.intro-hero-art {
-  width: 100%;
-  max-width: 760px;
-  max-height: min(42vw, 420px);
-  min-height: 180px;
-  object-fit: contain;
-  justify-self: center;
-}
-
 .intro-meaning,
 .intro-how,
 .intro-why,
@@ -1648,7 +1639,7 @@ input[type="color"] {
   }
 
   .intro-hero {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 40rem);
   }
 
   .page-header {
@@ -1661,11 +1652,6 @@ input[type="color"] {
     gap: clamp(1.75rem, 4vw, 3rem);
     width: min(100%, 56rem);
     margin-inline: auto;
-  }
-
-  .intro-hero-art {
-    justify-self: end;
-    min-height: 280px;
   }
 
   .product-frame-split {

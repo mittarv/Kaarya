@@ -18,6 +18,8 @@ import SetupPage from "@/pages/SetupPage";
 // organization workspace during local development.
 resetInstanceTheme();
 
+const PLATFORM_HOME = "/platform/overview";
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
@@ -61,33 +63,34 @@ export default function App() {
   }
 
   const sessionUser = readUser();
+  const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
   return (
     <BrowserRouter basename="/god">
       <Routes>
+        {/* Public landing — always the intro marketing screen */}
         <Route
           path="/"
-          element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform/general" replace />
-            ) : setupDone ? (
-              <Navigate to="/login" replace />
-            ) : (
-              <IntroPage />
-            )
-          }
+          element={<IntroPage setupDone={setupDone} isSuperadmin={isSuperadmin} />}
         />
         <Route
           path="/setup"
           element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform/general" replace />
+            isSuperadmin ? (
+              <Navigate to={PLATFORM_HOME} replace />
+            ) : setupDone ? (
+              <Navigate to="/login" replace />
             ) : (
               <SetupPage setupComplete={setupDone} />
             )
           }
         />
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={
+            isSuperadmin ? <Navigate to={PLATFORM_HOME} replace /> : <LoginPage />
+          }
+        />
         <Route
           path="/platform"
           element={
@@ -96,8 +99,9 @@ export default function App() {
             </Guard>
           }
         >
-          <Route index element={<Navigate to="general" replace />} />
-          <Route path="general" element={<GeneralSettingsPage />} />
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<GeneralSettingsPage />} />
+          <Route path="general" element={<Navigate to="overview" replace />} />
           <Route path="email" element={<EmailSettingsPage />} />
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
@@ -106,16 +110,8 @@ export default function App() {
           path="*"
           element={
             <NotFoundPage
-              homeTo={
-                sessionUser?.isPlatformSuperadmin ? "/platform/general" : setupDone ? "/login" : "/"
-              }
-              homeLabel={
-                sessionUser?.isPlatformSuperadmin
-                  ? "Back to platform"
-                  : setupDone
-                    ? "Back to sign in"
-                    : "Back to intro"
-              }
+              homeTo="/"
+              homeLabel="Back to intro"
             />
           }
         />
