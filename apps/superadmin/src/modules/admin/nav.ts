@@ -1,7 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
-import { IconAuthentication, IconEmail, IconGeneral, IconOrganizations } from "./icons";
+import { IconAuthentication, IconEmail, IconOrganizations, IconOverview } from "./icons";
 
-export type AdminSectionId = "general" | "email" | "authentication" | "organizations";
+export type AdminSectionId = "overview" | "email" | "authentication" | "organizations";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -14,12 +14,12 @@ export type AdminNavItem = {
 
 export const adminNav: AdminNavItem[] = [
   {
-    id: "general",
+    id: "overview",
     path: "overview",
     label: "Overview",
     description: "Organization overview and key details.",
     breadcrumb: "Overview",
-    Icon: IconGeneral,
+    Icon: IconOverview,
   },
   {
     id: "email",

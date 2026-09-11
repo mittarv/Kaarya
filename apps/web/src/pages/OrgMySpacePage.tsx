@@ -29,7 +29,7 @@ const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "People",
   org_structure: "Structure",
-  leave_management: "Leave",
+  leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",

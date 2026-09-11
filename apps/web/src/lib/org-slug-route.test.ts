@@ -31,7 +31,7 @@ describe("decideOrgSlugRoute", () => {
     );
   });
 
-  it("sends anonymous users to login for plausible org deep links", () => {
+  it("keeps anonymous users on login for plausible org URLs", () => {
     assert.equal(decideOrgSlugRoute({ orgSlug: "test-01", isAuthenticated: false }), "login");
   });
 
