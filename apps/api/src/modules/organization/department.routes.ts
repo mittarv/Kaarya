@@ -99,9 +99,19 @@ departmentRouter.get("/", ...departmentRead, async (req: AuthedRequest, res) => 
         ? {
             OR: [
               { name: { contains: search } },
-              { head: { user: { firstName: { contains: search } } } },
-              { head: { user: { lastName: { contains: search } } } },
-              { head: { user: { email: { contains: search } } } },
+              // Optional head: only match departments that have a head assigned.
+              {
+                headMembershipId: { not: null },
+                head: {
+                  user: {
+                    OR: [
+                      { firstName: { contains: search } },
+                      { lastName: { contains: search } },
+                      { email: { contains: search } },
+                    ],
+                  },
+                },
+              },
             ],
           }
         : {}),
