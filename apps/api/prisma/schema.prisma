@@ -454,6 +454,7 @@ model Company {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   addresses    CompanyAddress[]
+  departments  Department[]
   holidayCalendars HolidayCalendar[]
   createdBy    User?            @relation("CompanyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?            @relation("CompanyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
@@ -632,34 +633,35 @@ model LeaveType {
 model HolidayCalendar {
   id             String   @id @default(uuid())
   organizationId String
-  companyId      String?
   name           String
   year           Int
-  country        String?
+  country        String   @db.VarChar(2)
   status         String   @default("active")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  company      Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
   holidays     Holiday[]
 
+  @@unique([organizationId, country, year])
   @@index([organizationId])
-  @@index([companyId])
+  @@index([organizationId, status])
   @@map("hrms_ce_holiday_calendars")
 }
 
 model Holiday {
-  id         String   @id @default(uuid())
-  calendarId String
-  name       String
-  date       DateTime @db.Date
-  optional   Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(uuid())
+  calendarId  String
+  name        String
+  date        DateTime @db.Date
+  holidayType String   @default("public")
+  description String?  @db.VarChar(500)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   calendar HolidayCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
 
+  @@unique([calendarId, date])
   @@index([calendarId, date])
   @@map("hrms_ce_holidays")
 }

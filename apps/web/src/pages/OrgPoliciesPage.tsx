@@ -1,12 +1,12 @@
-import { CalendarOff, Clock3, Sun } from "lucide-react";
+import { CalendarOff, Clock3 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { HolidayCalendar, LeaveType, ShiftType } from "../lib/types";
+import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
-import CountrySelect from "../ui/CountrySelect";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import OrgHolidayCalendars from "../ui/OrgHolidayCalendars";
 
 type Tab = "leave" | "holidays" | "shifts";
 
@@ -18,18 +18,6 @@ type LeaveForm = {
   annualAllowance: string;
   carryForward: boolean;
   maxCarryForward: string;
-};
-
-type CalendarForm = {
-  name: string;
-  year: string;
-  country: string;
-};
-
-type HolidayForm = {
-  name: string;
-  date: string;
-  optional: boolean;
 };
 
 type ShiftForm = {
@@ -49,18 +37,6 @@ const emptyLeave = (): LeaveForm => ({
   annualAllowance: "12",
   carryForward: false,
   maxCarryForward: "",
-});
-
-const emptyCalendar = (): CalendarForm => ({
-  name: "",
-  year: String(new Date().getFullYear()),
-  country: "",
-});
-
-const emptyHoliday = (): HolidayForm => ({
-  name: "",
-  date: "",
-  optional: false,
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -88,30 +64,20 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   const [tab, setTab] = useState<Tab>("leave");
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
-  const [calendars, setCalendars] = useState<HolidayCalendar[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
   const [leaveModal, setLeaveModal] = useState(false);
   const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null);
-  const [calendarModal, setCalendarModal] = useState(false);
-  const [holidayModal, setHolidayModal] = useState<{
-    calendarId: string;
-    calendarName: string;
-  } | null>(null);
   const [shiftModal, setShiftModal] = useState(false);
   const [leaveForm, setLeaveForm] = useState<LeaveForm>(emptyLeave);
-  const [calendarForm, setCalendarForm] = useState<CalendarForm>(emptyCalendar);
-  const [holidayForm, setHolidayForm] = useState<HolidayForm>(emptyHoliday);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(emptyShift);
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const [leaveBody, calendarBody, shiftBody] = await Promise.all([
+    const [leaveBody, shiftBody] = await Promise.all([
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-      api<{ success: true; data: HolidayCalendar[] }>("/api/org/policies/holiday-calendars"),
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
     ]);
     setLeaveTypes(leaveBody.data);
-    setCalendars(calendarBody.data);
     setShifts(shiftBody.data);
   };
 
@@ -204,76 +170,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       showSuccess(next === "inactive" ? "Leave type deactivated." : "Leave type reactivated.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update leave type.");
-    }
-  };
-
-  const saveCalendar = async () => {
-    if (!calendarForm.name.trim()) {
-      showError("Calendar name is required.");
-      return;
-    }
-    const year = Number.parseInt(calendarForm.year, 10);
-    if (!year) {
-      showError("Enter a valid year.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api("/api/org/policies/holiday-calendars", {
-        method: "POST",
-        body: JSON.stringify({
-          name: calendarForm.name.trim(),
-          year,
-          country: calendarForm.country.trim() || null,
-        }),
-      });
-      await load();
-      setCalendarModal(false);
-      setCalendarForm(emptyCalendar());
-      showSuccess("Holiday calendar created.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not create calendar.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const saveHoliday = async () => {
-    if (!holidayModal || !holidayForm.name.trim() || !holidayForm.date.trim()) {
-      showError("Holiday name and date are required.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/api/org/policies/holiday-calendars/${holidayModal.calendarId}/holidays`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: holidayForm.name.trim(),
-          date: holidayForm.date,
-          optional: holidayForm.optional,
-        }),
-      });
-      await load();
-      setHolidayModal(null);
-      setHolidayForm(emptyHoliday());
-      showSuccess("Holiday added.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not add holiday.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const removeHoliday = async (holidayId: string) => {
-    if (!window.confirm("Remove this holiday?")) {
-      return;
-    }
-    try {
-      await api(`/api/org/policies/holidays/${holidayId}`, { method: "DELETE" });
-      await load();
-      showSuccess("Holiday removed.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not remove holiday.");
     }
   };
 
@@ -475,109 +371,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         </section>
       ) : null}
 
-      {tab === "holidays" ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Holiday calendars</h2>
-            </div>
-            {canEdit && calendars.length ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setCalendarForm(emptyCalendar());
-                    setCalendarModal(true);
-                  }}
-                >
-                  Add calendar
-                </Button>
-              </div>
-            ) : null}
-          </div>
-          {calendars.length ? (
-            calendars.map((calendar) => (
-              <div key={calendar.id} className="policy-calendar">
-                <div className="policy-calendar-head">
-                  <div>
-                    <strong>{calendar.name}</strong>
-                    <p className="hint">
-                      {calendar.year}
-                      {calendar.country ? ` · ${calendar.country}` : ""}
-                    </p>
-                  </div>
-                  {canEdit ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setHolidayForm(emptyHoliday());
-                        setHolidayModal({ calendarId: calendar.id, calendarName: calendar.name });
-                      }}
-                    >
-                      Add holiday
-                    </Button>
-                  ) : null}
-                </div>
-                {calendar.holidays.length ? (
-                  <div className="data-table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Date</th>
-                          <th>Name</th>
-                          <th>Optional</th>
-                          {canEdit ? <th /> : null}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {calendar.holidays.map((holiday) => (
-                          <tr key={holiday.id}>
-                            <td>{holiday.date}</td>
-                            <td>{holiday.name}</td>
-                            <td>{holiday.optional ? "Yes" : "No"}</td>
-                            {canEdit ? (
-                              <td>
-                                <button
-                                  type="button"
-                                  className="text-btn is-danger"
-                                  onClick={() => void removeHoliday(holiday.id)}
-                                >
-                                  Remove
-                                </button>
-                              </td>
-                            ) : null}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="hint">No holidays in this calendar yet.</p>
-                )}
-              </div>
-            ))
-          ) : (
-            <div className="struct-empty-panel">
-              <Sun size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No holiday calendars yet</h3>
-              <p>Create a calendar for each year or region so public holidays are shared.</p>
-              {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setCalendarForm(emptyCalendar());
-                    setCalendarModal(true);
-                  }}
-                >
-                  Add calendar
-                </Button>
-              ) : null}
-            </div>
-          )}
-        </section>
-      ) : null}
+      {tab === "holidays" ? <OrgHolidayCalendars permissions={permissions} /> : null}
 
       {tab === "shifts" ? (
         <section className="card card-compact">
@@ -767,95 +561,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             />
           </label>
         ) : null}
-      </FormModal>
-
-      <FormModal
-        open={calendarModal}
-        title="Add holiday calendar"
-        description="Group public holidays by year or region."
-        busy={saving}
-        submitLabel="Create calendar"
-        onClose={() => setCalendarModal(false)}
-        onSubmit={saveCalendar}
-      >
-        <label>
-          Calendar name
-          <input
-            value={calendarForm.name}
-            onChange={(event) =>
-              setCalendarForm((current) => ({ ...current, name: event.target.value }))
-            }
-            placeholder="India — 2026"
-            required
-          />
-        </label>
-        <div className="grid-2">
-          <label>
-            Year
-            <input
-              type="number"
-              min={2000}
-              max={2100}
-              value={calendarForm.year}
-              onChange={(event) =>
-                setCalendarForm((current) => ({ ...current, year: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
-            Country / region
-            <CountrySelect
-              value={calendarForm.country}
-              onChange={(next) => setCalendarForm((current) => ({ ...current, country: next }))}
-              placeholder="Optional"
-            />
-          </label>
-        </div>
-      </FormModal>
-
-      <FormModal
-        open={Boolean(holidayModal)}
-        title={`Add holiday${holidayModal ? ` · ${holidayModal.calendarName}` : ""}`}
-        busy={saving}
-        submitLabel="Add holiday"
-        onClose={() => setHolidayModal(null)}
-        onSubmit={saveHoliday}
-      >
-        <label>
-          Holiday name
-          <input
-            value={holidayForm.name}
-            onChange={(event) =>
-              setHolidayForm((current) => ({ ...current, name: event.target.value }))
-            }
-            placeholder="Republic Day"
-            required
-          />
-        </label>
-        <div className="grid-2">
-          <label>
-            Date
-            <input
-              type="date"
-              value={holidayForm.date}
-              onChange={(event) =>
-                setHolidayForm((current) => ({ ...current, date: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={holidayForm.optional}
-              onChange={(event) =>
-                setHolidayForm((current) => ({ ...current, optional: event.target.checked }))
-              }
-            />
-            Optional holiday
-          </label>
-        </div>
       </FormModal>
 
       <FormModal
