@@ -547,7 +547,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [departmentFilter, setDepartmentFilter] = useState(
     () => searchParams.get("departmentId") ?? "",
   );
-  const [companyFilter, setCompanyFilter] = useState(() => searchParams.get("companyId") ?? "");
   const [designationFilter, setDesignationFilter] = useState(
     () => searchParams.get("designationId") ?? "",
   );
@@ -579,7 +578,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   useEffect(() => {
     const next = new URLSearchParams();
     if (debouncedSearch) next.set("search", debouncedSearch);
-    if (companyFilter) next.set("companyId", companyFilter);
     if (departmentFilter) next.set("departmentId", departmentFilter);
     if (designationFilter) next.set("designationId", designationFilter);
     if (statusFilter) next.set("employmentStatus", statusFilter);
@@ -591,7 +589,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setSearchParams(next, { replace: true });
   }, [
     debouncedSearch,
-    companyFilter,
     departmentFilter,
     designationFilter,
     statusFilter,
@@ -618,7 +615,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const { signal } = controller;
     const params = new URLSearchParams();
     if (debouncedSearch) params.set("search", debouncedSearch);
-    if (companyFilter) params.set("companyId", companyFilter);
     if (departmentFilter) params.set("departmentId", departmentFilter);
     if (designationFilter) params.set("designationId", designationFilter);
     if (statusFilter) params.set("employmentStatus", statusFilter);
@@ -696,7 +692,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, [
     showError,
     debouncedSearch,
-    companyFilter,
     departmentFilter,
     designationFilter,
     statusFilter,
@@ -936,20 +931,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           />
           <Select
             className="people-filter-control"
-            value={companyFilter}
-            onChange={(next) => {
-              setPage(1);
-              setCompanyFilter(next);
-              setDepartmentFilter("");
-            }}
-            placeholder="All companies"
-            options={[
-              { value: "", label: "All companies" },
-              ...(options?.companies?.map((row) => ({ value: row.id, label: row.name })) ?? []),
-            ]}
-          />
-          <Select
-            className="people-filter-control"
             value={departmentFilter}
             onChange={(next) => {
               setPage(1);
@@ -958,9 +939,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             placeholder="All departments"
             options={[
               { value: "", label: "All departments" },
-              ...(options?.departments
-                .filter((row) => !companyFilter || row.companyId === companyFilter)
-                .map((row) => ({ value: row.id, label: row.name })) ?? []),
+              ...(options?.departments.map((row) => ({ value: row.id, label: row.name })) ?? []),
             ]}
           />
           <Select

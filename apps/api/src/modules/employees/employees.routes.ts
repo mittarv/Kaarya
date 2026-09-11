@@ -14,11 +14,7 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import {
-  applyCompanyDirectoryFilter,
-  directoryOrderBy,
-  isDirectorySortField,
-} from "../../lib/people-directory-query.js";
+import { directoryOrderBy, isDirectorySortField } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -282,7 +278,6 @@ employeesRouter.get(
       typeof req.query.employmentStatus === "string" ? req.query.employmentStatus.trim() : "";
     const employmentType =
       typeof req.query.employmentType === "string" ? req.query.employmentType.trim() : "";
-    const companyId = typeof req.query.companyId === "string" ? req.query.companyId.trim() : "";
     const sortByRaw = typeof req.query.sortBy === "string" ? req.query.sortBy.trim() : "name";
     const sortBy = isDirectorySortField(sortByRaw) ? sortByRaw : "name";
     const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
@@ -316,9 +311,6 @@ employeesRouter.get(
       ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
-    if (companyId) {
-      applyCompanyDirectoryFilter(where, companyId);
-    }
     if (designationId) where.designationId = designationId;
     if (employmentStatus) {
       where.employmentStatus = employmentStatus;
@@ -466,8 +458,6 @@ employeesRouter.get(
             name: true,
             code: true,
             description: true,
-            companyId: true,
-            company: { select: { id: true, name: true } },
           },
           orderBy: { name: "asc" },
         }),

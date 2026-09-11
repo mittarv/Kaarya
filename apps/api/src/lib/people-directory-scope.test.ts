@@ -1,25 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { revealReasonMissing } from "./field-sensitivity.js";
-import { entityScopeWhere, isSameEntity } from "./people-directory-scope.js";
+import { directoryScopeFilter, memberInDirectoryScope } from "./people-directory-scope.js";
 
-describe("ENTITY directory scope", () => {
-  it("returns empty filter when viewer has no company", () => {
-    expect(entityScopeWhere(null)).toEqual({ id: { in: [] } });
+describe("directory scope after department/company decoupling", () => {
+  it("treats ENTITY like ORGANIZATION (no company filter)", async () => {
+    expect(
+      await directoryScopeFilter("org-1", "ENTITY", {
+        membershipId: "m1",
+        departmentId: "d1",
+        userId: "u1",
+      }),
+    ).toBeNull();
+    expect(
+      await memberInDirectoryScope(
+        "org-1",
+        "ENTITY",
+        { membershipId: "m1", departmentId: "d1", userId: "u1" },
+        {
+          membershipId: "m2",
+          userId: "u2",
+          departmentId: "d2",
+          reportsToMembershipId: null,
+        },
+      ),
+    ).toBe(true);
   });
 
-  it("filters by department.companyId so Company A cannot see Company B", () => {
-    const companyA = entityScopeWhere("company-a");
-    const companyB = entityScopeWhere("company-b");
-    expect(companyA).toEqual({ department: { companyId: "company-a" } });
-    expect(companyB).toEqual({ department: { companyId: "company-b" } });
-    expect(companyA).not.toEqual(companyB);
-  });
-
-  it("matches only same company", () => {
-    expect(isSameEntity("a", "a")).toBe(true);
-    expect(isSameEntity("a", "b")).toBe(false);
-    expect(isSameEntity(null, "a")).toBe(false);
-    expect(isSameEntity("a", null)).toBe(false);
+  it("keeps DEPARTMENT scoped to the viewer department", async () => {
+    expect(
+      await directoryScopeFilter("org-1", "DEPARTMENT", {
+        membershipId: "m1",
+        departmentId: "d1",
+        userId: "u1",
+      }),
+    ).toEqual({ departmentId: "d1" });
   });
 });
 

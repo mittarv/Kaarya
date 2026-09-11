@@ -21,7 +21,6 @@ export type DirectoryMember = {
   userId: string;
   departmentId: string | null;
   reportsToMembershipId: string | null;
-  companyId?: string | null;
 };
 
 export const resolvePermissionScope = async (
@@ -60,37 +59,20 @@ export const resolvePermissionScope = async (
   return defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
 };
 
-const viewerCompanyId = async (organizationId: string, departmentId: string | null) => {
-  if (!departmentId) {
-    return null;
-  }
-  const department = await prisma.department.findFirst({
-    where: { id: departmentId, organizationId },
-    select: { companyId: true },
-  });
-  return department?.companyId ?? null;
-};
-
 /**
  * Tenant-scoped membership filter for directory / people access.
- * ENTITY is company-scoped via Department.companyId (no Membership.companyId column).
+ *
+ * After HRMS-59, departments are org-wide (no Department.companyId), so ENTITY
+ * cannot be company-scoped and is treated like ORGANIZATION until entity
+ * membership is modeled separately.
  */
-export const entityScopeWhere = (companyId: string | null): Prisma.MembershipWhereInput =>
-  companyId ? { department: { companyId } } : { id: { in: [] } };
-
-export const isSameEntity = (viewerCompanyId: string | null, targetCompanyId: string | null) =>
-  Boolean(viewerCompanyId && targetCompanyId && viewerCompanyId === targetCompanyId);
-
 export const directoryScopeFilter = async (
-  organizationId: string,
+  _organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
 ): Promise<Prisma.MembershipWhereInput | null> => {
-  if (scope === "ORGANIZATION") {
+  if (scope === "ORGANIZATION" || scope === "ENTITY") {
     return null;
-  }
-  if (scope === "ENTITY") {
-    return entityScopeWhere(await viewerCompanyId(organizationId, viewer.departmentId));
   }
   if (scope === "SELF") {
     return { userId: viewer.userId };
@@ -110,27 +92,13 @@ export const directoryScopeFilter = async (
 };
 
 export const memberInDirectoryScope = async (
-  organizationId: string,
+  _organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
   target: DirectoryMember,
 ) => {
-  if (scope === "ORGANIZATION") {
+  if (scope === "ORGANIZATION" || scope === "ENTITY") {
     return true;
-  }
-  if (scope === "ENTITY") {
-    const companyId = await viewerCompanyId(organizationId, viewer.departmentId);
-    if (target.companyId !== undefined) {
-      return isSameEntity(companyId, target.companyId);
-    }
-    if (!target.departmentId) {
-      return false;
-    }
-    const department = await prisma.department.findFirst({
-      where: { id: target.departmentId, organizationId },
-      select: { companyId: true },
-    });
-    return isSameEntity(companyId, department?.companyId ?? null);
   }
   if (scope === "SELF") {
     return target.userId === viewer.userId;
