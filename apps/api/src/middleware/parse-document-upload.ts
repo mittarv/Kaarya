@@ -57,8 +57,7 @@ export const parseDocumentUpload = (
   });
 
   let upload:
-    | Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus">
-    | undefined;
+    Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus"> | undefined;
   const fields: Record<string, string> = {};
   let rejected = false;
   let tooLarge = false;
