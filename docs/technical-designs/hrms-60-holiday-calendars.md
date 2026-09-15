@@ -15,18 +15,18 @@ Organization admins configure **instance-owned holiday calendars** keyed by **Co
 
 ## 2. Current baseline vs ticket
 
-| Concern         | Previous (entity Policies)                | HRMS-60 target                                                  |
-| --------------- | ----------------------------------------- | --------------------------------------------------------------- |
-| Ownership       | Entity `organizationId` (+ optional company) | **Organization (instance) only** — no entity FK               |
-| Country         | Optional free text                        | **Required ISO-3166-1 alpha-2**                                 |
-| Uniqueness      | None / entity+country+year                | `@@unique([country, year])` at organization scope               |
-| Status          | Column exists; UI barely uses it          | Active/Inactive + filter; only Active for future applicability  |
-| Holiday shape   | `name`, `date`, `optional` bool           | `name`, `date`, **`holidayType`**, `description?`               |
-| Duplicate dates | Not enforced                              | Unique `(calendarId, date)`                                     |
-| CRUD            | Create calendar, add/delete holiday only  | Full calendar CRUD + status; holiday edit                       |
-| Module layout   | Nested inside policies / entity module    | Dedicated `instance/holiday-calendar/` module                   |
-| Listing         | Nested cards                              | Table: Name · Country · Year · Status · Holiday count · Actions |
-| UI              | Entity Policies → Holidays                | Superadmin **Calendar settings** side-panel item                |
+| Concern         | Previous (entity Policies)                   | HRMS-60 target                                                  |
+| --------------- | -------------------------------------------- | --------------------------------------------------------------- |
+| Ownership       | Entity `organizationId` (+ optional company) | **Organization (instance) only** — no entity FK                 |
+| Country         | Optional free text                           | **Required ISO-3166-1 alpha-2**                                 |
+| Uniqueness      | None / entity+country+year                   | `@@unique([country, year])` at organization scope               |
+| Status          | Column exists; UI barely uses it             | Active/Inactive + filter; only Active for future applicability  |
+| Holiday shape   | `name`, `date`, `optional` bool              | `name`, `date`, **`holidayType`**, `description?`               |
+| Duplicate dates | Not enforced                                 | Unique `(calendarId, date)`                                     |
+| CRUD            | Create calendar, add/delete holiday only     | Full calendar CRUD + status; holiday edit                       |
+| Module layout   | Nested inside policies / entity module       | Dedicated `instance/holiday-calendar/` module                   |
+| Listing         | Nested cards                                 | Table: Name · Country · Year · Status · Holiday count · Actions |
+| UI              | Entity Policies → Holidays                   | Superadmin **Calendar settings** side-panel item                |
 
 ---
 
@@ -56,14 +56,14 @@ apps/api
 
 ### 4.1 `HolidayCalendar`
 
-| Column       | Notes                                               |
-| ------------ | --------------------------------------------------- |
-| `id`         | UUID                                                |
-| `name`       | Display label                                       |
-| `year`       | Int 2000–2100                                       |
-| `country`    | **Required** `CHAR(2)` ISO code (catalog-validated) |
-| `status`     | `active` \| `inactive`                              |
-| timestamps   | `createdAt`, `updatedAt`                            |
+| Column     | Notes                                               |
+| ---------- | --------------------------------------------------- |
+| `id`       | UUID                                                |
+| `name`     | Display label                                       |
+| `year`     | Int 2000–2100                                       |
+| `country`  | **Required** `CHAR(2)` ISO code (catalog-validated) |
+| `status`   | `active` \| `inactive`                              |
+| timestamps | `createdAt`, `updatedAt`                            |
 
 **Removed:** entity `organizationId`, `companyId`.
 

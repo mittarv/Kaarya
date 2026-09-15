@@ -77,8 +77,7 @@ export default function CalendarSettingsPage() {
   });
   const [saving, setSaving] = useState(false);
 
-  const countryLabel = (code: string) =>
-    countries.find((row) => row.code === code)?.name ?? code;
+  const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
@@ -289,7 +288,10 @@ export default function CalendarSettingsPage() {
       <div className="admin-page-body">
         <div className="admin-section-intro">
           <h2>Holiday calendars · {loading ? "…" : calendars.length}</h2>
-          <p>One calendar per country and year. Entities will consume these later for leave and attendance.</p>
+          <p>
+            One calendar per country and year. Entities will consume these later for leave and
+            attendance.
+          </p>
         </div>
 
         <div className="calendar-toolbar">
@@ -383,7 +385,11 @@ export default function CalendarSettingsPage() {
                     </td>
                     <td>{row.holidayCount}</td>
                     <td className="calendar-table-actions">
-                      <button type="button" className="text-btn" onClick={() => void openDetail(row.id)}>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => void openDetail(row.id)}
+                      >
                         Open
                       </button>
                       <button
@@ -403,10 +409,18 @@ export default function CalendarSettingsPage() {
                       >
                         Edit
                       </button>
-                      <button type="button" className="text-btn" onClick={() => void toggleStatus(row)}>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => void toggleStatus(row)}
+                      >
                         {row.status === "active" ? "Deactivate" : "Activate"}
                       </button>
-                      <button type="button" className="text-btn" onClick={() => void deleteCalendar(row)}>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => void deleteCalendar(row)}
+                      >
                         Delete
                       </button>
                     </td>
@@ -515,7 +529,12 @@ export default function CalendarSettingsPage() {
           onClose={() => !saving && setCalendarModal(null)}
           footer={
             <>
-              <Button type="button" variant="ghost" disabled={saving} onClick={() => setCalendarModal(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => setCalendarModal(null)}
+              >
                 Cancel
               </Button>
               <Button type="button" disabled={saving} onClick={() => void saveCalendar()}>
@@ -603,7 +622,12 @@ export default function CalendarSettingsPage() {
           onClose={() => !saving && setHolidayModal(null)}
           footer={
             <>
-              <Button type="button" variant="ghost" disabled={saving} onClick={() => setHolidayModal(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => setHolidayModal(null)}
+              >
                 Cancel
               </Button>
               <Button type="button" disabled={saving} onClick={() => void saveHoliday()}>

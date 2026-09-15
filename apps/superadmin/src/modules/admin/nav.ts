@@ -8,11 +8,7 @@ import {
 } from "./icons";
 
 export type AdminSectionId =
-  | "overview"
-  | "email"
-  | "authentication"
-  | "calendars"
-  | "organizations";
+  "overview" | "email" | "authentication" | "calendars" | "organizations";
 
 export type AdminNavItem = {
   id: AdminSectionId;
