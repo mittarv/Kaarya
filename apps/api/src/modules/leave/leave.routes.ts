@@ -1,0 +1,318 @@
+import { Router, type NextFunction, type Response } from "express";
+import {
+  directoryScopeFilter,
+  resolvePermissionScope,
+} from "../../lib/people-directory-scope.js";
+import { prisma } from "../../lib/prisma.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { LEAVE_MESSAGES } from "./leave.constants.js";
+import * as leaveService from "./leave.service.js";
+import { serializeBalance, serializeLeaveRequest, serializeLedgerEntry } from "./serialize-leave.js";
+import { parseAdjustBalance, parseCreateLeaveRequest, parseDecision } from "./leave.validation.js";
+
+const router = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const viewerFromReq = async (req: AuthedRequest) => {
+  const membership = await prisma.membership.findFirst({
+    where: { id: req.membershipId!, organizationId: req.organizationId! },
+    select: {
+      id: true,
+      userId: true,
+      departmentId: true,
+      roleSlug: true,
+      designationId: true,
+    },
+  });
+  if (!membership) {
+    return null;
+  }
+  return {
+    membershipId: membership.id,
+    userId: membership.userId,
+    departmentId: membership.departmentId,
+    roleSlug: membership.roleSlug,
+    designationId: membership.designationId,
+  };
+};
+
+const membershipIdsForScope = async (req: AuthedRequest, permission: "leave.view" | "leave.approve") => {
+  const viewer = await viewerFromReq(req);
+  if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
+
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
+  const filter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+  if (!filter) {
+    return { scope, membershipIds: null as string[] | null };
+  }
+  const rows = await prisma.membership.findMany({
+    where: { organizationId: req.organizationId!, ...filter },
+    select: { id: true },
+  });
+  return { scope, membershipIds: rows.map((row) => row.id) };
+};
+
+/** GET /api/org/leave/requests */
+router.get(
+  "/requests",
+  requireAuth,
+  requirePermission("leave.view"),
+  runAsync(async (req, res) => {
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    const mine = req.query.mine === "true" || req.query.mine === "1";
+    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    const scopedIds = mine
+      ? [req.membershipId!]
+      : membershipIds === null
+        ? undefined
+        : membershipIds;
+
+    const rows = await leaveService.listRequests({
+      organizationId: req.organizationId!,
+      membershipIds: scopedIds,
+      status,
+    });
+    res.json({ success: true, data: rows.map(serializeLeaveRequest) });
+  }),
+);
+
+/** POST /api/org/leave/requests */
+router.post(
+  "/requests",
+  requireAuth,
+  requirePermission("leave.create"),
+  runAsync(async (req, res) => {
+    const parsed = parseCreateLeaveRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({
+        success: false,
+        message: parsed.message,
+        fields: "fields" in parsed ? parsed.fields : undefined,
+        code: "validation_error",
+      });
+      return;
+    }
+
+    const targetMembershipId = parsed.values.membershipId || req.membershipId!;
+    if (targetMembershipId !== req.membershipId) {
+      // Creating on behalf of someone else requires leave.edit (HR) within view scope.
+      const granted = new Set(req.permissions ?? []);
+      if (!granted.has("leave.edit") && !granted.has("leave.adjust")) {
+        res.status(403).json({ success: false, message: "You can only request leave for yourself." });
+        return;
+      }
+      const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+      if (membershipIds && !membershipIds.includes(targetMembershipId)) {
+        res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        return;
+      }
+    }
+
+    const row = await leaveService.createRequest({
+      organizationId: req.organizationId!,
+      actorMembershipId: req.membershipId!,
+      membershipId: targetMembershipId,
+      leaveTypeId: parsed.values.leaveTypeId,
+      startDate: parsed.values.startDate,
+      endDate: parsed.values.endDate,
+      startHalfDay: parsed.values.startHalfDay,
+      endHalfDay: parsed.values.endHalfDay,
+      dayCount: parsed.values.dayCount,
+      reason: parsed.values.reason,
+    });
+    res.status(201).json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** GET /api/org/leave/requests/:id */
+router.get(
+  "/requests/:id",
+  requireAuth,
+  requirePermission("leave.view"),
+  runAsync(async (req, res) => {
+    const row = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    if (!row) {
+      res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    if (membershipIds && !membershipIds.includes(row.membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your leave access scope." });
+      return;
+    }
+    res.json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** POST /api/org/leave/requests/:id/approve */
+router.post(
+  "/requests/:id/approve",
+  requireAuth,
+  requirePermission("leave.approve"),
+  runAsync(async (req, res) => {
+    const decision = parseDecision(req.body);
+    if (!decision.ok) {
+      res.status(400).json({ success: false, message: decision.message });
+      return;
+    }
+    const existing = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    if (!existing) {
+      res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+    if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your approval scope." });
+      return;
+    }
+    const row = await leaveService.approveRequest({
+      organizationId: req.organizationId!,
+      requestId: existing.id,
+      approverMembershipId: req.membershipId!,
+      decisionNote: decision.values.decisionNote,
+    });
+    res.json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** POST /api/org/leave/requests/:id/reject */
+router.post(
+  "/requests/:id/reject",
+  requireAuth,
+  requirePermission("leave.approve"),
+  runAsync(async (req, res) => {
+    const decision = parseDecision(req.body);
+    if (!decision.ok) {
+      res.status(400).json({ success: false, message: decision.message });
+      return;
+    }
+    const existing = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    if (!existing) {
+      res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+    if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your approval scope." });
+      return;
+    }
+    const row = await leaveService.rejectRequest({
+      organizationId: req.organizationId!,
+      requestId: existing.id,
+      approverMembershipId: req.membershipId!,
+      decisionNote: decision.values.decisionNote,
+    });
+    res.json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** POST /api/org/leave/requests/:id/cancel */
+router.post(
+  "/requests/:id/cancel",
+  requireAuth,
+  requirePermission("leave.create"),
+  runAsync(async (req, res) => {
+    const decision = parseDecision(req.body);
+    if (!decision.ok) {
+      res.status(400).json({ success: false, message: decision.message });
+      return;
+    }
+    const existing = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    if (!existing) {
+      res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
+      return;
+    }
+    const granted = new Set(req.permissions ?? []);
+    const canManageOthers = granted.has("leave.edit") || granted.has("leave.approve");
+    if (existing.membershipId !== req.membershipId && !canManageOthers) {
+      res.status(403).json({ success: false, message: "You can only cancel your own requests." });
+      return;
+    }
+    const row = await leaveService.cancelRequest({
+      organizationId: req.organizationId!,
+      requestId: existing.id,
+      actorMembershipId: req.membershipId!,
+      cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
+    });
+    res.json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** GET /api/org/leave/balances?membershipId= */
+router.get(
+  "/balances",
+  requireAuth,
+  requirePermission("leave.view"),
+  runAsync(async (req, res) => {
+    const membershipId =
+      typeof req.query.membershipId === "string" && req.query.membershipId.trim()
+        ? req.query.membershipId.trim()
+        : req.membershipId!;
+    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    if (membershipIds && !membershipIds.includes(membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your leave access scope." });
+      return;
+    }
+    const rows = await leaveService.listBalances(req.organizationId!, membershipId);
+    res.json({
+      success: true,
+      data: rows.map((row) => serializeBalance(row)),
+    });
+  }),
+);
+
+/** POST /api/org/leave/balances/adjust */
+router.post(
+  "/balances/adjust",
+  requireAuth,
+  requirePermission("leave.adjust"),
+  runAsync(async (req, res) => {
+    const parsed = parseAdjustBalance(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({
+        success: false,
+        message: parsed.message,
+        fields: "fields" in parsed ? parsed.fields : undefined,
+        code: "validation_error",
+      });
+      return;
+    }
+    const result = await leaveService.adjustBalance({
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      input: parsed.values,
+    });
+    res.status(201).json({
+      success: true,
+      data: {
+        entry: serializeLedgerEntry(result.entry),
+        balance: result.balance,
+      },
+    });
+  }),
+);
+
+/** GET /api/org/leave/pending-approvals */
+router.get(
+  "/pending-approvals",
+  requireAuth,
+  requirePermission("leave.approve"),
+  runAsync(async (req, res) => {
+    const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+    const rows = await leaveService.listPendingApprovals({
+      organizationId: req.organizationId!,
+      membershipIds,
+    });
+    res.json({ success: true, data: rows.map(serializeLeaveRequest) });
+  }),
+);
+
+export default router;

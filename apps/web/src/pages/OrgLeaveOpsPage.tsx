@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
+import Button from "../ui/Button";
+import FormModal from "../ui/FormModal";
+import LoadingMark from "../ui/LoadingMark";
+
+type RequestForm = {
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: "" | "am" | "pm";
+  endHalfDay: "" | "am" | "pm";
+  reason: string;
+};
+
+const emptyForm = (): RequestForm => ({
+  leaveTypeId: "",
+  startDate: "",
+  endDate: "",
+  startHalfDay: "",
+  endHalfDay: "",
+  reason: "",
+});
+
+export default function OrgLeaveOpsPage({ permissions }: { permissions: string[] }) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const canCreate = permissions.includes("leave.create");
+  const canApprove = permissions.includes("leave.approve");
+  const [loading, setLoading] = useState(true);
+  const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [pending, setPending] = useState<LeaveRequest[]>([]);
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
+  const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState<RequestForm>(emptyForm);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const [reqBody, balBody, typesBody, pendingBody] = await Promise.all([
+      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
+      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
+      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
+      canApprove
+        ? api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/pending-approvals")
+        : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
+    ]);
+    setRequests(reqBody.data);
+    setBalances(balBody.data);
+    setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
+    setPending(pendingBody.data);
+  }, [canApprove]);
+
+  useEffect(() => {
+    setLoading(true);
+    void load()
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
+      .finally(() => setLoading(false));
+  }, [load, showError]);
+
+  const submitRequest = async () => {
+    if (!form.leaveTypeId || !form.startDate || !form.endDate) {
+      showError("Leave type and dates are required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api("/api/org/leave/requests", {
+        method: "POST",
+        body: JSON.stringify({
+          leaveTypeId: form.leaveTypeId,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          startHalfDay: form.startHalfDay || null,
+          endHalfDay: form.endHalfDay || null,
+          reason: form.reason.trim() || null,
+        }),
+      });
+      setModalOpen(false);
+      setForm(emptyForm());
+      showSuccess("Leave request submitted.");
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not submit leave request.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const decide = async (id: string, action: "approve" | "reject") => {
+    try {
+      await api(`/api/org/leave/requests/${id}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      showSuccess(action === "approve" ? "Leave approved." : "Leave rejected.");
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : `Could not ${action} leave.`);
+    }
+  };
+
+  const cancel = async (id: string) => {
+    if (!window.confirm("Cancel this leave request?")) return;
+    try {
+      await api(`/api/org/leave/requests/${id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      showSuccess("Leave request cancelled.");
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel leave.");
+    }
+  };
+
+  if (loading) {
+    return <LoadingMark label="Loading leave" />;
+  }
+
+  return (
+    <div className="org-stack org-stack-compact">
+      <header className="app-hero">
+        <h1>Leave requests</h1>
+        <p className="lede">Submit time off, check balances, and act on pending approvals in your scope.</p>
+      </header>
+
+      <section className="card card-compact">
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>Balances</h2>
+          </div>
+          {canCreate ? (
+            <div className="section-head-actions">
+              <Button
+                type="button"
+                onClick={() => {
+                  setForm(emptyForm());
+                  setModalOpen(true);
+                }}
+              >
+                Request leave
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        {balances.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Code</th>
+                  <th>Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {balances.map((row) => (
+                  <tr key={row.leaveTypeId}>
+                    <td>{row.leaveTypeName}</td>
+                    <td>{row.leaveTypeCode}</td>
+                    <td>{row.balance} days</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">No leave types configured yet.</p>
+        )}
+      </section>
+
+      {canApprove ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Pending approvals</h2>
+            </div>
+          </div>
+          {pending.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {pending.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.membership?.name ?? "—"}</td>
+                      <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                      <td>
+                        {row.startDate}
+                        {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
+                        {row.startHalfDay || row.endHalfDay
+                          ? ` (${[row.startHalfDay, row.endHalfDay].filter(Boolean).join("/")})`
+                          : ""}
+                      </td>
+                      <td>{row.dayCount}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void decide(row.id, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="text-btn is-danger-text"
+                            onClick={() => void decide(row.id, "reject")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">No pending approvals in your scope.</p>
+          )}
+        </section>
+      ) : null}
+
+      <section className="card card-compact">
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>My requests</h2>
+          </div>
+        </div>
+        {requests.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Dates</th>
+                  <th>Days</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {requests.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                    <td>
+                      {row.startDate}
+                      {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
+                    </td>
+                    <td>{row.dayCount}</td>
+                    <td>
+                      <span className="status-pill">{row.status}</span>
+                    </td>
+                    <td>
+                      {row.status === "pending" || row.status === "approved" ? (
+                        <button
+                          type="button"
+                          className="text-btn is-danger-text"
+                          onClick={() => void cancel(row.id)}
+                        >
+                          Cancel
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">You have not submitted any leave requests yet.</p>
+        )}
+      </section>
+
+      <FormModal
+        open={modalOpen}
+        title="Request leave"
+        description="Choose a leave type and the dates you need off."
+        busy={saving}
+        submitLabel="Submit request"
+        onClose={() => setModalOpen(false)}
+        onSubmit={submitRequest}
+      >
+        <label>
+          Leave type
+          <select
+            value={form.leaveTypeId}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, leaveTypeId: event.target.value }))
+            }
+            required
+          >
+            <option value="">Select…</option>
+            {leaveTypes.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name} ({row.code})
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid-2">
+          <label>
+            Start date
+            <input
+              type="date"
+              value={form.startDate}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  startDate: event.target.value,
+                  endDate: current.endDate || event.target.value,
+                }))
+              }
+              required
+            />
+          </label>
+          <label>
+            End date
+            <input
+              type="date"
+              value={form.endDate}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, endDate: event.target.value }))
+              }
+              required
+            />
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Start half-day
+            <select
+              value={form.startHalfDay}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  startHalfDay: event.target.value as RequestForm["startHalfDay"],
+                }))
+              }
+            >
+              <option value="">Full</option>
+              <option value="am">AM</option>
+              <option value="pm">PM</option>
+            </select>
+          </label>
+          <label>
+            End half-day
+            <select
+              value={form.endHalfDay}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  endHalfDay: event.target.value as RequestForm["endHalfDay"],
+                }))
+              }
+            >
+              <option value="">Full</option>
+              <option value="am">AM</option>
+              <option value="pm">PM</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          Reason
+          <input
+            value={form.reason}
+            onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
+            placeholder="Optional"
+          />
+        </label>
+      </FormModal>
+    </div>
+  );
+}

@@ -16,6 +16,10 @@ type LeaveForm = {
   annualAllowance: string;
   carryForward: boolean;
   maxCarryForward: string;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string;
+  effectiveOn: string;
 };
 
 type ShiftForm = {
@@ -35,6 +39,10 @@ const emptyLeave = (): LeaveForm => ({
   annualAllowance: "12",
   carryForward: false,
   maxCarryForward: "",
+  negativeBalanceAllowed: false,
+  halfDayAllowed: true,
+  accrualFrequency: "",
+  effectiveOn: "",
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -58,7 +66,10 @@ const WEEKDAYS = [
 
 export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canEdit = permissions.includes("leave.edit");
+  const canEdit =
+    permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const canEditShifts =
+    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
   const [tab, setTab] = useState<Tab>("leave");
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -103,6 +114,10 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         maxCarryForward: leaveForm.carryForward
           ? Number.parseInt(leaveForm.maxCarryForward, 10) || null
           : null,
+        negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
+        halfDayAllowed: leaveForm.halfDayAllowed,
+        accrualFrequency: leaveForm.accrualFrequency || null,
+        effectiveOn: leaveForm.effectiveOn || null,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -140,18 +155,34 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       annualAllowance: String(row.annualAllowance),
       carryForward: row.carryForward,
       maxCarryForward: row.maxCarryForward !== null ? String(row.maxCarryForward) : "",
+      negativeBalanceAllowed: row.negativeBalanceAllowed ?? false,
+      halfDayAllowed: row.halfDayAllowed ?? true,
+      accrualFrequency: row.accrualFrequency || "",
+      effectiveOn: row.effectiveOn || "",
     });
     setLeaveModal(true);
   };
 
   const deleteLeaveType = async (row: LeaveType) => {
-    if (!window.confirm(`Delete leave type "${row.name}"?`)) {
+    if (
+      !window.confirm(
+        `Remove leave type "${row.name}"? If it is already used by requests or balances, it will be deactivated instead of deleted.`,
+      )
+    ) {
       return;
     }
     try {
-      await api(`/api/org/policies/leave-types/${row.id}`, { method: "DELETE" });
-      setLeaveTypes((rows) => rows.filter((item) => item.id !== row.id));
-      showSuccess("Leave type deleted.");
+      const body = await api<{ success: true; message?: string; data?: LeaveType }>(
+        `/api/org/policies/leave-types/${row.id}`,
+        { method: "DELETE" },
+      );
+      if (body.data?.status === "inactive") {
+        setLeaveTypes((rows) => rows.map((item) => (item.id === row.id ? body.data! : item)));
+        showSuccess(body.message || "Leave type deactivated.");
+      } else {
+        setLeaveTypes((rows) => rows.filter((item) => item.id !== row.id));
+        showSuccess(body.message || "Leave type deleted.");
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete leave type.");
     }
@@ -334,7 +365,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                               className="text-btn is-danger-text"
                               onClick={() => void deleteLeaveType(row)}
                             >
-                              Delete
+                              Deactivate
                             </button>
                           </div>
                         </td>
@@ -375,7 +406,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             <div className="section-head-copy">
               <h2>Shift types</h2>
             </div>
-            {canEdit && shifts.length ? (
+            {canEditShifts && shifts.length ? (
               <div className="section-head-actions">
                 <Button
                   type="button"
@@ -401,7 +432,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                     <th>Working days</th>
                     <th>Break</th>
                     <th>Status</th>
-                    {canEdit ? <th /> : null}
+                    {canEditShifts ? <th /> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -424,7 +455,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                           {row.status === "active" ? "Active" : "Inactive"}
                         </span>
                       </td>
-                      {canEdit ? (
+                      {canEditShifts ? (
                         <td>
                           <button
                             type="button"
@@ -445,7 +476,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               <Clock3 size={28} strokeWidth={1.6} aria-hidden />
               <h3>No shift types yet</h3>
               <p>Define standard working hours and break times for attendance.</p>
-              {canEdit ? (
+              {canEditShifts ? (
                 <Button
                   type="button"
                   onClick={() => {
@@ -463,10 +494,10 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       <FormModal
         open={leaveModal}
-        title="Add leave type"
+        title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."
         busy={saving}
-        submitLabel="Create leave type"
+        submitLabel={editingLeaveId ? "Save leave type" : "Create leave type"}
         onClose={() => setLeaveModal(false)}
         onSubmit={saveLeaveType}
       >
@@ -557,6 +588,58 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             />
           </label>
         ) : null}
+        <div className="grid-2">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={leaveForm.halfDayAllowed}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, halfDayAllowed: event.target.checked }))
+              }
+            />
+            Allow half-day requests
+          </label>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={leaveForm.negativeBalanceAllowed}
+              onChange={(event) =>
+                setLeaveForm((current) => ({
+                  ...current,
+                  negativeBalanceAllowed: event.target.checked,
+                }))
+              }
+            />
+            Allow negative balance
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Accrual frequency
+            <select
+              value={leaveForm.accrualFrequency}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, accrualFrequency: event.target.value }))
+              }
+            >
+              <option value="">None / not set</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annually">Annually</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label>
+            Effective on
+            <input
+              type="date"
+              value={leaveForm.effectiveOn}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, effectiveOn: event.target.value }))
+              }
+            />
+          </label>
+        </div>
       </FormModal>
 
       <FormModal

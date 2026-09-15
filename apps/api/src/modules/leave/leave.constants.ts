@@ -1,0 +1,28 @@
+export const LEAVE_SOURCE_LEAVE_REQUEST = "leave_request";
+export const LEAVE_SOURCE_ADJUSTMENT = "leave_adjustment";
+
+export const LEAVE_MESSAGES = {
+  fieldsInvalid: "Check the highlighted fields and try again.",
+  leaveTypeRequired: "Leave type is required.",
+  leaveTypeInactive: "This leave type is inactive and cannot be requested.",
+  membershipRequired: "Membership is required.",
+  membershipInactive: "Leave cannot be requested for an inactive or terminated employee.",
+  datesRequired: "Start and end dates are required.",
+  dateInvalid: "Use dates in YYYY-MM-DD format.",
+  endBeforeStart: "End date must be on or after the start date.",
+  halfDayInvalid: "Half-day must be am or pm.",
+  halfDayNotAllowed: "Half-day leave is not allowed for this leave type.",
+  overlap: "This leave overlaps an existing request.",
+  payrollLocked: "These dates fall in a locked payroll period.",
+  insufficientBalance: "Insufficient leave balance for this request.",
+  requestNotFound: "Leave request not found.",
+  notPending: "Only pending requests can be approved or rejected.",
+  notCancellable: "This request cannot be cancelled.",
+  amountRequired: "Adjustment amount is required.",
+  noteRequired: "A note is required for balance adjustments.",
+} as const;
+
+export const HALF_DAY_VALUES = ["am", "pm"] as const;
+export type HalfDayValue = (typeof HALF_DAY_VALUES)[number];
+
+export const ACTIVE_EMPLOYMENT_STATUSES = new Set(["active", "on_leave"]);

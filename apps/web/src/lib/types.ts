@@ -399,6 +399,10 @@ export type LeaveType = {
   annualAllowance: number;
   carryForward: boolean;
   maxCarryForward: number | null;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string | null;
+  effectiveOn: string | null;
   status: string;
 };
 
@@ -410,7 +414,34 @@ export type ShiftType = {
   endTime: string;
   workingDays: number[];
   breakMinutes: number;
+  lateMarkRule?: unknown;
+  overtimeRule?: unknown;
   status: string;
+};
+
+export type LeaveRequest = {
+  id: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: string | null;
+  endHalfDay: string | null;
+  dayCount: string;
+  status: string;
+  balanceAtSubmit: string;
+  reason: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  leaveType?: { id: string; name: string; code: string };
+  membership?: { id: string; employeeNumber: string | null; name: string | null };
+};
+
+export type LeaveBalance = {
+  leaveTypeId: string;
+  leaveTypeName: string;
+  leaveTypeCode: string;
+  balance: string;
 };
 
 export type FieldSensitivityPolicy = {
