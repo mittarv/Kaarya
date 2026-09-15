@@ -108,3 +108,4 @@ export function IconArrowUpRight(props: IconProps) {
     </svg>
   );
 }
+
