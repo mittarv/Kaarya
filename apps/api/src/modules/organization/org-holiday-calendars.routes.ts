@@ -24,8 +24,11 @@ const runAsync =
 router.get(
   "/",
   requireAuth,
-  requireAnyPermission("leave.view", "attendance.view"),
+  requireAnyPermission("leave.view", "attendance.view", "policies.configure"),
   runAsync(async (req, res) => {
+    const includeHolidays =
+      req.query.includeHolidays !== "false" && req.query.includeHolidays !== "0";
+
     const rows = await prisma.organizationHolidayCalendar.findMany({
       where: { organizationId: req.organizationId! },
       include: {
@@ -36,6 +39,20 @@ router.get(
             year: true,
             country: true,
             status: true,
+            ...(includeHolidays
+              ? {
+                  holidays: {
+                    orderBy: { date: "asc" as const },
+                    select: {
+                      id: true,
+                      name: true,
+                      date: true,
+                      holidayType: true,
+                      description: true,
+                    },
+                  },
+                }
+              : {}),
           },
         },
       },

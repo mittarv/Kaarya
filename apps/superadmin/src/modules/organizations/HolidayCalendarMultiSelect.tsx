@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 
 export type HolidayCalendarOption = {
@@ -12,9 +12,15 @@ export type HolidayCalendarOption = {
 type Props = {
   selectedIds: string[];
   onChange: (ids: string[]) => void;
+  /** Already attached (may include inactive calendars not returned by the active list). */
+  attachedOptions?: HolidayCalendarOption[];
 };
 
-export default function HolidayCalendarMultiSelect({ selectedIds, onChange }: Props) {
+export default function HolidayCalendarMultiSelect({
+  selectedIds,
+  onChange,
+  attachedOptions = [],
+}: Props) {
   const [options, setOptions] = useState<HolidayCalendarOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -42,6 +48,17 @@ export default function HolidayCalendarMultiSelect({ selectedIds, onChange }: Pr
     };
   }, []);
 
+  const mergedOptions = useMemo(() => {
+    const byId = new Map<string, HolidayCalendarOption>();
+    for (const row of options) byId.set(row.id, row);
+    for (const row of attachedOptions) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    return [...byId.values()].sort(
+      (a, b) => b.year - a.year || a.country.localeCompare(b.country) || a.name.localeCompare(b.name),
+    );
+  }, [options, attachedOptions]);
+
   const toggle = (id: string) => {
     if (selectedIds.includes(id)) {
       onChange(selectedIds.filter((item) => item !== id));
@@ -59,14 +76,15 @@ export default function HolidayCalendarMultiSelect({ selectedIds, onChange }: Pr
       </p>
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
       {loadError ? <p className="admin-error">{loadError}</p> : null}
-      {!loading && !loadError && options.length === 0 ? (
+      {!loading && !loadError && mergedOptions.length === 0 ? (
         <p className="admin-help">No active calendars yet. Create one under Calendar settings.</p>
       ) : null}
-      {!loading && options.length > 0 ? (
+      {!loading && mergedOptions.length > 0 ? (
         <div className="admin-choice-fieldset" style={{ display: "grid", gap: "0.5rem" }}>
-          {options.map((calendar) => {
+          {mergedOptions.map((calendar) => {
             const checked = selectedIds.includes(calendar.id);
             const isDefault = checked && selectedIds[0] === calendar.id;
+            const inactive = calendar.status !== "active";
             return (
               <label
                 key={calendar.id}
@@ -82,6 +100,7 @@ export default function HolidayCalendarMultiSelect({ selectedIds, onChange }: Pr
                   <strong>
                     {calendar.name}
                     {isDefault ? " · default" : ""}
+                    {inactive ? " · inactive" : ""}
                   </strong>
                   <small style={{ display: "block", opacity: 0.75 }}>
                     {calendar.country} · {calendar.year}

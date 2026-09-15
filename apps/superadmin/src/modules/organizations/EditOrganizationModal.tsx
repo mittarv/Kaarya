@@ -112,6 +112,18 @@ export default function EditOrganizationModal({
     holidayCalendarIds.length !== originalCalendarIds.length ||
     holidayCalendarIds.some((id, index) => id !== originalCalendarIds[index]);
 
+  const attachedCalendarOptions = useMemo(
+    () =>
+      (org.holidayCalendars ?? []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        year: row.year,
+        country: row.country,
+        status: row.status,
+      })),
+    [org.holidayCalendars],
+  );
+
   const onSave = async () => {
     setSaving(true);
     onError("");
@@ -120,6 +132,23 @@ export default function EditOrganizationModal({
       if (trimmedName.length < 2) {
         onError("Entity name must be at least 2 characters.");
         return;
+      }
+
+      let notice = "";
+
+      // Persist name / calendars even when an admin edit is also in progress.
+      if (trimmedName !== org.name || calendarsChanged) {
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: trimmedName,
+              holidayCalendarIds,
+            }),
+          },
+        );
+        notice = body.message;
       }
 
       if (editingAdmin) {
@@ -173,23 +202,13 @@ export default function EditOrganizationModal({
           `/api/platform/organizations/${org.id}/admin`,
           { method: "PATCH", body: JSON.stringify(payload) },
         );
-        onSaved(body.message);
+        onSaved(notice ? `${notice} ${body.message}` : body.message);
         onClose();
         return;
       }
 
-      if (trimmedName !== org.name || calendarsChanged) {
-        const body = await api<{ success: true; message: string }>(
-          `/api/platform/organizations/${org.id}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              name: trimmedName,
-              holidayCalendarIds,
-            }),
-          },
-        );
-        onSaved(body.message);
+      if (notice) {
+        onSaved(notice);
         onClose();
         return;
       }
@@ -285,6 +304,7 @@ export default function EditOrganizationModal({
           <HolidayCalendarMultiSelect
             selectedIds={holidayCalendarIds}
             onChange={setHolidayCalendarIds}
+            attachedOptions={attachedCalendarOptions}
           />
         </section>
 

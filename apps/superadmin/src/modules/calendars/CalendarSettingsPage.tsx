@@ -23,6 +23,7 @@ type HolidayCalendar = {
   country: string;
   status: string;
   holidayCount: number;
+  entityCount?: number;
   holidays?: Holiday[];
 };
 
@@ -187,9 +188,13 @@ export default function CalendarSettingsPage() {
   };
 
   const deleteCalendar = async (row: HolidayCalendar) => {
+    const entityNote =
+      (row.entityCount ?? 0) > 0
+        ? ` It is attached to ${row.entityCount} entit${row.entityCount === 1 ? "y" : "ies"}; those links will be removed.`
+        : "";
     if (
       !window.confirm(
-        `Delete holiday calendar "${row.name}"? All holidays in this calendar will be removed.`,
+        `Delete holiday calendar "${row.name}"? All holidays in this calendar will be removed.${entityNote}`,
       )
     ) {
       return;
@@ -289,8 +294,8 @@ export default function CalendarSettingsPage() {
         <div className="admin-section-intro">
           <h2>Holiday calendars · {loading ? "…" : calendars.length}</h2>
           <p>
-            One calendar per country and year. Entities will consume these later for leave and
-            attendance.
+            One calendar per country and year. Attach calendars to entities from Entities → Manage
+            (or when onboarding).
           </p>
         </div>
 
@@ -371,6 +376,7 @@ export default function CalendarSettingsPage() {
                   <th>Year</th>
                   <th>Status</th>
                   <th>Holidays</th>
+                  <th>Entities</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -384,6 +390,7 @@ export default function CalendarSettingsPage() {
                       <span className={`status-pill is-${row.status}`}>{row.status}</span>
                     </td>
                     <td>{row.holidayCount}</td>
+                    <td>{row.entityCount ?? 0}</td>
                     <td className="calendar-table-actions">
                       <button
                         type="button"

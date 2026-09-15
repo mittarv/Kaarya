@@ -8,6 +8,16 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 type Tab = "leave" | "shifts";
 
+type AttachedHolidayCalendar = {
+  id: string;
+  name: string;
+  year: number;
+  country: string;
+  status: string;
+  isDefault: boolean;
+  holidays?: Array<{ id: string; name: string; date: string; holidayType: string }>;
+};
+
 type LeaveForm = {
   name: string;
   code: string;
@@ -74,6 +84,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
+  const [holidayCalendars, setHolidayCalendars] = useState<AttachedHolidayCalendar[]>([]);
   const [leaveModal, setLeaveModal] = useState(false);
   const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null);
   const [shiftModal, setShiftModal] = useState(false);
@@ -82,12 +93,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const [leaveBody, shiftBody] = await Promise.all([
+    const [leaveBody, shiftBody, calendarBody] = await Promise.all([
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
+      api<{ success: true; data: AttachedHolidayCalendar[] }>(
+        "/api/org/holiday-calendars?includeHolidays=false",
+      ).catch(() => ({ success: true as const, data: [] as AttachedHolidayCalendar[] })),
     ]);
     setLeaveTypes(leaveBody.data);
     setShifts(shiftBody.data);
+    setHolidayCalendars(calendarBody.data);
   };
 
   useEffect(() => {
@@ -268,9 +283,51 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         <h1>Attendance &amp; leave policies</h1>
         <p className="lede">
           Leave types and shift types used when people request time off and record attendance.
-          Holiday calendars are configured at the organization level.
+          Holiday calendars are created in organization Calendar settings and attached to this
+          entity.
         </p>
       </header>
+
+      <section className="card card-compact">
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>Holiday calendars</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              Read-only here. Attach calendars from superadmin → Entities → Manage.
+            </p>
+          </div>
+        </div>
+        {holidayCalendars.length === 0 ? (
+          <p className="lede" style={{ marginBottom: 0 }}>
+            No holiday calendars attached to this entity yet.
+          </p>
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Country</th>
+                  <th>Year</th>
+                  <th>Status</th>
+                  <th>Default</th>
+                </tr>
+              </thead>
+              <tbody>
+                {holidayCalendars.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.name}</td>
+                    <td>{row.country}</td>
+                    <td>{row.year}</td>
+                    <td>{row.status}</td>
+                    <td>{row.isDefault ? "Yes" : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <div className="policy-tabs" role="tablist" aria-label="Policy sections">
         {(["leave", "shifts"] as Tab[]).map((item) => (

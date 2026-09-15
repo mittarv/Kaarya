@@ -1,5 +1,13 @@
 import type { Prisma } from "../../lib/prisma.js";
 
+export type AttachedHolidayDto = {
+  id: string;
+  name: string;
+  date: string;
+  holidayType: string;
+  description: string | null;
+};
+
 export type AttachedHolidayCalendarDto = {
   id: string;
   name: string;
@@ -7,6 +15,7 @@ export type AttachedHolidayCalendarDto = {
   country: string;
   status: string;
   isDefault: boolean;
+  holidays?: AttachedHolidayDto[];
 };
 
 type AttachmentRow = {
@@ -17,19 +26,40 @@ type AttachmentRow = {
     year: number;
     country: string;
     status: string;
+    holidays?: Array<{
+      id: string;
+      name: string;
+      date: Date;
+      holidayType: string;
+      description: string | null;
+    }>;
   };
 };
 
+const toDateOnly = (value: Date): string => value.toISOString().slice(0, 10);
+
 export const serializeAttachedHolidayCalendar = (
   row: AttachmentRow,
-): AttachedHolidayCalendarDto => ({
-  id: row.calendar.id,
-  name: row.calendar.name,
-  year: row.calendar.year,
-  country: row.calendar.country,
-  status: row.calendar.status,
-  isDefault: row.isDefault,
-});
+): AttachedHolidayCalendarDto => {
+  const dto: AttachedHolidayCalendarDto = {
+    id: row.calendar.id,
+    name: row.calendar.name,
+    year: row.calendar.year,
+    country: row.calendar.country,
+    status: row.calendar.status,
+    isDefault: row.isDefault,
+  };
+  if (row.calendar.holidays) {
+    dto.holidays = row.calendar.holidays.map((holiday) => ({
+      id: holiday.id,
+      name: holiday.name,
+      date: toDateOnly(holiday.date),
+      holidayType: holiday.holidayType,
+      description: holiday.description,
+    }));
+  }
+  return dto;
+};
 
 export const holidayCalendarAttachmentInclude = {
   holidayCalendars: {
@@ -62,7 +92,39 @@ export const normalizeHolidayCalendarIds = (ids: string[]): string[] => {
 };
 
 /**
- * Replace-set entity ↔ calendar attachments. Only active calendars are allowed.
+ * Validate attach ids: every id must exist; new attaches must be active.
+ * Already-attached inactive calendars may stay attached (avoids edit wipe on deactivate).
+ */
+export const validateHolidayCalendarAttachIds = (
+  requestedIds: string[],
+  found: Array<{ id: string; status: string }>,
+  currentlyAttachedIds: string[],
+): { ok: true } | { ok: false; message: string } => {
+  const uniqueIds = normalizeHolidayCalendarIds(requestedIds);
+  if (uniqueIds.length === 0) return { ok: true };
+
+  const byId = new Map(found.map((row) => [row.id, row]));
+  const attached = new Set(currentlyAttachedIds);
+  for (const id of uniqueIds) {
+    const row = byId.get(id);
+    if (!row) {
+      return {
+        ok: false,
+        message: "One or more holiday calendars are missing or inactive.",
+      };
+    }
+    if (row.status !== "active" && !attached.has(id)) {
+      return {
+        ok: false,
+        message: "One or more holiday calendars are missing or inactive.",
+      };
+    }
+  }
+  return { ok: true };
+};
+
+/**
+ * Replace-set entity ↔ calendar attachments.
  * First id in `holidayCalendarIds` is marked default.
  */
 export const syncOrganizationHolidayCalendars = async (
@@ -72,17 +134,23 @@ export const syncOrganizationHolidayCalendars = async (
 ): Promise<{ ok: true } | { ok: false; message: string }> => {
   const uniqueIds = normalizeHolidayCalendarIds(holidayCalendarIds);
 
+  const currentlyAttached = await tx.organizationHolidayCalendar.findMany({
+    where: { organizationId },
+    select: { calendarId: true },
+  });
+  const currentlyAttachedIds = currentlyAttached.map((row) => row.calendarId);
+
   if (uniqueIds.length > 0) {
-    const active = await tx.holidayCalendar.findMany({
-      where: { id: { in: uniqueIds }, status: "active" },
-      select: { id: true },
+    const found = await tx.holidayCalendar.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, status: true },
     });
-    if (active.length !== uniqueIds.length) {
-      return {
-        ok: false,
-        message: "One or more holiday calendars are missing or inactive.",
-      };
-    }
+    const validated = validateHolidayCalendarAttachIds(
+      uniqueIds,
+      found,
+      currentlyAttachedIds,
+    );
+    if (!validated.ok) return validated;
   }
 
   await tx.organizationHolidayCalendar.deleteMany({ where: { organizationId } });
