@@ -24,6 +24,7 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import SignupPage from "@/pages/SignupPage";
+import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -77,7 +78,7 @@ function GodModeHandoff() {
 
   return (
     <div className="boot-screen is-loading">
-      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <TypingLoader />
       <p>Opening instance admin…</p>
     </div>
   );
@@ -127,7 +128,7 @@ export default function App() {
   if (!ready) {
     return (
       <div className="boot-screen is-loading">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+        <TypingLoader />
         <p>Loading Mitt Arv…</p>
       </div>
     );

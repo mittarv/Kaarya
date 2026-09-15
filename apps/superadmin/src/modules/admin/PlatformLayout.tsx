@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { useSnackbar } from "../../lib/useSnackbar";
 import Snackbar from "../../ui/Snackbar";
-import { brandLogoSrc } from "../../lib/brand";
+import TypingLoader from "../../ui/TypingLoader";
 import InstanceAdminShell from "./InstanceAdminShell";
 import { PlatformProvider, usePlatform } from "./PlatformContext";
 
@@ -25,7 +25,7 @@ function PlatformOutlet() {
   if (loading) {
     return (
       <div className="boot-screen is-loading">
-        <img src={brandLogoSrc} alt="Mitt Arv" />
+        <TypingLoader />
         <p>Loading organization settings…</p>
       </div>
     );

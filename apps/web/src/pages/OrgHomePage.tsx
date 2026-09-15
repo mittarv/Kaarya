@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
+import { CheckCircle2, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -34,6 +34,7 @@ import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
+import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
 
@@ -1376,7 +1377,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
                   {inviting ? (
                     <>
-                      <Loader2 size={16} strokeWidth={2.2} className="icon-spin" aria-hidden />
+                      <TypingLoader size="sm" />
                       Sending invite…
                     </>
                   ) : (
