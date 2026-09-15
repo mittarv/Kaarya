@@ -6,10 +6,10 @@ import {
 } from "./org-setup-progress.js";
 
 describe("evaluateEntitySetup", () => {
-  it("requires company name, logo, and registered office fields", () => {
+  it("requires parent entity name and registered office fields, not a logo", () => {
     const result = evaluateEntitySetup({
       companyName: "Acme",
-      logoUrl: "https://example.com/logo.png",
+      logoUrl: null,
       registeredOffice: {
         addressLine: "221B Baker Street",
         country: "IN",
@@ -35,7 +35,7 @@ describe("evaluateEntitySetup", () => {
       orgAddress: { country: "IN", addressLine1: "Line 1", city: "City" },
     });
     expect(result.complete).toBe(false);
-    expect(result.missingFields).toContain("Company logo");
+    expect(result.missingFields).not.toContain("Company logo");
     expect(result.missingFields).toContain("Registered office state");
   });
 });
@@ -75,7 +75,7 @@ describe("buildOrgSetupProgress", () => {
     ]);
   });
 
-  it("marks steps after the next one as locked", () => {
+  it("keeps every incomplete step unlocked so they can be done independently", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
@@ -86,9 +86,7 @@ describe("buildOrgSetupProgress", () => {
       nonAdminOnboarded: false,
     });
     expect(progress.nextStep?.id).toBe("departments");
-    expect(progress.steps.find((step) => step.id === "departments")?.locked).toBe(false);
-    expect(progress.steps.find((step) => step.id === "access_reviewed")?.locked).toBe(true);
-    expect(progress.steps.find((step) => step.id === "non_admin_member")?.locked).toBe(true);
+    expect(progress.steps.every((step) => step.locked === false)).toBe(true);
   });
 
   it("changes the departments step title as structure is filled in", () => {
@@ -119,31 +117,22 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.nextStep).toBeNull();
   });
 
-  it("requires entity, departments, job roles, and access review before invites", () => {
+  it("allows invites after onboarding without requiring earlier checklist steps", () => {
     expect(
       setupPriorInviteStepsComplete({
         onboardingComplete: true,
-        entityComplete: true,
-        departmentCount: 1,
-        jobRoleCount: 1,
-        accessReviewed: true,
+        entityComplete: false,
+        departmentCount: 0,
+        jobRoleCount: 0,
+        accessReviewed: false,
       }),
     ).toBe(true);
     expect(
       setupPriorInviteStepsComplete({
-        onboardingComplete: true,
-        entityComplete: true,
-        departmentCount: 0,
-        jobRoleCount: 1,
-        accessReviewed: true,
-      }),
-    ).toBe(false);
-    expect(
-      setupPriorInviteStepsComplete({
-        onboardingComplete: true,
+        onboardingComplete: false,
         entityComplete: true,
         departmentCount: 1,
-        jobRoleCount: 0,
+        jobRoleCount: 1,
         accessReviewed: true,
       }),
     ).toBe(false);
@@ -153,7 +142,7 @@ describe("buildOrgSetupProgress", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: false,
-      entityMissingFields: ["Company logo"],
+      entityMissingFields: ["Registered office city"],
       departmentCount: 2,
       jobRoleCount: 1,
       accessReviewed: true,
@@ -161,7 +150,7 @@ describe("buildOrgSetupProgress", () => {
     });
     expect(progress.completedCount).toBe(3);
     expect(progress.nextStep?.id).toBe("entity_registered_office");
-    expect(progress.steps[0].missingFields).toEqual(["Company logo"]);
+    expect(progress.steps[0].missingFields).toEqual(["Registered office city"]);
     expect(progress.complete).toBe(false);
   });
 });

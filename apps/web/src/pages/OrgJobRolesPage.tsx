@@ -466,7 +466,7 @@ export default function OrgJobRolesPage({
                 {fields.name && <span className="field-error">{fields.name}</span>}
               </label>
             </fieldset>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button type="button" variant="ghost" disabled={saving} onClick={closeModal}>
                 Cancel
               </Button>
@@ -494,7 +494,7 @@ export default function OrgJobRolesPage({
               </button>
             </div>
             <p>Are you sure you want to delete job title &ldquo;{removing.name}&rdquo;?</p>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button
                 type="button"
                 variant="ghost"
@@ -526,7 +526,7 @@ export default function OrgJobRolesPage({
               </button>
             </div>
             <p>You have unsaved edits. Are you sure you want to discard them?</p>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button type="button" onClick={() => setConfirmClose(false)}>
                 Continue editing
               </Button>

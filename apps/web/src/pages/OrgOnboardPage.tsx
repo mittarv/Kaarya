@@ -20,7 +20,6 @@ import {
 } from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
 import { uploadOrgLogo } from "../lib/upload-logo";
-import { isIndiaCountry } from "../lib/country-options";
 import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
@@ -102,11 +101,7 @@ export default function OrgOnboardPage() {
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {
-      showError("Legal name is required.");
-      return;
-    }
-    if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
+      showError("Parent entity name is required.");
       return;
     }
     if (!form.country.trim()) {
@@ -115,10 +110,6 @@ export default function OrgOnboardPage() {
     }
     if (!form.addressLine1.trim()) {
       showError("Address is required.");
-      return;
-    }
-    if (!form.logoUrl && !form.logoFile) {
-      showError("Organization logo is required.");
       return;
     }
     setSaving(true);
@@ -174,11 +165,12 @@ export default function OrgOnboardPage() {
       <main className="app-main">
         <header className="app-hero">
           <p className="eyebrow">Company details</p>
-          <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
+          <h1>
+            Complete entity details for {workspace?.organization.name || "your organization"}.
+          </h1>
           <p className="lede">
-            Legal name and organization logo are required before you can open the dashboard
-            {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
-            Other details are saved and restored if you leave and come back.
+            Parent entity name is required before you can open the dashboard. Logo, CIN, and other
+            details are optional and can be added later.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
@@ -189,11 +181,9 @@ export default function OrgOnboardPage() {
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
             onError={showError}
-            required={
-              isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
-            }
+            required={["legalName"]}
           />
-          <div className="hero-actions">
+          <div className="form-save-actions">
             <Button type="submit" disabled={saving} className="btn-sm">
               {saving ? "Saving…" : "Save and continue"}
             </Button>

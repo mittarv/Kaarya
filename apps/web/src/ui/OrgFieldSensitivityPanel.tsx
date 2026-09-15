@@ -331,7 +331,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           <p className="hint">No custom fields yet.</p>
         )}
         {canManage ? (
-          <div className="settings-fold-actions">
+          <div className="form-save-actions">
             <Button type="button" disabled={saving} onClick={() => void onSave()}>
               {saving ? "Saving…" : "Save settings"}
             </Button>
