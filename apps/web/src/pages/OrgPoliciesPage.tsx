@@ -6,9 +6,7 @@ import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
-import OrgHolidayCalendars from "../ui/OrgHolidayCalendars";
-
-type Tab = "leave" | "holidays" | "shifts";
+type Tab = "leave" | "shifts";
 
 type LeaveForm = {
   name: string;
@@ -238,13 +236,13 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       <header className="app-hero">
         <h1>Attendance &amp; leave policies</h1>
         <p className="lede">
-          Leave types, holiday calendars, and shift types used when people request time off and
-          record attendance.
+          Leave types and shift types used when people request time off and record attendance.
+          Holiday calendars are configured at the organization level.
         </p>
       </header>
 
       <div className="policy-tabs" role="tablist" aria-label="Policy sections">
-        {(["leave", "holidays", "shifts"] as Tab[]).map((item) => (
+        {(["leave", "shifts"] as Tab[]).map((item) => (
           <button
             key={item}
             type="button"
@@ -253,7 +251,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             className={`policy-tab${tab === item ? " is-active" : ""}`}
             onClick={() => setTab(item)}
           >
-            {item === "leave" ? "Leave types" : item === "holidays" ? "Holidays" : "Shift types"}
+            {item === "leave" ? "Leave types" : "Shift types"}
           </button>
         ))}
       </div>
@@ -370,8 +368,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           )}
         </section>
       ) : null}
-
-      {tab === "holidays" ? <OrgHolidayCalendars permissions={permissions} /> : null}
 
       {tab === "shifts" ? (
         <section className="card card-compact">

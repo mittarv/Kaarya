@@ -15,7 +15,6 @@ type HolidayRecord = {
 
 type HolidayCalendarRecord = {
   id: string;
-  organizationId: string;
   name: string;
   year: number;
   country: string;
@@ -40,7 +39,6 @@ export type HolidayDto = {
 
 export type HolidayCalendarDto = {
   id: string;
-  organizationId: string;
   name: string;
   year: number;
   country: string;
@@ -73,7 +71,6 @@ export const serializeHolidayCalendar = (
   const holidayCount = row._count?.holidays ?? row.holidays?.length ?? 0;
   const dto: HolidayCalendarDto = {
     id: row.id,
-    organizationId: row.organizationId,
     name: row.name,
     year: row.year,
     country: row.country,
