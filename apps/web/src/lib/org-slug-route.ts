@@ -9,7 +9,8 @@ export type OrgSlugRouteDecision = "allow" | "not_found" | "login" | "god";
 /**
  * Decide how App should treat /:orgSlug/* before rendering the workspace shell.
  * Reserved / implausible slugs and wrong-org URLs show the branded 404 instead of
- * falling through to login or a silent home redirect.
+ * falling through to a silent home redirect. Anonymous visitors stay on the org
+ * URL and see the sign-in screen in place.
  */
 export const decideOrgSlugRoute = (input: {
   orgSlug: string | undefined;

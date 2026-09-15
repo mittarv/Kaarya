@@ -124,7 +124,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "leave_management",
     moduleId: "operations",
-    name: "Leave",
+    name: "Leaves and Attendance",
     description: "Leave types, balances, and requests.",
     locked: false,
     route: "/app/leave",

@@ -198,8 +198,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
     );
   }
   if (decision === "login") {
-    const to = orgSlug ? `/login?org=${encodeURIComponent(orgSlug)}` : "/login";
-    return <Navigate to={to} replace />;
+    return <LoginPage />;
   }
   if (decision === "god") {
     return <Navigate to={godPath("platform/overview")} replace />;

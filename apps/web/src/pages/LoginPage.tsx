@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { godLoginPath, godPath } from "../lib/paths";
+import { isPlausibleOrgSlug } from "../lib/org-slug-route";
+import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
@@ -32,6 +33,8 @@ const handoffToGodSession = (token: string, user: Parameters<typeof acceptSessio
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const orgFromQuery = searchParams.get("org")?.trim() ?? "";
   const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -159,6 +162,10 @@ export default function LoginPage() {
   const methodsReady = Boolean(methods) && !lookupBusy;
   const showPassword = directLogin || Boolean(methodsReady && methods?.password);
   const showGoogle = methodsReady && methods?.google;
+
+  if (orgFromQuery && isPlausibleOrgSlug(orgFromQuery) && !isReservedOrgSlug(orgFromQuery)) {
+    return <Navigate to={`/${orgFromQuery}`} replace />;
+  }
 
   return (
     <AuthScreen title="Sign in" subtitle="Welcome back to Mitt Arv HRMS.">

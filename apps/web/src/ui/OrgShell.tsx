@@ -61,7 +61,7 @@ const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "People",
   org_structure: "Structure",
-  leave_management: "Leave",
+  leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
@@ -91,7 +91,13 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   payroll_admin: Wallet,
 };
 
-const ADMIN_IDS = new Set(["company_profile", "access_permissions", "audit_trail", "org_settings"]);
+const ADMIN_IDS = new Set([
+  "admin_overview",
+  "company_profile",
+  "access_permissions",
+  "audit_trail",
+  "org_settings",
+]);
 
 const iconFor = (id: string, to: string): LucideIcon => {
   if (ICON_BY_ID[id]) return ICON_BY_ID[id];
@@ -115,6 +121,9 @@ const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
 const isSettingsLink = (item: SidebarLink) =>
   item.id === "org_settings" || /(^|\/)settings\/?$/.test(item.to);
 
+const isPeopleLink = (item: SidebarLink) =>
+  item.id === "people_directory" || /(^|\/)people\/?$/.test(item.to);
+
 const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
   const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
   if (
@@ -128,6 +137,7 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
   }
   if (
     ADMIN_IDS.has(id) ||
+    to.startsWith(`${orgBase}/overview`) ||
     to.startsWith(`${orgBase}/settings`) ||
     to.startsWith(`${orgBase}/access`)
   ) {
@@ -197,21 +207,22 @@ export default function OrgShell({
   }, [mySpace, nav]);
 
   const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
+  const peopleLinks = useMemo(() => links.filter(isPeopleLink), [links]);
 
   const groups = useMemo(() => {
-    const rest = links.filter((item) => !isSettingsLink(item));
+    const rest = links.filter((item) => !isSettingsLink(item) && !isPeopleLink(item));
     const space = rest.filter((item) => item.group === "space");
-    const work = rest
-      .filter((item) => item.group === "work")
+    const work = rest.filter((item) => item.group === "work");
+    const admin = rest
+      .filter((item) => item.group === "admin")
       .sort((a, b) => {
         const score = (item: typeof a) =>
           item.id === "admin_overview" || item.to.includes("/overview") ? 1 : 0;
         return score(b) - score(a);
       });
-    const admin = rest.filter((item) => item.group === "admin");
     return [
       { id: "space", label: null as string | null, items: space },
-      { id: "work", label: work.length ? "Work" : null, items: work },
+      { id: "work", label: work.length ? "Operations" : null, items: work },
       { id: "admin", label: admin.length ? "Admin" : null, items: admin },
     ].filter((group) => group.items.length);
   }, [links]);
@@ -414,6 +425,20 @@ export default function OrgShell({
                 >
                   Profile
                 </NavLink>
+                {peopleLinks.map((item) => (
+                  <NavLink
+                    key={item.id}
+                    to={item.to}
+                    role="menuitem"
+                    onClick={(event) => {
+                      if (onNavigate && !onNavigate(item.to)) {
+                        event.preventDefault();
+                      }
+                    }}
+                  >
+                    {item.name}
+                  </NavLink>
+                ))}
                 <button
                   type="button"
                   role="menuitem"

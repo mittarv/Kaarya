@@ -69,7 +69,7 @@ export default function InstanceAdminShell({ children }: Props) {
             <NavLink
               key={id}
               to={path}
-              end={id === "general"}
+              end={id === "overview"}
               title={label}
               className={({ isActive }) => `instance-admin-nav-item${isActive ? " is-active" : ""}`}
             >

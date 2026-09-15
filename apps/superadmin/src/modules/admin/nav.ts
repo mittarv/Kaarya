@@ -3,12 +3,12 @@ import {
   IconAuthentication,
   IconCalendars,
   IconEmail,
-  IconGeneral,
   IconOrganizations,
+  IconOverview,
 } from "./icons";
 
 export type AdminSectionId =
-  | "general"
+  | "overview"
   | "email"
   | "authentication"
   | "calendars"
@@ -25,12 +25,12 @@ export type AdminNavItem = {
 
 export const adminNav: AdminNavItem[] = [
   {
-    id: "general",
+    id: "overview",
     path: "overview",
     label: "Overview",
     description: "Organization overview and key details.",
     breadcrumb: "Overview",
-    Icon: IconGeneral,
+    Icon: IconOverview,
   },
   {
     id: "email",
