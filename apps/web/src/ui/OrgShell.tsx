@@ -121,8 +121,8 @@ const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
 const isSettingsLink = (item: SidebarLink) =>
   item.id === "org_settings" || /(^|\/)settings\/?$/.test(item.to);
 
-const isPeopleLink = (item: SidebarLink) =>
-  item.id === "people_directory" || /(^|\/)people\/?$/.test(item.to);
+const isProfileLink = (item: SidebarLink) =>
+  item.id === "my_profile" || /(^|\/)profile\/?$/.test(item.to);
 
 const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
   const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
@@ -207,10 +207,9 @@ export default function OrgShell({
   }, [mySpace, nav]);
 
   const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
-  const peopleLinks = useMemo(() => links.filter(isPeopleLink), [links]);
 
   const groups = useMemo(() => {
-    const rest = links.filter((item) => !isSettingsLink(item) && !isPeopleLink(item));
+    const rest = links.filter((item) => !isSettingsLink(item) && !isProfileLink(item));
     const space = rest.filter((item) => item.group === "space");
     const work = rest.filter((item) => item.group === "work");
     const admin = rest
@@ -425,20 +424,6 @@ export default function OrgShell({
                 >
                   Profile
                 </NavLink>
-                {peopleLinks.map((item) => (
-                  <NavLink
-                    key={item.id}
-                    to={item.to}
-                    role="menuitem"
-                    onClick={(event) => {
-                      if (onNavigate && !onNavigate(item.to)) {
-                        event.preventDefault();
-                      }
-                    }}
-                  >
-                    {item.name}
-                  </NavLink>
-                ))}
                 <button
                   type="button"
                   role="menuitem"

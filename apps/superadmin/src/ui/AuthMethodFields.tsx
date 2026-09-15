@@ -46,7 +46,7 @@ export default function AuthMethodFields({
       {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
-        Email and password is required. Entity admins and employees follow this setting.
+        Email and password sign-in is required. Entity administrators and employees use this method.
       </p>
       <label className="check is-locked">
         <input
@@ -60,7 +60,7 @@ export default function AuthMethodFields({
         />
         <span>
           <strong>Email and password</strong>
-          <small>People set a password from their invite. This method is required.</small>
+          <small>People set a password from their invitation. This method is required.</small>
         </span>
       </label>
       <label className="check is-disabled">

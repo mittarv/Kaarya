@@ -307,7 +307,7 @@ export default function OrgLevelsPage({
                 />
               </label>
             </fieldset>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button type="button" variant="ghost" disabled={saving} onClick={closeModal}>
                 Cancel
               </Button>
@@ -335,7 +335,7 @@ export default function OrgLevelsPage({
               <h2>Deactivate Level</h2>
             </div>
             <p>Are you sure you want to deactivate level &ldquo;{removing.name}&rdquo;?</p>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button
                 type="button"
                 variant="ghost"

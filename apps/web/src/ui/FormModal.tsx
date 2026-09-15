@@ -70,7 +70,7 @@ export default function FormModal({
         <fieldset className="policy-form-fields" disabled={busy}>
           {children}
         </fieldset>
-        <div className="row-actions">
+        <div className="form-save-actions">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

@@ -270,7 +270,7 @@ export default function OrgEmployeeTypesPage({
                 <span>Set as default employee type when inviting users</span>
               </label>
             </fieldset>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button type="button" variant="ghost" disabled={saving} onClick={closeModal}>
                 Cancel
               </Button>
@@ -298,7 +298,7 @@ export default function OrgEmployeeTypesPage({
               <h2>Delete Employee Type</h2>
             </div>
             <p>Are you sure you want to delete employee type &ldquo;{removing.name}&rdquo;?</p>
-            <div className="row-actions mt-4">
+            <div className="form-save-actions">
               <Button
                 type="button"
                 variant="ghost"

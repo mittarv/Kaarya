@@ -331,7 +331,7 @@ export default function OrgCompleteProfilePage() {
             placeholder="e.g. Spouse, parent"
           />
         </label>
-        <div className="hero-actions">
+        <div className="form-save-actions">
           <Button type="submit" disabled={saving} className="btn-sm">
             {saving ? "Saving…" : "Save and continue"}
           </Button>

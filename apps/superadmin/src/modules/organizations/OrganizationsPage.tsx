@@ -4,9 +4,11 @@ import { IconArrowUpRight } from "../admin/icons";
 import Button from "../../ui/Button";
 import {
   authLabelForOrg,
+  adminLine,
   initials,
   orgStatusLabel,
   schemeColor,
+  uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
@@ -94,10 +96,8 @@ export default function OrganizationsPage() {
   return (
     <>
       <AdminPageHeader
-        // title="Organizations on this instance"
-        title="Entities on this organization"
-        // description="See all tenants and control how each one signs in. Each organization is a separate workspace with its own admins and employees."
-        description="See all tenants and control how each one signs in. Each entity is a separate workspace with its own admins and employees."
+        title="Entities"
+        description="View and manage every entity on this organization. Each entity is a separate workspace with its own people, settings, and administrator."
         actions={
           <Button type="button" className="admin-btn-primary" onClick={() => setOnboardOpen(true)}>
             {/* Onboard organization */}
@@ -112,10 +112,7 @@ export default function OrganizationsPage() {
           {/* <h2>All organizations · {orgs.length}</h2> */}
           <h2>All entities · {orgs.length}</h2>
           <p>
-            {/* Open an organization to review details and sign-in settings, stop access, or delete when
-            needed. */}
-            Open an entity to review details and sign-in settings, pause the access, or delete when
-            needed.
+            Open an entity to review details, change the administrator, pause access, or delete it.
           </p>
         </div>
 
@@ -125,7 +122,7 @@ export default function OrganizationsPage() {
           <div className="admin-card admin-empty">
             {/* <h3>No organizations yet</h3> */}
             <h3>No entities yet</h3>
-            <p>Onboard the first company to send an admin invite and start tenant setup.</p>
+            <p>Onboard the first entity to assign an administrator and start setup.</p>
             <Button
               type="button"
               className="admin-btn-primary"
@@ -184,10 +181,10 @@ export default function OrganizationsPage() {
                         </div>
                         <p className="org-table-meta">
                           {admin
-                            ? `${admin.firstName} ${admin.lastName} · ${admin.email}`
+                            ? adminLine(admin)
                             : pending
-                              ? `Invite sent to ${pending}`
-                              : "No admin yet"}
+                              ? `Admin invitation pending · ${pending}`
+                              : "No administrator assigned"}
                         </p>
                         {/* Modules in catalog — commented, do not delete
                         {moduleNames.length ? (
@@ -216,7 +213,7 @@ export default function OrganizationsPage() {
                         >
                           {/* Stop */}
                           {/* Pause Entity */}
-                          Pause the Access
+                          Pause access
                         </button>
                       ) : (
                         <button
@@ -250,6 +247,7 @@ export default function OrganizationsPage() {
           modules={modules}
           redirectUri={redirectUri}
           instanceGoogleConfigured={instanceGoogleConfigured}
+          existingAdmins={uniqueEntityAdmins(orgs)}
           onClose={() => setOnboardOpen(false)}
           onCreated={async (message) => {
             setNotice(message);
@@ -262,6 +260,7 @@ export default function OrganizationsPage() {
       {editing ? (
         <EditOrganizationModal
           org={editing}
+          orgs={orgs}
           modules={modules}
           instanceGoogleConfigured={instanceGoogleConfigured}
           onClose={() => setEditing(null)}
@@ -277,7 +276,7 @@ export default function OrganizationsPage() {
         <GuideModal
           // title={`Stop ${confirmStop.name}?`}
           // title={`Pause Entity`}
-          title="Pause the Access"
+          title="Pause access"
           onClose={() => setConfirmStop(null)}
           confirmLabel={null}
         >
@@ -298,7 +297,7 @@ export default function OrganizationsPage() {
               onClick={() => void onStopOrg()}
             >
               {/* {actionBusy ? "Stopping…" : "Stop organization"} */}
-              {actionBusy ? "Pausing…" : "Pause the Access"}
+              {actionBusy ? "Pausing…" : "Pause access"}
             </Button>
           </div>
         </GuideModal>
