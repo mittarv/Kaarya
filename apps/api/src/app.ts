@@ -14,6 +14,7 @@ import eventsRouter from "./modules/identity/events.routes.js";
 import identityRouter from "./modules/identity/identity.routes.js";
 import inviteRouter from "./modules/identity/invite.routes.js";
 import instanceRouter from "./modules/instance/instance.routes.js";
+import platformHolidayCalendarRouter from "./modules/instance/platform-holiday-calendar.routes.js";
 import accessRouter from "./modules/organization/access.routes.js";
 import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
@@ -64,6 +65,7 @@ export function createApp(): Express {
   app.use("/api/invites", inviteRouter);
   app.use("/api/platform", instanceRouter);
   app.use("/api/platform/organizations", organizationRouter);
+  app.use("/api/platform/holiday-calendars", platformHolidayCalendarRouter);
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);

@@ -329,7 +329,7 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
         <div className="section-head">
           <div className="section-head-copy">
             <h2>Holiday calendars</h2>
-            <p className="hint">One calendar per organization, country, and year.</p>
+            <p className="hint">One calendar per entity, country, and year.</p>
           </div>
           {canEdit ? (
             <div className="section-head-actions">
@@ -544,7 +544,7 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
       <FormModal
         open={calendarModal !== null}
         title={calendarModal === "edit" ? "Edit holiday calendar" : "Add holiday calendar"}
-        description="Scoped uniquely by organization, country, and year."
+        description="Scoped uniquely by entity, country, and year."
         busy={saving}
         submitLabel={calendarModal === "edit" ? "Save calendar" : "Create calendar"}
         onClose={() => {

@@ -9,6 +9,7 @@ import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
+import HolidayCalendarsPage from "@/modules/holidays/HolidayCalendarsPage";
 import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -100,6 +101,7 @@ export default function App() {
           <Route path="email" element={<EmailSettingsPage />} />
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
+          <Route path="holidays" element={<HolidayCalendarsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage homeTo="/" homeLabel="Back to intro" />} />
       </Routes>
