@@ -71,11 +71,15 @@ export const serializeBalance = (row: {
   leaveTypeName: string;
   leaveTypeCode: string;
   balance: string;
+  annualAllowance?: number;
+  status?: string;
 }) => ({
   leaveTypeId: row.leaveTypeId,
   leaveTypeName: row.leaveTypeName,
   leaveTypeCode: row.leaveTypeCode,
   balance: row.balance,
+  annualAllowance: row.annualAllowance ?? null,
+  status: row.status,
 });
 
 export const serializeLedgerEntry = (row: {

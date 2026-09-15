@@ -442,6 +442,8 @@ export type LeaveBalance = {
   leaveTypeName: string;
   leaveTypeCode: string;
   balance: string;
+  annualAllowance?: number | null;
+  status?: string;
 };
 
 export type FieldSensitivityPolicy = {

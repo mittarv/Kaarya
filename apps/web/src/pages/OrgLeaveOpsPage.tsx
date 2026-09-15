@@ -152,6 +152,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                 <tr>
                   <th>Type</th>
                   <th>Code</th>
+                  <th>Allowance</th>
                   <th>Balance</th>
                 </tr>
               </thead>
@@ -160,6 +161,9 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                   <tr key={row.leaveTypeId}>
                     <td>{row.leaveTypeName}</td>
                     <td>{row.leaveTypeCode}</td>
+                    <td>
+                      {row.annualAllowance != null ? `${row.annualAllowance} days` : "—"}
+                    </td>
                     <td>{row.balance} days</td>
                   </tr>
                 ))}

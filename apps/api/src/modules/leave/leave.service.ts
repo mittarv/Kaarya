@@ -6,6 +6,7 @@ import {
   LEAVE_MESSAGES,
   LEAVE_SOURCE_ADJUSTMENT,
   LEAVE_SOURCE_LEAVE_REQUEST,
+  LEAVE_SOURCE_OPENING,
 } from "./leave.constants.js";
 import { addUnits, compareUnits, formatUnits, parseUnits, rangesOverlap } from "./leave-units.js";
 import type { AdjustBalanceInput } from "./leave.validation.js";
@@ -15,6 +16,68 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+
+/** Deterministic opening-ledger source for a membership + leave type + year. */
+export const openingBalanceSourceId = (
+  membershipId: string,
+  leaveTypeId: string,
+  year: number,
+) => `${membershipId}:${leaveTypeId}:${year}`;
+
+/**
+ * Post annualAllowance as an `opening` ledger row once per membership/type/year.
+ * Idempotent via unique (sourceType, sourceId, entryType).
+ */
+export const ensureOpeningBalance = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    leaveTypeId: string;
+    annualAllowance: number;
+    year?: number;
+    actorUserId?: string | null;
+  },
+): Promise<void> => {
+  if (!Number.isFinite(args.annualAllowance) || args.annualAllowance <= 0) {
+    return;
+  }
+  const year = args.year ?? new Date().getUTCFullYear();
+  const sourceId = openingBalanceSourceId(args.membershipId, args.leaveTypeId, year);
+
+  const existing = await db.leaveBalanceLedger.findFirst({
+    where: {
+      sourceType: LEAVE_SOURCE_OPENING,
+      sourceId,
+      entryType: "opening",
+    },
+    select: { id: true },
+  });
+  if (existing) return;
+
+  try {
+    await db.leaveBalanceLedger.create({
+      data: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        leaveTypeId: args.leaveTypeId,
+        amount: formatUnits(parseUnits(args.annualAllowance)),
+        entryType: "opening",
+        sourceType: LEAVE_SOURCE_OPENING,
+        sourceId,
+        note: `Opening balance for ${year}`,
+        effectiveFrom: toDate(`${year}-01-01`),
+        effectiveTo: toDate(`${year}-12-31`),
+        createdByUserId: args.actorUserId ?? null,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return;
+    }
+    throw error;
+  }
+};
 
 /** Stub for attendance recompute after leave cancel — day engine lands in a later slice. */
 export const recomputeAttendanceForLeave = async (_args: {
@@ -173,6 +236,13 @@ export const createRequest = async (args: {
     endHalfDay: args.endHalfDay,
   });
 
+  await ensureOpeningBalance(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveTypeId: leaveType.id,
+    annualAllowance: leaveType.annualAllowance,
+  });
+
   const balance = await sumBalance(
     prisma,
     args.organizationId,
@@ -250,6 +320,13 @@ export const approveRequest = async (args: {
     if (!leaveType) {
       throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
     }
+
+    await ensureOpeningBalance(tx, {
+      organizationId: args.organizationId,
+      membershipId: pending.membershipId,
+      leaveTypeId: leaveType.id,
+      annualAllowance: leaveType.annualAllowance,
+    });
 
     const balance = await sumBalance(
       tx,
@@ -479,16 +556,33 @@ export const listBalances = async (organizationId: string, membershipId: string)
   const leaveTypes = await prisma.leaveType.findMany({
     where: { organizationId },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, code: true, status: true },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      status: true,
+      annualAllowance: true,
+    },
   });
   const balances = await Promise.all(
-    leaveTypes.map(async (leaveType) => ({
-      leaveTypeId: leaveType.id,
-      leaveTypeName: leaveType.name,
-      leaveTypeCode: leaveType.code,
-      balance: await sumBalance(prisma, organizationId, membershipId, leaveType.id),
-      status: leaveType.status,
-    })),
+    leaveTypes.map(async (leaveType) => {
+      if (leaveType.status === "active") {
+        await ensureOpeningBalance(prisma, {
+          organizationId,
+          membershipId,
+          leaveTypeId: leaveType.id,
+          annualAllowance: leaveType.annualAllowance,
+        });
+      }
+      return {
+        leaveTypeId: leaveType.id,
+        leaveTypeName: leaveType.name,
+        leaveTypeCode: leaveType.code,
+        annualAllowance: leaveType.annualAllowance,
+        balance: await sumBalance(prisma, organizationId, membershipId, leaveType.id),
+        status: leaveType.status,
+      };
+    }),
   );
   return balances;
 };
