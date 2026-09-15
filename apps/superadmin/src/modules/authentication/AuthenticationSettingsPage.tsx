@@ -82,7 +82,10 @@ export default function AuthenticationSettingsPage() {
         description="Configure Google OAuth for entity sign-in."
         crumbs={[{ label: "Authentication" }]}
         actions={
-          <LearnMoreButton onClick={() => setGuideOpen(true)} aria-label="How to set up Google OAuth">
+          <LearnMoreButton
+            onClick={() => setGuideOpen(true)}
+            aria-label="How to set up Google OAuth"
+          >
             Learn more
           </LearnMoreButton>
         }

@@ -316,9 +316,7 @@ export default function OrgHomePage() {
           />
         </div>
       ) : null}
-      {!KNOWN_SECTIONS.has(section) ? (
-        <NotFoundPage homeTo={navTo("")} />
-      ) : null}
+      {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
           <div

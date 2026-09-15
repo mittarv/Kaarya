@@ -36,14 +36,7 @@ export default function NotFoundPage({
         <form className="not-found-search" onSubmit={onSearch}>
           <label className="not-found-search-field">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <circle
-                cx="11"
-                cy="11"
-                r="7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-              />
+              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="1.75" />
               <path
                 d="m20 20-3-3"
                 fill="none"

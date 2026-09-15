@@ -31,9 +31,7 @@ export default function NotFoundPage({ homeTo = "/", homeLabel = "Go home" }: Pr
   const match = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (needle.length < 2) return null;
-    return (
-      SEARCH_PAGES.find((page) => page.terms.some((term) => term.includes(needle))) ?? null
-    );
+    return SEARCH_PAGES.find((page) => page.terms.some((term) => term.includes(needle))) ?? null;
   }, [query]);
 
   const onSearch = (event: FormEvent) => {
