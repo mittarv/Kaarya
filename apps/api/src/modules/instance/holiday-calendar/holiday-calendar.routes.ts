@@ -235,7 +235,7 @@ router.patch(
       return;
     }
 
-    const status = parseStatus(req.body?.status, "active");
+    const status = parseStatus(req.body?.status);
     if (status === null) {
       fieldError(res, { status: HOLIDAY_CALENDAR_MESSAGES.statusInvalid });
       return;
