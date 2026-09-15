@@ -4,21 +4,23 @@ import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
 import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
-import {
-  createInviteToken,
-  encryptSecret,
-  googleRedirectUri,
-  hashInviteToken,
-  slugify,
-} from "../../lib/crypto.js";
+import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
+import { actorDisplayName } from "../../lib/audit.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import {
+  adminUserSelect,
+  assertAdminUpdateConfirmation,
+  assignExistingAdmin,
+  inviteDedicatedAdmin,
+  listOrgAdmins,
+  writeAdminTransferAudit,
+} from "../../lib/org-admin-transfer.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middleware/auth.js";
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail } from "../notifications/mailer.js";
 import { ensureDefaultCompany } from "./company.provision.js";
-import { provisionMembership } from "../employees/provision.js";
 
 const organizationRouter = Router();
 
@@ -48,59 +50,9 @@ const updateAdminSchema = z.object({
   email: z.string().email().optional(),
   userId: z.string().min(1).optional(),
   applyToAllEntities: z.boolean().optional(),
+  confirmReplaceAdmin: z.boolean().optional(),
+  confirmEntityCount: z.number().int().positive().optional(),
 });
-
-const adminUserSelect = {
-  id: true,
-  email: true,
-  firstName: true,
-  lastName: true,
-} as const;
-
-const cancelPendingAdminInvites = async (tx: Prisma.TransactionClient, organizationId: string) => {
-  await tx.invite.deleteMany({
-    where: { organizationId, kind: "ORG_ADMIN", acceptedAt: null },
-  });
-};
-
-const assignExistingAdmin = async (
-  tx: Prisma.TransactionClient,
-  organizationId: string,
-  userId: string,
-) => {
-  await cancelPendingAdminInvites(tx, organizationId);
-  await tx.membership.deleteMany({
-    where: { organizationId, roleSlug: "org_admin", userId: { not: userId } },
-  });
-  await provisionMembership(tx, {
-    userId,
-    organizationId,
-    roleSlug: "org_admin",
-  });
-};
-
-const inviteDedicatedAdmin = async (
-  tx: Prisma.TransactionClient,
-  input: { organizationId: string; email: string; invitedById: string },
-) => {
-  await cancelPendingAdminInvites(tx, input.organizationId);
-  await tx.membership.deleteMany({
-    where: { organizationId: input.organizationId, roleSlug: "org_admin" },
-  });
-  const token = createInviteToken();
-  await tx.invite.create({
-    data: {
-      organizationId: input.organizationId,
-      email: input.email,
-      kind: "ORG_ADMIN",
-      roleSlug: "org_admin",
-      tokenHash: hashInviteToken(token),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      invitedById: input.invitedById,
-    },
-  });
-  return token;
-};
 
 const updateAuthSchema = z.object(authFields);
 
@@ -164,10 +116,8 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     return;
   }
 
-  const passwordLoginEnabled = true;
-  const googleLoginEnabled = false;
-  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
-  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const authError = validateAuthMode(
     {
@@ -323,10 +273,8 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
     return;
   }
 
-  const passwordLoginEnabled = true;
-  const googleLoginEnabled = false;
-  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
-  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
   const googleClientSecret = parsed.data.googleClientSecret?.trim();
@@ -478,6 +426,10 @@ organizationRouter.patch(
     const targetIds = applyToAll
       ? (await prisma.organization.findMany({ select: { id: true } })).map((row) => row.id)
       : [existing.id];
+    const actor = {
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+    };
 
     const currentAdmin = await prisma.membership.findFirst({
       where: { organizationId: existing.id, roleSlug: "org_admin" },
@@ -534,16 +486,47 @@ organizationRouter.patch(
         });
       }
 
-      await prisma.$transaction(async (tx) => {
-        for (const organizationId of targetIds) {
-          await assignExistingAdmin(tx, organizationId, assignedUser!.id);
+      const transferring = applyToAll || !currentAdmin || assignedUser.id !== currentAdmin.user.id;
+      if (transferring) {
+        const confirmError = assertAdminUpdateConfirmation({
+          applyToAll,
+          entityCount: targetIds.length,
+          confirmEntityCount: parsed.data.confirmEntityCount,
+          isReplacement: true,
+          confirmReplaceAdmin: parsed.data.confirmReplaceAdmin,
+        });
+        if (confirmError) {
+          res.status(400).json({ success: false, message: confirmError });
+          return;
         }
-      });
+
+        await prisma.$transaction(
+          async (tx) => {
+            for (const organizationId of targetIds) {
+              const previous = await assignExistingAdmin(tx, organizationId, assignedUser!.id);
+              await writeAdminTransferAudit(tx, {
+                organizationId,
+                ...actor,
+                previousAdmins: previous,
+                nextAdmin: assignedUser,
+                applyToAll,
+                affectedOrganizationIds: targetIds,
+                description: applyToAll
+                  ? `Replaced organization administrator (applied to ${targetIds.length} entities)`
+                  : "Replaced organization administrator",
+              });
+            }
+          },
+          { timeout: 30000 },
+        );
+      }
 
       const scope = applyToAll ? "all entities" : existing.name;
       res.json({
         success: true,
-        message: `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`,
+        message: transferring
+          ? `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`
+          : `Administrator details updated for ${assignedUser.firstName} ${assignedUser.lastName}.`,
       });
       return;
     }
@@ -595,13 +578,36 @@ organizationRouter.patch(
       return;
     }
 
-    const token = await prisma.$transaction((tx) =>
-      inviteDedicatedAdmin(tx, {
+    const confirmError = assertAdminUpdateConfirmation({
+      applyToAll: false,
+      entityCount: 1,
+      isReplacement: Boolean(currentAdmin),
+      confirmReplaceAdmin: parsed.data.confirmReplaceAdmin,
+    });
+    if (confirmError) {
+      res.status(400).json({ success: false, message: confirmError });
+      return;
+    }
+
+    const token = await prisma.$transaction(async (tx) => {
+      const previous = currentAdmin ? await listOrgAdmins(tx, existing.id) : [];
+      const inviteToken = await inviteDedicatedAdmin(tx, {
         organizationId: existing.id,
         email: nextEmail,
         invitedById: req.user!.id,
-      }),
-    );
+      });
+      await writeAdminTransferAudit(tx, {
+        organizationId: existing.id,
+        ...actor,
+        previousAdmins: previous,
+        nextAdminEmail: nextEmail,
+        applyToAll: false,
+        affectedOrganizationIds: [existing.id],
+        description:
+          "Sent dedicated administrator invitation; current administrator remains until the invite is accepted",
+      });
+      return inviteToken;
+    });
     const inviteUrl = `${env.appUrl}/invite/${token}`;
     try {
       await sendMail(nextEmail, "adminInvite", {

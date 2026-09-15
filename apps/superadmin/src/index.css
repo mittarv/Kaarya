@@ -2770,6 +2770,27 @@ body.is-instance-admin {
   gap: 0.875rem;
 }
 
+.admin-danger {
+  display: grid;
+  gap: 0.625rem;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.admin-danger p {
+  margin: 0;
+}
+
+.admin-danger .admin-check {
+  color: #7f1d1d;
+  align-items: flex-start;
+}
+
 .admin-stat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

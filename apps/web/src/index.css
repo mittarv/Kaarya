@@ -5635,21 +5635,6 @@ form .hero-actions,
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--teal) 18%, transparent);
 }
 
-.setup-checklist-step.is-locked {
-  opacity: 0.58;
-}
-
-.setup-checklist-step.is-locked .setup-checklist-step-mark {
-  color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 12%, var(--surface));
-}
-
-.setup-checklist-locked-hint {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
 .setup-checklist-step-mark {
   width: 1.75rem;
   height: 1.75rem;

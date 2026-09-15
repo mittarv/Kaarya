@@ -53,10 +53,10 @@ export default function OrgSetupChecklist({
           return (
             <li
               key={step.id}
-              className={`setup-checklist-step${step.complete ? " is-done" : ""}${progress.nextStep?.id === step.id ? " is-next" : ""}${step.locked ? " is-locked" : ""}${entityMissing ? " is-entity-gap" : ""}`}
+              className={`setup-checklist-step${step.complete ? " is-done" : ""}${progress.nextStep?.id === step.id ? " is-next" : ""}${entityMissing ? " is-entity-gap" : ""}`}
             >
               <div className="setup-checklist-step-mark" aria-hidden>
-                {step.complete ? "✓" : step.locked ? "—" : step.order}
+                {step.complete ? "✓" : step.order}
               </div>
               <div className="setup-checklist-step-copy">
                 <strong>{step.title}</strong>
@@ -74,7 +74,7 @@ export default function OrgSetupChecklist({
                 ) : !compact && !step.complete ? (
                   <p>{step.description}</p>
                 ) : null}
-                {!step.complete && !step.locked && !entityMissing ? (
+                {!step.complete && !entityMissing ? (
                   <div className="setup-checklist-step-actions">
                     <Link className="text-btn" to={route(step.href)}>
                       {progress.nextStep?.id === step.id ? "Continue" : "Open"}
@@ -93,9 +93,6 @@ export default function OrgSetupChecklist({
                       </Button>
                     ) : null}
                   </div>
-                ) : null}
-                {step.locked ? (
-                  <p className="setup-checklist-locked-hint">This step is currently unavailable.</p>
                 ) : null}
               </div>
             </li>

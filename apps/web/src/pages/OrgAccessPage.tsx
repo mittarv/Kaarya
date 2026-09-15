@@ -34,17 +34,6 @@ const FEATURE_LABELS: Record<string, string> = {
   admin_overview: "Overview",
 };
 
-const SHIPPED_FEATURE_IDS = new Set([
-  "people_directory",
-  "org_structure",
-  "leave_management",
-  "admin_overview",
-  "company_profile",
-  "access_permissions",
-  "audit_trail",
-  "org_settings",
-]);
-
 const uniqueById = <T extends { id: string }>(rows: T[]) => {
   const seen = new Set<string>();
   return rows.filter((row) => {
@@ -484,9 +473,7 @@ export default function OrgAccessPage({
     if (!catalog) {
       return [];
     }
-    const configurableFeatures = uniqueById(
-      catalog.features.filter((feature) => !feature.locked && SHIPPED_FEATURE_IDS.has(feature.id)),
-    );
+    const configurableFeatures = uniqueById(catalog.features.filter((feature) => !feature.locked));
     const byModule = new Map<string, typeof configurableFeatures>();
     for (const feature of configurableFeatures) {
       const rows = byModule.get(feature.moduleId) ?? [];

@@ -66,16 +66,20 @@ export default function EditOrganizationModal({
     email: admin?.email ?? "",
   });
   const [applyToAll, setApplyToAll] = useState(false);
+  const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
+  const [confirmEntityCount, setConfirmEntityCount] = useState("");
 
   useEffect(() => {
     setName(org.name);
     setAuth({
-      passwordLoginEnabled: true,
-      googleLoginEnabled: false,
+      passwordLoginEnabled: org.passwordLoginEnabled ?? true,
+      googleLoginEnabled: org.googleLoginEnabled ?? false,
     });
     setEditingDetails(false);
     setEditingAdmin(false);
     setApplyToAll(false);
+    setConfirmReplaceAdmin(false);
+    setConfirmEntityCount("");
     setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
     setSharedAdminUserId("");
     setAdminForm({
@@ -89,6 +93,10 @@ export default function EditOrganizationModal({
   const enabledModules = modules.filter((module) => enabled.has(module.id));
   void enabledModules;
   const googleDisabled = true;
+  const replacingAdmin =
+    editingAdmin &&
+    (adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll);
+  const applyAllConfirmed = !applyToAll || Number.parseInt(confirmEntityCount, 10) === orgs.length;
 
   const onSave = async () => {
     setSaving(true);
@@ -107,9 +115,28 @@ export default function EditOrganizationModal({
       }
 
       if (editingAdmin) {
+        const replacing =
+          adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll;
+        if (replacing && !confirmReplaceAdmin) {
+          onError("Confirm that you want to replace the current administrator.");
+          return;
+        }
+        if (applyToAll) {
+          const typedCount = Number.parseInt(confirmEntityCount, 10);
+          if (typedCount !== orgs.length) {
+            onError(`Type ${orgs.length} to confirm applying this change to all entities.`);
+            return;
+          }
+        }
         const payload: Record<string, unknown> = {
           applyToAllEntities: applyToAll,
         };
+        if (replacing) {
+          payload.confirmReplaceAdmin = true;
+        }
+        if (applyToAll) {
+          payload.confirmEntityCount = orgs.length;
+        }
         if (adminMode === "shared") {
           if (!sharedAdminUserId) {
             onError("Select an existing administrator.");
@@ -143,13 +170,10 @@ export default function EditOrganizationModal({
         return;
       }
 
-      await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}/auth`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          passwordLoginEnabled: true,
-          googleLoginEnabled: false,
-        }),
-      });
+      if (trimmedName === org.name) {
+        onClose();
+        return;
+      }
       onSaved("Entity updated.");
       onClose();
     } catch (err) {
@@ -185,7 +209,7 @@ export default function EditOrganizationModal({
           <Button
             type="button"
             className="admin-btn-primary"
-            disabled={saving}
+            disabled={saving || (replacingAdmin && !confirmReplaceAdmin) || !applyAllConfirmed}
             onClick={() => void onSave()}
           >
             {saving ? "Saving…" : "Save changes"}
@@ -310,6 +334,9 @@ export default function EditOrganizationModal({
                     checked={adminMode === "dedicated"}
                     onChange={() => {
                       setAdminMode("dedicated");
+                      setApplyToAll(false);
+                      setConfirmReplaceAdmin(false);
+                      setConfirmEntityCount("");
                       setAdminForm({ firstName: "", lastName: "", email: "" });
                     }}
                   />
@@ -370,14 +397,73 @@ export default function EditOrganizationModal({
                 </div>
               )}
 
+              {adminMode === "current" ? (
+                <p className="org-edit-note">
+                  Name and email belong to this person&apos;s account. Changes apply everywhere they
+                  sign in, including every entity they administer.
+                </p>
+              ) : null}
+
               <label className="admin-check">
                 <input
                   type="checkbox"
                   checked={applyToAll}
-                  onChange={(event) => setApplyToAll(event.target.checked)}
+                  disabled={adminMode === "dedicated"}
+                  onChange={(event) => {
+                    setApplyToAll(event.target.checked);
+                    setConfirmReplaceAdmin(false);
+                    setConfirmEntityCount("");
+                  }}
                 />
                 <span>Apply this administrator to all entities</span>
               </label>
+              {adminMode === "dedicated" ? (
+                <p className="org-edit-note">
+                  Invite one entity first. After they accept, you can apply them to other entities.
+                </p>
+              ) : null}
+
+              {applyToAll ? (
+                <div className="admin-danger">
+                  <p>
+                    This replaces the administrator on every entity ({orgs.length}). The new
+                    administrator is added first; previous organization administrators keep their
+                    employee records and lose organization-admin access only after that succeeds.
+                    Type {orgs.length} to confirm.
+                  </p>
+                  <label className="admin-field">
+                    <span>Entity count</span>
+                    <input
+                      inputMode="numeric"
+                      value={confirmEntityCount}
+                      onChange={(event) => setConfirmEntityCount(event.target.value)}
+                      placeholder={String(orgs.length)}
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              {replacingAdmin ? (
+                <div className="admin-danger">
+                  <p>
+                    {adminMode === "dedicated"
+                      ? "The current administrator keeps access until the invitation is accepted. After they accept, other administrators for this entity keep their employee records and lose organization-admin access."
+                      : "The new administrator is added first. Other organization administrators for the selected entities keep their employee records and lose organization-admin access."}
+                  </p>
+                  <label className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={confirmReplaceAdmin}
+                      onChange={(event) => setConfirmReplaceAdmin(event.target.checked)}
+                    />
+                    <span>
+                      I understand the current administrator will lose organization-admin access
+                      after this change.
+                    </span>
+                  </label>
+                </div>
+              ) : null}
             </div>
           )}
         </section>
