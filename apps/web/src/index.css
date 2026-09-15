@@ -6623,6 +6623,137 @@ form .hero-actions,
   align-items: start;
 }
 
+.employee-types-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.employee-types-pane .struct-pane-head {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.employee-types-pane .struct-pane-head > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.employee-types-pane .struct-pane-head .hint {
+  margin: 0;
+}
+
+.employee-types-pane .employee-types-toolbar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.employee-types-pane .employee-types-toolbar .people-directory-toolbar {
+  display: block;
+  margin: 0;
+  grid-column: 1;
+}
+
+.employee-types-pane .employee-types-toolbar .btn {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.employee-types-pane .employee-types-toolbar input[type="search"] {
+  width: min(100%, 21rem);
+  height: 2.5rem;
+  box-sizing: border-box;
+}
+
+.employee-types-pane .struct-empty-panel,
+.employee-types-pane .struct-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  grid-column: 1 / -1;
+}
+
+.employee-types-pane .struct-card {
+  min-width: 0;
+  min-height: 0;
+  padding: 0.8rem 0.9rem;
+}
+
+.employee-types-pane .struct-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.employee-types-pane .struct-card-head > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.employee-types-pane .struct-card-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.employee-types-pane .struct-card-head > div:first-child .row-actions {
+  margin-top: 0;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.employee-types-pane .struct-card-head .row-actions {
+  flex-shrink: 0;
+  gap: 0.35rem;
+}
+
+.employee-types-pane .struct-card > .hint {
+  margin: 0.65rem 0 0;
+}
+
+.employee-types-pane .struct-card .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 1.35rem;
+  padding: 0.15rem 0.42rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--surface) 88%, var(--line));
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.employee-types-pane .struct-card .badge.is-success {
+  border-color: color-mix(in srgb, var(--success, #059669) 28%, var(--line));
+  background: color-mix(in srgb, var(--success, #059669) 10%, var(--surface));
+  color: var(--success, #059669);
+}
+
+.employee-types-pane .struct-card .workspace-icon-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 0.45rem;
+}
+
+.employee-types-pane .struct-card .workspace-icon-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
 .job-title-row {
   padding: 0.65rem 0.25rem;
 }
