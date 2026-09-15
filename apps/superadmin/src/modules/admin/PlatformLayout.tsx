@@ -24,8 +24,8 @@ function PlatformOutlet() {
 
   if (loading) {
     return (
-      <div className="boot-screen is-loading">
-        <TypingLoader />
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading organization settings…</p>
       </div>
     );

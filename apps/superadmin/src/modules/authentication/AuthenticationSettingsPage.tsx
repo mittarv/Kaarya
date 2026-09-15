@@ -4,8 +4,10 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
+import LearnMoreButton from "../../ui/LearnMoreButton";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
+import { IconCheck, IconCopy, IconInfo, IconLock } from "../admin/icons";
 import type { GoogleForm } from "../admin/utils";
 
 const snapshot = (value: GoogleForm) =>
@@ -14,11 +16,14 @@ const snapshot = (value: GoogleForm) =>
     clientSecret: value.clientSecret,
   });
 
+const MASKED_SECRET = "••••••••••••••••";
+
 export default function AuthenticationSettingsPage() {
   const { google, setGoogle, redirectUri, setNotice, setError, reloadGoogle } = usePlatform();
   const [guideOpen, setGuideOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(google);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!editing) {
@@ -54,93 +59,145 @@ export default function AuthenticationSettingsPage() {
     setEditing(false);
   };
 
+  const copyRedirectUri = async () => {
+    try {
+      await navigator.clipboard.writeText(redirectUri);
+      setCopied(true);
+      setNotice("Redirect URI copied.");
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setError("Could not copy the redirect URI.");
+    }
+  };
+
   const value = editing ? draft : google;
   const setField = (patch: Partial<GoogleForm>) =>
     setDraft((current) => ({ ...current, ...patch }));
+  const secretValue = editing ? value.clientSecret : google.secretSet ? MASKED_SECRET : "";
 
   return (
-    <>
+    <div className="auth-settings">
       <AdminPageHeader
-        title="Google sign-in for entities"
-        description="Configure one Google OAuth client for this organization. Each entity can then turn Google sign-in on or off without entering credentials again."
-        showStats
+        title="Authentication"
+        description="Configure Google OAuth for entity sign-in."
+        crumbs={[{ label: "Authentication" }]}
         actions={
-          <>
-            {!editing ? (
-              <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            ) : null}
-            <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
-              How to set up Google OAuth
-            </button>
-          </>
+          <LearnMoreButton onClick={() => setGuideOpen(true)} aria-label="How to set up Google OAuth">
+            Learn more
+          </LearnMoreButton>
         }
       />
 
       <div className="admin-page-body">
-        <p className="admin-inline-note">
-          Organization superadmins always sign in with email and password. Entity administrators and
-          employees can use Google when their entity enables it.
-        </p>
-
-        <form className="admin-card admin-form-card" onSubmit={onSave}>
+        <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
-              <h2>Google OAuth credentials</h2>
+              <h2>Google OAuth</h2>
+              {!editing ? (
+                <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              ) : null}
             </div>
-            <p className="admin-help">
-              Redirect URI to add in Google Cloud: <code className="guide-copy">{redirectUri}</code>
-            </p>
-            <div className="admin-field-grid">
+
+            <div className="auth-oauth-fields">
+              <label className="admin-field">
+                <span>Redirect URI</span>
+                <div className="auth-field-control">
+                  <input
+                    id="redirect-uri"
+                    readOnly
+                    value={redirectUri}
+                    className="auth-field-mono"
+                    aria-label="Redirect URI"
+                  />
+                  <button
+                    type="button"
+                    className="auth-field-icon-btn"
+                    aria-label={copied ? "Redirect URI copied" : "Copy redirect URI"}
+                    onClick={() => void copyRedirectUri()}
+                  >
+                    <IconCopy width={16} height={16} />
+                  </button>
+                </div>
+              </label>
+
               <label className="admin-field">
                 <span>Client ID</span>
                 <input
+                  id="client-id"
                   value={value.clientId}
                   onChange={(event) => setField({ clientId: event.target.value })}
-                  required
+                  required={editing}
                   autoComplete="off"
                   disabled={!editing}
+                  placeholder={editing ? "xxxxx.apps.googleusercontent.com" : undefined}
                 />
               </label>
+
               <label className="admin-field">
                 <span>Client secret</span>
-                <input
-                  type="password"
-                  value={value.clientSecret}
-                  onChange={(event) => setField({ clientSecret: event.target.value })}
-                  required={!google.secretSet && editing}
-                  autoComplete="new-password"
-                  disabled={!editing}
-                  placeholder={google.secretSet ? "Unchanged" : undefined}
-                />
+                <div className="auth-field-control">
+                  <input
+                    id="client-secret"
+                    type="password"
+                    value={secretValue}
+                    onChange={(event) => setField({ clientSecret: event.target.value })}
+                    required={!google.secretSet && editing}
+                    autoComplete="new-password"
+                    disabled={!editing}
+                    placeholder={
+                      editing
+                        ? google.secretSet
+                          ? "Leave blank to keep the existing secret"
+                          : undefined
+                        : undefined
+                    }
+                  />
+                  {!editing ? (
+                    <span className="auth-field-lock" aria-hidden>
+                      <IconLock width={16} height={16} />
+                    </span>
+                  ) : null}
+                </div>
+                <small>Stored encrypted and only shown as a masked value.</small>
               </label>
+
+              <div className="auth-info-note" role="note">
+                <IconInfo width={16} height={16} />
+                <p>Add the redirect URI exactly as shown to your Google Cloud OAuth client.</p>
+              </div>
             </div>
           </div>
 
           {editing ? (
-            <div className="admin-form-footer">
+            <div className="admin-form-footer auth-oauth-footer">
               <Button type="button" variant="ghost" onClick={onCancel}>
                 Cancel
               </Button>
-              {dirty ? (
-                <Button type="submit" className="admin-btn-primary">
-                  Save changes
-                </Button>
-              ) : null}
+              <Button type="submit" className="admin-btn-primary" disabled={!dirty}>
+                <IconCheck width={16} height={16} />
+                Save changes
+              </Button>
             </div>
           ) : null}
         </form>
 
-        {!google.secretSet ? (
+        <div className="admin-inline-notes">
           <p className="admin-inline-note">
-            After saving credentials, open{" "}
-            <Link to="../organizations" className="admin-text-link">
-              Entities
-            </Link>{" "}
-            to enable Google sign-in for each entity.
+            Organization superadmins always sign in with email and password. Entity administrators
+            and employees can use Google when their entity enables it.
           </p>
-        ) : null}
+          {!google.secretSet ? (
+            <p className="admin-inline-note">
+              After saving credentials, open{" "}
+              <Link to="../organizations" className="admin-text-link">
+                Entities
+              </Link>{" "}
+              to enable Google sign-in for each entity.
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {guideOpen ? (
@@ -148,6 +205,6 @@ export default function AuthenticationSettingsPage() {
           <GoogleGuide redirectUri={redirectUri} />
         </GuideModal>
       ) : null}
-    </>
+    </div>
   );
 }

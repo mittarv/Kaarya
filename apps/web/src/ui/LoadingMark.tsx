@@ -17,9 +17,8 @@ export default function LoadingMark({
       className={`loading-mark ${fullPage ? "is-fullpage" : ""} ${showText ? "has-text" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label={label}
     >
-      <TypingLoader />
+      <TypingLoader decorative />
       {showText ? <p>{label}</p> : <span className="sr-only">{label}</span>}
     </div>
   );

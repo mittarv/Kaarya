@@ -55,8 +55,8 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="boot-screen">
-        <TypingLoader />
+      <div className="boot-screen" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading Mitt Arv Superadmin…</p>
       </div>
     );
@@ -101,7 +101,7 @@ export default function App() {
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
         </Route>
-        <Route path="*" element={<NotFoundPage homeTo="/" homeLabel="Back to intro" />} />
+        <Route path="*" element={<NotFoundPage homeTo="/" />} />
       </Routes>
     </BrowserRouter>
   );

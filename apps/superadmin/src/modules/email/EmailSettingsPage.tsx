@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import GuideModal, { SmtpGuide } from "../../ui/GuideModal";
+import LearnMoreButton from "../../ui/LearnMoreButton";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
@@ -95,20 +96,9 @@ export default function EmailSettingsPage() {
         description="Mitt Arv sends invitations, welcome messages, and notifications through this SMTP account."
         showStats
         actions={
-          <>
-            {canEdit && !editing ? (
-              <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            ) : !canEdit ? (
-              <Button type="button" variant="ghost" disabled>
-                Edit
-              </Button>
-            ) : null}
-            <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
-              How to set up SMTP
-            </button>
-          </>
+          <LearnMoreButton onClick={() => setGuideOpen(true)} aria-label="How to set up SMTP">
+            Learn more
+          </LearnMoreButton>
         }
       />
 
@@ -123,6 +113,15 @@ export default function EmailSettingsPage() {
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>SMTP server</h2>
+              {canEdit && !editing ? (
+                <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              ) : !canEdit ? (
+                <Button type="button" variant="ghost" disabled>
+                  Edit
+                </Button>
+              ) : null}
             </div>
             <div className="admin-field-grid">
               <label className="admin-field">

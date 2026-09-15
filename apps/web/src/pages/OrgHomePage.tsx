@@ -317,12 +317,7 @@ export default function OrgHomePage() {
         </div>
       ) : null}
       {!KNOWN_SECTIONS.has(section) ? (
-        <NotFoundPage
-          homeTo={navTo("")}
-          homeLabel="Back to My Space"
-          title="Page not found"
-          message="This organization link isn’t a valid Mitt Arv screen. Try My Space or pick a page from the sidebar."
-        />
+        <NotFoundPage homeTo={navTo("")} />
       ) : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
@@ -1377,7 +1372,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
                   {inviting ? (
                     <>
-                      <TypingLoader size="sm" />
+                      <TypingLoader size="sm" decorative />
                       Sending invite…
                     </>
                   ) : (

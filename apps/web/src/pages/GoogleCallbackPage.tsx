@@ -67,8 +67,11 @@ export default function GoogleCallbackPage() {
   }, [navigate, params, showError]);
 
   return (
-    <div className={`boot-screen ${failed ? "" : "is-loading"}`.trim()}>
-      {failed ? <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" /> : <TypingLoader />}
+    <div
+      className={`boot-screen ${failed ? "" : "is-loading"}`.trim()}
+      {...(failed ? {} : { role: "status", "aria-live": "polite", "aria-busy": true })}
+    >
+      {failed ? null : <TypingLoader decorative />}
       <p>{failed ? "Google sign-in failed" : "Finishing Google sign-in"}</p>
       {failed ? (
         <button type="button" className="text-btn" onClick={() => navigate("/")}>

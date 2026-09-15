@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BrandMark from "../ui/BrandMark";
 
@@ -9,6 +9,7 @@ const NAV = [
   { href: "#product", label: "Product" },
   { href: "#architecture", label: "Architecture" },
   { href: "#how-it-works", label: "How it works" },
+  { href: "#open-source", label: "Open source" },
 ] as const;
 
 const LAYERS = {
@@ -18,7 +19,11 @@ const LAYERS = {
   },
   entity: {
     title: "Entity",
-    body: "A company account with its own branding, entity admins, and invited users. Like a workspace.",
+    body: "A company account with its own branding, entity admins, and invited users. Companies sit inside it.",
+  },
+  company: {
+    title: "Company",
+    body: "A legal employer inside the entity. Payroll and leave calendars belong here.",
   },
 } as const;
 
@@ -34,6 +39,15 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
   const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<LayerId>("organization");
   const [copied, setCopied] = useState(false);
+  const copiedResetRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (copiedResetRef.current !== undefined) {
+        window.clearTimeout(copiedResetRef.current);
+      }
+    };
+  }, []);
 
   const goPlatform = () => navigate(PLATFORM_HOME);
   const startSetup = () => navigate("/setup");
@@ -61,7 +75,10 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
     try {
       await navigator.clipboard.writeText(INSTALL_COMMAND);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      if (copiedResetRef.current !== undefined) {
+        window.clearTimeout(copiedResetRef.current);
+      }
+      copiedResetRef.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
     }
@@ -218,7 +235,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
           <div className="landing-arch">
             <div>
               <p className="landing-mono">Architecture</p>
-              <h2>Two layers. One organization.</h2>
+              <h2>Three layers. One organization.</h2>
             </div>
             <div className="landing-arch-panel">
               <div className="landing-arch-diagram">
@@ -241,6 +258,17 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                       <span className="landing-mono">Entity</span>
                       <p>A company account.</p>
                     </button>
+                    <div className="landing-plane-inner landing-plane-company">
+                      <button
+                        type="button"
+                        className={layer === "company" ? "is-active" : ""}
+                        onClick={() => setLayer("company")}
+                        aria-pressed={layer === "company"}
+                      >
+                        <span className="landing-mono">Company</span>
+                        <p>A legal employer.</p>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -279,7 +307,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
           </ol>
         </section>
 
-        <section id="docs" className="landing-section landing-open">
+        <section id="open-source" className="landing-section landing-open">
           <div>
             <p className="landing-mono">Open source</p>
             <h2>A system you can inspect.</h2>
