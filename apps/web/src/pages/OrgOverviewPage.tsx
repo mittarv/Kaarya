@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
@@ -8,9 +8,13 @@ import { shortDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
-import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
-import Button from "../ui/Button";
-import Callout from "../ui/Callout";
+import type {
+  AdminOverview,
+  AuditEvent,
+  AuditListResponse,
+  OrgSetupProgress,
+  Workspace,
+} from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 
@@ -19,22 +23,46 @@ const canSeeSetup = (permissions: string[]) =>
     ["company.manage", "structure.manage", "roles.manage", "people.invite"].includes(permission),
   );
 
-const greetingFor = (date = new Date()) => {
-  const hour = date.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+const setupDismissKey = (orgId: string) => `hrms-overview-setup-dismissed:${orgId}`;
+
+const initialsFromName = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return (parts[0] || name).slice(0, 2).toUpperCase() || "•";
 };
 
-const relativeTime = (iso: string) => {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const minutes = Math.round(diffMs / 60_000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min${minutes === 1 ? "" : "s"} ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+const formatActivityTime = (iso: string) => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const now = new Date();
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) {
+    return time;
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return `Yesterday, ${time}`;
+  }
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+};
+
+const integrationHref = (id: string, fallback?: string) => {
+  if (id === "google") {
+    return "company";
+  }
+  if (id === "smtp") {
+    return "settings";
+  }
+  return fallback?.replace(/^\/app\/?/, "") || "company";
 };
 
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
@@ -43,24 +71,49 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
   const seesSetup = isOrgAdmin && canSeeSetup(permissions);
+  const canViewAudit = permissions.includes("audit.view");
   const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [activity, setActivity] = useState<AuditEvent[]>([]);
+  const [activityQuery, setActivityQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(true);
+  const [setupDismissed, setSetupDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(setupDismissKey(workspace.organization.id)) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
       setData(body.data);
+      if (canViewAudit) {
+        try {
+          const logs = await api<{ success: true; data: AuditListResponse }>(
+            "/api/org/audit-logs?page=1&pageSize=8",
+          );
+          setActivity(logs.data.items);
+        } catch {
+          setActivity([]);
+        }
+      } else {
+        setActivity([]);
+      }
+      setUpdatedAt(new Date());
     } catch (err) {
       showError(err instanceof Error ? err.message : "Unable to load dashboard data.");
     } finally {
       setLoading(false);
     }
-  }, [showError]);
+  }, [canViewAudit, showError]);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -118,334 +171,380 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const cards = data?.cards;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
   const setupPending = seesSetup && !setupLoaded;
+  const showSetupCard = setupInProgress && !setupDismissed;
+  const roleLabel =
+    workspace.access?.roleDetail.name || (isOrgAdmin ? "Organization admin" : workspace.role);
+  const orgName = workspace.organization.name;
+
+  const statusLabel = useMemo(() => {
+    const integrations = cards?.integrations;
+    if (!integrations || integrations.available === false) {
+      return null;
+    }
+    if (integrations.actionRequired > 0) {
+      return "Action required";
+    }
+    if (integrations.disconnected > 0) {
+      return "Some integrations disconnected";
+    }
+    if (integrations.connected > 0) {
+      return "All systems operational";
+    }
+    return null;
+  }, [cards]);
+
+  const visibleActivity = useMemo(() => {
+    const needle = activityQuery.trim().toLowerCase();
+    const rows =
+      activity.length > 0
+        ? activity
+        : cards?.activityLogs.available && cards.activityLogs.latest
+          ? [
+              {
+                id: "latest",
+                actorName: cards.activityLogs.latest.performedBy,
+                description: cards.activityLogs.latest.summary,
+                createdAt: cards.activityLogs.latest.timestamp,
+              } as AuditEvent,
+            ]
+          : [];
+    if (!needle) {
+      return rows;
+    }
+    return rows.filter((row) =>
+      [row.actorName, row.description, row.action].some((value) =>
+        (value || "").toLowerCase().includes(needle),
+      ),
+    );
+  }, [activity, activityQuery, cards]);
+
+  const dismissSetup = () => {
+    setSetupDismissed(true);
+    try {
+      sessionStorage.setItem(setupDismissKey(workspace.organization.id), "1");
+    } catch {
+      /* ignore */
+    }
+  };
 
   if (setupPending) {
     return <LoadingMark label="Loading admin overview…" fullPage showText />;
   }
 
+  const users = cards?.totalUsers.available ? cards.totalUsers : null;
+  const pending = cards?.pendingActions;
+  const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
+  const jobTitles = workspace.stats.designations;
+  const departments = workspace.stats.departments;
+
+  const quickActions = [
+    permissions.includes("people.invite")
+      ? { to: orgPath(slug, "people"), label: "Invite team member" }
+      : permissions.includes("people.read")
+        ? { to: orgPath(slug, "people"), label: "View people" }
+        : null,
+    permissions.includes("roles.manage")
+      ? { to: orgPath(slug, "access"), label: "Manage roles" }
+      : null,
+    setupInProgress && setup?.nextStep
+      ? { to: orgRoute(setup.nextStep.href) || orgPath(slug, "overview"), label: "Continue setup" }
+      : permissions.includes("company.read") || permissions.includes("company.manage")
+        ? { to: orgPath(slug, "company"), label: "Open company" }
+        : null,
+  ].filter((row): row is { to: string; label: string } => Boolean(row));
+
   return (
-    <>
-      <header className="app-hero overview-hero">
-        <div className="overview-hero-copy">
-          <h1>
-            {greetingFor()},{" "}
-            {shortDisplayName(data?.greetingName, readUser()?.memberships?.[0]?.organization.name)}
-          </h1>
-          <p className="lede">
-            {setupInProgress
-              ? "Finish organization setup, then use this dashboard for people, activity, and pending work."
-              : "A quick snapshot of people, recent activity, pending work, and integration health for this organization."}
+    <div className="overview-page">
+      <header className="overview-page-head">
+        <p className="overview-breadcrumb">
+          <span>Admin</span>
+          <ChevronRight size={16} aria-hidden />
+          <span>Overview</span>
+        </p>
+        <div className="overview-page-title-row">
+          <div>
+            <h1>Overview</h1>
+            <p className="lede">
+              {orgName} · {roleLabel}
+            </p>
+          </div>
+          <p className="overview-page-meta">
+            {statusLabel ? `${statusLabel} · ` : null}
+            {updatedAt
+              ? `Updated ${updatedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+              : loading
+                ? "Updating…"
+                : null}
           </p>
         </div>
-        <button
-          type="button"
-          className={`overview-refresh${loading ? " is-busy" : ""}`}
-          aria-label="Refresh"
-          title="Refresh"
-          onClick={() => {
-            void load();
-            void loadSetup();
-          }}
-          disabled={loading}
-        >
-          <RefreshCw size={18} strokeWidth={2.25} aria-hidden />
-        </button>
       </header>
 
-      {setup && setupInProgress ? (
-        <>
-          <p className="overview-setup-note">
-            Work through these steps in order. Step 1 uses the company details you entered at
-            signup; then add departments, review access, and invite your first employee.
-          </p>
-          <OrgSetupChecklist
-            orgSlug={slug}
-            progress={setup}
-            onMarkAccessReviewed={
-              permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
-            }
-            accessReviewBusy={accessReviewBusy}
-          />
-        </>
-      ) : null}
-
-      {isOrgAdmin ? (
-        <section className="overview-myspace card" aria-label="My Space shortcut">
-          <div className="overview-myspace-copy">
-            <p className="eyebrow">Personal</p>
-            <h2>My Space</h2>
-            <p className="hint">
-              Your profile, personal shortcuts, and the employee view — separate from admin tasks on
-              this page.
-            </p>
-            {workspace.personalProfileComplete === false &&
-            workspace.missingProfileFields?.length ? (
-              <Callout
-                tone="info"
-                title="Complete your profile"
-                action={{ label: "Open profile", to: orgPath(slug, "profile") }}
-              >
-                Some required profile fields are still missing.
-              </Callout>
-            ) : null}
+      {showSetupCard && setup ? (
+        <section className={`overview-setup${setupOpen ? " is-open" : ""}`}>
+          <div className="overview-setup-top">
+            <div className="overview-setup-copy">
+              <CheckCircle2 size={20} aria-hidden />
+              <h2>
+                Finish setting up your organization — {setup.completedCount}/{setup.totalCount} done
+              </h2>
+            </div>
+            <button
+              type="button"
+              className="overview-icon-btn"
+              aria-expanded={setupOpen}
+              aria-label={setupOpen ? "Collapse setup" : "Expand setup"}
+              onClick={() => setSetupOpen((open) => !open)}
+            >
+              <ChevronDown size={16} />
+            </button>
           </div>
-          <div className="overview-myspace-actions">
-            <Link className="overview-myspace-cta" to={orgPath(slug, "")}>
-              <Button type="button">Go to My Space</Button>
-            </Link>
-            <Link className="text-btn overview-myspace-profile-link" to={orgPath(slug, "profile")}>
-              Open profile
-            </Link>
+          <div
+            className="overview-setup-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={setup.totalCount}
+            aria-valuenow={setup.completedCount}
+          >
+            <span
+              style={{
+                width: `${setup.totalCount ? (setup.completedCount / setup.totalCount) * 100 : 0}%`,
+              }}
+            />
+          </div>
+          <div className="overview-setup-foot">
+            <p>
+              {setup.nextStep
+                ? setup.totalCount - setup.completedCount === 1
+                  ? `One step left: ${setup.nextStep.title}`
+                  : `Next: ${setup.nextStep.title}`
+                : "Finish the remaining setup steps."}
+            </p>
+            <button type="button" className="overview-text-btn" onClick={dismissSetup}>
+              Dismiss
+            </button>
+          </div>
+          <div className="overview-setup-body">
+            <div className="overview-setup-body-inner">
+              <OrgSetupChecklist
+                orgSlug={slug}
+                progress={setup}
+                compact
+                onMarkAccessReviewed={
+                  permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
+                }
+                accessReviewBusy={accessReviewBusy}
+              />
+            </div>
           </div>
         </section>
       ) : null}
 
-      <section className="overview-grid" aria-busy={loading}>
-        <OverviewCard
-          title="Total Users"
-          loading={loading}
-          available={cards?.totalUsers.available !== false}
-          href={cards?.totalUsers.available ? orgRoute(cards.totalUsers.href) : undefined}
-          actionLabel="View people"
-          attention={false}
-        >
-          {cards?.totalUsers.available ? (
-            cards.totalUsers.total === 0 ? (
-              <p className="hint">No users added yet.</p>
-            ) : (
-              <>
-                <p className="overview-metric">{cards.totalUsers.total.toLocaleString()}</p>
-                <p className="overview-support">
-                  {cards.totalUsers.active.toLocaleString()} active ·{" "}
-                  {cards.totalUsers.inactive.toLocaleString()} on leave
-                  {cards.totalUsers.deactivated
-                    ? ` · ${cards.totalUsers.deactivated.toLocaleString()} deactivated`
-                    : ""}
-                </p>
-                {cards.totalUsers.addedThisMonth > 0 ? (
-                  <p className="overview-support">
-                    +{cards.totalUsers.addedThisMonth} added this month
+      <section className="overview-metrics" aria-busy={loading}>
+        {users ? (
+          <MetricCard
+            title="Total users"
+            value={users.total}
+            loading={loading}
+            href={orgRoute(users.href)}
+            support={
+              users.total === 0
+                ? "No people added yet"
+                : [
+                    `${users.active.toLocaleString()} active`,
+                    users.inactive ? `${users.inactive.toLocaleString()} on leave` : null,
+                    users.deactivated ? `${users.deactivated.toLocaleString()} deactivated` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+            }
+          />
+        ) : null}
+
+        {pending ? (
+          <MetricCard
+            title="Pending actions"
+            value={pending.count}
+            loading={loading}
+            href={
+              pending.count > 0 && pending.breakdown[0]?.href
+                ? orgRoute(pending.breakdown[0].href)
+                : pending.count > 0
+                  ? orgPath(slug, "overview")
+                  : undefined
+            }
+            support={
+              pending.count === 0
+                ? "You're all caught up"
+                : pending.breakdown[0]
+                  ? pending.breakdown[0].label
+                  : "Setup steps still open"
+            }
+          />
+        ) : null}
+
+        {activityCard ? (
+          <MetricCard
+            title="Activity today"
+            value={activityCard.todayCount}
+            loading={loading}
+            href={canViewAudit ? orgPath(slug, "audit") : undefined}
+            support={
+              activityCard.todayCount === 0
+                ? "No activity yet today"
+                : "From this organization's log"
+            }
+          />
+        ) : null}
+
+        {permissions.includes("structure.view") || permissions.includes("structure.manage") ? (
+          <MetricCard
+            title="Job titles"
+            value={jobTitles}
+            loading={false}
+            href={orgPath(slug, "structure")}
+            support={
+              jobTitles === 0
+                ? "None created yet"
+                : `${departments.toLocaleString()} ${departments === 1 ? "department" : "departments"}`
+            }
+          />
+        ) : null}
+      </section>
+
+      <section className="overview-lower">
+        <article className="overview-panel">
+          <div className="overview-panel-head">
+            <h2>Recent activity</h2>
+            {canViewAudit ? (
+              <Link className="overview-ghost-btn" to={orgPath(slug, "audit")}>
+                All activity
+                <ArrowRight size={16} aria-hidden />
+              </Link>
+            ) : null}
+          </div>
+          {canViewAudit || activityCard ? (
+            <label className="overview-search">
+              <Search size={16} aria-hidden />
+              <span className="sr-only">Search activity</span>
+              <input
+                value={activityQuery}
+                onChange={(event) => setActivityQuery(event.target.value)}
+                placeholder="Search activity…"
+              />
+            </label>
+          ) : null}
+          {loading ? (
+            <LoadingMark label="Loading activity" />
+          ) : visibleActivity.length ? (
+            <ul className="overview-activity">
+              {visibleActivity.map((row) => (
+                <li key={row.id}>
+                  <span className="overview-activity-avatar" aria-hidden>
+                    {initialsFromName(row.actorName || "User")}
+                  </span>
+                  <p>
+                    {row.description ||
+                      `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
                   </p>
-                ) : null}
-              </>
-            )
+                  <time dateTime={row.createdAt}>{formatActivityTime(row.createdAt)}</time>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <p className="hint">You do not have access to people counts.</p>
+            <p className="hint">
+              {activityQuery.trim() ? "No matching activity." : "No recent activity."}
+            </p>
           )}
-        </OverviewCard>
+        </article>
 
-        <OverviewCard
-          title="Activity Logs"
-          loading={loading}
-          available={cards?.activityLogs.available !== false}
-          href={cards?.activityLogs.available ? orgRoute(cards.activityLogs.href) : undefined}
-          actionLabel="View all"
-          attention={false}
-        >
-          {cards?.activityLogs.available ? (
-            cards.activityLogs.todayCount === 0 && !cards.activityLogs.latest ? (
-              <p className="hint">No recent activity.</p>
-            ) : (
-              <>
-                <p className="overview-metric">
-                  {cards.activityLogs.todayCount.toLocaleString()}
-                  <span className="overview-metric-suffix"> today</span>
-                </p>
-                {cards.activityLogs.latest ? (
-                  <p className="overview-support">
-                    Last: {cards.activityLogs.latest.summary}
-                    <br />
-                    {relativeTime(cards.activityLogs.latest.timestamp)}
-                  </p>
-                ) : (
-                  <p className="hint">No recent activity.</p>
-                )}
-              </>
-            )
-          ) : (
-            <p className="hint">You do not have access to activity logs.</p>
-          )}
-        </OverviewCard>
-
-        <OverviewCard
-          title="System Updates"
-          loading={loading}
-          available
-          href={orgRoute(cards?.systemUpdates.href)}
-          actionLabel="View all"
-          attention={false}
-        >
-          {cards?.systemUpdates.latest ? (
-            <>
-              <p className="overview-metric-title">{cards.systemUpdates.latest.title}</p>
-              <p className="overview-support">
-                {relativeTime(cards.systemUpdates.latest.publishedAt)}
-              </p>
-            </>
-          ) : (
-            <p className="hint">No new system updates.</p>
-          )}
-        </OverviewCard>
-
-        <OverviewCard
-          title="Pending Actions"
-          loading={loading}
-          available
-          href={orgRoute(cards?.pendingActions.href)}
-          actionLabel={
-            cards?.pendingActions.setupComplete === false ? "Continue setup" : "View actions"
-          }
-          attention={(cards?.pendingActions.count ?? 0) > 0}
-        >
-          {(cards?.pendingActions.count ?? 0) === 0 ? (
-            <p className="hint">Setup is complete. You&apos;re all caught up.</p>
-          ) : (
-            <>
-              <p className="overview-metric">{cards?.pendingActions.count}</p>
-              <p className="overview-support">Setup or configuration steps still open</p>
-              {cards?.pendingActions.breakdown?.length ? (
-                <ul className="overview-breakdown">
-                  {cards.pendingActions.breakdown.map((row) => (
-                    <li key={row.label}>
-                      {row.href ? (
-                        <Link to={orgRoute(row.href) || "#"}>{row.label}</Link>
-                      ) : (
-                        <span>{row.label}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          )}
-        </OverviewCard>
-
-        <OverviewCard
-          title="Pending Access Requests"
-          loading={loading}
-          available={cards?.pendingAccessRequests.available !== false}
-          href={
-            cards?.pendingAccessRequests.available
-              ? orgRoute(cards.pendingAccessRequests.href)
-              : undefined
-          }
-          actionLabel="Review requests"
-          attention={
-            Boolean(cards?.pendingAccessRequests.available) &&
-            (cards?.pendingAccessRequests.available ? cards.pendingAccessRequests.count > 0 : false)
-          }
-        >
-          {cards?.pendingAccessRequests.available ? (
-            (cards.pendingAccessRequests.count ?? 0) === 0 ? (
-              <p className="hint">No pending access requests.</p>
-            ) : (
-              <>
-                <p className="overview-metric">{cards.pendingAccessRequests.count}</p>
-                <p className="overview-support">Requests pending review</p>
-              </>
-            )
-          ) : (
-            <p className="hint">You do not have access to access requests.</p>
-          )}
-        </OverviewCard>
-
-        <OverviewCard
-          title="Integration Status"
-          loading={loading}
-          available={cards?.integrations.available !== false}
-          href={cards?.integrations.available ? orgRoute(cards.integrations.href) : undefined}
-          actionLabel="View integrations"
-          attention={
-            Boolean(cards?.integrations.available) &&
-            (cards?.integrations.available ? cards.integrations.actionRequired > 0 : false)
-          }
-        >
+        <div className="overview-side">
           {cards?.integrations.available ? (
-            cards.integrations.connected +
-              cards.integrations.actionRequired +
-              cards.integrations.disconnected ===
-            0 ? (
-              <p className="hint">No integrations configured.</p>
-            ) : (
-              <>
-                <p className="overview-support">
-                  {cards.integrations.connected} connected
-                  {cards.integrations.actionRequired
-                    ? ` · ${cards.integrations.actionRequired} action required`
-                    : ""}
-                  {cards.integrations.disconnected
-                    ? ` · ${cards.integrations.disconnected} disconnected`
-                    : ""}
-                </p>
-                <ul className="overview-breakdown">
+            <article className="overview-panel">
+              <h2>Integrations</h2>
+              {cards.integrations.items.length ? (
+                <ul className="overview-integrations">
                   {cards.integrations.items.map((item) => (
                     <li key={item.id}>
-                      <span>{item.name}</span>
-                      <strong className={`overview-status is-${item.status.toLowerCase()}`}>
-                        {item.status.replaceAll("_", " ")}
-                      </strong>
+                      <Link to={orgPath(slug, integrationHref(item.id, item.href))}>
+                        {item.name}
+                      </Link>
+                      <span className={`overview-badge is-${item.status.toLowerCase()}`}>
+                        {item.status === "CONNECTED"
+                          ? "Connected"
+                          : item.status === "ACTION_REQUIRED"
+                            ? "Action required"
+                            : "Disconnected"}
+                      </span>
                     </li>
                   ))}
                 </ul>
-              </>
-            )
-          ) : (
-            <p className="hint">You do not have access to integration status.</p>
-          )}
-        </OverviewCard>
+              ) : (
+                <p className="hint">No integrations configured.</p>
+              )}
+            </article>
+          ) : null}
+
+          {quickActions.length ? (
+            <article className="overview-panel">
+              <h2>Quick actions</h2>
+              <div className="overview-actions">
+                {quickActions.map((action) => (
+                  <Link key={action.to} className="overview-action" to={action.to}>
+                    <span>{action.label}</span>
+                    <ArrowRight size={16} aria-hidden />
+                  </Link>
+                ))}
+              </div>
+            </article>
+          ) : null}
+        </div>
       </section>
-    </>
+    </div>
   );
 }
 
-function OverviewCard({
+function MetricCard({
   title,
-  loading,
-  available,
+  value,
+  support,
   href,
-  actionLabel,
-  attention,
-  children,
+  loading,
 }: {
   title: string;
-  loading: boolean;
-  available: boolean;
+  value: number;
+  support: string;
   href?: string;
-  actionLabel: string;
-  attention: boolean;
-  children: ReactNode;
+  loading: boolean;
 }) {
   const body = (
     <>
-      <div className="overview-card-head">
-        <h2>{title}</h2>
-        {attention ? <span className="status-pill is-attention">Action required</span> : null}
-      </div>
-      <div className="overview-card-body">
-        {loading ? (
-          <div className="overview-skeleton" aria-hidden>
-            <span />
-            <span />
-          </div>
-        ) : (
-          children
-        )}
-      </div>
-      {!loading && available && href ? (
-        <p className="overview-card-action">
-          {actionLabel} <span aria-hidden>→</span>
-        </p>
+      <p className="overview-metric-label">{title}</p>
+      {loading ? (
+        <div className="overview-skeleton" aria-hidden>
+          <span />
+          <span />
+        </div>
+      ) : (
+        <>
+          <p className="overview-metric">{value.toLocaleString()}</p>
+          <p className="overview-support">{support}</p>
+        </>
+      )}
+      {href ? (
+        <span className="overview-card-action">
+          View all <ArrowRight size={16} aria-hidden />
+        </span>
       ) : null}
     </>
   );
 
-  if (!loading && available && href) {
+  if (href) {
     return (
-      <Link className={`card overview-card${attention ? " is-attention" : ""}`} to={href}>
+      <Link className="overview-metric-card" to={href}>
         {body}
       </Link>
     );
   }
 
-  return <article className="card overview-card is-static">{body}</article>;
+  return <article className="overview-metric-card is-static">{body}</article>;
 }

@@ -38,8 +38,8 @@ export default function OnboardOrgModal({
   const [form, setForm] = useState({
     name: "",
     adminEmail: "",
-    adminMode: (existingAdmins.length ? "shared" : "dedicated") as "shared" | "dedicated",
-    sharedAdminUserId: existingAdmins[0]?.id ?? "",
+    adminMode: "dedicated" as "shared" | "dedicated",
+    sharedAdminUserId: "",
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     auth: emptyAuth(),
   });
@@ -143,11 +143,14 @@ export default function OnboardOrgModal({
                 {existingAdmins.length === 0 ? (
                   <option value="">No administrators available yet</option>
                 ) : (
-                  existingAdmins.map((admin) => (
-                    <option key={admin.id} value={admin.id}>
-                      {adminDisplayName(admin)} · {admin.email}
-                    </option>
-                  ))
+                  <>
+                    <option value="">Select administrator</option>
+                    {existingAdmins.map((admin) => (
+                      <option key={admin.id} value={admin.id}>
+                        {adminDisplayName(admin)} · {admin.email}
+                      </option>
+                    ))}
+                  </>
                 )}
               </select>
             </label>

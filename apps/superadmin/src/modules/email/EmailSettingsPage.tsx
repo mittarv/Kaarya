@@ -4,7 +4,6 @@ import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import GuideModal, { SmtpGuide } from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconPencil } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
 
@@ -96,9 +95,20 @@ export default function EmailSettingsPage() {
         description="Mitt Arv sends invitations, welcome messages, and notifications through this SMTP account."
         showStats
         actions={
-          <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
-            How to set up SMTP
-          </button>
+          <>
+            {canEdit && !editing ? (
+              <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            ) : !canEdit ? (
+              <Button type="button" variant="ghost" disabled>
+                Edit
+              </Button>
+            ) : null}
+            <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
+              How to set up SMTP
+            </button>
+          </>
         }
       />
 
@@ -113,16 +123,6 @@ export default function EmailSettingsPage() {
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>SMTP server</h2>
-              {canEdit && !editing ? (
-                <button
-                  type="button"
-                  className="admin-icon-btn"
-                  aria-label="Edit SMTP settings"
-                  onClick={() => setEditing(true)}
-                >
-                  <IconPencil width={15} height={15} />
-                </button>
-              ) : null}
             </div>
             <div className="admin-field-grid">
               <label className="admin-field">

@@ -59,11 +59,11 @@ export default function EditOrganizationModal({
   const [adminMode, setAdminMode] = useState<"current" | "shared" | "dedicated">(
     admin ? "current" : pendingInvite ? "dedicated" : "dedicated",
   );
-  const [sharedAdminUserId, setSharedAdminUserId] = useState(existingAdmins[0]?.id ?? "");
+  const [sharedAdminUserId, setSharedAdminUserId] = useState("");
   const [adminForm, setAdminForm] = useState({
     firstName: admin?.firstName ?? "",
     lastName: admin?.lastName ?? "",
-    email: admin?.email ?? pendingInvite ?? "",
+    email: admin?.email ?? "",
   });
   const [applyToAll, setApplyToAll] = useState(false);
 
@@ -77,10 +77,11 @@ export default function EditOrganizationModal({
     setEditingAdmin(false);
     setApplyToAll(false);
     setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
+    setSharedAdminUserId("");
     setAdminForm({
       firstName: org.memberships?.[0]?.user?.firstName ?? "",
       lastName: org.memberships?.[0]?.user?.lastName ?? "",
-      email: org.memberships?.[0]?.user?.email ?? org.invites?.[0]?.email ?? "",
+      email: org.memberships?.[0]?.user?.email ?? "",
     });
   }, [org]);
 
@@ -270,7 +271,14 @@ export default function EditOrganizationModal({
                       type="radio"
                       name="edit-admin-mode"
                       checked={adminMode === "current"}
-                      onChange={() => setAdminMode("current")}
+                      onChange={() => {
+                        setAdminMode("current");
+                        setAdminForm({
+                          firstName: admin?.firstName ?? "",
+                          lastName: admin?.lastName ?? "",
+                          email: admin?.email ?? "",
+                        });
+                      }}
                     />
                     <span>
                       <strong>Edit this administrator</strong>
@@ -300,7 +308,10 @@ export default function EditOrganizationModal({
                     type="radio"
                     name="edit-admin-mode"
                     checked={adminMode === "dedicated"}
-                    onChange={() => setAdminMode("dedicated")}
+                    onChange={() => {
+                      setAdminMode("dedicated");
+                      setAdminForm({ firstName: "", lastName: "", email: "" });
+                    }}
                   />
                   <span>
                     <strong>Invite a dedicated administrator</strong>
@@ -317,6 +328,7 @@ export default function EditOrganizationModal({
                     onChange={(event) => setSharedAdminUserId(event.target.value)}
                     required
                   >
+                    <option value="">Select administrator</option>
                     {existingAdmins.map((item) => (
                       <option key={item.id} value={item.id}>
                         {adminDisplayName(item)} · {item.email}
@@ -333,7 +345,6 @@ export default function EditOrganizationModal({
                       onChange={(event) =>
                         setAdminForm({ ...adminForm, firstName: event.target.value })
                       }
-                      disabled={adminMode === "dedicated" && !admin}
                     />
                   </label>
                   <label className="admin-field">
@@ -343,7 +354,6 @@ export default function EditOrganizationModal({
                       onChange={(event) =>
                         setAdminForm({ ...adminForm, lastName: event.target.value })
                       }
-                      disabled={adminMode === "dedicated" && !admin}
                     />
                   </label>
                   <label className="admin-field">

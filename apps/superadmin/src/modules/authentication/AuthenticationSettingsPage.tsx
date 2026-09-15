@@ -5,7 +5,6 @@ import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconPencil } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { GoogleForm } from "../admin/utils";
 
@@ -66,9 +65,16 @@ export default function AuthenticationSettingsPage() {
         description="Configure one Google OAuth client for this organization. Each entity can then turn Google sign-in on or off without entering credentials again."
         showStats
         actions={
-          <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
-            How to set up Google OAuth
-          </button>
+          <>
+            {!editing ? (
+              <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            ) : null}
+            <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
+              How to set up Google OAuth
+            </button>
+          </>
         }
       />
 
@@ -82,16 +88,6 @@ export default function AuthenticationSettingsPage() {
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>Google OAuth credentials</h2>
-              {!editing ? (
-                <button
-                  type="button"
-                  className="admin-icon-btn"
-                  aria-label="Edit Google OAuth credentials"
-                  onClick={() => setEditing(true)}
-                >
-                  <IconPencil width={15} height={15} />
-                </button>
-              ) : null}
             </div>
             <p className="admin-help">
               Redirect URI to add in Google Cloud: <code className="guide-copy">{redirectUri}</code>
