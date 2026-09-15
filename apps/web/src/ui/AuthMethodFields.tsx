@@ -43,7 +43,7 @@ export default function AuthMethodFields({
       {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
-        Email and password is required. Entity admins and employees follow this setting.
+        Email and password sign-in is required. Entity administrators and employees use this method.
       </p>
       <label className="check is-locked">
         <input type="checkbox" checked disabled readOnly />

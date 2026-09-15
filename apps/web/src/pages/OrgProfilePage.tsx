@@ -425,25 +425,7 @@ export default function OrgProfilePage({
     section: "personal" | "identity" | "bank" | "statutory",
     canEdit: boolean,
   ) => {
-    if (!canEdit) return null;
-    if (editingSection === section) {
-      return (
-        <div className="profile-fold-edit-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            className="profile-fold-action"
-            onClick={discardEdits}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" className="profile-fold-action" disabled={saving}>
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      );
-    }
+    if (!canEdit || editingSection === section) return null;
     return (
       <Button
         type="button"
@@ -454,6 +436,23 @@ export default function OrgProfilePage({
         <Pencil size={14} strokeWidth={2.2} aria-hidden />
         Edit
       </Button>
+    );
+  };
+
+  const sectionSaveActions = (
+    section: "personal" | "identity" | "bank" | "statutory",
+    canEdit: boolean,
+  ) => {
+    if (!canEdit || editingSection !== section) return null;
+    return (
+      <div className="form-save-actions">
+        <Button type="button" variant="ghost" onClick={discardEdits} disabled={saving}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
     );
   };
 
@@ -828,6 +827,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
+          {sectionSaveActions("personal", canEditPersonal)}
         </SettingsFold>
       </form>
 
@@ -928,6 +928,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
+          {sectionSaveActions("identity", canEditIdentity)}
         </SettingsFold>
       </form>
 
@@ -1072,6 +1073,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
+          {sectionSaveActions("bank", canEditBank)}
         </SettingsFold>
       </form>
 
@@ -1217,6 +1219,7 @@ export default function OrgProfilePage({
               </ReadField>
             </div>
           )}
+          {sectionSaveActions("statutory", canEditStatutory)}
         </SettingsFold>
       </form>
 

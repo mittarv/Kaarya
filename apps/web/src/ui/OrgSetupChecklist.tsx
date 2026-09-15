@@ -34,10 +34,10 @@ export default function OrgSetupChecklist({
       <div className="setup-checklist-head">
         <div>
           <p className="eyebrow">Getting started</p>
-          <h2>{compact ? "Setup steps" : "Finish setting up your organization"}</h2>
+          <h2>{compact ? "Setup steps" : "Complete organization setup"}</h2>
           {!compact ? (
             <p className="hint">
-              Complete each step in order. When a step is done, it disappears from the checklist.
+              Each step can be completed independently. Completed steps are removed from this list.
             </p>
           ) : null}
         </div>
@@ -53,28 +53,28 @@ export default function OrgSetupChecklist({
           return (
             <li
               key={step.id}
-              className={`setup-checklist-step${step.complete ? " is-done" : ""}${progress.nextStep?.id === step.id ? " is-next" : ""}${step.locked ? " is-locked" : ""}${entityMissing ? " is-entity-gap" : ""}`}
+              className={`setup-checklist-step${step.complete ? " is-done" : ""}${progress.nextStep?.id === step.id ? " is-next" : ""}${entityMissing ? " is-entity-gap" : ""}`}
             >
               <div className="setup-checklist-step-mark" aria-hidden>
-                {step.complete ? "✓" : step.locked ? "—" : step.order}
+                {step.complete ? "✓" : step.order}
               </div>
               <div className="setup-checklist-step-copy">
                 <strong>{step.title}</strong>
                 {entityMissing ? (
                   <Callout
-                    title="Complete company details"
+                    title="Complete entity details"
                     items={step.missingFields}
                     action={{
                       label: "Enter them on Company",
                       to: route(`${step.href}?setup=entity`),
                     }}
                   >
-                    A few required company fields are still empty.
+                    A few required entity fields are still empty.
                   </Callout>
                 ) : !compact && !step.complete ? (
                   <p>{step.description}</p>
                 ) : null}
-                {!step.complete && !step.locked && !entityMissing ? (
+                {!step.complete && !entityMissing ? (
                   <div className="setup-checklist-step-actions">
                     <Link className="text-btn" to={route(step.href)}>
                       {progress.nextStep?.id === step.id ? "Continue" : "Open"}
@@ -93,9 +93,6 @@ export default function OrgSetupChecklist({
                       </Button>
                     ) : null}
                   </div>
-                ) : null}
-                {step.locked ? (
-                  <p className="setup-checklist-locked-hint">Complete the previous step first.</p>
                 ) : null}
               </div>
             </li>

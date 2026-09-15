@@ -8,6 +8,13 @@ import { hashPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
+import { actorDisplayName } from "../../lib/audit.js";
+import {
+  cancelPendingAdminInvites,
+  demoteOtherOrgAdmins,
+  listOrgAdmins,
+  writeAdminTransferAudit,
+} from "../../lib/org-admin-transfer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
 import { serializeUser } from "./serialize-user.js";
@@ -142,10 +149,36 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         draft,
       });
 
-      await tx.invite.update({
-        where: { id: invite.id },
-        data: { acceptedAt: new Date() },
-      });
+      if (invite.kind === "ORG_ADMIN") {
+        const previous = await listOrgAdmins(tx, invite.organizationId);
+        await demoteOtherOrgAdmins(tx, invite.organizationId, account.id);
+        await tx.invite.update({
+          where: { id: invite.id },
+          data: { acceptedAt: new Date() },
+        });
+        await cancelPendingAdminInvites(tx, invite.organizationId);
+        await writeAdminTransferAudit(tx, {
+          organizationId: invite.organizationId,
+          actorUserId: account.id,
+          actorName: actorDisplayName({ firstName, lastName, email }),
+          previousAdmins: previous.filter((row) => row.userId !== account.id),
+          nextAdmin: {
+            id: account.id,
+            email,
+            firstName,
+            lastName,
+          },
+          applyToAll: false,
+          affectedOrganizationIds: [invite.organizationId],
+          description:
+            "Accepted organization administrator invitation and replaced previous administrators",
+        });
+      } else {
+        await tx.invite.update({
+          where: { id: invite.id },
+          data: { acceptedAt: new Date() },
+        });
+      }
 
       return account.id;
     },

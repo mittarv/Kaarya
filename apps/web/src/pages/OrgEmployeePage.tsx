@@ -603,7 +603,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </>
           )}
           {canEdit && editing ? (
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
                 Cancel
               </Button>
@@ -1154,7 +1154,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </div>
               </SettingsFold>
               {canEdit && editing ? (
-                <div className="hero-actions">
+                <div className="form-save-actions">
                   <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
                     Cancel
                   </Button>
@@ -1201,7 +1201,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <h2 id="employee-discard-title">Unsaved changes</h2>
             </div>
             <p>You have unsaved employee changes. Are you sure you want to discard them?</p>
-            <div className="row-actions">
+            <div className="form-save-actions">
               <Button type="button" onClick={() => setConfirmClose(false)}>
                 Continue Editing
               </Button>

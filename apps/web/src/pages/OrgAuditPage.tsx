@@ -158,6 +158,8 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 }))}
               />
             </label>
+          </div>
+          <div className="form-save-actions">
             <Button type="button" onClick={() => void onSaveRetention()}>
               Save retention
             </Button>
@@ -387,11 +389,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 ))}
               </ul>
             ) : null}
-            <div className="row-actions">
-              <Button type="button" onClick={() => setSelected(null)}>
-                Close
-              </Button>
-            </div>
           </div>
         </div>
       ) : null}
