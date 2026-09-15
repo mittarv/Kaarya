@@ -189,6 +189,7 @@ model Organization {
   attendanceCorrections         AttendanceCorrectionHistory[]
   payrollPeriodLocks             PayrollPeriodLock[]
   compOffCredits                 CompOffCredit[]
+  holidayCalendars               OrganizationHolidayCalendar[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -699,7 +700,8 @@ model HolidayCalendar {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  holidays Holiday[]
+  holidays               Holiday[]
+  organizationAttachments OrganizationHolidayCalendar[]
 
   /// Organization-level (instance) scope: one calendar per country + year.
   @@unique([country, year])
@@ -723,6 +725,23 @@ model Holiday {
   @@unique([calendarId, date])
   @@index([calendarId, date])
   @@map("hrms_ce_holidays")
+}
+
+/// Entity ↔ instance holiday calendar attach (leave/attendance day engine).
+model OrganizationHolidayCalendar {
+  id             String   @id @default(uuid())
+  organizationId String
+  calendarId     String
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  calendar     HolidayCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, calendarId], map: "hrms_ce_org_hol_cals_org_cal_key")
+  @@index([organizationId], map: "hrms_ce_org_hol_cals_org_idx")
+  @@index([calendarId], map: "hrms_ce_org_hol_cals_cal_idx")
+  @@map("hrms_ce_organization_holiday_calendars")
 }
 
 model ShiftType {

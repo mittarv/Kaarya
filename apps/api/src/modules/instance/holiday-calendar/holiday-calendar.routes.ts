@@ -48,7 +48,7 @@ const loadCalendar = (id: string, includeHolidays = false) =>
   prisma.holidayCalendar.findFirst({
     where: { id },
     include: {
-      _count: { select: { holidays: true } },
+      _count: { select: { holidays: true, organizationAttachments: true } },
       ...(includeHolidays ? { holidays: { orderBy: { date: "asc" as const } } } : {}),
     },
   });
@@ -88,7 +88,7 @@ router.get(
           : {}),
       },
       include: {
-        _count: { select: { holidays: true } },
+        _count: { select: { holidays: true, organizationAttachments: true } },
         ...(includeHolidays ? { holidays: { orderBy: { date: "asc" as const } } } : {}),
       },
       orderBy: [{ year: "desc" }, { country: "asc" }, { name: "asc" }],
