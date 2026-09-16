@@ -62,12 +62,6 @@ export const orgStatusLabel = (status: string) => {
   return "Active";
 };
 
-export const authLabelForOrg = (org: OrgRow) => {
-  if (org.googleLoginEnabled && org.passwordLoginEnabled) return "Google + password";
-  if (org.googleLoginEnabled) return "Google only";
-  return "Email & password";
-};
-
 export type EntityAdmin = {
   id: string;
   email: string;

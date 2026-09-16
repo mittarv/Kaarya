@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
-import { brandLogoSrc } from "@/lib/brand";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
@@ -14,6 +13,7 @@ import IntroPage from "@/pages/IntroPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
+import TypingLoader from "@/ui/TypingLoader";
 
 // Reset before the first React paint as this host can also serve a themed
 // organization workspace during local development.
@@ -56,8 +56,8 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="boot-screen">
-        <img src={brandLogoSrc} alt="Mitt Arv" height="28" />
+      <div className="boot-screen" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading Mitt Arv Superadmin…</p>
       </div>
     );
@@ -103,7 +103,7 @@ export default function App() {
           <Route path="calendars" element={<CalendarSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
         </Route>
-        <Route path="*" element={<NotFoundPage homeTo="/" homeLabel="Back to intro" />} />
+        <Route path="*" element={<NotFoundPage homeTo="/" />} />
       </Routes>
     </BrowserRouter>
   );

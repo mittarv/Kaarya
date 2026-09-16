@@ -24,6 +24,7 @@ import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import SignupPage from "@/pages/SignupPage";
+import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -36,7 +37,6 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
     if (this.state.failed) {
       return (
         <div className="boot-screen">
-          <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
           <p>The workspace could not load. Refresh the page to try again.</p>
           <button type="button" className="btn" onClick={() => window.location.reload()}>
             Refresh
@@ -67,7 +67,6 @@ function GodModeHandoff() {
   if (stuck) {
     return (
       <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
         <p>
           Organization admin is not reachable. Confirm the superadmin app is running on port 3001.
         </p>
@@ -76,8 +75,8 @@ function GodModeHandoff() {
   }
 
   return (
-    <div className="boot-screen is-loading">
-      <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+    <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+      <TypingLoader decorative />
       <p>Opening instance admin…</p>
     </div>
   );
@@ -126,8 +125,8 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="boot-screen is-loading">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading Mitt Arv…</p>
       </div>
     );
@@ -190,12 +189,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
   });
 
   if (decision === "not_found") {
-    return (
-      <NotFoundPage
-        homeTo={user && !user.isPlatformSuperadmin ? userOrgPath(user) : "/"}
-        homeLabel={user && !user.isPlatformSuperadmin ? "Back to My Space" : "Back to sign in"}
-      />
-    );
+    return <NotFoundPage homeTo={user && !user.isPlatformSuperadmin ? userOrgPath(user) : "/"} />;
   }
   if (decision === "login") {
     return <LoginPage />;

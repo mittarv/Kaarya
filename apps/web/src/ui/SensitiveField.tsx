@@ -1,9 +1,10 @@
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import FormModal from "./FormModal";
 import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display";
+import TypingLoader from "./TypingLoader";
 
 type Props = {
   fieldKey: string;
@@ -147,11 +148,7 @@ export default function SensitiveField({
         }}
         disabled={busy}
       >
-        {busy ? (
-          <Loader2 size={14} className="icon-spin" aria-hidden />
-        ) : (
-          <Eye size={14} aria-hidden />
-        )}
+        {busy ? <TypingLoader size="sm" /> : <Eye size={14} aria-hidden />}
       </button>
     ) : revealed && masked ? (
       <button
