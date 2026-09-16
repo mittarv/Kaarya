@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { CircleAlert, Home, Mail, MapPin, Pencil, UserRound, UsersRound } from "lucide-react";
+import { CircleAlert, Mail, MapPin, Pencil, UserRound, UsersRound } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -880,6 +880,7 @@ export default function OrgProfilePage({
                       displayValue(meta.profile.country)
                     }
                   />
+
                   <ReadField label="City" value={displayValue(meta.profile.city)} />
                   <ReadField label="State" value={displayValue(meta.profile.state)} />
                   <ReadField label="Postal code" value={displayValue(meta.profile.postalCode)} />
@@ -911,7 +912,7 @@ export default function OrgProfilePage({
               </div>
             </div>
           )}
-          {sectionSaveActions("personal", canEditPersonal)}
+          {sectionFooterActions("personal", canEditPersonal)}
         </SettingsFold>
       </form>
 
@@ -1013,7 +1014,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
-          {sectionSaveActions("identity", canEditIdentity)}
+          {sectionFooterActions("identity", canEditIdentity)}
         </SettingsFold>
       </form>
 
@@ -1159,7 +1160,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
-          {sectionSaveActions("bank", canEditBank)}
+          {sectionFooterActions("bank", canEditBank)}
         </SettingsFold>
       </form>
 
@@ -1306,7 +1307,7 @@ export default function OrgProfilePage({
               </ReadField>
             </div>
           )}
-          {sectionSaveActions("statutory", canEditStatutory)}
+          {sectionFooterActions("statutory", canEditStatutory)}
         </SettingsFold>
       </form>
 
