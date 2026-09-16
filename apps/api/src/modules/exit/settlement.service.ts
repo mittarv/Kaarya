@@ -1,28 +1,57 @@
 import { prisma } from "../../lib/prisma.js";
 import type { SettlementAmounts, SettlementCaseRecord } from "./settlement.types.js";
 
-export const getOrInitSettlementCase = async (
+const settlementInclude = {
+  completedBy: {
+    select: {
+      id: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+  document: {
+    select: {
+      id: true,
+      title: true,
+      fileName: true,
+      fileSize: true,
+      mimeType: true,
+    },
+  },
+} as const;
+
+/** Fail if the exit case is missing or not in this organization. */
+export const assertExitCaseInOrg = async (organizationId: string, exitCaseId: string) => {
+  const exitCase = await prisma.exitCase.findFirst({
+    where: { id: exitCaseId, organizationId },
+    select: { id: true, membershipId: true, status: true },
+  });
+  if (!exitCase) {
+    throw new Error("Exit case not found.");
+  }
+  return exitCase;
+};
+
+export const getSettlementCase = async (
+  organizationId: string,
   exitCaseId: string,
-): Promise<SettlementCaseRecord> => {
+): Promise<SettlementCaseRecord | null> => {
+  await assertExitCaseInOrg(organizationId, exitCaseId);
   const existing = await prisma.exitSettlementCase.findUnique({
     where: { exitCaseId },
-    include: {
-      completedBy: {
-        select: {
-          id: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-      document: {
-        select: {
-          id: true,
-          title: true,
-          fileName: true,
-          fileSize: true,
-          mimeType: true,
-        },
-      },
-    },
+    include: settlementInclude,
+  });
+  return existing as unknown as SettlementCaseRecord | null;
+};
+
+export const getOrInitSettlementCase = async (
+  organizationId: string,
+  exitCaseId: string,
+): Promise<SettlementCaseRecord> => {
+  await assertExitCaseInOrg(organizationId, exitCaseId);
+
+  const existing = await prisma.exitSettlementCase.findUnique({
+    where: { exitCaseId },
+    include: settlementInclude,
   });
 
   if (existing) {
@@ -34,29 +63,14 @@ export const getOrInitSettlementCase = async (
       exitCaseId,
       status: "open",
     },
-    include: {
-      completedBy: {
-        select: {
-          id: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-      document: {
-        select: {
-          id: true,
-          title: true,
-          fileName: true,
-          fileSize: true,
-          mimeType: true,
-        },
-      },
-    },
+    include: settlementInclude,
   });
 
   return created as unknown as SettlementCaseRecord;
 };
 
 export const updateSettlementCase = async (
+  organizationId: string,
   exitCaseId: string,
   input: {
     status?: "open" | "completed";
@@ -66,7 +80,7 @@ export const updateSettlementCase = async (
   },
   actorMembershipId: string,
 ): Promise<SettlementCaseRecord> => {
-  const current = await getOrInitSettlementCase(exitCaseId);
+  const current = await getOrInitSettlementCase(organizationId, exitCaseId);
 
   const nextStatus = input.status ?? current.status;
   const isCompleting = nextStatus === "completed";
@@ -81,23 +95,7 @@ export const updateSettlementCase = async (
       completedAt: isCompleting ? new Date() : null,
       completedByMembershipId: isCompleting ? actorMembershipId : null,
     },
-    include: {
-      completedBy: {
-        select: {
-          id: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-      document: {
-        select: {
-          id: true,
-          title: true,
-          fileName: true,
-          fileSize: true,
-          mimeType: true,
-        },
-      },
-    },
+    include: settlementInclude,
   });
 
   return updated as unknown as SettlementCaseRecord;

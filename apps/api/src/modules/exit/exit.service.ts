@@ -196,9 +196,11 @@ export const listExitCases = async (
     ...(filters.exitType ? { exitType: filters.exitType } : {}),
     ...(filters.mine && filters.callerMembershipId
       ? { membershipId: filters.callerMembershipId }
-      : filters.membershipIds && filters.membershipIds.length > 0
-        ? { membershipId: { in: filters.membershipIds } }
-        : {}),
+      : filters.membershipIds === null
+        ? {}
+        : Array.isArray(filters.membershipIds)
+          ? { membershipId: { in: filters.membershipIds } }
+          : {}),
   };
 
   const rows = await prisma.exitCase.findMany({
@@ -425,6 +427,7 @@ export const createVoluntaryCase = async (
   );
 
   const lwd = new Date(`${input.lastWorkingDay}T00:00:00.000Z`);
+  const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
 
   return prisma.$transaction(async (tx) => {
     const createdCase = await tx.exitCase.create({
@@ -437,7 +440,7 @@ export const createVoluntaryCase = async (
         noticeApplicable: true,
         noticeDays: applicableNoticeDays,
         initiatedByMembershipId: membershipId,
-        fieldConfigVersion: 1,
+        fieldConfigVersion,
       },
     });
 
@@ -504,6 +507,7 @@ export const createOffboardingCase = async (
   }
 
   const lwd = new Date(`${input.lastWorkingDay}T00:00:00.000Z`);
+  const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
 
   return prisma.$transaction(async (tx) => {
     const createdCase = await tx.exitCase.create({
@@ -516,7 +520,7 @@ export const createOffboardingCase = async (
         noticeApplicable: input.noticeApplicable,
         noticeDays,
         initiatedByMembershipId: actorMembershipId,
-        fieldConfigVersion: 1,
+        fieldConfigVersion,
       },
     });
 
@@ -615,14 +619,14 @@ export const advanceCaseStage = async (
 
   // If advancing clearance -> settlement, check clearance gating
   if (currentStatus === "clearance" && targetStatus === "settlement") {
-    const gating = await checkClearanceGating(exitCaseId);
+    const gating = await checkClearanceGating(organizationId, exitCaseId);
     if (!gating.canProceed) {
       throw new Error(
         `Clearance is not complete. Pending required items: ${gating.pendingItemTitles.join(", ")}. Complete or waive them before advancing.`,
       );
     }
     // Initialize settlement case
-    await getOrInitSettlementCase(exitCaseId);
+    await getOrInitSettlementCase(organizationId, exitCaseId);
   }
 
   // If advancing settlement -> closed, check settlement gating, blockers, and finalize employee
