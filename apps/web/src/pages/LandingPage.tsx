@@ -93,7 +93,11 @@ export default function LandingPage() {
           </nav>
           <div className="landing-header-actions">
             {setupDone ? (
-              <button type="button" className="landing-btn landing-btn-ghost" onClick={goSuperadmin}>
+              <button
+                type="button"
+                className="landing-btn landing-btn-ghost"
+                onClick={goSuperadmin}
+              >
                 Sign in
               </button>
             ) : null}

@@ -13,15 +13,15 @@ This is the **monorepo**. The API, organization app, and instance superadmin app
 
 One public URL for the whole instance (Plane-style paths):
 
-| Path               | App                                     | Who                                         |
-| ------------------ | --------------------------------------- | ------------------------------------------- |
-| `/superadmin`      | Instance superadmin (`apps/superadmin`) | First-run Google signup, then platform settings |
-| `/{orgSlug}`       | Organization app (`apps/web`)           | Org **admin** (CEO), HR, and employees      |
-| `/`                | Organization app                        | Sign in to a workspace                      |
-| `/signup`          | Organization app                        | Create a new organization admin account     |
-| `/landingpage`     | Organization app                        | Public product landing                      |
-| `/god`, `/god-mode`| Redirects to `/superadmin`              | Legacy instance admin paths                 |
-| `/api`, `/uploads` | API (`apps/api`)                        | Shared HTTP API (same origin)               |
+| Path                | App                                     | Who                                             |
+| ------------------- | --------------------------------------- | ----------------------------------------------- |
+| `/superadmin`       | Instance superadmin (`apps/superadmin`) | First-run Google signup, then platform settings |
+| `/{orgSlug}`        | Organization app (`apps/web`)           | Org **admin** (CEO), HR, and employees          |
+| `/`                 | Organization app                        | Sign in to a workspace                          |
+| `/signup`           | Organization app                        | Create a new organization admin account         |
+| `/landingpage`      | Organization app                        | Public product landing                          |
+| `/god`, `/god-mode` | Redirects to `/superadmin`              | Legacy instance admin paths                     |
+| `/api`, `/uploads`  | API (`apps/api`)                        | Shared HTTP API (same origin)                   |
 
 **Superadmin** is the person who ran this install. **Admin** is the organization owner inside a customer workspace. Those are different roles — that is why the instance app is not called admin.
 
@@ -56,12 +56,12 @@ pnpm db:migrate
 pnpm dev
 ```
 
-| Service      | URL                                                       |
-| ------------ | --------------------------------------------------------- |
-| Organization | http://localhost:3000                                     |
+| Service      | URL                                                              |
+| ------------ | ---------------------------------------------------------------- |
+| Organization | http://localhost:3000                                            |
 | Superadmin   | http://localhost:3000/superadmin (proxied from port 3001 in dev) |
-| API          | http://localhost:4000                                     |
-| Mail catcher | http://localhost:8025                                     |
+| API          | http://localhost:4000                                            |
+| Mail catcher | http://localhost:8025                                            |
 
 Open **/superadmin** first. Sign up with Google; that account becomes the organization superadmin. Then add an entity. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.
 

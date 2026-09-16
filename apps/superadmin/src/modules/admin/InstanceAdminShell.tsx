@@ -68,22 +68,24 @@ export default function InstanceAdminShell({ children }: Props) {
           {adminNav
             .filter((item) => user?.isInstanceOwner || user?.instancePanels?.includes(item.id))
             .map(({ id, path, label, description, Icon }) => (
-            <NavLink
-              key={id}
-              to={path}
-              end={id === "overview"}
-              title={label}
-              className={({ isActive }) => `instance-admin-nav-item${isActive ? " is-active" : ""}`}
-            >
-              <span className="instance-admin-nav-icon">
-                <Icon />
-              </span>
-              <span className="instance-admin-nav-copy">
-                <strong>{label}</strong>
-                <small>{description}</small>
-              </span>
-            </NavLink>
-          ))}
+              <NavLink
+                key={id}
+                to={path}
+                end={id === "overview"}
+                title={label}
+                className={({ isActive }) =>
+                  `instance-admin-nav-item${isActive ? " is-active" : ""}`
+                }
+              >
+                <span className="instance-admin-nav-icon">
+                  <Icon />
+                </span>
+                <span className="instance-admin-nav-copy">
+                  <strong>{label}</strong>
+                  <small>{description}</small>
+                </span>
+              </NavLink>
+            ))}
         </nav>
 
         <div className="instance-admin-sidebar-foot">

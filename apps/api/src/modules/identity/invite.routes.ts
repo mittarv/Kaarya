@@ -154,7 +154,8 @@ inviteRouter.post("/:token/accept", async (req, res) => {
             },
             applyToAll: false,
             affectedOrganizationIds: [invite.organizationId],
-            description: "Accepted organization administrator invitation and joined existing administrators",
+            description:
+              "Accepted organization administrator invitation and joined existing administrators",
           });
         } else {
           const previous = await listOrgAdmins(tx, invite.organizationId);
