@@ -63,12 +63,15 @@ const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
+const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
+const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 /** Product surface for exit/resignation is temporarily disabled. */
 const EXIT_UI_ENABLED = false;
 
 const KNOWN_SECTIONS = new Set([
   "home",
   "profile",
+  "compensation",
   "complete-profile",
   "overview",
   "access",
@@ -95,7 +98,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
-  payroll: "payroll.view",
+  payroll: "compensation.view",
   knowledge: "knowledge.view",
 };
 
@@ -203,6 +206,11 @@ export default function OrgHomePage() {
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
   const canOpenStructure =
     can(permissions, "structure.view") || can(permissions, "structure.manage");
+  const canOpenPayroll =
+    can(permissions, "compensation.view") ||
+    can(permissions, "compensation.assign") ||
+    can(permissions, "compensation.components.manage") ||
+    can(permissions, "compensation.templates.manage");
   if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
@@ -219,10 +227,15 @@ export default function OrgHomePage() {
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
+  if (section === "payroll" && !canOpenPayroll) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (
     section !== "company" &&
     section !== "profile" &&
     section !== "knowledge" &&
+    section !== "payroll" &&
+    section !== "compensation" &&
     needed &&
     !can(permissions, needed)
   ) {
@@ -313,6 +326,11 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
+      {section === "compensation" ? (
+        <Suspense fallback={<LoadingMark label="Loading compensation" />}>
+          <OrgMyCompensationPage />
+        </Suspense>
+      ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
@@ -323,8 +341,12 @@ export default function OrgHomePage() {
       {section === "knowledge" ? (
         <OrgKnowledgePage permissions={permissions} isEmployed={workspace.isEmployed !== false} />
       ) : null}
+      {section === "payroll" ? (
+        <Suspense fallback={<LoadingMark label="Loading salary structure" />}>
+          <OrgSalaryStructurePage permissions={permissions} />
+        </Suspense>
+      ) : null}
       {section === "attendance" ? <OrgAttendancePage permissions={permissions} /> : null}
-      {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}
       {section === "company" ? (
         <OrgCompanyPage
           permissions={permissions}

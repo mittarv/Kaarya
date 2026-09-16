@@ -50,6 +50,11 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "uan",
   "pfnumber",
   "esicnumber",
+  "annualctc",
+  "ctc",
+  "salary",
+  "annualamount",
+  "defaultamount",
 ]);
 
 const SENSITIVE_KEY_PATTERN =

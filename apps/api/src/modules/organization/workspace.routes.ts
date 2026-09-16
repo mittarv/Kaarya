@@ -19,6 +19,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
@@ -132,6 +133,7 @@ const withCatalog = (
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   await seedOrgRoles(prisma, organizationId);
+  await ensureOrgModules(prisma, organizationId);
   const [
     organization,
     modules,

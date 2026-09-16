@@ -12,6 +12,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
+import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import { accessSnapshot, serializeAccessConfig } from "./serialize-access.js";
 import { JOB_ROLE_MESSAGES, validateJobRole } from "./job-role.validation.js";
 import { jobRoleSnapshot, serializeJobRole } from "./serialize-job-role.js";
@@ -91,6 +92,7 @@ const nameTaken = async (
 };
 
 const enabledProductModuleIds = async (organizationId: string) => {
+  await ensureOrgModules(prisma, organizationId);
   const rows = await prisma.organizationModule.findMany({
     where: { organizationId, enabled: true },
     select: { moduleId: true },

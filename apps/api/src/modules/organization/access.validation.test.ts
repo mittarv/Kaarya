@@ -15,6 +15,7 @@ describe("validateAccessConfig", () => {
     expect(result.values?.features).toEqual([
       "my_space_home",
       "my_profile",
+      "my_compensation",
       "voluntary_exit",
       "leave_management",
     ]);

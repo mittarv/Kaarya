@@ -1,0 +1,160 @@
+import { decimalToString, toDateOnly } from "./payroll.helpers.js";
+
+export const serializeSalaryComponent = (row: {
+  id: string;
+  name: string;
+  code: string | null;
+  componentType: string;
+  calculationMethod: string;
+  defaultPercent: { toString(): string } | null;
+  defaultAmount: { toString(): string } | null;
+  taxable: boolean;
+  status: string;
+  sortOrder: number;
+  description: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) => ({
+  id: row.id,
+  name: row.name,
+  code: row.code,
+  componentType: row.componentType,
+  calculationMethod: row.calculationMethod,
+  defaultPercent: decimalToString(row.defaultPercent),
+  defaultAmount: decimalToString(row.defaultAmount),
+  taxable: row.taxable,
+  status: row.status,
+  sortOrder: row.sortOrder,
+  description: row.description,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export const serializeTemplateLine = (row: {
+  id: string;
+  componentId: string;
+  calculationMethod: string;
+  percent: { toString(): string } | null;
+  amount: { toString(): string } | null;
+  referenceComponentId: string | null;
+  sortOrder: number;
+  component?: { id: string; name: string; componentType: string; status: string; taxable: boolean };
+}) => ({
+  id: row.id,
+  componentId: row.componentId,
+  calculationMethod: row.calculationMethod,
+  percent: decimalToString(row.percent),
+  amount: decimalToString(row.amount),
+  referenceComponentId: row.referenceComponentId,
+  sortOrder: row.sortOrder,
+  component: row.component
+    ? {
+        id: row.component.id,
+        name: row.component.name,
+        componentType: row.component.componentType,
+        status: row.component.status,
+        taxable: row.component.taxable,
+      }
+    : undefined,
+});
+
+export const serializeSalaryTemplate = (
+  row: {
+    id: string;
+    name: string;
+    description: string | null;
+    status: string;
+    currency: string;
+    salaryGradeId: string | null;
+    version: number;
+    createdAt: Date;
+    updatedAt: Date;
+    lines?: Array<Parameters<typeof serializeTemplateLine>[0]>;
+  },
+  extras?: { lineCount?: number },
+) => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  status: row.status,
+  currency: row.currency,
+  salaryGradeId: row.salaryGradeId,
+  version: row.version,
+  lineCount: extras?.lineCount ?? row.lines?.length ?? 0,
+  lines: row.lines?.map(serializeTemplateLine),
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export const serializeCompensationLine = (row: {
+  id: string;
+  componentId: string;
+  componentNameSnapshot: string;
+  componentType: string;
+  calculationMethod: string;
+  percent: { toString(): string } | null;
+  referenceComponentId: string | null;
+  annualAmount: { toString(): string };
+  taxable: boolean;
+  sortOrder: number;
+}) => ({
+  id: row.id,
+  componentId: row.componentId,
+  componentName: row.componentNameSnapshot,
+  componentType: row.componentType,
+  calculationMethod: row.calculationMethod,
+  percent: decimalToString(row.percent),
+  referenceComponentId: row.referenceComponentId,
+  annualAmount: decimalToString(row.annualAmount),
+  taxable: row.taxable,
+  sortOrder: row.sortOrder,
+});
+
+export const serializeCompensation = (row: {
+  id: string;
+  membershipId: string;
+  templateId: string;
+  templateNameSnapshot: string;
+  annualCtc: { toString(): string };
+  currency: string;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  status: string;
+  changeReason: string | null;
+  createdByUserId: string;
+  supersedesId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  lines?: Array<Parameters<typeof serializeCompensationLine>[0]>;
+  membership?: {
+    id: string;
+    user?: { firstName: string; lastName: string; email: string };
+    employeeNumber?: string | null;
+  };
+}) => ({
+  id: row.id,
+  membershipId: row.membershipId,
+  templateId: row.templateId,
+  templateName: row.templateNameSnapshot,
+  annualCtc: decimalToString(row.annualCtc),
+  currency: row.currency,
+  effectiveFrom: toDateOnly(row.effectiveFrom),
+  effectiveTo: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
+  status: row.status,
+  changeReason: row.changeReason,
+  createdByUserId: row.createdByUserId,
+  supersedesId: row.supersedesId,
+  lines: row.lines?.map(serializeCompensationLine),
+  employee: row.membership
+    ? {
+        membershipId: row.membership.id,
+        employeeNumber: row.membership.employeeNumber ?? null,
+        name: row.membership.user
+          ? `${row.membership.user.firstName} ${row.membership.user.lastName}`.trim()
+          : null,
+        email: row.membership.user?.email ?? null,
+      }
+    : undefined,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});

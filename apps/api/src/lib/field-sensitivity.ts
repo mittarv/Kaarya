@@ -193,6 +193,33 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultPattern: "full",
     defaultRevealRequiresReason: true,
   },
+  {
+    key: "compensation.annualCtc",
+    label: "Annual CTC",
+    category: "financial",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "full",
+    defaultRevealRequiresReason: true,
+  },
+  {
+    key: "compensation.componentAmount",
+    label: "Salary component amount",
+    category: "financial",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "full",
+    defaultRevealRequiresReason: true,
+  },
+  {
+    key: "compensation.breakdown",
+    label: "CTC breakdown",
+    category: "financial",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "full",
+    defaultRevealRequiresReason: true,
+  },
 ];
 
 const catalogByKey = new Map(FIELD_SENSITIVITY_CATALOG.map((row) => [row.key, row]));
