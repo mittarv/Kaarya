@@ -1,32 +1,24 @@
+import TypingLoader from "./TypingLoader";
+
 type Props = {
   label?: string;
   fullPage?: boolean;
   showText?: boolean;
-  /** Brand logo for full-page loads; spinner for in-card/section loads. */
-  variant?: "brand" | "spinner";
 };
 
-/** Loading indicator — Mitt Arv logo for page loads, spinner inside panels. */
+/** Loading indicator — the typing-dots loader, used for every page and panel load. */
 export default function LoadingMark({
   label = "Loading",
   fullPage = false,
   showText = true,
-  variant,
 }: Props) {
-  const useBrand = variant === "brand" || (variant === undefined && fullPage);
-
   return (
     <div
-      className={`loading-mark ${fullPage ? "is-fullpage" : ""} ${showText ? "has-text" : ""} ${useBrand ? "is-brand" : "is-spinner"}`}
+      className={`loading-mark ${fullPage ? "is-fullpage" : ""} ${showText ? "has-text" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label={label}
     >
-      {useBrand ? (
-        <img src="/brand/mittarv-logo.svg" alt="" height={55} />
-      ) : (
-        <span className="loading-spinner" aria-hidden />
-      )}
+      <TypingLoader decorative />
       {showText ? <p>{label}</p> : <span className="sr-only">{label}</span>}
     </div>
   );

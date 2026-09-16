@@ -1,9 +1,8 @@
 import { usePlatform } from "../admin/PlatformContext";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconArrowUpRight } from "../admin/icons";
+import { IconArrowUpRight, IconPencil, IconTrash } from "../admin/icons";
 import Button from "../../ui/Button";
 import {
-  authLabelForOrg,
   adminLine,
   initials,
   orgStatusLabel,
@@ -203,44 +202,22 @@ export default function OrganizationsPage() {
                         */}
                       </div>
                     </div>
-                    <div className="org-table-badges">
-                      <span className="admin-badge is-neutral">{authLabelForOrg(org)}</span>
-                    </div>
-                    <div className="org-table-actions">
-                      <button
-                        type="button"
-                        className="admin-link-btn"
-                        onClick={() => setEditing(org)}
-                      >
+                    <div
+                      className="org-action-group"
+                      role="group"
+                      aria-label={`${org.name} actions`}
+                    >
+                      <button type="button" onClick={() => setEditing(org)}>
+                        <IconPencil width={15} height={15} />
                         Manage
                       </button>
-                      {org.status === "ACTIVE" ? (
-                        <button
-                          type="button"
-                          className="admin-link-btn"
-                          disabled={actionBusy}
-                          onClick={() => setConfirmStop(org)}
-                        >
-                          {/* Stop */}
-                          {/* Pause Entity */}
-                          Pause access
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="admin-link-btn"
-                          disabled={actionBusy}
-                          onClick={() => void onEnableOrg(org)}
-                        >
-                          Restore access
-                        </button>
-                      )}
                       <button
                         type="button"
-                        className="admin-link-btn is-danger"
+                        className="is-danger"
                         disabled={actionBusy}
                         onClick={() => setConfirmDelete(org)}
                       >
+                        <IconTrash width={15} height={15} />
                         Delete
                       </button>
                     </div>
@@ -272,8 +249,17 @@ export default function OrganizationsPage() {
           org={editing}
           orgs={orgs}
           modules={modules}
-          instanceGoogleConfigured={instanceGoogleConfigured}
+          actionBusy={actionBusy}
           onClose={() => setEditing(null)}
+          onPauseAccess={() => {
+            setConfirmStop(editing);
+            setEditing(null);
+          }}
+          onRestoreAccess={() => {
+            const current = editing;
+            setEditing(null);
+            void onEnableOrg(current);
+          }}
           onSaved={async (message) => {
             setNotice(message);
             await reloadOrgs();

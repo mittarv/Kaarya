@@ -1,0 +1,143 @@
+/* Typing-dots loader. Shared by @hrms/web and @hrms/superadmin. */
+.typing-indicator {
+  width: 60px;
+  height: 30px;
+  position: relative;
+  z-index: 4;
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--text);
+}
+
+.typing-indicator.is-sm {
+  width: 24px;
+  height: 12px;
+  vertical-align: middle;
+}
+
+.typing-indicator.is-sm .typing-circle {
+  width: 3.2px;
+  height: 3.2px;
+  animation-name: typing-bounce-sm;
+}
+
+@keyframes typing-bounce-sm {
+  0% {
+    top: 8px;
+    height: 2px;
+    border-radius: 50px 50px 25px 25px;
+    transform: scaleX(1.7);
+  }
+
+  40% {
+    height: 3.2px;
+    border-radius: 50%;
+    transform: scaleX(1);
+  }
+
+  100% {
+    top: 0%;
+  }
+}
+
+.typing-circle {
+  width: 8px;
+  height: 8px;
+  position: absolute;
+  border-radius: 50%;
+  background-color: currentColor;
+  left: 15%;
+  transform-origin: 50%;
+  animation: typing-bounce 0.5s alternate infinite ease;
+}
+
+.typing-circle:nth-child(2) {
+  left: 45%;
+  animation-delay: 0.2s;
+}
+
+.typing-circle:nth-child(3) {
+  left: auto;
+  right: 15%;
+  animation-delay: 0.3s;
+}
+
+.typing-shadow {
+  width: 5px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.2);
+  position: absolute;
+  top: 30px;
+  transform-origin: 50%;
+  z-index: 3;
+  left: 15%;
+  filter: blur(1px);
+  animation: typing-shadow 0.5s alternate infinite ease;
+}
+
+.typing-shadow:nth-child(4) {
+  left: 45%;
+  animation-delay: 0.2s;
+}
+
+.typing-shadow:nth-child(5) {
+  left: auto;
+  right: 15%;
+  animation-delay: 0.3s;
+}
+
+@keyframes typing-bounce {
+  0% {
+    top: 20px;
+    height: 5px;
+    border-radius: 50px 50px 25px 25px;
+    transform: scaleX(1.7);
+  }
+
+  40% {
+    height: 8px;
+    border-radius: 50%;
+    transform: scaleX(1);
+  }
+
+  100% {
+    top: 0%;
+  }
+}
+
+@keyframes typing-shadow {
+  0% {
+    transform: scaleX(1.5);
+  }
+
+  40% {
+    transform: scaleX(1);
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: scaleX(0.2);
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-circle,
+  .typing-shadow {
+    animation: none;
+  }
+
+  .typing-circle {
+    top: 11px;
+  }
+
+  .typing-indicator.is-sm .typing-circle {
+    top: 4px;
+  }
+
+  .typing-shadow {
+    opacity: 0.45;
+    transform: none;
+  }
+}

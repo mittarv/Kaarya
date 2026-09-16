@@ -3,11 +3,9 @@ import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
-import { IconPencil } from "../admin/icons";
 import {
   adminDisplayName,
   adminLine,
-  authLabelForOrg,
   initials,
   orgStatusLabel,
   schemeColor,
@@ -16,19 +14,16 @@ import {
 } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
-type AuthState = {
-  passwordLoginEnabled: boolean;
-  googleLoginEnabled: boolean;
-};
-
 type Props = {
   org: OrgRow;
   orgs: OrgRow[];
   modules: HrmsModule[];
-  instanceGoogleConfigured: boolean;
+  actionBusy?: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
   onError: (message: string) => void;
+  onPauseAccess: () => void;
+  onRestoreAccess: () => void;
 };
 
 const calendarIdsFromOrg = (org: OrgRow) => {
@@ -42,15 +37,13 @@ export default function EditOrganizationModal({
   org,
   orgs,
   modules,
-  instanceGoogleConfigured,
+  actionBusy = false,
   onClose,
   onSaved,
   onError,
+  onPauseAccess,
+  onRestoreAccess,
 }: Props) {
-  const [auth, setAuth] = useState<AuthState>({
-    passwordLoginEnabled: true,
-    googleLoginEnabled: false,
-  });
   const [name, setName] = useState(org.name);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [editingDetails, setEditingDetails] = useState(false);
@@ -81,10 +74,6 @@ export default function EditOrganizationModal({
   useEffect(() => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
-    setAuth({
-      passwordLoginEnabled: org.passwordLoginEnabled ?? true,
-      googleLoginEnabled: org.googleLoginEnabled ?? false,
-    });
     setEditingDetails(false);
     setEditingAdmin(false);
     setApplyToAll(false);
@@ -102,7 +91,6 @@ export default function EditOrganizationModal({
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
   void enabledModules;
-  const googleDisabled = true;
   const replacingAdmin =
     editingAdmin &&
     (adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll);
@@ -111,7 +99,6 @@ export default function EditOrganizationModal({
   const calendarsChanged =
     holidayCalendarIds.length !== originalCalendarIds.length ||
     holidayCalendarIds.some((id, index) => id !== originalCalendarIds[index]);
-
   const attachedCalendarOptions = useMemo(
     () =>
       (org.holidayCalendars ?? []).map((row) => ({
@@ -123,6 +110,28 @@ export default function EditOrganizationModal({
       })),
     [org.holidayCalendars],
   );
+  const isEditing = editingDetails || editingAdmin || calendarsChanged;
+
+  const resetAdminForm = () => {
+    setEditingAdmin(false);
+    setApplyToAll(false);
+    setConfirmReplaceAdmin(false);
+    setConfirmEntityCount("");
+    setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
+    setSharedAdminUserId("");
+    setAdminForm({
+      firstName: org.memberships?.[0]?.user?.firstName ?? "",
+      lastName: org.memberships?.[0]?.user?.lastName ?? "",
+      email: org.memberships?.[0]?.user?.email ?? "",
+    });
+  };
+
+  const onCloseEdit = () => {
+    setName(org.name);
+    setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setEditingDetails(false);
+    resetAdminForm();
+  };
 
   const onSave = async () => {
     setSaving(true);
@@ -203,17 +212,15 @@ export default function EditOrganizationModal({
           { method: "PATCH", body: JSON.stringify(payload) },
         );
         onSaved(notice ? `${notice} ${body.message}` : body.message);
-        onClose();
+        resetAdminForm();
+        setEditingDetails(false);
         return;
       }
 
+      setEditingDetails(false);
       if (notice) {
         onSaved(notice);
-        onClose();
-        return;
       }
-
-      onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save entity settings.");
     } finally {
@@ -240,19 +247,21 @@ export default function EditOrganizationModal({
         </span>
       }
       footer={
-        <>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            className="admin-btn-primary"
-            disabled={saving || (replacingAdmin && !confirmReplaceAdmin) || !applyAllConfirmed}
-            onClick={() => void onSave()}
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
-        </>
+        isEditing ? (
+          <>
+            <Button type="button" variant="ghost" onClick={onCloseEdit}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={saving || (replacingAdmin && !confirmReplaceAdmin) || !applyAllConfirmed}
+              onClick={() => void onSave()}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </>
+        ) : null
       }
     >
       <div className="org-edit-layout">
@@ -260,14 +269,9 @@ export default function EditOrganizationModal({
           <div className="org-edit-section-head">
             <h3 className="org-edit-section-title">Overview</h3>
             {!editingDetails ? (
-              <button
-                type="button"
-                className="admin-icon-btn"
-                aria-label="Edit entity details"
-                onClick={() => setEditingDetails(true)}
-              >
-                <IconPencil width={15} height={15} />
-              </button>
+              <Button type="button" variant="ghost" onClick={() => setEditingDetails(true)}>
+                Edit
+              </Button>
             ) : null}
           </div>
           {editingDetails ? (
@@ -282,10 +286,6 @@ export default function EditOrganizationModal({
             </label>
           ) : null}
           <dl className="org-edit-facts">
-            <div>
-              <dt>Sign-in today</dt>
-              <dd>{authLabelForOrg({ ...org, ...auth })}</dd>
-            </div>
             <div>
               <dt>Parent entity name</dt>
               <dd>{org.legalName || "Not set"}</dd>
@@ -312,14 +312,9 @@ export default function EditOrganizationModal({
           <div className="org-edit-section-head">
             <h3 className="org-edit-section-title">Administrator</h3>
             {!editingAdmin ? (
-              <button
-                type="button"
-                className="admin-icon-btn"
-                aria-label="Edit administrator"
-                onClick={() => setEditingAdmin(true)}
-              >
-                <IconPencil width={15} height={15} />
-              </button>
+              <Button type="button" variant="ghost" onClick={() => setEditingAdmin(true)}>
+                Edit
+              </Button>
             ) : null}
           </div>
           {!editingAdmin ? (
@@ -516,35 +511,28 @@ export default function EditOrganizationModal({
         </section>
 
         <section className="org-edit-section">
-          <h3 className="org-edit-section-title">Sign-in methods</h3>
-          <p className="org-edit-section-hint">
-            Email and password sign-in is required. Organization superadmins always use email and
-            password.
-          </p>
-
-          <div className="auth-toggle-cards">
-            <label className="auth-toggle-card is-on is-locked">
-              <input type="checkbox" checked disabled readOnly />
-              <span className="auth-toggle-card-copy">
-                <strong>Email and password</strong>
-                <small>
-                  People set a password from their invitation email. This method is required.
-                </small>
-              </span>
-            </label>
-
-            <label className={`auth-toggle-card is-disabled${googleDisabled ? "" : ""}`}>
-              <input type="checkbox" checked={false} disabled />
-              <span className="auth-toggle-card-copy">
-                <strong>Google sign-in</strong>
-                <small>
-                  {instanceGoogleConfigured
-                    ? "Uses the organization Google OAuth client."
-                    : "Configure Google OAuth in Authentication first."}
-                </small>
-              </span>
-            </label>
+          <div className="org-edit-section-head">
+            <h3 className="org-edit-section-title">Access</h3>
           </div>
+          <p className="org-edit-section-hint">
+            {org.status === "ACTIVE"
+              ? "Pause access if members should not sign in. Data is kept on the organization."
+              : "Access is paused. Restore it so members can sign in again."}
+          </p>
+          {org.status === "ACTIVE" ? (
+            <Button type="button" variant="ghost" disabled={actionBusy} onClick={onPauseAccess}>
+              Pause access
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={actionBusy}
+              onClick={onRestoreAccess}
+            >
+              Restore access
+            </Button>
+          )}
         </section>
       </div>
     </AdminModal>

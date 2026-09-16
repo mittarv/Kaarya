@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
+import { CheckCircle2, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -35,6 +35,7 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
+import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
 
@@ -316,14 +317,7 @@ export default function OrgHomePage() {
           />
         </div>
       ) : null}
-      {!KNOWN_SECTIONS.has(section) ? (
-        <NotFoundPage
-          homeTo={navTo("")}
-          homeLabel="Back to My Space"
-          title="Page not found"
-          message="This organization link isn’t a valid Mitt Arv screen. Try My Space or pick a page from the sidebar."
-        />
-      ) : null}
+      {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
           <div
@@ -1412,7 +1406,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
                   {inviting ? (
                     <>
-                      <Loader2 size={16} strokeWidth={2.2} className="icon-spin" aria-hidden />
+                      <TypingLoader size="sm" decorative />
                       Sending invite…
                     </>
                   ) : (
