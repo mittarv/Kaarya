@@ -1,8 +1,6 @@
-import { useEffect } from "react";
 import Button from "./Button";
 
 export type AuthMethodValue = {
-  passwordLoginEnabled: boolean;
   googleLoginEnabled: boolean;
   googleClientId: string;
   googleClientSecret: string;
@@ -32,24 +30,21 @@ export default function AuthMethodFields({
   void secretHint;
   void set;
 
-  useEffect(() => {
-    if (value.passwordLoginEnabled && !value.googleLoginEnabled) return;
-    onChange({ ...value, passwordLoginEnabled: true, googleLoginEnabled: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-assert when the two flags change
-  }, [value.passwordLoginEnabled, value.googleLoginEnabled]);
-
   return (
     <fieldset className="mod-fieldset">
       {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
-        Email and password sign-in is required. Entity administrators and employees use this method.
+        Email one-time code sign-in is required. Entity administrators and employees receive a code
+        at their work email using organization SMTP.
       </p>
       <label className="check is-locked">
         <input type="checkbox" checked disabled readOnly />
         <span>
-          <strong>Email and password</strong>
-          <small>People set a password from their invite. This method is required.</small>
+          <strong>Email one-time code</strong>
+          <small>
+            People sign in with a code sent to their work email. This method is required.
+          </small>
         </span>
       </label>
       <label className="check is-disabled">

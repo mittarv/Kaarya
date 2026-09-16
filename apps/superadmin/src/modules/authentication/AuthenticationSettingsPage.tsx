@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
@@ -24,6 +23,7 @@ export default function AuthenticationSettingsPage() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(google);
   const [copied, setCopied] = useState(false);
+  const canEdit = google.isEditable !== false;
 
   useEffect(() => {
     if (!editing) {
@@ -37,7 +37,7 @@ export default function AuthenticationSettingsPage() {
   );
 
   const onSave = submitHandler(async () => {
-    if (!dirty) {
+    if (!canEdit || !dirty) {
       return;
     }
     const body = await api<{ success: true; message: string }>("/api/platform/google", {
@@ -78,16 +78,23 @@ export default function AuthenticationSettingsPage() {
   return (
     <div className="auth-settings">
       <AdminPageHeader
-        title="Authentication"
+        title="Google OAuth"
         description="Configure Google OAuth for entity sign-in."
-        crumbs={[{ label: "Authentication" }]}
+        crumbs={[{ label: "Google OAuth" }]}
         actions={
-          <LearnMoreButton
-            onClick={() => setGuideOpen(true)}
-            aria-label="How to set up Google OAuth"
-          >
-            Learn more
-          </LearnMoreButton>
+          <>
+            <LearnMoreButton
+              onClick={() => setGuideOpen(true)}
+              aria-label="How to set up Google OAuth"
+            >
+              Learn more
+            </LearnMoreButton>
+            {canEdit && !editing ? (
+              <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -96,16 +103,25 @@ export default function AuthenticationSettingsPage() {
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>Google OAuth</h2>
-              {!editing ? (
-                <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-              ) : null}
             </div>
 
             <div className="auth-oauth-fields">
               <label className="admin-field">
-                <span>Redirect URI</span>
+                <span>
+                  Redirect URI
+                  <span className="admin-info-tip">
+                    <button
+                      type="button"
+                      className="admin-info-tip-btn"
+                      aria-label="Redirect URI help"
+                    >
+                      <IconInfo width={14} height={14} />
+                    </button>
+                    <span className="admin-info-tip-bubble" role="tooltip">
+                      Add the redirect URI exactly as shown to your Google Cloud OAuth client.
+                    </span>
+                  </span>
+                </span>
                 <div className="auth-field-control">
                   <input
                     id="redirect-uri"
@@ -133,7 +149,7 @@ export default function AuthenticationSettingsPage() {
                   onChange={(event) => setField({ clientId: event.target.value })}
                   required={editing}
                   autoComplete="off"
-                  disabled={!editing}
+                  disabled={!editing || !canEdit}
                   placeholder={editing ? "xxxxx.apps.googleusercontent.com" : undefined}
                 />
               </label>
@@ -148,7 +164,7 @@ export default function AuthenticationSettingsPage() {
                     onChange={(event) => setField({ clientSecret: event.target.value })}
                     required={!google.secretSet && editing}
                     autoComplete="new-password"
-                    disabled={!editing}
+                    disabled={!editing || !canEdit}
                     placeholder={
                       editing
                         ? google.secretSet
@@ -165,15 +181,10 @@ export default function AuthenticationSettingsPage() {
                 </div>
                 <small>Stored encrypted and only shown as a masked value.</small>
               </label>
-
-              <div className="auth-info-note" role="note">
-                <IconInfo width={16} height={16} />
-                <p>Add the redirect URI exactly as shown to your Google Cloud OAuth client.</p>
-              </div>
             </div>
           </div>
 
-          {editing ? (
+          {canEdit && editing ? (
             <div className="admin-form-footer auth-oauth-footer">
               <Button type="button" variant="ghost" onClick={onCancel}>
                 Cancel
@@ -186,21 +197,12 @@ export default function AuthenticationSettingsPage() {
           ) : null}
         </form>
 
-        <div className="admin-inline-notes">
+        {google.isEditable === false ? (
           <p className="admin-inline-note">
-            Organization superadmins always sign in with email and password. Entity administrators
-            and employees can use Google when their entity enables it.
+            Configured from environment variables. Those values take precedence and cannot be edited
+            here.
           </p>
-          {!google.secretSet ? (
-            <p className="admin-inline-note">
-              After saving credentials, open{" "}
-              <Link to="../organizations" className="admin-text-link">
-                Entities
-              </Link>{" "}
-              to enable Google sign-in for each entity.
-            </p>
-          ) : null}
-        </div>
+        ) : null}
       </div>
 
       {guideOpen ? (

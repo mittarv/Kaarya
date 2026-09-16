@@ -18,6 +18,11 @@ describe("isPlausibleOrgSlug", () => {
 describe("decideOrgSlugRoute", () => {
   it("returns not_found for reserved first segments so the branded 404 can render", () => {
     assert.equal(decideOrgSlugRoute({ orgSlug: "brand", isAuthenticated: false }), "not_found");
+    assert.equal(decideOrgSlugRoute({ orgSlug: "superadmin", isAuthenticated: false }), "not_found");
+    assert.equal(
+      decideOrgSlugRoute({ orgSlug: "landingpage", isAuthenticated: false }),
+      "not_found",
+    );
     assert.equal(
       decideOrgSlugRoute({ orgSlug: "signup", isAuthenticated: true, userSlug: "acme" }),
       "not_found",

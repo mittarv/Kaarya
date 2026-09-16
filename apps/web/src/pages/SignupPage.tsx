@@ -4,15 +4,12 @@ import { track } from "../lib/analytics";
 import { ApiError } from "../lib/api";
 import { acceptSession, readUser, registerRequest } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
-import { passwordMeetsAllRules } from "../lib/password-rules";
 import { clearSignupDraft, readSignupDraft, writeSignupDraft } from "../lib/signup-draft";
 import { SIGNUP_MESSAGES, validateSignup } from "../lib/signup-validation";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
-import PasswordInput from "../ui/PasswordInput";
-import PasswordRules from "../ui/PasswordRules";
 
 export default function SignupPage() {
   const navigate = useNavigate();
@@ -21,10 +18,8 @@ export default function SignupPage() {
   const started = useRef(false);
   const draft = readSignupDraft();
   const [email, setEmail] = useState(draft?.email ?? "");
-  const [password, setPassword] = useState("");
   const [organizationName, setOrganizationName] = useState(draft?.organizationName ?? "");
   const [busy, setBusy] = useState(false);
-  const [fieldError, setFieldError] = useState("");
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -46,10 +41,9 @@ export default function SignupPage() {
     event.preventDefault();
     if (submitting.current || busy) return;
 
-    const result = validateSignup({ email, password, organizationName });
+    const result = validateSignup({ email, organizationName });
     if (result.errors.length) {
       const first = result.errors[0]!;
-      setFieldError(first.field === "password" ? first.message : "");
       showError(first.message);
       track("admin_signup_validation_error", { error_type: first.field });
       return;
@@ -59,11 +53,7 @@ export default function SignupPage() {
     setBusy(true);
     track("admin_signup_submitted");
     try {
-      const body = await registerRequest(
-        result.values.email,
-        result.values.password,
-        result.values.organizationName,
-      );
+      const body = await registerRequest(result.values.email, result.values.organizationName);
       clearSignupDraft();
       track("admin_signup_success");
       navigate(acceptSession(body.data.token, body.data.user), { replace: true });
@@ -77,9 +67,6 @@ export default function SignupPage() {
         showError(SIGNUP_MESSAGES.orgExists);
         track("admin_signup_duplicate_organization", { error_type: "duplicate_organization" });
       } else if (error.code === "validation_error" && error.message) {
-        if (error.field === "password") {
-          setFieldError(error.message);
-        }
         showError(error.message);
         track("admin_signup_validation_error", { error_type: error.field || "validation" });
       } else if (error.code === "rate_limited" || error.status === 429) {
@@ -98,7 +85,7 @@ export default function SignupPage() {
   return (
     <AuthScreen
       title="Create your workspace"
-      subtitle="Set up the admin account for Mitt Arv HRMS."
+      subtitle="Set up the admin account for Mitt Arv HRMS. Later sign-ins use a one-time code emailed to you."
       headerAction={{ hint: "Already have an account?", label: "Sign in", to: "/" }}
     >
       <form className="auth-screen-fields" onSubmit={(event) => void onSubmit(event)} noValidate>
@@ -121,29 +108,6 @@ export default function SignupPage() {
           />
         </label>
 
-        <label htmlFor="signup-password">
-          <FieldLabel required>Password</FieldLabel>
-          <PasswordInput
-            id="signup-password"
-            autoComplete="new-password"
-            placeholder="Create a strong password"
-            value={password}
-            onChange={(event) => {
-              markStarted();
-              setPassword(event.target.value);
-              setFieldError("");
-            }}
-            aria-describedby="signup-password-rules"
-            required
-          />
-          {fieldError ? (
-            <span className="field-error" role="alert">
-              {fieldError}
-            </span>
-          ) : null}
-          <PasswordRules password={password} />
-        </label>
-
         <label htmlFor="signup-org">
           <FieldLabel required>Entity name</FieldLabel>
           <input
@@ -163,10 +127,7 @@ export default function SignupPage() {
           />
         </label>
 
-        <Button
-          type="submit"
-          disabled={busy || (password.length > 0 && !passwordMeetsAllRules(password))}
-        >
+        <Button type="submit" disabled={busy}>
           {busy ? "Creating account…" : "Create account"}
         </Button>
       </form>

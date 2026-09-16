@@ -7,19 +7,22 @@ import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
-import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
+import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
-import IntroPage from "@/pages/IntroPage";
+import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
+import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import TypingLoader from "@/ui/TypingLoader";
 
-// Reset before the first React paint as this host can also serve a themed
-// organization workspace during local development.
 resetInstanceTheme();
 
-const PLATFORM_HOME = "/platform/overview";
+const firstPanelPath = () => {
+  const user = readUser();
+  const first = user?.instancePanels?.[0] || "overview";
+  return `/platform/${first}`;
+};
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -27,8 +30,6 @@ export default function App() {
 
   useEffect(() => {
     const boot = async () => {
-      // The instance app must never briefly inherit an organization colour scheme
-      // left on the shared domain by the workspace app.
       resetInstanceTheme();
       try {
         const status = await fetch("/api/setup/status").then((res) => res.json());
@@ -67,26 +68,37 @@ export default function App() {
   const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
   return (
-    <BrowserRouter basename="/god">
+    <BrowserRouter basename="/superadmin">
       <Routes>
-        {/* Public landing — always the intro marketing screen */}
-        <Route path="/" element={<IntroPage setupDone={setupDone} isSuperadmin={isSuperadmin} />} />
+        <Route
+          path="/"
+          element={
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <LoginPage />
+            ) : (
+              <SetupPage />
+            )
+          }
+        />
         <Route
           path="/setup"
           element={
             isSuperadmin ? (
-              <Navigate to={PLATFORM_HOME} replace />
+              <Navigate to={firstPanelPath()} replace />
             ) : setupDone ? (
               <Navigate to="/login" replace />
             ) : (
-              <SetupPage setupComplete={setupDone} />
+              <SetupPage />
             )
           }
         />
         <Route
           path="/login"
-          element={isSuperadmin ? <Navigate to={PLATFORM_HOME} replace /> : <LoginPage />}
+          element={isSuperadmin ? <Navigate to={firstPanelPath()} replace /> : <LoginPage />}
         />
+        <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
         <Route
           path="/platform"
           element={
@@ -96,17 +108,41 @@ export default function App() {
           }
         >
           <Route index element={<Navigate to="overview" replace />} />
-          <Route path="overview" element={<GeneralSettingsPage />} />
+          <Route path="overview" element={<PanelRoute panel="overview" />} />
           <Route path="general" element={<Navigate to="overview" replace />} />
-          <Route path="email" element={<EmailSettingsPage />} />
-          <Route path="authentication" element={<AuthenticationSettingsPage />} />
-          <Route path="calendars" element={<CalendarSettingsPage />} />
-          <Route path="organizations" element={<OrganizationsPage />} />
+          <Route path="email" element={<PanelRoute panel="email" />} />
+          <Route path="authentication" element={<PanelRoute panel="authentication" />} />
+          <Route path="calendars" element={<PanelRoute panel="calendars" />} />
+          <Route path="organizations" element={<PanelRoute panel="organizations" />} />
+          <Route path="uam" element={<PanelRoute panel="uam" />} />
         </Route>
         <Route path="*" element={<NotFoundPage homeTo="/" />} />
       </Routes>
     </BrowserRouter>
   );
+}
+
+function PanelRoute({
+  panel,
+}: {
+  panel: "overview" | "email" | "authentication" | "calendars" | "organizations" | "uam";
+}) {
+  const user = readUser();
+  const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
+  if (!allowed) {
+    const fallback = firstPanelPath();
+    const current = `/platform/${panel}`;
+    if (fallback === current) {
+      return <p className="hint">You do not have access to this panel.</p>;
+    }
+    return <Navigate to={fallback} replace />;
+  }
+  if (panel === "overview") return <PlatformOverviewPage />;
+  if (panel === "email") return <EmailSettingsPage />;
+  if (panel === "authentication") return <AuthenticationSettingsPage />;
+  if (panel === "calendars") return <CalendarSettingsPage />;
+  if (panel === "organizations") return <OrganizationsPage />;
+  return <UamPage />;
 }
 
 function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolean }) {

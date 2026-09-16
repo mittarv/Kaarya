@@ -9,7 +9,6 @@ import { adminDisplayName, type EntityAdmin } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 const emptyAuth = (): AuthMethodValue => ({
-  passwordLoginEnabled: true,
   googleLoginEnabled: false,
   googleClientId: "",
   googleClientSecret: "",
@@ -72,7 +71,6 @@ export default function OnboardOrgModal({
           sharedAdminUserId: sharedAdmin?.id,
           moduleIds: form.moduleIds,
           holidayCalendarIds: form.holidayCalendarIds,
-          passwordLoginEnabled: true,
           googleLoginEnabled: false,
         }),
       });

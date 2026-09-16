@@ -4,7 +4,6 @@ import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { hashInviteToken } from "../../lib/crypto.js";
-import { hashPassword } from "../../lib/password.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
@@ -16,7 +15,6 @@ import {
   writeAdminTransferAudit,
 } from "../../lib/org-admin-transfer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
-import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
 import { serializeUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
@@ -25,7 +23,6 @@ const acceptSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().optional(),
-  password: z.string().min(1),
   colors: z.record(z.string(), z.string()).optional(),
 });
 
@@ -61,7 +58,6 @@ inviteRouter.get("/:token", async (req, res) => {
       lastName: draft.lastName || "",
       phone: draft.phone || "",
       employeeNumber: draft.employeeNumber || "",
-      passwordLoginEnabled: invite.organization.passwordLoginEnabled,
       googleLoginEnabled: invite.organization.googleLoginEnabled,
       organization: {
         id: invite.organization.id,
@@ -87,20 +83,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  if (!invite.organization.passwordLoginEnabled) {
-    res.status(400).json({
-      success: false,
-      message: "This organization signs in with Google. Use Continue with Google.",
-    });
-    return;
-  }
-
   const email = invite.email.toLowerCase();
-  if (!passwordMeetsRules(parsed.data.password)) {
-    res.status(400).json({ success: false, message: SIGNUP_MESSAGES.passwordShort });
-    return;
-  }
-
   const draft = parseDraft(invite.draft);
   const firstName = (draft.firstName || parsed.data.firstName).trim();
   const lastName = (draft.lastName || parsed.data.lastName).trim();
@@ -112,7 +95,6 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   const colorScheme = buildColorScheme(
     parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
   );
-  const passwordHash = await hashPassword(parsed.data.password);
 
   const userId = await prisma.$transaction(
     async (tx) => {
@@ -122,7 +104,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         (await tx.user.create({
           data: {
             email,
-            passwordHash,
+            passwordHash: null,
             firstName,
             lastName,
             phone: parsed.data.phone?.trim() || draft.phone || null,
@@ -134,7 +116,6 @@ inviteRouter.post("/:token/accept", async (req, res) => {
         await tx.user.update({
           where: { id: current.id },
           data: {
-            passwordHash,
             firstName,
             lastName,
             phone: parsed.data.phone?.trim() || draft.phone || current.phone,
@@ -150,29 +131,56 @@ inviteRouter.post("/:token/accept", async (req, res) => {
       });
 
       if (invite.kind === "ORG_ADMIN") {
-        const previous = await listOrgAdmins(tx, invite.organizationId);
-        await demoteOtherOrgAdmins(tx, invite.organizationId, account.id);
-        await tx.invite.update({
-          where: { id: invite.id },
-          data: { acceptedAt: new Date() },
-        });
-        await cancelPendingAdminInvites(tx, invite.organizationId);
-        await writeAdminTransferAudit(tx, {
-          organizationId: invite.organizationId,
-          actorUserId: account.id,
-          actorName: actorDisplayName({ firstName, lastName, email }),
-          previousAdmins: previous.filter((row) => row.userId !== account.id),
-          nextAdmin: {
-            id: account.id,
-            email,
-            firstName,
-            lastName,
-          },
-          applyToAll: false,
-          affectedOrganizationIds: [invite.organizationId],
-          description:
-            "Accepted organization administrator invitation and replaced previous administrators",
-        });
+        const addAdmin =
+          Boolean(invite.draft) &&
+          typeof invite.draft === "object" &&
+          !Array.isArray(invite.draft) &&
+          (invite.draft as { addAdmin?: unknown }).addAdmin === true;
+        if (addAdmin) {
+          await tx.invite.update({
+            where: { id: invite.id },
+            data: { acceptedAt: new Date() },
+          });
+          await writeAdminTransferAudit(tx, {
+            organizationId: invite.organizationId,
+            actorUserId: account.id,
+            actorName: actorDisplayName({ firstName, lastName, email }),
+            previousAdmins: [],
+            nextAdmin: {
+              id: account.id,
+              email,
+              firstName,
+              lastName,
+            },
+            applyToAll: false,
+            affectedOrganizationIds: [invite.organizationId],
+            description: "Accepted organization administrator invitation and joined existing administrators",
+          });
+        } else {
+          const previous = await listOrgAdmins(tx, invite.organizationId);
+          await demoteOtherOrgAdmins(tx, invite.organizationId, account.id);
+          await tx.invite.update({
+            where: { id: invite.id },
+            data: { acceptedAt: new Date() },
+          });
+          await cancelPendingAdminInvites(tx, invite.organizationId);
+          await writeAdminTransferAudit(tx, {
+            organizationId: invite.organizationId,
+            actorUserId: account.id,
+            actorName: actorDisplayName({ firstName, lastName, email }),
+            previousAdmins: previous.filter((row) => row.userId !== account.id),
+            nextAdmin: {
+              id: account.id,
+              email,
+              firstName,
+              lastName,
+            },
+            applyToAll: false,
+            affectedOrganizationIds: [invite.organizationId],
+            description:
+              "Accepted organization administrator invitation and replaced previous administrators",
+          });
+        }
       } else {
         await tx.invite.update({
           where: { id: invite.id },

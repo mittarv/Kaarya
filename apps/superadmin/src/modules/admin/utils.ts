@@ -23,12 +23,14 @@ export type GoogleForm = {
   clientId: string;
   clientSecret: string;
   secretSet: boolean;
+  isEditable: boolean;
 };
 
 export const emptyGoogle = (): GoogleForm => ({
   clientId: "",
   clientSecret: "",
   secretSet: false,
+  isEditable: true,
 });
 
 export const emptySmtp = (): SmtpForm => ({
@@ -78,16 +80,18 @@ export const adminLine = (user: { firstName: string; lastName: string; email: st
 export const uniqueEntityAdmins = (orgs: OrgRow[]): EntityAdmin[] => {
   const map = new Map<string, EntityAdmin>();
   for (const org of orgs) {
-    const user = org.memberships?.[0]?.user;
-    if (!user?.email) continue;
-    const id = user.id || user.email;
-    if (!map.has(id)) {
-      map.set(id, {
-        id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      });
+    for (const membership of org.memberships ?? []) {
+      const user = membership.user;
+      if (!user?.email) continue;
+      const id = user.id || user.email;
+      if (!map.has(id)) {
+        map.set(id, {
+          id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
+      }
     }
   }
   return Array.from(map.values()).sort((a, b) =>

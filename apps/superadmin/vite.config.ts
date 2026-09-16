@@ -9,15 +9,17 @@ const port = Number(process.env.SUPERADMIN_PORT ?? 3001);
 const apiPort = Number(process.env.API_PORT ?? 4000);
 const webPort = Number(process.env.WEB_PORT ?? 3000);
 
-/** Send org-style paths (e.g. /test-01) to the web app instead of Vite's /god base error. */
+/** Send org-style paths (e.g. /test-01) to the web app instead of Vite's /superadmin base error. */
 const redirectOrgPathsToWeb = (): Plugin => ({
   name: "redirect-org-paths-to-web",
+  enforce: "pre",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       const raw = req.url || "/";
       const pathname = raw.split("?")[0] || "/";
       if (
         pathname === "/" ||
+        pathname.startsWith("/superadmin") ||
         pathname.startsWith("/god") ||
         pathname.startsWith("/api") ||
         pathname.startsWith("/uploads") ||
@@ -27,11 +29,19 @@ const redirectOrgPathsToWeb = (): Plugin => ({
         pathname.startsWith("/brand") ||
         pathname.includes(".")
       ) {
-        // Vite base is `/god/`; bare `/god` must redirect (else blank base-URL page).
-        if (pathname === "/" || pathname === "/god") {
+        // Vite base is `/superadmin/`; bare `/superadmin` must redirect.
+        if (pathname === "/" || pathname === "/superadmin") {
           const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
           res.statusCode = 302;
-          res.setHeader("Location", `/god/${query}`);
+          res.setHeader("Location", `/superadmin/${query}`);
+          res.end();
+          return;
+        }
+        if (pathname === "/god" || pathname.startsWith("/god/")) {
+          const rest = pathname.replace(/^\/god/, "") || "/";
+          const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
+          res.statusCode = 302;
+          res.setHeader("Location", `/superadmin${rest === "/" ? "/" : rest}${query}`);
           res.end();
           return;
         }
@@ -59,7 +69,7 @@ const redirectOrgPathsToWeb = (): Plugin => ({
 });
 
 export default defineConfig({
-  base: "/god/",
+  base: "/superadmin/",
   plugins: [redirectOrgPathsToWeb(), react(), tailwindcss()],
   resolve: {
     alias: {

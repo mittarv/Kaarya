@@ -14,12 +14,14 @@ export const webAppOrigin = () => {
   if (port === SUPERADMIN_PORT || port === "3001") {
     return `${protocol}//${hostname}:${WEB_PORT}`;
   }
-  // Same-origin behind the web app proxy (/god → superadmin).
+  // Same-origin behind the web app proxy (/superadmin → superadmin).
   return "";
 };
 
+export const SUPERADMIN_BASE = "/superadmin";
+
 export const godPath = (section = "") => {
-  const base = "/god";
+  const base = SUPERADMIN_BASE;
   if (!section) return `${base}/`;
   return `${base}/${section.replace(/^\/+/, "")}`;
 };

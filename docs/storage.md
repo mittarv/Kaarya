@@ -118,7 +118,7 @@ Same-origin routing in production:
 | ----------- | ---------------------------- |
 | `/api`      | HRMS API                     |
 | `/uploads`  | HRMS API (local driver only) |
-| `/`, `/god` | HRMS frontend                |
+| `/`, `/superadmin`, `/landingpage` | HRMS frontend                |
 
 When `STORAGE_DRIVER=s3`, logo URLs point at the bucket/CDN and `/uploads` is not used.
 

@@ -83,11 +83,25 @@ export const assignExistingAdmin = async (
   return previous;
 };
 
+export const addExistingAdmin = async (
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+) => {
+  await provisionMembership(tx, {
+    userId,
+    organizationId,
+    roleSlug: "org_admin",
+  });
+};
+
 export const inviteDedicatedAdmin = async (
   tx: Prisma.TransactionClient,
-  input: { organizationId: string; email: string; invitedById: string },
+  input: { organizationId: string; email: string; invitedById: string; addAdmin?: boolean },
 ) => {
-  await cancelPendingAdminInvites(tx, input.organizationId);
+  if (!input.addAdmin) {
+    await cancelPendingAdminInvites(tx, input.organizationId);
+  }
   const token = createInviteToken();
   await tx.invite.create({
     data: {
@@ -98,6 +112,7 @@ export const inviteDedicatedAdmin = async (
       tokenHash: hashInviteToken(token),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       invitedById: input.invitedById,
+      ...(input.addAdmin ? { draft: { addAdmin: true } } : {}),
     },
   });
   return token;

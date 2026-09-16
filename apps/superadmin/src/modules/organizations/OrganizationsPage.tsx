@@ -137,8 +137,8 @@ export default function OrganizationsPage() {
           <div className="admin-card">
             <ul className="org-table">
               {orgs.map((org) => {
-                const admin = org.memberships?.[0]?.user;
-                const pending = org.invites?.[0]?.email;
+                const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
+                const pendingInvites = org.invites ?? [];
                 const enabled = new Set(
                   org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
                 );
@@ -178,13 +178,20 @@ export default function OrganizationsPage() {
                           <span className="org-table-slug">{org.subdomain}</span>
                           */}
                         </div>
-                        <p className="org-table-meta">
-                          {admin
-                            ? adminLine(admin)
-                            : pending
-                              ? `Admin invitation pending · ${pending}`
-                              : "No administrator assigned"}
-                        </p>
+                        {admins.length ? (
+                          admins.map((item) => (
+                            <p key={item.id || item.email} className="org-table-meta">
+                              {adminLine(item)}
+                            </p>
+                          ))
+                        ) : pendingInvites.length ? null : (
+                          <p className="org-table-meta">No administrator assigned</p>
+                        )}
+                        {pendingInvites.map((invite) => (
+                          <p key={invite.email} className="org-table-meta">
+                            Admin invitation pending · {invite.email}
+                          </p>
+                        ))}
                         {org.holidayCalendars?.length ? (
                           <p className="org-table-meta">
                             Calendars:{" "}
@@ -279,8 +286,8 @@ export default function OrganizationsPage() {
           <p>
             {/* Members will not be able to sign in or use this organization until you re-enable it.
             Data is kept on the instance. */}
-            Members will not be able to sign in or use {confirmStop.name} until you restore access.
-            Data is kept on the organization.
+            Members of {confirmStop.name} will not be able to sign in until you restore access.
+            Their records stay in this entity.
           </p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmStop(null)}>
@@ -288,7 +295,7 @@ export default function OrganizationsPage() {
             </Button>
             <Button
               type="button"
-              className="admin-btn-primary"
+              className="admin-btn-danger"
               disabled={actionBusy}
               onClick={() => void onStopOrg()}
             >

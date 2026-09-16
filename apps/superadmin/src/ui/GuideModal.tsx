@@ -95,9 +95,9 @@ export function SmtpGuide() {
         <p>
           {/* Instance admin always signs in with email and password. SMTP lives in the database so you
           can change it later from Instance Admin — it is not stuck in a .env file. */}
-          Organization Superadmin always signs in with email and password. SMTP lives in the
-          database so you can change it later from Organization Admin — it is not stuck in a .env
-          file.
+          Organization Superadmin and UAM members sign in with Google at /superadmin. SMTP lives in
+          the database so you can change it later from Organization Admin — it is not stuck in a
+          .env file.
         </p>
       </li>
     </ol>
@@ -126,8 +126,8 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
           see Google on the login screen. Instance admin never uses Google — only email and
           password. */}
           Paste both here. They are stored encrypted on this organization. Entity admins and
-          employees then see Google on the login screen. Organization Superadmin never uses Google —
-          only email and password.
+          employees then see Google on the login screen. Organization Superadmin and UAM members
+          sign in with Google at /superadmin using this same OAuth client.
         </p>
       </li>
       <li>
@@ -135,8 +135,8 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
         <p>
           {/* Start with email and password only, then turn Google on from the organization card. If you
           choose Google only, the login screen shows only Continue with Google. */}
-          Start with email and password only, then turn Google on from the entity card. If you
-          choose Google only, the login screen shows only Continue with Google.
+          Start with email one-time codes, then turn Google on from the entity card. If you choose
+          Google only, the login screen shows only Continue with Google.
         </p>
       </li>
     </ol>

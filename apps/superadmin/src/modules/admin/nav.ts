@@ -5,10 +5,11 @@ import {
   IconEmail,
   IconOrganizations,
   IconOverview,
+  IconUam,
 } from "./icons";
 
 export type AdminSectionId =
-  "overview" | "email" | "authentication" | "calendars" | "organizations";
+  "overview" | "email" | "authentication" | "calendars" | "organizations" | "uam";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -32,7 +33,6 @@ export const adminNav: AdminNavItem[] = [
     id: "email",
     path: "email",
     label: "Email",
-    // description: "Configure instance SMTP controls.",
     description: "Configure organization SMTP settings.",
     breadcrumb: "Email",
     Icon: IconEmail,
@@ -40,10 +40,9 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "authentication",
     path: "authentication",
-    label: "Authentication",
-    // description: "Google OAuth for organization sign-in.",
+    label: "Google OAuth",
     description: "Google OAuth for entity sign-in.",
-    breadcrumb: "Authentication",
+    breadcrumb: "Google OAuth",
     Icon: IconAuthentication,
   },
   {
@@ -57,13 +56,18 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "organizations",
     path: "organizations",
-    // label: "Organizations",
     label: "Entities",
-    // description: "Manage tenants on this instance.",
     description: "Manage entities on this organization.",
-    // breadcrumb: "Organizations",
     breadcrumb: "Entities",
     Icon: IconOrganizations,
+  },
+  {
+    id: "uam",
+    path: "uam",
+    label: "UAM",
+    description: "Add organization admins and choose which panels they can see.",
+    breadcrumb: "UAM",
+    Icon: IconUam,
   },
 ];
 

@@ -1,7 +1,7 @@
 import { env } from "../../config/env.js";
 import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
 
-type GoogleProfile = {
+export type GoogleProfile = {
   email: string;
   firstName: string;
   lastName: string;
@@ -12,13 +12,14 @@ export const exchangeGoogleCode = async (
   code: string,
   clientId: string,
   clientSecretCipher: string,
+  redirectUri = googleRedirectUri(),
 ) => {
   const clientSecret = decryptSecret(clientSecretCipher);
   const body = new URLSearchParams({
     code,
     client_id: clientId,
     client_secret: clientSecret,
-    redirect_uri: googleRedirectUri(),
+    redirect_uri: redirectUri,
     grant_type: "authorization_code",
   });
 
@@ -63,10 +64,14 @@ export const exchangeGoogleCode = async (
   return result;
 };
 
-export const googleAuthorizeUrl = (clientId: string, state: string) => {
+export const googleAuthorizeUrl = (
+  clientId: string,
+  state: string,
+  redirectUri = googleRedirectUri(),
+) => {
   const params = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: googleRedirectUri(),
+    redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid email profile",
     state,

@@ -25,7 +25,7 @@ export default function AdminPageHeader({
     <header className="admin-page-header">
       {crumbs?.length ? (
         <nav className="admin-breadcrumbs" aria-label="Breadcrumb">
-          <span>Admin</span>
+          <span>Superadmin</span>
           {crumbs.map((crumb, index) => (
             <span key={crumb.label} className="admin-breadcrumbs-item">
               <IconChevronRight className="admin-breadcrumbs-sep" width={14} height={14} />

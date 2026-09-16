@@ -71,8 +71,8 @@ export function SmtpGuide() {
       <li>
         <h3>Save it on this instance</h3>
         <p>
-          Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from Instance Admin — it is not stuck in a .env file.
+          Organization Superadmin signs in with Google at /superadmin. SMTP lives in the database so
+          you can change it later from Organization Admin — it is not stuck in a .env file.
         </p>
       </li>
     </ol>
@@ -97,15 +97,15 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both here. They are stored encrypted on this instance. Org admins and employees then
-          see Google on the login screen. Instance admin never uses Google — only email and
-          password.
+          Paste both here. They are stored encrypted. Entity admins and employees then see Google on
+          the login screen. Organization Superadmin and UAM members sign in with Google at
+          /superadmin.
         </p>
       </li>
       <li>
         <h3>You can add this later</h3>
         <p>
-          Start with email and password only, then turn Google on from the organization card. If you
+          Start with email one-time codes, then turn Google on from the organization card. If you
           choose Google only, the login screen shows only Continue with Google.
         </p>
       </li>

@@ -1,4 +1,5 @@
 import type { Prisma } from "../../lib/prisma.js";
+import { holidayCalendarDisplayName } from "../instance/holiday-calendar/serialize-holiday-calendar.js";
 
 export type AttachedHolidayDto = {
   id: string;
@@ -22,7 +23,6 @@ type AttachmentRow = {
   isDefault: boolean;
   calendar: {
     id: string;
-    name: string;
     year: number;
     country: string;
     status: string;
@@ -43,7 +43,7 @@ export const serializeAttachedHolidayCalendar = (
 ): AttachedHolidayCalendarDto => {
   const dto: AttachedHolidayCalendarDto = {
     id: row.calendar.id,
-    name: row.calendar.name,
+    name: holidayCalendarDisplayName(row.calendar.country, row.calendar.year),
     year: row.calendar.year,
     country: row.calendar.country,
     status: row.calendar.status,
@@ -67,7 +67,6 @@ export const holidayCalendarAttachmentInclude = {
       calendar: {
         select: {
           id: true,
-          name: true,
           year: true,
           country: true,
           status: true,

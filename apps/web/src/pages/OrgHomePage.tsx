@@ -380,7 +380,7 @@ const STRUCTURE_TABS = [
 function LeaveSection({ permissions }: { permissions: string[] }) {
   const canConfigure =
     permissions.includes("leave.edit") || permissions.includes("policies.configure");
-  const [tab, setTab] = useState<"requests" | "policies">("requests");
+  const [tab, setTab] = useState<"requests" | "configuration">("requests");
 
   return (
     <div className="org-stack org-stack-compact">
@@ -398,16 +398,18 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "policies"}
-            className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
-            onClick={() => setTab("policies")}
+            aria-selected={tab === "configuration"}
+            className={`policy-tab${tab === "configuration" ? " is-active" : ""}`}
+            onClick={() => setTab("configuration")}
           >
-            Policies
+            Leave types & shifts
           </button>
         ) : null}
       </div>
       {tab === "requests" ? <OrgLeaveOpsPage permissions={permissions} /> : null}
-      {tab === "policies" && canConfigure ? <OrgPoliciesPage permissions={permissions} /> : null}
+      {tab === "configuration" && canConfigure ? (
+        <OrgPoliciesPage permissions={permissions} />
+      ) : null}
     </div>
   );
 }

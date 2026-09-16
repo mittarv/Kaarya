@@ -15,7 +15,7 @@ const ANALYTICS_EVENTS = new Set([
   "admin_signup_company_details_started",
 ]);
 
-const SENSITIVE = /password|secret|token|hash|authorization/i;
+const SENSITIVE = /password|secret|token|hash|authorization|\botp\b/i;
 
 const eventsRouter = Router();
 const limiter = createRateLimiter({

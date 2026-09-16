@@ -14,12 +14,14 @@ type Props = {
   onChange: (ids: string[]) => void;
   /** Already attached (may include inactive calendars not returned by the active list). */
   attachedOptions?: HolidayCalendarOption[];
+  hideLabel?: boolean;
 };
 
 export default function HolidayCalendarMultiSelect({
   selectedIds,
   onChange,
   attachedOptions = [],
+  hideLabel = false,
 }: Props) {
   const [options, setOptions] = useState<HolidayCalendarOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,42 +70,65 @@ export default function HolidayCalendarMultiSelect({
     onChange([...selectedIds, id]);
   };
 
+  const makeDefault = (id: string) => {
+    onChange([id, ...selectedIds.filter((item) => item !== id)]);
+  };
+
   return (
-    <div className="admin-field">
-      <span>Holiday calendars</span>
-      <p className="admin-help" style={{ margin: "0.25rem 0 0.5rem" }}>
-        Attach active calendars from Calendar settings. The first selected calendar is the default
-        for this entity.
+    <div className="org-calendar-picker">
+      {hideLabel ? null : <p className="org-calendar-label">Holiday calendars</p>}
+      <p className="org-edit-section-hint">
+        Optional. If you attach more than one, the first selected calendar is the default.
       </p>
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
-      {loadError ? <p className="admin-error">{loadError}</p> : null}
+      {loadError ? (
+        <p className="org-edit-note" role="alert">
+          {loadError}
+        </p>
+      ) : null}
       {!loading && !loadError && mergedOptions.length === 0 ? (
-        <p className="admin-help">No active calendars yet. Create one under Calendar settings.</p>
+        <p className="org-edit-empty">No active calendars yet. Add one under Calendar settings.</p>
       ) : null}
       {!loading && mergedOptions.length > 0 ? (
-        <div className="admin-choice-fieldset" style={{ display: "grid", gap: "0.5rem" }}>
+        <div className="org-calendar-list">
           {mergedOptions.map((calendar) => {
             const checked = selectedIds.includes(calendar.id);
             const isDefault = checked && selectedIds[0] === calendar.id;
             const inactive = calendar.status !== "active";
             return (
-              <label
+              <div
                 key={calendar.id}
-                className={`admin-check${checked ? " is-on" : ""}`}
-                style={{ alignItems: "flex-start" }}
+                className={`org-calendar-item${checked ? " is-on" : ""}${isDefault ? " is-default" : ""}`}
               >
-                <input type="checkbox" checked={checked} onChange={() => toggle(calendar.id)} />
-                <span>
-                  <strong>
-                    {calendar.name}
-                    {isDefault ? " · default" : ""}
-                    {inactive ? " · inactive" : ""}
-                  </strong>
-                  <small style={{ display: "block", opacity: 0.75 }}>
-                    {calendar.country} · {calendar.year}
-                  </small>
-                </span>
-              </label>
+                <label>
+                  <input type="checkbox" checked={checked} onChange={() => toggle(calendar.id)} />
+                  <span className="org-calendar-copy">
+                    <strong>
+                      {calendar.name}
+                      {isDefault ? <em className="admin-badge is-success">Default</em> : null}
+                      {inactive ? <em className="admin-badge is-neutral">Inactive</em> : null}
+                    </strong>
+                    <small>
+                      {inactive
+                        ? "Inactive — still attached until you remove it"
+                        : isDefault
+                          ? "Default calendar for this entity"
+                          : checked
+                            ? "Attached to this entity"
+                            : "Available to attach"}
+                    </small>
+                  </span>
+                </label>
+                {checked && !isDefault ? (
+                  <button
+                    type="button"
+                    className="org-calendar-default-btn"
+                    onClick={() => makeDefault(calendar.id)}
+                  >
+                    Make default
+                  </button>
+                ) : null}
+              </div>
             );
           })}
         </div>

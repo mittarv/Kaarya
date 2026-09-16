@@ -1,4 +1,4 @@
-const SENSITIVE = /password|secret|token|authorization/i;
+const SENSITIVE = /password|secret|token|authorization|\botp\b/i;
 
 export type SignupEvent =
   | "admin_signup_page_viewed"

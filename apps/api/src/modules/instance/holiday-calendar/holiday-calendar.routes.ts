@@ -1,6 +1,11 @@
 import { Router, type NextFunction, type Response } from "express";
 import { Prisma, prisma } from "../../../lib/prisma.js";
-import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../../middleware/auth.js";
+import {
+  requireAuth,
+  requireInstancePanel,
+  requireSuperadmin,
+  type AuthedRequest,
+} from "../../../middleware/auth.js";
 import { HOLIDAY_CALENDAR_MESSAGES } from "./holiday-calendar.constants.js";
 import {
   holidayDateMatchesYear,
@@ -23,7 +28,7 @@ const runAsync =
   };
 
 /** Organization (instance) superadmin only — calendars are not entity-scoped. */
-const guards = [requireAuth, requireSuperadmin] as const;
+const guards = [requireAuth, requireSuperadmin, requireInstancePanel("calendars")] as const;
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -83,7 +88,10 @@ router.get(
         ...(country ? { country } : {}),
         ...(search
           ? {
-              OR: [{ name: { contains: search } }, { country: { contains: search } }],
+              OR: [
+                { country: { contains: search } },
+                ...(parseYear(search) !== null ? [{ year: parseYear(search)! }] : []),
+              ],
             }
           : {}),
       },
@@ -91,7 +99,7 @@ router.get(
         _count: { select: { holidays: true, organizationAttachments: true } },
         ...(includeHolidays ? { holidays: { orderBy: { date: "asc" as const } } } : {}),
       },
-      orderBy: [{ year: "desc" }, { country: "asc" }, { name: "asc" }],
+      orderBy: [{ year: "desc" }, { country: "asc" }],
     });
 
     res.json({
@@ -115,7 +123,6 @@ router.post(
     try {
       const row = await prisma.holidayCalendar.create({
         data: {
-          name: parsed.data.name,
           year: parsed.data.year,
           country: parsed.data.country,
           status: parsed.data.status,
@@ -193,7 +200,6 @@ router.put(
       const row = await prisma.holidayCalendar.update({
         where: { id: existing.id },
         data: {
-          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
           ...(parsed.data.year !== undefined ? { year: parsed.data.year } : {}),
           ...(parsed.data.country !== undefined ? { country: parsed.data.country } : {}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),

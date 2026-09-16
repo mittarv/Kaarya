@@ -7,7 +7,6 @@ export type Organization = {
   subdomain: string;
   status: string;
   colorScheme: ColorScheme;
-  passwordLoginEnabled?: boolean;
   googleLoginEnabled?: boolean;
   googleClientId?: string | null;
   googleConfigured?: boolean;
@@ -44,6 +43,8 @@ export type User = {
   lastName: string;
   phone?: string | null;
   isPlatformSuperadmin: boolean;
+  isInstanceOwner?: boolean;
+  instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
     roleSlug: string;

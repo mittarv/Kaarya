@@ -2,7 +2,6 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { slugify } from "../../lib/crypto.js";
 import { signAuthToken } from "../../lib/jwt.js";
-import { hashPassword } from "../../lib/password.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { resolveEnabledModules } from "../registry.js";
 import { provisionMembership } from "../employees/provision.js";
@@ -14,7 +13,7 @@ export type RegisterFailure = {
   status: number;
   code: string;
   message: string;
-  field?: "email" | "password" | "organizationName";
+  field?: "email" | "organizationName";
 };
 
 export type RegisterSuccess = {
@@ -44,8 +43,6 @@ const uniqueOrgSlug = async (tx: Prisma.TransactionClient, name: string) => {
 export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | RegisterFailure> => {
   const parsed = validateSignup({
     email: input && typeof input === "object" ? (input as { email?: unknown }).email : undefined,
-    password:
-      input && typeof input === "object" ? (input as { password?: unknown }).password : undefined,
     organizationName:
       input && typeof input === "object"
         ? (input as { organizationName?: unknown }).organizationName
@@ -61,7 +58,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     };
   }
 
-  const { email, password, organizationName } = parsed.values;
+  const { email, organizationName } = parsed.values;
 
   const [existingUser, existingOrg] = await Promise.all([
     prisma.user.findUnique({ where: { email }, select: { id: true } }),
@@ -89,7 +86,6 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     };
   }
 
-  const passwordHash = await hashPassword(password);
   const colorScheme = buildColorScheme(DEFAULT_ORG_COLORS);
   const modules = resolveEnabledModules();
 
@@ -98,7 +94,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       const createdUser = await tx.user.create({
         data: {
           email,
-          passwordHash,
+          passwordHash: null,
           firstName: "Admin",
           lastName: "",
           emailVerified: false,
@@ -113,7 +109,6 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
           slug,
           subdomain: slug,
           colorScheme: colorScheme as Prisma.InputJsonValue,
-          passwordLoginEnabled: true,
           googleLoginEnabled: false,
           onboardingComplete: false,
           createdByUserId: createdUser.id,

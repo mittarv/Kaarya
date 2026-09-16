@@ -65,7 +65,9 @@ export default function InstanceAdminShell({ children }: Props) {
         </div>
 
         <nav className="instance-admin-nav" aria-label="Settings">
-          {adminNav.map(({ id, path, label, description, Icon }) => (
+          {adminNav
+            .filter((item) => user?.isInstanceOwner || user?.instancePanels?.includes(item.id))
+            .map(({ id, path, label, description, Icon }) => (
             <NavLink
               key={id}
               to={path}
@@ -99,7 +101,7 @@ export default function InstanceAdminShell({ children }: Props) {
             className="instance-admin-signout"
             onClick={() => {
               logout();
-              navigate("/login");
+              navigate("/");
             }}
           >
             <IconSignOut />

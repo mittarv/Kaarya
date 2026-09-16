@@ -116,9 +116,10 @@ model User {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
+  instanceStaff         InstanceStaff?
+  instanceStaffCreated  InstanceStaff[] @relation("InstanceStaffCreator")
   memberships           Membership[]
   invitesSent           Invite[]       @relation("InviteSender")
-  passwordResets        PasswordReset[]
   organizationsCreated  Organization[] @relation("OrganizationCreator")
   companiesCreated      Company[]      @relation("CompanyCreator")
   companiesUpdated      Company[]      @relation("CompanyUpdater")
@@ -132,6 +133,35 @@ model User {
   @@map("hrms_ce_users")
 }
 
+model InstanceStaff {
+  id          String   @id @default(uuid())
+  userId      String
+  isOwner     Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User?                 @relation("InstanceStaffCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  panels    InstanceStaffPanel[]
+
+  @@unique([userId])
+  @@index([createdById])
+  @@map("hrms_ce_instance_staff")
+}
+
+model InstanceStaffPanel {
+  id      String @id @default(uuid())
+  staffId String
+  panel   String @db.VarChar(64)
+
+  staff InstanceStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, panel])
+  @@index([staffId])
+  @@map("hrms_ce_instance_staff_panels")
+}
+
 model Organization {
   id                    String    @id @default(uuid())
   name                  String    @unique
@@ -139,7 +169,6 @@ model Organization {
   subdomain             String    @unique
   status                OrgStatus @default(ACTIVE)
   colorScheme           Json
-  passwordLoginEnabled  Boolean   @default(true)
   googleLoginEnabled    Boolean   @default(false)
   googleClientId        String?
   googleClientSecret    String?   @db.Text
@@ -366,18 +395,17 @@ model Invite {
   @@map("hrms_ce_invites")
 }
 
-model PasswordReset {
-  id        String   @id @default(uuid())
-  userId    String
-  tokenHash String   @unique @db.Char(64)
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime @default(now())
+model LoginOtp {
+  id           String    @id @default(uuid())
+  email        String    @db.VarChar(254)
+  codeHash     String    @db.Char(64)
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int       @default(0)
+  createdAt    DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-  @@map("hrms_ce_password_resets")
+  @@index([email, createdAt])
+  @@map("hrms_ce_login_otps")
 }
 
 model Department {
@@ -693,7 +721,6 @@ model LeaveType {
 
 model HolidayCalendar {
   id        String   @id @default(uuid())
-  name      String
   year      Int
   country   String   @db.VarChar(2)
   status    String   @default("active")

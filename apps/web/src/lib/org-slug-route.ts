@@ -22,7 +22,7 @@ export const decideOrgSlugRoute = (input: {
   if (!slug || isReservedOrgSlug(slug) || !isPlausibleOrgSlug(slug)) {
     return "not_found";
   }
-  if (input.isPlatformSuperadmin) {
+  if (input.isPlatformSuperadmin && !input.userSlug) {
     return "god";
   }
   if (!input.isAuthenticated) {
