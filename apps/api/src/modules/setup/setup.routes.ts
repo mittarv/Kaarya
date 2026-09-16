@@ -34,7 +34,7 @@ setupRouter.get("/status", async (_req, res) => {
       googleConfigured: Boolean(google),
       googleClientId: google?.clientId ?? "",
       googleSource: google?.source ?? null,
-      googleEditable: Boolean(google) ? !fromEnvironment : !fromEnvironment,
+      googleEditable: !fromEnvironment,
       instanceRedirectUri: instanceGoogleRedirectUri(),
       organizationRedirectUri: organizationGoogleRedirectUri(),
     },
