@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Sun, X } from "lucide-react";
+import { FolderOpen, PauseCircle, Pencil, PlayCircle, Plus, Sun, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { findCountryOption } from "../lib/country-options";
@@ -315,28 +315,21 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
     calendarForm.country.trim().toUpperCase() !== editingCalendar.country &&
     (editingCalendar.holidayCount > 0 || (editingCalendar.holidays?.length ?? 0) > 0);
 
-  if (loading && !calendars.length) {
-    return (
-      <section className="card card-compact">
-        <LoadingMark label="Loading holiday calendars…" />
-      </section>
-    );
-  }
-
   return (
     <>
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
+      <section className="card policies-card">
+        <div className="policies-card-head">
+          <div className="policies-card-title">
             <h2>Holiday calendars</h2>
-            <p className="hint">One calendar per organization, country, and year.</p>
+            <span>
+              {loading && !calendars.length ? "Loading" : `${calendars.length} configured`}
+            </span>
           </div>
           {canEdit ? (
-            <div className="section-head-actions">
-              <Button type="button" variant="ghost" onClick={openCreateCalendar}>
-                Add calendar
-              </Button>
-            </div>
+            <Button type="button" onClick={openCreateCalendar}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden />
+              Add calendar
+            </Button>
           ) : null}
         </div>
 
@@ -375,72 +368,95 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
           </label>
         </div>
 
-        {calendars.length ? (
+        {loading && !calendars.length ? (
+          <div className="policies-skeleton" aria-hidden>
+            <p className="policies-skeleton-caption">Loading state</p>
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="policies-skeleton-row">
+                <span className="policies-skeleton-bar" style={{ width: "8rem" }} />
+                <span className="policies-skeleton-bar" style={{ width: "4rem" }} />
+                <span className="policies-skeleton-bar" style={{ width: "5rem" }} />
+              </div>
+            ))}
+          </div>
+        ) : calendars.length ? (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <table className="data-table policies-table">
               <thead>
                 <tr>
                   <th>Name</th>
                   <th>Country</th>
                   <th>Year</th>
                   <th>Status</th>
-                  <th>Holidays</th>
-                  <th />
+                  <th className="is-numeric">Holidays</th>
+                  <th className="is-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {calendars.map((row) => (
                   <tr key={row.id} className={detailId === row.id ? "is-selected" : undefined}>
-                    <td>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => void openDetail(row.id)}
-                      >
-                        {row.name}
-                      </button>
-                    </td>
-                    <td>{countryLabel(row.country)}</td>
-                    <td>{row.year}</td>
+                    <td className="is-strong">{row.name}</td>
+                    <td className="is-muted-cell">{countryLabel(row.country)}</td>
+                    <td className="is-muted-cell">{row.year}</td>
                     <td>
                       <span
-                        className={`status-pill${row.status !== "active" ? " is-attention" : ""}`}
+                        className={`policies-status${row.status === "active" ? "" : " is-inactive"}`}
                       >
-                        {row.status === "active" ? "Active" : "Inactive"}
+                        {row.status === "active" ? "ACTIVE" : "INACTIVE"}
                       </span>
                     </td>
-                    <td>{row.holidayCount}</td>
-                    <td>
-                      <div className="row-actions inline">
+                    <td className="is-numeric is-muted-cell">{row.holidayCount}</td>
+                    <td className="is-actions">
+                      <div className="policies-row-actions">
                         <button
                           type="button"
-                          className="text-btn"
+                          className="policies-icon-btn"
+                          aria-label={`Open ${row.name}`}
+                          title={`Open ${row.name}`}
                           onClick={() => void openDetail(row.id)}
                         >
-                          Open
+                          <FolderOpen size={16} strokeWidth={2} />
                         </button>
                         {canEdit ? (
                           <>
                             <button
                               type="button"
-                              className="text-btn"
+                              className="policies-icon-btn"
+                              aria-label={`Edit ${row.name}`}
+                              title={`Edit ${row.name}`}
                               onClick={() => openEditCalendar(row)}
                             >
-                              Edit
+                              <Pencil size={16} strokeWidth={2} />
                             </button>
                             <button
                               type="button"
-                              className="text-btn"
+                              className="policies-icon-btn"
+                              aria-label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
+                              title={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
                               onClick={() => void toggleStatus(row)}
                             >
-                              {row.status === "active" ? "Deactivate" : "Activate"}
+                              {row.status === "active" ? (
+                                <PauseCircle size={16} strokeWidth={2} />
+                              ) : (
+                                <PlayCircle size={16} strokeWidth={2} />
+                              )}
                             </button>
                             <button
                               type="button"
-                              className="text-btn is-danger"
+                              className="policies-icon-btn is-danger"
+                              aria-label={`Delete ${row.name}`}
+                              title={`Delete ${row.name}`}
                               onClick={() => void deleteCalendar(row)}
                             >
-                              Delete
+                              <Trash2 size={16} strokeWidth={2} />
                             </button>
                           </>
                         ) : null}
@@ -452,12 +468,15 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
             </table>
           </div>
         ) : (
-          <div className="struct-empty-panel">
-            <Sun size={28} strokeWidth={1.6} aria-hidden />
-            <h3>No holiday calendars yet</h3>
-            <p>Create a calendar for each country and year so public holidays are shared.</p>
+          <div className="policies-empty">
+            <Sun size={32} strokeWidth={1.6} aria-hidden />
+            <div>
+              <h3>No holiday calendars yet</h3>
+              <p>Create a calendar for each country and year so public holidays are shared.</p>
+            </div>
             {canEdit ? (
               <Button type="button" onClick={openCreateCalendar}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
                 Add calendar
               </Button>
             ) : null}
@@ -466,20 +485,21 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
       </section>
 
       {detailId ? (
-        <section className="card card-compact policy-calendar">
-          <div className="section-head">
-            <div className="section-head-copy">
+        <section className="card policies-card policy-calendar">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
               <h2>{detail?.name ?? "Calendar"}</h2>
               {detail ? (
-                <p className="hint">
+                <span>
                   {countryLabel(detail.country)} · {detail.year} ·{" "}
-                  {detail.status === "active" ? "Active" : "Inactive"}
-                </p>
+                  {detail.status === "active" ? "ACTIVE" : "INACTIVE"}
+                </span>
               ) : null}
             </div>
-            <div className="section-head-actions">
+            <div className="policies-card-actions">
               {canEdit && detail ? (
-                <Button type="button" variant="ghost" onClick={openCreateHoliday}>
+                <Button type="button" onClick={openCreateHoliday}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
                   Add holiday
                 </Button>
               ) : null}
@@ -498,39 +518,45 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
             <LoadingMark label="Loading holidays…" />
           ) : detail.holidays?.length ? (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <table className="data-table policies-table">
                 <thead>
                   <tr>
                     <th>Date</th>
                     <th>Name</th>
                     <th>Type</th>
                     <th>Description</th>
-                    {canEdit ? <th /> : null}
+                    {canEdit ? <th className="is-actions">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {detail.holidays.map((holiday) => (
                     <tr key={holiday.id}>
-                      <td>{holiday.date}</td>
-                      <td>{holiday.name}</td>
-                      <td>{holiday.holidayTypeLabel}</td>
-                      <td>{holiday.description || "—"}</td>
+                      <td className="is-muted-cell">{holiday.date}</td>
+                      <td className="is-strong">{holiday.name}</td>
+                      <td>
+                        <span className="policies-badge">{holiday.holidayTypeLabel}</span>
+                      </td>
+                      <td className="is-muted-cell">{holiday.description || "—"}</td>
                       {canEdit ? (
-                        <td>
-                          <div className="row-actions inline">
+                        <td className="is-actions">
+                          <div className="policies-row-actions">
                             <button
                               type="button"
-                              className="text-btn"
+                              className="policies-icon-btn"
+                              aria-label={`Edit ${holiday.name}`}
+                              title={`Edit ${holiday.name}`}
                               onClick={() => openEditHoliday(holiday)}
                             >
-                              Edit
+                              <Pencil size={16} strokeWidth={2} />
                             </button>
                             <button
                               type="button"
-                              className="text-btn is-danger"
+                              className="policies-icon-btn is-danger"
+                              aria-label={`Remove ${holiday.name}`}
+                              title={`Remove ${holiday.name}`}
                               onClick={() => void removeHoliday(holiday)}
                             >
-                              Remove
+                              <Trash2 size={16} strokeWidth={2} />
                             </button>
                           </div>
                         </td>
@@ -541,7 +567,19 @@ export default function OrgHolidayCalendars({ permissions }: { permissions: stri
               </table>
             </div>
           ) : (
-            <p className="hint">No holidays in this calendar yet.</p>
+            <div className="policies-empty">
+              <Sun size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No holidays in this calendar yet</h3>
+                <p>Add public, company, or optional holidays for this country and year.</p>
+              </div>
+              {canEdit ? (
+                <Button type="button" onClick={openCreateHoliday}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
+                  Add holiday
+                </Button>
+              ) : null}
+            </div>
           )}
         </section>
       ) : null}

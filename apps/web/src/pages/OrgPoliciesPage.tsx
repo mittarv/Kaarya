@@ -1,11 +1,22 @@
-import { CalendarOff, Clock3 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  BriefcaseBusiness,
+  CalendarClock,
+  CalendarDays,
+  CalendarOff,
+  ClipboardList,
+  Clock3,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
-import LoadingMark from "../ui/LoadingMark";
 import OrgHolidayCalendars from "../ui/OrgHolidayCalendars";
 
 type Tab = "leave" | "holidays" | "shifts";
@@ -58,6 +69,17 @@ const WEEKDAYS = [
   { value: 0, label: "Sun" },
 ];
 
+const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
+  { id: "leave", label: "Leave types", icon: ClipboardList },
+  { id: "holidays", label: "Holidays", icon: CalendarDays },
+  { id: "shifts", label: "Shift types", icon: BriefcaseBusiness },
+];
+
+const configuredLabel = (count: number) => `${count} configured`;
+
+const allowanceLabel = (row: LeaveType) =>
+  row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
+
 export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canEdit = permissions.includes("leave.edit");
@@ -68,6 +90,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   const [leaveModal, setLeaveModal] = useState(false);
   const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null);
   const [shiftModal, setShiftModal] = useState(false);
+  const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
   const [leaveForm, setLeaveForm] = useState<LeaveForm>(emptyLeave);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(emptyShift);
   const [saving, setSaving] = useState(false);
@@ -87,6 +110,12 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load policies."))
       .finally(() => setLoading(false));
   }, [showError]);
+
+  const openCreateLeave = () => {
+    setLeaveForm(emptyLeave());
+    setEditingLeaveId(null);
+    setLeaveModal(true);
+  };
 
   const saveLeaveType = async () => {
     if (!leaveForm.name.trim() || !leaveForm.code.trim()) {
@@ -119,7 +148,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         const next = editingLeaveId
           ? rows.map((item) => (item.id === editingLeaveId ? body.data : item))
           : [...rows, body.data];
-        return next.sort((a, b) => a.name.localeCompare(b.name));
+        return next.toSorted((a, b) => a.name.localeCompare(b.name));
       });
       setLeaveModal(false);
       setEditingLeaveId(null);
@@ -173,6 +202,25 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
     }
   };
 
+  const openCreateShift = () => {
+    setShiftForm(emptyShift());
+    setEditingShiftId(null);
+    setShiftModal(true);
+  };
+
+  const openEditShift = (row: ShiftType) => {
+    setEditingShiftId(row.id);
+    setShiftForm({
+      name: row.name,
+      code: row.code,
+      startTime: row.startTime,
+      endTime: row.endTime,
+      breakMinutes: String(row.breakMinutes),
+      workingDays: row.workingDays,
+    });
+    setShiftModal(true);
+  };
+
   const saveShift = async () => {
     if (!shiftForm.name.trim() || !shiftForm.code.trim()) {
       showError("Name and code are required.");
@@ -184,23 +232,35 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
     }
     setSaving(true);
     try {
-      const body = await api<{ success: true; data: ShiftType }>("/api/org/policies/shift-types", {
-        method: "POST",
-        body: JSON.stringify({
-          name: shiftForm.name.trim(),
-          code: shiftForm.code.trim().toUpperCase(),
-          startTime: shiftForm.startTime,
-          endTime: shiftForm.endTime,
-          workingDays: shiftForm.workingDays,
-          breakMinutes: Number.parseInt(shiftForm.breakMinutes, 10) || 0,
-        }),
+      const payload = {
+        name: shiftForm.name.trim(),
+        code: shiftForm.code.trim().toUpperCase(),
+        startTime: shiftForm.startTime,
+        endTime: shiftForm.endTime,
+        workingDays: shiftForm.workingDays,
+        breakMinutes: Number.parseInt(shiftForm.breakMinutes, 10) || 0,
+      };
+      const body = await api<{ success: true; data: ShiftType }>(
+        editingShiftId
+          ? `/api/org/policies/shift-types/${editingShiftId}`
+          : "/api/org/policies/shift-types",
+        {
+          method: editingShiftId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
+      setShifts((rows) => {
+        const next = editingShiftId
+          ? rows.map((item) => (item.id === editingShiftId ? body.data : item))
+          : [...rows, body.data];
+        return next.toSorted((a, b) => a.name.localeCompare(b.name));
       });
-      setShifts((rows) => [...rows, body.data].sort((a, b) => a.name.localeCompare(b.name)));
       setShiftModal(false);
+      setEditingShiftId(null);
       setShiftForm(emptyShift());
-      showSuccess("Shift type created.");
+      showSuccess(editingShiftId ? "Shift type updated." : "Shift type created.");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not create shift.");
+      showError(err instanceof Error ? err.message : "Could not save shift.");
     } finally {
       setSaving(false);
     }
@@ -225,75 +285,72 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       ...current,
       workingDays: current.workingDays.includes(day)
         ? current.workingDays.filter((value) => value !== day)
-        : [...current.workingDays, day].sort((a, b) => a - b),
+        : [...current.workingDays, day].toSorted((a, b) => a - b),
     }));
   };
 
-  if (loading) {
-    return <LoadingMark label="Loading policies" />;
-  }
-
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Attendance &amp; leave policies</h1>
-        <p className="lede">
-          Leave types, holiday calendars, and shift types used when people request time off and
-          record attendance.
-        </p>
+    <div className="org-stack policies-page">
+      <header className="policies-hero">
+        <div className="policies-hero-icon" aria-hidden>
+          <CalendarClock size={20} strokeWidth={2} />
+        </div>
+        <div className="policies-hero-copy">
+          <h1>Attendance &amp; leave policies</h1>
+          <p>
+            Leave types, holiday calendars, and shift types used when people request time off and
+            record attendance.
+          </p>
+        </div>
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Policy sections">
-        {(["leave", "holidays", "shifts"] as Tab[]).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={tab === item}
-            className={`policy-tab${tab === item ? " is-active" : ""}`}
-            onClick={() => setTab(item)}
-          >
-            {item === "leave" ? "Leave types" : item === "holidays" ? "Holidays" : "Shift types"}
-          </button>
-        ))}
+      <div className="policies-tabs" role="tablist" aria-label="Policy sections">
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`policies-tab${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon size={16} strokeWidth={2} aria-hidden />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {tab === "leave" ? (
-        <section className="card card-compact">
-          {leaveTypes.length ? (
-            <div className="section-head">
-              <div className="section-head-copy">
-                <h2>Leave types</h2>
-              </div>
-              {canEdit ? (
-                <div className="section-head-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setLeaveForm(emptyLeave());
-                      setEditingLeaveId(null);
-                      setLeaveModal(true);
-                    }}
-                  >
-                    Add leave type
-                  </Button>
-                </div>
-              ) : null}
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
+              <h2>Leave types</h2>
+              <span>{configuredLabel(leaveTypes.length)}</span>
             </div>
-          ) : null}
-          {leaveTypes.length ? (
+            {canEdit ? (
+              <Button type="button" onClick={openCreateLeave}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add leave type
+              </Button>
+            ) : null}
+          </div>
+          {loading ? (
+            <PoliciesSkeleton columns={canEdit ? 7 : 6} />
+          ) : leaveTypes.length ? (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <table className="data-table policies-table">
                 <thead>
                   <tr>
                     <th>Name</th>
                     <th>Code</th>
                     <th>Paid</th>
-                    <th>Allowance</th>
-                    <th>Carry forward</th>
+                    <th className="is-numeric">Allowance</th>
+                    <th className="is-numeric">Carry forward</th>
                     <th>Status</th>
-                    {canEdit ? <th /> : null}
+                    {canEdit ? <th className="is-actions">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -302,42 +359,50 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                       key={row.id}
                       className={row.status !== "active" ? "is-muted-row" : undefined}
                     >
-                      <td>{row.name}</td>
-                      <td>{row.code}</td>
-                      <td>{row.paid ? "Yes" : "No"}</td>
-                      <td>{row.annualAllowance} days</td>
-                      <td>{row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No"}</td>
+                      <td className="is-strong">{row.name}</td>
+                      <td className="is-muted-cell">{row.code}</td>
                       <td>
-                        <span
-                          className={`status-pill${row.status !== "active" ? " is-attention" : ""}`}
-                        >
-                          {row.status === "active" ? "Active" : "Inactive"}
+                        <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
+                          {row.paid ? "Paid" : "Unpaid"}
                         </span>
                       </td>
+                      <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                      <td className="is-numeric is-muted-cell">
+                        {row.carryForward ? "Yes" : "No"}
+                      </td>
+                      <td>
+                        <StatusPill active={row.status === "active"} />
+                      </td>
                       {canEdit ? (
-                        <td>
-                          <div className="row-actions">
-                            <button
-                              type="button"
-                              className="text-btn"
+                        <td className="is-actions">
+                          <div className="policies-row-actions">
+                            <IconAction
+                              label={`Edit ${row.name}`}
                               onClick={() => openEditLeave(row)}
                             >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
+                              <Pencil size={16} strokeWidth={2} />
+                            </IconAction>
+                            <IconAction
+                              label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
                               onClick={() => void toggleLeaveStatus(row)}
                             >
-                              {row.status === "active" ? "Deactivate" : "Reactivate"}
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn is-danger-text"
+                              {row.status === "active" ? (
+                                <PauseCircle size={16} strokeWidth={2} />
+                              ) : (
+                                <PlayCircle size={16} strokeWidth={2} />
+                              )}
+                            </IconAction>
+                            <IconAction
+                              danger
+                              label={`Delete ${row.name}`}
                               onClick={() => void deleteLeaveType(row)}
                             >
-                              Delete
-                            </button>
+                              <Trash2 size={16} strokeWidth={2} />
+                            </IconAction>
                           </div>
                         </td>
                       ) : null}
@@ -347,22 +412,15 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               </table>
             </div>
           ) : (
-            <div className="struct-empty-panel">
-              <CalendarOff size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No leave types yet</h3>
-              <p>
-                Add paid or unpaid leave types with annual allowances to start managing employee
-                time off.
-              </p>
+            <div className="policies-empty">
+              <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No leave types yet</h3>
+                <p>Create your first leave type to start managing time off.</p>
+              </div>
               {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setLeaveForm(emptyLeave());
-                    setEditingLeaveId(null);
-                    setLeaveModal(true);
-                  }}
-                >
+                <Button type="button" onClick={openCreateLeave}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
                   Add leave type
                 </Button>
               ) : null}
@@ -374,38 +432,33 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       {tab === "holidays" ? <OrgHolidayCalendars permissions={permissions} /> : null}
 
       {tab === "shifts" ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
               <h2>Shift types</h2>
+              <span>{configuredLabel(shifts.length)}</span>
             </div>
-            {canEdit && shifts.length ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setShiftForm(emptyShift());
-                    setShiftModal(true);
-                  }}
-                >
-                  Add shift
-                </Button>
-              </div>
+            {canEdit ? (
+              <Button type="button" onClick={openCreateShift}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add shift type
+              </Button>
             ) : null}
           </div>
-          {shifts.length ? (
+          {loading ? (
+            <PoliciesSkeleton columns={canEdit ? 7 : 6} />
+          ) : shifts.length ? (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <table className="data-table policies-table">
                 <thead>
                   <tr>
                     <th>Name</th>
                     <th>Code</th>
                     <th>Hours</th>
                     <th>Working days</th>
-                    <th>Break</th>
+                    <th className="is-numeric">Break</th>
                     <th>Status</th>
-                    {canEdit ? <th /> : null}
+                    {canEdit ? <th className="is-actions">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -414,29 +467,40 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                       key={row.id}
                       className={row.status !== "active" ? "is-muted-row" : undefined}
                     >
-                      <td>{row.name}</td>
-                      <td>{row.code}</td>
-                      <td>
+                      <td className="is-strong">{row.name}</td>
+                      <td className="is-muted-cell">{row.code}</td>
+                      <td className="is-muted-cell">
                         {row.startTime} – {row.endTime}
                       </td>
                       <td>{formatWorkingDays(row.workingDays)}</td>
-                      <td>{row.breakMinutes} min</td>
+                      <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
                       <td>
-                        <span
-                          className={`status-pill${row.status !== "active" ? " is-attention" : ""}`}
-                        >
-                          {row.status === "active" ? "Active" : "Inactive"}
-                        </span>
+                        <StatusPill active={row.status === "active"} />
                       </td>
                       {canEdit ? (
-                        <td>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void toggleShiftStatus(row)}
-                          >
-                            {row.status === "active" ? "Deactivate" : "Reactivate"}
-                          </button>
+                        <td className="is-actions">
+                          <div className="policies-row-actions">
+                            <IconAction
+                              label={`Edit ${row.name}`}
+                              onClick={() => openEditShift(row)}
+                            >
+                              <Pencil size={16} strokeWidth={2} />
+                            </IconAction>
+                            <IconAction
+                              label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
+                              onClick={() => void toggleShiftStatus(row)}
+                            >
+                              {row.status === "active" ? (
+                                <PauseCircle size={16} strokeWidth={2} />
+                              ) : (
+                                <PlayCircle size={16} strokeWidth={2} />
+                              )}
+                            </IconAction>
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -445,19 +509,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               </table>
             </div>
           ) : (
-            <div className="struct-empty-panel">
-              <Clock3 size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No shift types yet</h3>
-              <p>Define standard working hours and break times for attendance.</p>
+            <div className="policies-empty">
+              <Clock3 size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No shift types yet</h3>
+                <p>Define standard working hours and break times for attendance.</p>
+              </div>
               {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setShiftForm(emptyShift());
-                    setShiftModal(true);
-                  }}
-                >
-                  Add shift
+                <Button type="button" onClick={openCreateShift}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
+                  Add shift type
                 </Button>
               ) : null}
             </div>
@@ -467,11 +528,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       <FormModal
         open={leaveModal}
-        title="Add leave type"
+        title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."
         busy={saving}
-        submitLabel="Create leave type"
-        onClose={() => setLeaveModal(false)}
+        submitLabel={editingLeaveId ? "Save leave type" : "Create leave type"}
+        onClose={() => {
+          if (!saving) {
+            setLeaveModal(false);
+            setEditingLeaveId(null);
+          }
+        }}
         onSubmit={saveLeaveType}
       >
         <div className="grid-2">
@@ -565,11 +631,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       <FormModal
         open={shiftModal}
-        title="Add shift type"
+        title={editingShiftId ? "Edit shift type" : "Add shift type"}
         description="Standard hours used for attendance rules."
         busy={saving}
-        submitLabel="Create shift"
-        onClose={() => setShiftModal(false)}
+        submitLabel={editingShiftId ? "Save shift" : "Create shift"}
+        onClose={() => {
+          if (!saving) {
+            setShiftModal(false);
+            setEditingShiftId(null);
+          }
+        }}
         onSubmit={saveShift}
       >
         <div className="grid-2">
@@ -658,8 +729,58 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 const formatWorkingDays = (days: number[]) => {
   const labels = new Map(WEEKDAYS.map((row) => [row.value, row.label]));
   return days
-    .slice()
-    .sort((a, b) => a - b)
+    .toSorted((a, b) => a - b)
     .map((day) => labels.get(day) || String(day))
     .join(", ");
 };
+
+function StatusPill({ active }: { active: boolean }) {
+  return (
+    <span className={`policies-status${active ? "" : " is-inactive"}`}>
+      {active ? "ACTIVE" : "INACTIVE"}
+    </span>
+  );
+}
+
+function IconAction({
+  label,
+  danger = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`policies-icon-btn${danger ? " is-danger" : ""}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PoliciesSkeleton({ columns }: { columns: number }) {
+  return (
+    <div className="policies-skeleton" aria-hidden>
+      <p className="policies-skeleton-caption">Loading state</p>
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="policies-skeleton-row">
+          {[0, 1, 2, 3].slice(0, Math.min(columns, 4)).map((col) => (
+            <span
+              key={col}
+              className="policies-skeleton-bar"
+              style={{ width: col === 0 ? "7.5rem" : col === 1 ? "2.5rem" : "4.5rem" }}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

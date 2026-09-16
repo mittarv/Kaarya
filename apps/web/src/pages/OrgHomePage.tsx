@@ -1,4 +1,12 @@
-import { CheckCircle2, UserPlus, X } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  CheckCircle2,
+  Layers3,
+  Network,
+  UserPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -361,82 +369,70 @@ export default function OrgHomePage() {
   );
 }
 
-function StructureTab({ permissions }: { permissions: string[] }) {
-  const [pane, setPane] = useState<"departments" | "titles" | "levels" | "employeeTypes">(
-    "departments",
-  );
+const STRUCTURE_TABS = [
+  { id: "departments", label: "Departments", icon: Network },
+  { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
+  { id: "levels", label: "Levels", icon: Layers3 },
+  { id: "employeeTypes", label: "Employee types", icon: UsersRound },
+] as const;
 
-  const switchPane = (next: "departments" | "titles" | "levels" | "employeeTypes") => {
-    setPane(next);
-  };
+type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
+
+function StructureTab({ permissions }: { permissions: string[] }) {
+  const [pane, setPane] = useState<StructurePane>("departments");
 
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Organization structure</h1>
-        <p className="lede">
-          Departments and job titles used when assigning people in your organization.
-        </p>
+    <div className="org-stack structure-page">
+      <header className="structure-hero">
+        <div className="structure-hero-icon" aria-hidden>
+          <Network size={20} strokeWidth={2} />
+        </div>
+        <div className="structure-hero-copy">
+          <h1>Organization structure</h1>
+          <p>Departments and job titles used when assigning people in your organization.</p>
+        </div>
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Structure sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "departments"}
-          className={`policy-tab${pane === "departments" ? " is-active" : ""}`}
-          onClick={() => switchPane("departments")}
-        >
-          Departments
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "titles"}
-          className={`policy-tab${pane === "titles" ? " is-active" : ""}`}
-          onClick={() => switchPane("titles")}
-        >
-          Job titles
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "levels"}
-          className={`policy-tab${pane === "levels" ? " is-active" : ""}`}
-          onClick={() => switchPane("levels")}
-        >
-          Levels
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "employeeTypes"}
-          className={`policy-tab${pane === "employeeTypes" ? " is-active" : ""}`}
-          onClick={() => switchPane("employeeTypes")}
-        >
-          Employee types
-        </button>
-      </div>
+      <section className="card structure-card">
+        <div className="structure-tabs" role="tablist" aria-label="Structure sections">
+          {STRUCTURE_TABS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={pane === item.id}
+                className={`structure-tab${pane === item.id ? " is-active" : ""}`}
+                onClick={() => setPane(item.id)}
+              >
+                <Icon size={16} strokeWidth={2} aria-hidden />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
 
-      <section className="card card-compact">
-        <Suspense fallback={<LoadingMark label="Loading structure" />}>
-          {pane === "departments" ? (
-            <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-          {pane === "titles" ? (
-            <OrgJobRolesPage
-              permissions={permissions}
-              onConfigureDepartments={() => switchPane("departments")}
-              onChanged={notifyOrgDataChanged}
-            />
-          ) : null}
-          {pane === "levels" ? (
-            <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-          {pane === "employeeTypes" ? (
-            <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-        </Suspense>
+        <div className="structure-pane">
+          <Suspense fallback={<LoadingMark label="Loading structure" />}>
+            {pane === "departments" ? (
+              <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "titles" ? (
+              <OrgJobRolesPage
+                permissions={permissions}
+                onConfigureDepartments={() => setPane("departments")}
+                onChanged={notifyOrgDataChanged}
+              />
+            ) : null}
+            {pane === "levels" ? (
+              <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "employeeTypes" ? (
+              <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+          </Suspense>
+        </div>
       </section>
     </div>
   );

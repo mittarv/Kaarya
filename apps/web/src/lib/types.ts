@@ -468,6 +468,8 @@ export type EmployeeType = {
   code?: string | null;
   description?: string | null;
   isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type Level = SalaryGrade;

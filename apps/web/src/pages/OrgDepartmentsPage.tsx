@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Network,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -7,7 +19,6 @@ import { shortDisplayName } from "../lib/display-name";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
-import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
 type DepartmentOptions = {
@@ -47,6 +58,8 @@ const snapshot = (form: DepartmentForm) =>
     status: form.status,
   });
 
+const PAGE_SIZE = 10;
+
 const formatStamp = (value?: string | null) => {
   if (!value) {
     return "—";
@@ -60,6 +73,25 @@ const formatStamp = (value?: string | null) => {
     month: "short",
     day: "numeric",
   });
+};
+
+const relativeUpdated = (value?: number) => {
+  if (!value) {
+    return "just now";
+  }
+  const delta = Date.now() - value;
+  if (delta < 60_000) {
+    return "just now";
+  }
+  if (delta < 3_600_000) {
+    const mins = Math.max(1, Math.round(delta / 60_000));
+    return `${mins} min ago`;
+  }
+  if (delta < 86_400_000) {
+    const hours = Math.max(1, Math.round(delta / 3_600_000));
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+  return formatStamp(new Date(value).toISOString());
 };
 
 const headLabel = (head: DepartmentHead) => {
@@ -124,6 +156,7 @@ export default function OrgDepartmentsPage({
   const [removeError, setRemoveError] = useState("");
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const searchRequestId = useRef(0);
   const searchBootstrapped = useRef(false);
 
@@ -197,8 +230,33 @@ export default function OrgDepartmentsPage({
     return () => window.clearTimeout(handle);
   }, [search, statusFilter, showError]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
   const dirty = snapshot(form) !== baseline;
   const rows = departments ?? [];
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const to = Math.min(currentPage * PAGE_SIZE, total);
+  const lastUpdated = rows.reduce((latest, row) => {
+    const stamp = Date.parse(row.updatedAt || row.createdAt || "");
+    return Number.isNaN(stamp) ? latest : Math.max(latest, stamp);
+  }, 0);
+  const emptyUnfiltered =
+    Boolean(departments) &&
+    !searching &&
+    departments!.length === 0 &&
+    !search.trim() &&
+    statusFilter === "all";
+  const emptyFiltered =
+    Boolean(departments) &&
+    !searching &&
+    departments!.length === 0 &&
+    Boolean(search.trim() || statusFilter !== "all");
 
   const openCreate = () => {
     const next = emptyForm();
@@ -380,15 +438,17 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
-      <div className="struct-pane-intro">
+      <div className="structure-callout">
+        <Info size={16} strokeWidth={2.2} aria-hidden />
         <p>
           <strong>Departments</strong> are organization-wide master data, independent of Company /
           Entity. They are required before anyone can be invited. Leave{" "}
           <strong>Department head</strong> empty until people exist — assign heads later.
         </p>
       </div>
-      <div className="struct-toolbar">
-        <label className="struct-search">
+      <div className="structure-toolbar">
+        <label className="structure-search">
+          <Search size={16} strokeWidth={2} aria-hidden />
           <span className="sr-only">Search departments</span>
           <input
             value={search}
@@ -397,7 +457,7 @@ export default function OrgDepartmentsPage({
           />
         </label>
         <Select
-          className="people-filter-control"
+          className="structure-status-filter"
           value={statusFilter}
           onChange={(next) => setStatusFilter((next as StatusFilter) || "all")}
           options={[
@@ -406,92 +466,155 @@ export default function OrgDepartmentsPage({
             { value: "inactive", label: "Inactive" },
           ]}
         />
-        {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
+        {canManage ? (
+          <Button onClick={openCreate}>
+            <Plus size={16} strokeWidth={2.2} aria-hidden />
+            Create department
+          </Button>
+        ) : null}
       </div>
-      {departments === null ? <LoadingMark label="Loading departments" /> : null}
+      {departments ? (
+        <p className="structure-meta">
+          {total} department{total === 1 ? "" : "s"} · Last updated {relativeUpdated(lastUpdated)}
+        </p>
+      ) : null}
+      {departments === null ? (
+        <div className="structure-skeleton" aria-hidden>
+          <p className="structure-skeleton-caption">Loading state</p>
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="structure-skeleton-row">
+              <span className="structure-skeleton-bar" style={{ width: "6rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "8rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "4rem" }} />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {departments && searching ? <p className="hint">Searching…</p> : null}
-      {departments &&
-      !searching &&
-      departments.length === 0 &&
-      !search.trim() &&
-      statusFilter === "all" ? (
-        <div className="struct-empty-panel">
-          <h3>Create your first department</h3>
-          <p>
-            Invites cannot start without at least one department. Add HR or the first team you plan
-            to hire into.
-          </p>
-          {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
+      {emptyUnfiltered ? (
+        <div className="structure-empty">
+          <Network size={24} strokeWidth={1.6} aria-hidden />
+          <div>
+            <h3>No departments yet</h3>
+            <p>Create your first department to organize people and permissions.</p>
+          </div>
+          {canManage ? (
+            <Button onClick={openCreate}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden />
+              Create department
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      {departments &&
-      !searching &&
-      departments.length === 0 &&
-      (search.trim() || statusFilter !== "all") ? (
-        <p className="empty-state">No departments found.</p>
-      ) : null}
-      {rows.length ? (
-        <div className="struct-table-wrap">
-          <table className="struct-table">
-            <thead>
-              <tr>
-                <th>Department name</th>
-                <th>Department Head</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Last updated</th>
-                {canManage ? <th>Actions</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className={row.status === "inactive" ? "is-muted-row" : undefined}>
-                  <td>
-                    <strong>{row.name}</strong>
-                  </td>
-                  <td>{row.head ? headLabel(row.head) : "Not assigned"}</td>
-                  <td>
-                    <span
-                      className={`status-pill${row.status === "inactive" ? " is-attention" : ""}`}
-                    >
-                      {row.status === "inactive" ? "Inactive" : "Active"}
-                    </span>
-                  </td>
-                  <td>{formatStamp(row.createdAt)}</td>
-                  <td>{formatStamp(row.updatedAt)}</td>
-                  {canManage ? (
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="text-btn is-edit"
-                          onClick={() => void openEdit(row)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          disabled={statusBusy === row.id}
-                          onClick={() => void toggleStatus(row)}
-                        >
-                          {row.status === "inactive" ? "Reactivate" : "Deactivate"}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn is-danger"
-                          onClick={() => openRemove(row)}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </td>
-                  ) : null}
+      {emptyFiltered ? <p className="empty-state">No departments found.</p> : null}
+      {pageRows.length ? (
+        <>
+          <div className="structure-table-wrap">
+            <table className="structure-table">
+              <thead>
+                <tr>
+                  <th>Department name</th>
+                  <th>Department head</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th>Last updated</th>
+                  {canManage ? <th className="is-actions">Actions</th> : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={row.status === "inactive" ? "is-muted-row" : undefined}
+                  >
+                    <td className="is-strong">{row.name}</td>
+                    <td>{row.head ? headLabel(row.head) : "Not assigned"}</td>
+                    <td>
+                      <span
+                        className={`structure-status${row.status === "inactive" ? " is-inactive" : ""}`}
+                      >
+                        {row.status === "inactive" ? "INACTIVE" : "ACTIVE"}
+                      </span>
+                    </td>
+                    <td className="is-muted-cell">{formatStamp(row.createdAt)}</td>
+                    <td className="is-muted-cell">{formatStamp(row.updatedAt)}</td>
+                    {canManage ? (
+                      <td className="is-actions">
+                        <div className="structure-row-actions">
+                          <button
+                            type="button"
+                            className="structure-icon-btn"
+                            aria-label={`Edit ${row.name}`}
+                            title={`Edit ${row.name}`}
+                            onClick={() => void openEdit(row)}
+                          >
+                            <Pencil size={16} strokeWidth={2} />
+                          </button>
+                          <button
+                            type="button"
+                            className="structure-icon-btn"
+                            aria-label={
+                              row.status === "inactive"
+                                ? `Reactivate ${row.name}`
+                                : `Deactivate ${row.name}`
+                            }
+                            title={
+                              row.status === "inactive"
+                                ? `Reactivate ${row.name}`
+                                : `Deactivate ${row.name}`
+                            }
+                            disabled={statusBusy === row.id}
+                            onClick={() => void toggleStatus(row)}
+                          >
+                            {row.status === "inactive" ? (
+                              <PlayCircle size={16} strokeWidth={2} />
+                            ) : (
+                              <PauseCircle size={16} strokeWidth={2} />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="structure-icon-btn is-danger"
+                            aria-label={`Delete ${row.name}`}
+                            title={`Delete ${row.name}`}
+                            onClick={() => openRemove(row)}
+                          >
+                            <Trash2 size={16} strokeWidth={2} />
+                          </button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="structure-pagination">
+            <span>
+              Showing {from}–{to} of {total} department{total === 1 ? "" : "s"}
+            </span>
+            <div className="structure-pagination-controls">
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Previous page"
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Next page"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                <ChevronRight size={16} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        </>
       ) : null}
 
       {modal ? (

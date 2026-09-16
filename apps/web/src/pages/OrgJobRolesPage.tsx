@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Search, Shield, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
@@ -221,7 +221,7 @@ export default function OrgJobRolesPage({
           </span>
           <span className="struct-child-name">{role.name}</span>
         </div>
-        <div className="row-actions">
+        <div className="structure-row-actions">
           <Link
             to={orgPath(orgSlug, `access?jobRole=${role.id}`)}
             className="btn btn-ghost struct-btn-sm"
@@ -234,19 +234,21 @@ export default function OrgJobRolesPage({
             <>
               <button
                 type="button"
-                className="workspace-icon-btn"
+                className="structure-icon-btn"
                 onClick={() => openEdit(role)}
                 aria-label={`Edit ${role.name}`}
+                title={`Edit ${role.name}`}
               >
-                <Pencil size={15} />
+                <Pencil size={16} strokeWidth={2} />
               </button>
               <button
                 type="button"
-                className="workspace-icon-btn"
+                className="structure-icon-btn is-danger"
                 onClick={() => setRemoving(role)}
                 aria-label={`Delete ${role.name}`}
+                title={`Delete ${role.name}`}
               >
-                <Trash2 size={15} />
+                <Trash2 size={16} strokeWidth={2} />
               </button>
             </>
           )}
@@ -275,8 +277,9 @@ export default function OrgJobRolesPage({
       ) : null}
 
       {!showGlobalEmpty && (
-        <div className="struct-toolbar">
-          <label className="struct-search">
+        <div className="structure-toolbar">
+          <label className="structure-search">
+            <Search size={16} strokeWidth={2} aria-hidden />
             <span className="sr-only">Search job titles</span>
             <input
               value={search}
