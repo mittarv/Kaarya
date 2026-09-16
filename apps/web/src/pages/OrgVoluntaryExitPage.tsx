@@ -26,8 +26,8 @@ export default function OrgVoluntaryExitPage() {
   const [pastCases, setPastCases] = useState<ExitCase[]>([]);
   const [fields, setFields] = useState<ExitFieldDefinition[]>([]);
   const [noticePreview, setNoticePreview] = useState<{
-    noticeDays: number;
-    lastWorkingDay: string;
+    applicableNoticeDays: number;
+    earliestRelievingDate: string;
   } | null>(null);
 
   // Form state
@@ -51,15 +51,16 @@ export default function OrgVoluntaryExitPage() {
       if (!current) {
         // Fetch notice preview and voluntary fields for submission form
         const [previewRes, fieldsRes] = await Promise.all([
-          api<{ success: true; data: { noticeDays: number; lastWorkingDay: string } }>(
-            "/api/org/exit/notice-preview",
-          ),
+          api<{
+            success: true;
+            data: { applicableNoticeDays: number; earliestRelievingDate: string };
+          }>("/api/org/exit/notice-preview"),
           api<{ success: true; data: ExitFieldDefinition[] }>(
             "/api/org/exit/field-definitions?exitType=voluntary&activeOnly=true",
           ),
         ]);
         setNoticePreview(previewRes.data);
-        setLastWorkingDay(previewRes.data.lastWorkingDay);
+        setLastWorkingDay(previewRes.data.earliestRelievingDate);
         // Only show fields visible to employee
         const empFields = (fieldsRes.data || []).filter(
           (f) => f.visibility === "employee" || f.visibility === "both",
@@ -444,9 +445,9 @@ export default function OrgVoluntaryExitPage() {
             <strong style={{ color: "#1e40af" }}>Notice Policy Calculation</strong>
             <p style={{ margin: "0.25rem 0 0", fontSize: "0.875rem", color: "#1e3a8a" }}>
               Based on your employment designation, your applicable notice period is{" "}
-              <strong>{noticePreview.noticeDays} days</strong>. If submitted today, your calculated
-              last working day is{" "}
-              <strong>{new Date(noticePreview.lastWorkingDay).toLocaleDateString()}</strong>.
+              <strong>{noticePreview.applicableNoticeDays} days</strong>. If submitted today, your
+              calculated last working day is{" "}
+              <strong>{new Date(noticePreview.earliestRelievingDate).toLocaleDateString()}</strong>.
             </p>
           </div>
         </div>

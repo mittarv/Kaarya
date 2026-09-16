@@ -195,9 +195,23 @@ export const createClearanceRunForCase = async (
   return run as ClearanceRunRecord;
 };
 
+const assertExitCaseInOrg = async (organizationId: string, exitCaseId: string) => {
+  const exitCase = await prisma.exitCase.findFirst({
+    where: { id: exitCaseId, organizationId },
+    select: { id: true },
+  });
+  if (!exitCase) {
+    throw new Error("Exit case not found.");
+  }
+  return exitCase;
+};
+
 export const getClearanceRunForCase = async (
+  organizationId: string,
   exitCaseId: string,
 ): Promise<ClearanceRunRecord | null> => {
+  await assertExitCaseInOrg(organizationId, exitCaseId);
+
   const run = await prisma.exitClearanceRun.findUnique({
     where: { exitCaseId },
     include: {
@@ -225,6 +239,7 @@ export const getClearanceRunForCase = async (
 };
 
 export const updateClearanceItem = async (
+  organizationId: string,
   exitCaseId: string,
   itemId: string,
   input: {
@@ -234,6 +249,8 @@ export const updateClearanceItem = async (
     canWaive: boolean;
   },
 ): Promise<{ run: ClearanceRunRecord; item: ClearanceRunRecord["items"][number] }> => {
+  await assertExitCaseInOrg(organizationId, exitCaseId);
+
   const run = await prisma.exitClearanceRun.findUnique({
     where: { exitCaseId },
     include: { items: true },
@@ -316,13 +333,14 @@ export const updateClearanceItem = async (
 };
 
 export const checkClearanceGating = async (
+  organizationId: string,
   exitCaseId: string,
 ): Promise<{
   canProceed: boolean;
   pendingItemsCount: number;
   pendingItemTitles: string[];
 }> => {
-  const run = await getClearanceRunForCase(exitCaseId);
+  const run = await getClearanceRunForCase(organizationId, exitCaseId);
   if (!run) {
     return {
       canProceed: false,
