@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { X } from "lucide-react";
 import Button from "./Button";
 
 type Props = {
@@ -30,13 +31,13 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
       >
         <div className="guide-modal-head">
           <h2 id="guide-title">{title}</h2>
-          <button type="button" className="text-btn" onClick={onClose}>
-            Close
+          <button type="button" className="guide-modal-close" aria-label="Close" onClick={onClose}>
+            <X size={16} />
           </button>
         </div>
         <div className="guide-modal-body">{children}</div>
         {confirmLabel ? (
-          <div className="hero-actions">
+          <div className="form-save-actions">
             <Button onClick={onClose}>{confirmLabel}</Button>
           </div>
         ) : null}

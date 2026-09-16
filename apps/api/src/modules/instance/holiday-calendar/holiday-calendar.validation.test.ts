@@ -28,7 +28,9 @@ describe("holiday-calendar.validation", () => {
     });
 
     it("rejects missing fields and unsupported country", () => {
-      expect(parseCalendarCreate({}).errors.name).toBe(HOLIDAY_CALENDAR_MESSAGES.nameRequired);
+      const missing = parseCalendarCreate({});
+      expect(missing.errors.name).toBe(HOLIDAY_CALENDAR_MESSAGES.nameRequired);
+      expect(missing.errors.status).toBe(HOLIDAY_CALENDAR_MESSAGES.statusInvalid);
       expect(parseCalendarCreate({ name: "A", year: 1999, country: "IN" }).errors.year).toBe(
         HOLIDAY_CALENDAR_MESSAGES.yearInvalid,
       );

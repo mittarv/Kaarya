@@ -29,6 +29,45 @@ enum CompanyAddressType {
   CORPORATE
 }
 
+enum LeaveRequestStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+enum LeaveBalanceEntryType {
+  opening
+  adjustment
+  request_debit
+  request_credit
+  comp_off
+  carry_forward
+}
+
+enum AttendanceStatus {
+  present
+  late
+  absent
+  on_leave
+  weekly_off
+  holiday
+  half_day
+}
+
+enum RegularizationStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+enum CompOffCreditStatus {
+  available
+  consumed
+  expired
+}
+
 model SetupState {
   id          Int       @id @default(1)
   completed   Boolean   @default(false)
@@ -140,10 +179,17 @@ model Organization {
   fieldSensitivity              FieldSensitivitySetting[]
   employeeCustomFieldDefinitions EmployeeCustomFieldDefinition[]
   employeeDocuments              EmployeeDocument[]
-  leaveTypes             LeaveType[]
-  holidayCalendars       HolidayCalendar[]
-  shiftTypes             ShiftType[]
-  employeeTypes          EmployeeType[]
+  leaveTypes                     LeaveType[]
+  shiftTypes                     ShiftType[]
+  employeeTypes                  EmployeeType[]
+  leaveRequests                  LeaveRequest[]
+  leaveBalanceLedger             LeaveBalanceLedger[]
+  attendanceRecords              AttendanceRecord[]
+  attendanceRegularizations      AttendanceRegularizationRequest[]
+  attendanceCorrections         AttendanceCorrectionHistory[]
+  payrollPeriodLocks             PayrollPeriodLock[]
+  compOffCredits                 CompOffCredit[]
+  holidayCalendars               OrganizationHolidayCalendar[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -208,10 +254,19 @@ model Membership {
   reportsTo         Membership?        @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
   directReports     Membership[]       @relation("ReportsTo")
   headedDepartments Department[]       @relation("DepartmentHead")
-  profile           EmployeeProfile?
-  moduleAccess      MembershipModule[]
-  documents         EmployeeDocument[]
-  customFieldValues EmployeeCustomFieldValue[]
+  profile                    EmployeeProfile?
+  moduleAccess               MembershipModule[]
+  documents                  EmployeeDocument[]
+  customFieldValues          EmployeeCustomFieldValue[]
+  leaveRequests              LeaveRequest[]
+  leaveLedgerRows            LeaveBalanceLedger[]
+  attendanceRecords          AttendanceRecord[]
+  attendanceRegularizations  AttendanceRegularizationRequest[]
+  attendanceCorrections      AttendanceCorrectionHistory[]
+  compOffCredits             CompOffCredit[]
+  approvedLeaves             LeaveRequest[]             @relation("LeaveApprover")
+  cancelledLeaves            LeaveRequest[]             @relation("LeaveCanceller")
+  approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -606,44 +661,52 @@ model EmployeeDocument {
 }
 
 model LeaveType {
-  id                String   @id @default(uuid())
-  organizationId    String
-  name              String
-  nameKey           String
-  code              String
-  description       String?
-  paid              Boolean  @default(true)
-  annualAllowance   Int
-  carryForward      Boolean  @default(false)
-  maxCarryForward   Int?
-  status            String   @default("active")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                     String   @id @default(uuid())
+  organizationId         String
+  name                   String
+  nameKey                String
+  code                   String
+  description            String?
+  paid                   Boolean  @default(true)
+  annualAllowance        Int
+  carryForward           Boolean  @default(false)
+  maxCarryForward        Int?
+  negativeBalanceAllowed Boolean  @default(false)
+  halfDayAllowed         Boolean  @default(true)
+  accrualFrequency       String?
+  effectiveOn            DateTime? @db.Date
+  status                 String   @default("active")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveRequests     LeaveRequest[]
+  balanceLedgerRows LeaveBalanceLedger[]
+  compOffCredits    CompOffCredit[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
   @@index([organizationId])
+  @@index([organizationId, status])
   @@map("hrms_ce_leave_types")
 }
 
 model HolidayCalendar {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  year           Int
-  country        String   @db.VarChar(2)
-  status         String   @default("active")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id        String   @id @default(uuid())
+  name      String
+  year      Int
+  country   String   @db.VarChar(2)
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  holidays     Holiday[]
+  holidays               Holiday[]
+  organizationAttachments OrganizationHolidayCalendar[]
 
-  @@unique([organizationId, country, year])
-  @@index([organizationId])
-  @@index([organizationId, status])
+  /// Organization-level (instance) scope: one calendar per country + year.
+  @@unique([country, year])
+  @@index([status])
+  @@index([year, country])
   @@map("hrms_ce_holiday_calendars")
 }
 
@@ -664,6 +727,23 @@ model Holiday {
   @@map("hrms_ce_holidays")
 }
 
+/// Entity ↔ instance holiday calendar attach (leave/attendance day engine).
+model OrganizationHolidayCalendar {
+  id             String   @id @default(uuid())
+  organizationId String
+  calendarId     String
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  calendar     HolidayCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, calendarId], map: "hrms_ce_org_hol_cals_org_cal_key")
+  @@index([organizationId], map: "hrms_ce_org_hol_cals_org_idx")
+  @@index([calendarId], map: "hrms_ce_org_hol_cals_cal_idx")
+  @@map("hrms_ce_organization_holiday_calendars")
+}
+
 model ShiftType {
   id             String   @id @default(uuid())
   organizationId String
@@ -674,16 +754,205 @@ model ShiftType {
   endTime        String
   workingDays    Json
   breakMinutes   Int      @default(0)
+  lateMarkRule   Json?
+  overtimeRule   Json?
   status         String   @default("active")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  attendanceRecords  AttendanceRecord[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@map("hrms_ce_shift_types")
+}
+
+model LeaveRequest {
+  id                        String              @id @default(uuid())
+  organizationId            String
+  membershipId              String
+  leaveTypeId               String
+  startDate                 DateTime            @db.Date
+  endDate                   DateTime            @db.Date
+  startHalfDay              String?
+  endHalfDay                String?
+  dayCount                  String              @db.VarChar(16)
+  status                    LeaveRequestStatus  @default(pending)
+  balanceAtSubmit           String              @db.VarChar(16)
+  reason                    String?             @db.Text
+  approvedByMembershipId    String?
+  approvedAt                DateTime?
+  decisionNote              String?             @db.VarChar(500)
+  cancelledAt               DateTime?
+  cancelledByMembershipId   String?
+  cancelReason              String?             @db.VarChar(500)
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership              Membership           @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType               LeaveType            @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  approvedBy              Membership?          @relation("LeaveApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
+  cancelledBy             Membership?          @relation("LeaveCanceller", fields: [cancelledByMembershipId], references: [id], onDelete: SetNull)
+  attendanceRecords  AttendanceRecord[]
+
+  @@index([organizationId, membershipId, startDate])
+  @@index([organizationId, status])
+  @@index([leaveTypeId])
+  @@map("hrms_ce_leave_requests")
+}
+
+model LeaveBalanceLedger {
+  id              String                 @id @default(uuid())
+  organizationId  String
+  membershipId    String
+  leaveTypeId     String
+  amount          String                 @db.VarChar(16)
+  entryType       LeaveBalanceEntryType
+  sourceType      String
+  sourceId        String
+  note            String?                @db.VarChar(500)
+  effectiveFrom   DateTime?              @db.Date
+  effectiveTo     DateTime?              @db.Date
+  createdByUserId String?
+  createdAt       DateTime               @default(now())
+
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceType, sourceId, entryType])
+  @@index([organizationId, membershipId, leaveTypeId], map: "hrms_ce_leave_ledger_org_mem_type_idx")
+  @@index([membershipId, leaveTypeId, createdAt], map: "hrms_ce_leave_ledger_mem_type_created_idx")
+  @@map("hrms_ce_leave_balance_ledger")
+}
+
+model AttendanceRecord {
+  id                    String           @id @default(uuid())
+  organizationId        String
+  membershipId          String
+  workDate              DateTime         @db.Date
+  shiftTypeId           String?
+  leaveRequestId        String?
+  checkIn               DateTime?
+  checkOut              DateTime?
+  status                AttendanceStatus @default(present)
+  statusNote            String?          @db.VarChar(500)
+  statusSource          String?          @default("engine")
+  locked                Boolean          @default(false)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  organization       Organization                      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership         Membership                        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  shiftType          ShiftType?                        @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
+  leaveRequest       LeaveRequest?                     @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+  regularizations    AttendanceRegularizationRequest[]
+  correctionHistory  AttendanceCorrectionHistory[]
+
+  @@unique([membershipId, workDate])
+  @@index([organizationId, membershipId, workDate], map: "hrms_ce_attendance_org_mem_date_idx")
+  @@index([organizationId, workDate, status])
+  @@index([leaveRequestId])
+  @@map("hrms_ce_attendance_records")
+}
+
+model AttendanceRegularizationRequest {
+  id                    String               @id @default(uuid())
+  organizationId        String
+  membershipId          String
+  attendanceRecordId    String
+  proposedCheckIn       DateTime?
+  proposedCheckOut      DateTime?
+  proposedStatus        AttendanceStatus?
+  reason                String               @db.VarChar(500)
+  status                RegularizationStatus @default(pending)
+  approvedByMembershipId String?
+  approvedAt            DateTime?
+  decisionNote          String?              @db.VarChar(500)
+  cancelledAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  record         AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  approvedBy     Membership?  @relation("RegApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, membershipId], map: "hrms_ce_attendance_regs_org_mem_idx")
+  @@index([organizationId, status])
+  @@index([attendanceRecordId])
+  @@map("hrms_ce_attendance_regularizations")
+}
+
+model AttendanceCorrectionHistory {
+  id                 String   @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  attendanceRecordId String
+  beforeValues       Json
+  afterValues        Json
+  changedFields      Json
+  reason             String?  @db.VarChar(500)
+  actorUserId        String?
+  actorName          String
+  source             String   @default("manual")
+  createdAt          DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership       @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  record       AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, membershipId])
+  @@index([attendanceRecordId, createdAt])
+  @@map("hrms_ce_attendance_corrections")
+}
+
+model PayrollPeriodLock {
+  id             String   @id @default(uuid())
+  organizationId String
+  periodName     String
+  startDate      DateTime @db.Date
+  endDate        DateTime @db.Date
+  locked         Boolean  @default(true)
+  lockedById     String?
+  lockedAt       DateTime @default(now())
+  unlockReason   String?  @db.VarChar(500)
+  unlockedById   String?
+  unlockedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, startDate, endDate], map: "hrms_ce_payroll_locks_org_dates_idx")
+  @@unique([organizationId, periodName])
+  @@map("hrms_ce_payroll_period_locks")
+}
+
+model CompOffCredit {
+  id                    String               @id @default(uuid())
+  organizationId        String
+  membershipId          String
+  leaveTypeId           String
+  sourceWorkDate        DateTime             @db.Date
+  sourceNote            String?              @db.VarChar(500)
+  amount                String               @db.VarChar(16)
+  status                CompOffCreditStatus  @default(available)
+  consumedAmount        String               @default("0.00") @db.VarChar(16)
+  expiresOn             DateTime?            @db.Date
+  creditedById          String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([membershipId, sourceWorkDate])
+  @@index([organizationId, membershipId, status])
+  @@index([membershipId, leaveTypeId, status])
+  @@map("hrms_ce_comp_off_credits")
 }
 
 model EmployeeType {

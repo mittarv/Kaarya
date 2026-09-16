@@ -44,7 +44,7 @@ export const mailTemplates = {
     subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity admin on MittArv HRMS. Choose your password and brand colors to finish setup.</p>${button(vars.inviteUrl, "Accept invite")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invite.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on MittArv HRMS. Set your password to finish setup.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({

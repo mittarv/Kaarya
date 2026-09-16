@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { X } from "lucide-react";
 import { validateLogoFile } from "../lib/org";
 
 type Props = {
@@ -187,8 +188,13 @@ export default function LogoControl({
           >
             <div className="logo-view-head">
               <strong>{overlayTitle}</strong>
-              <button type="button" className="text-btn" onClick={() => setViewOpen(false)}>
-                Close
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setViewOpen(false)}
+              >
+                <X size={16} />
               </button>
             </div>
             <img src={previewUrl} alt={imageAlt} />

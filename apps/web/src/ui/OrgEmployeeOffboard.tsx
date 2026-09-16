@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2, UserMinus, UserPlus } from "lucide-react";
+import { AlertTriangle, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -6,6 +6,7 @@ import type { OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import FormModal from "./FormModal";
 import SettingsFold from "./SettingsFold";
+import TypingLoader from "./TypingLoader";
 
 const DEACTIVATED = "exited";
 
@@ -126,11 +127,7 @@ export default function OrgEmployeeOffboard({
             </dl>
           ) : null}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => void onReactivate()}>
-            {busy ? (
-              <Loader2 size={16} className="icon-spin" aria-hidden />
-            ) : (
-              <UserPlus size={16} aria-hidden />
-            )}
+            {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
             Reactivate employee
           </Button>
         </div>

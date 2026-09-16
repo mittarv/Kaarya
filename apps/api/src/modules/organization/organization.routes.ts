@@ -3,21 +3,29 @@ import { z } from "zod";
 import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
-import { buildColorScheme } from "../../lib/colors.js";
-import {
-  createInviteToken,
-  encryptSecret,
-  googleRedirectUri,
-  hashInviteToken,
-  slugify,
-} from "../../lib/crypto.js";
+import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
+import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
+import { actorDisplayName } from "../../lib/audit.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import {
+  adminUserSelect,
+  assertAdminUpdateConfirmation,
+  assignExistingAdmin,
+  inviteDedicatedAdmin,
+  listOrgAdmins,
+  writeAdminTransferAudit,
+} from "../../lib/org-admin-transfer.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middleware/auth.js";
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail } from "../notifications/mailer.js";
 import { ensureDefaultCompany } from "./company.provision.js";
+import {
+  holidayCalendarAttachmentInclude,
+  serializeAttachedHolidayCalendar,
+  syncOrganizationHolidayCalendars,
+} from "./org-holiday-calendars.js";
 
 const organizationRouter = Router();
 
@@ -34,9 +42,31 @@ const createOrgSchema = z.object({
   name: z.string().min(2),
   subdomain: z.string().min(2).optional(),
   adminEmail: z.string().email(),
-  colors: colorInput,
+  adminMode: z.enum(["dedicated", "shared"]).optional(),
+  sharedAdminUserId: z.string().min(1).optional(),
+  colors: colorInput.optional(),
   moduleIds: z.array(z.string()).optional(),
+  holidayCalendarIds: z.array(z.string().min(1)).optional(),
   ...authFields,
+});
+
+const updateOrgSchema = z
+  .object({
+    name: z.string().min(2).optional(),
+    holidayCalendarIds: z.array(z.string().min(1)).optional(),
+  })
+  .refine((data) => data.name !== undefined || data.holidayCalendarIds !== undefined, {
+    message: "Provide a name and/or holiday calendars.",
+  });
+
+const updateAdminSchema = z.object({
+  firstName: z.string().trim().min(1).max(191).optional(),
+  lastName: z.string().trim().min(1).max(191).optional(),
+  email: z.string().email().optional(),
+  userId: z.string().min(1).optional(),
+  applyToAllEntities: z.boolean().optional(),
+  confirmReplaceAdmin: z.boolean().optional(),
+  confirmEntityCount: z.number().int().positive().optional(),
 });
 
 const updateAuthSchema = z.object(authFields);
@@ -47,15 +77,28 @@ const exposeOrg = <
     googleClientId: string | null;
     passwordLoginEnabled: boolean;
     googleLoginEnabled: boolean;
+    holidayCalendars?: Array<{
+      isDefault: boolean;
+      calendar: {
+        id: string;
+        name: string;
+        year: number;
+        country: string;
+        status: string;
+      };
+    }>;
   },
 >(
   org: T,
   instanceGoogleConfigured = false,
 ) => {
-  const { googleClientSecret: _secret, ...rest } = org;
+  const { googleClientSecret: _secret, holidayCalendars, ...rest } = org;
   return {
     ...rest,
     ...publicOrgAuth(org, instanceGoogleConfigured),
+    ...(holidayCalendars
+      ? { holidayCalendars: holidayCalendars.map(serializeAttachedHolidayCalendar) }
+      : {}),
   };
 };
 
@@ -72,13 +115,14 @@ organizationRouter.get("/", requireAuth, requireSuperadmin, async (_req, res) =>
       memberships: {
         where: { roleSlug: "org_admin" },
         include: {
-          user: { select: { id: true, email: true, firstName: true, lastName: true } },
+          user: { select: adminUserSelect },
         },
       },
       invites: {
         where: { acceptedAt: null, kind: "ORG_ADMIN" },
         select: { email: true },
       },
+      ...holidayCalendarAttachmentInclude,
     },
   });
   res.json({
@@ -101,10 +145,8 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     return;
   }
 
-  const passwordLoginEnabled = true;
-  const googleLoginEnabled = false;
-  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
-  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? true;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const authError = validateAuthMode(
     {
@@ -134,10 +176,36 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     return;
   }
   const subdomain = slugify(parsed.data.subdomain || name);
-  const colorScheme = buildColorScheme(parsed.data.colors);
+  const colorScheme = buildColorScheme(parsed.data.colors ?? DEFAULT_ORG_COLORS);
   const modules = resolveEnabledModules(parsed.data.moduleIds);
   const adminEmail = parsed.data.adminEmail.toLowerCase().trim();
+  const sharedUserId = parsed.data.sharedAdminUserId;
+  const existingAdmin =
+    parsed.data.adminMode === "shared"
+      ? sharedUserId
+        ? await prisma.user.findUnique({
+            where: { id: sharedUserId },
+            select: adminUserSelect,
+          })
+        : await prisma.user.findUnique({
+            where: { email: adminEmail },
+            select: adminUserSelect,
+          })
+      : await prisma.user.findUnique({
+          where: { email: adminEmail },
+          select: adminUserSelect,
+        });
 
+  if (parsed.data.adminMode === "shared" && !existingAdmin) {
+    res.status(400).json({
+      success: false,
+      message:
+        "Select an existing administrator, or invite a dedicated administrator for this entity.",
+    });
+    return;
+  }
+
+  const holidayCalendarIds = parsed.data.holidayCalendarIds;
   const created = await prisma.$transaction(async (tx) => {
     const organization = await tx.organization.create({
       data: {
@@ -172,40 +240,75 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
       createdByUserId: req.user!.id,
     });
 
-    const token = createInviteToken();
-    await tx.invite.create({
-      data: {
-        organizationId: organization.id,
-        email: adminEmail,
-        kind: "ORG_ADMIN",
-        roleSlug: "org_admin",
-        tokenHash: hashInviteToken(token),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        invitedById: req.user!.id,
-      },
-    });
+    if (holidayCalendarIds !== undefined) {
+      const synced = await syncOrganizationHolidayCalendars(
+        tx,
+        organization.id,
+        holidayCalendarIds,
+      );
+      if (!synced.ok) {
+        throw Object.assign(new Error(synced.message), {
+          status: 400,
+          code: "invalid_holiday_calendars",
+        });
+      }
+    }
 
-    return { organization, token };
+    if (existingAdmin) {
+      await assignExistingAdmin(tx, organization.id, existingAdmin.id);
+      const withCalendars = await tx.organization.findUniqueOrThrow({
+        where: { id: organization.id },
+        include: holidayCalendarAttachmentInclude,
+      });
+      return {
+        organization: withCalendars,
+        token: null as string | null,
+        assignedAdmin: existingAdmin,
+      };
+    }
+
+    const token = await inviteDedicatedAdmin(tx, {
+      organizationId: organization.id,
+      email: adminEmail,
+      invitedById: req.user!.id,
+    });
+    const withCalendars = await tx.organization.findUniqueOrThrow({
+      where: { id: organization.id },
+      include: holidayCalendarAttachmentInclude,
+    });
+    return { organization: withCalendars, token, assignedAdmin: null };
   });
 
-  const inviteUrl = `${env.appUrl}/invite/${created.token}`;
-  try {
-    await sendMail(adminEmail, "adminInvite", {
-      orgName: name,
-      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-      inviteUrl,
-      inviteCode: created.token.slice(-8),
+  if (created.token) {
+    const inviteUrl = `${env.appUrl}/invite/${created.token}`;
+    try {
+      await sendMail(adminEmail, "adminInvite", {
+        orgName: name,
+        inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+        inviteUrl,
+        inviteCode: created.token.slice(-8),
+      });
+    } catch (error) {
+      console.error("[mail] admin invite failed", error);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `Entity created. An invitation was sent to ${adminEmail}.`,
+      data: {
+        organization: exposeOrg(created.organization, instanceGoogleConfigured),
+        inviteUrl,
+      },
     });
-  } catch (error) {
-    console.error("[mail] admin invite failed", error);
+    return;
   }
 
+  const assigned = created.assignedAdmin!;
   res.status(201).json({
     success: true,
-    message: `Entity created. Invite sent to ${adminEmail}.`,
+    message: `Entity created. ${assigned.firstName} ${assigned.lastName} (${assigned.email}) now administers this entity.`,
     data: {
       organization: exposeOrg(created.organization, instanceGoogleConfigured),
-      inviteUrl,
     },
   });
 });
@@ -226,10 +329,8 @@ organizationRouter.patch("/:id/auth", requireAuth, requireSuperadmin, async (req
     return;
   }
 
-  const passwordLoginEnabled = true;
-  const googleLoginEnabled = false;
-  // const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
-  // const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
+  const passwordLoginEnabled = parsed.data.passwordLoginEnabled ?? existing.passwordLoginEnabled;
+  const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
   const instanceGoogleConfigured = await isInstanceGoogleConfigured();
   const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
   const googleClientSecret = parsed.data.googleClientSecret?.trim();
@@ -320,19 +421,19 @@ organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res
     return;
   }
 
-  const parsed = z.object({ name: z.string().min(2) }).safeParse(req.body);
+  const parsed = updateOrgSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid entity name.",
+      message: parsed.error.issues[0]?.message ?? "Invalid entity.",
     });
     return;
   }
 
-  const name = parsed.data.name.trim();
-  if (name !== existing.name) {
+  const nextName = parsed.data.name !== undefined ? parsed.data.name.trim() : undefined;
+  if (nextName !== undefined && nextName !== existing.name) {
     const taken = await prisma.organization.findUnique({
-      where: { name },
+      where: { name: nextName },
       select: { id: true },
     });
     if (taken) {
@@ -345,17 +446,279 @@ organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res
     }
   }
 
-  const updated = await prisma.organization.update({
-    where: { id: existing.id },
-    data: { name },
-  });
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      if (parsed.data.holidayCalendarIds !== undefined) {
+        const synced = await syncOrganizationHolidayCalendars(
+          tx,
+          existing.id,
+          parsed.data.holidayCalendarIds,
+        );
+        if (!synced.ok) {
+          throw Object.assign(new Error(synced.message), {
+            status: 400,
+            code: "invalid_holiday_calendars",
+          });
+        }
+      }
 
-  res.json({
-    success: true,
-    message: "Entity name updated.",
-    data: exposeOrg(updated),
-  });
+      return tx.organization.update({
+        where: { id: existing.id },
+        data: nextName !== undefined ? { name: nextName } : {},
+        include: holidayCalendarAttachmentInclude,
+      });
+    });
+
+    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    res.json({
+      success: true,
+      message:
+        parsed.data.holidayCalendarIds !== undefined ? "Entity updated." : "Entity name updated.",
+      data: exposeOrg(updated, instanceGoogleConfigured),
+    });
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "status" in error &&
+      Number((error as { status: number }).status) === 400
+    ) {
+      const err = error as { status: number; message?: string; code?: string };
+      res.status(400).json({
+        success: false,
+        code: err.code,
+        message: err.message ?? "Invalid holiday calendars.",
+      });
+      return;
+    }
+    throw error;
+  }
 });
+
+organizationRouter.patch(
+  "/:id/admin",
+  requireAuth,
+  requireSuperadmin,
+  async (req: AuthedRequest, res) => {
+    const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+
+    const parsed = updateAdminSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Invalid administrator details.",
+      });
+      return;
+    }
+
+    const applyToAll = Boolean(parsed.data.applyToAllEntities);
+    const targetIds = applyToAll
+      ? (await prisma.organization.findMany({ select: { id: true } })).map((row) => row.id)
+      : [existing.id];
+    const actor = {
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+    };
+
+    const currentAdmin = await prisma.membership.findFirst({
+      where: { organizationId: existing.id, roleSlug: "org_admin" },
+      include: { user: { select: adminUserSelect } },
+    });
+
+    let assignedUser = parsed.data.userId
+      ? await prisma.user.findUnique({
+          where: { id: parsed.data.userId },
+          select: adminUserSelect,
+        })
+      : null;
+
+    if (parsed.data.userId && !assignedUser) {
+      res.status(400).json({
+        success: false,
+        message: "The selected administrator could not be found.",
+      });
+      return;
+    }
+
+    const nextEmail = parsed.data.email?.toLowerCase().trim();
+    if (!assignedUser && nextEmail) {
+      assignedUser = await prisma.user.findUnique({
+        where: { email: nextEmail },
+        select: adminUserSelect,
+      });
+    }
+
+    if (assignedUser) {
+      const namePatch = {
+        ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
+        ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
+        ...(nextEmail && nextEmail !== assignedUser.email ? { email: nextEmail } : {}),
+      };
+      if (nextEmail && nextEmail !== assignedUser.email) {
+        const taken = await prisma.user.findUnique({
+          where: { email: nextEmail },
+          select: { id: true },
+        });
+        if (taken && taken.id !== assignedUser.id) {
+          res.status(409).json({
+            success: false,
+            message: "That email is already in use by another account.",
+          });
+          return;
+        }
+      }
+      if (Object.keys(namePatch).length) {
+        assignedUser = await prisma.user.update({
+          where: { id: assignedUser.id },
+          data: namePatch,
+          select: adminUserSelect,
+        });
+      }
+
+      const transferring = applyToAll || !currentAdmin || assignedUser.id !== currentAdmin.user.id;
+      if (transferring) {
+        const confirmError = assertAdminUpdateConfirmation({
+          applyToAll,
+          entityCount: targetIds.length,
+          confirmEntityCount: parsed.data.confirmEntityCount,
+          isReplacement: true,
+          confirmReplaceAdmin: parsed.data.confirmReplaceAdmin,
+        });
+        if (confirmError) {
+          res.status(400).json({ success: false, message: confirmError });
+          return;
+        }
+
+        await prisma.$transaction(
+          async (tx) => {
+            for (const organizationId of targetIds) {
+              const previous = await assignExistingAdmin(tx, organizationId, assignedUser!.id);
+              await writeAdminTransferAudit(tx, {
+                organizationId,
+                ...actor,
+                previousAdmins: previous,
+                nextAdmin: assignedUser,
+                applyToAll,
+                affectedOrganizationIds: targetIds,
+                description: applyToAll
+                  ? `Replaced organization administrator (applied to ${targetIds.length} entities)`
+                  : "Replaced organization administrator",
+              });
+            }
+          },
+          { timeout: 30000 },
+        );
+      }
+
+      const scope = applyToAll ? "all entities" : existing.name;
+      res.json({
+        success: true,
+        message: transferring
+          ? `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`
+          : `Administrator details updated for ${assignedUser.firstName} ${assignedUser.lastName}.`,
+      });
+      return;
+    }
+
+    if (currentAdmin && (parsed.data.firstName || parsed.data.lastName || nextEmail)) {
+      if (nextEmail && nextEmail !== currentAdmin.user.email) {
+        const taken = await prisma.user.findUnique({
+          where: { email: nextEmail },
+          select: { id: true },
+        });
+        if (taken) {
+          res.status(409).json({
+            success: false,
+            message: "That email is already in use by another account.",
+          });
+          return;
+        }
+      }
+      const updated = await prisma.user.update({
+        where: { id: currentAdmin.user.id },
+        data: {
+          ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
+          ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
+          ...(nextEmail ? { email: nextEmail } : {}),
+        },
+        select: adminUserSelect,
+      });
+      res.json({
+        success: true,
+        message: `Administrator details updated for ${updated.firstName} ${updated.lastName}.`,
+      });
+      return;
+    }
+
+    if (!nextEmail) {
+      res.status(400).json({
+        success: false,
+        message: "Enter an administrator email or select an existing administrator.",
+      });
+      return;
+    }
+
+    if (applyToAll) {
+      res.status(400).json({
+        success: false,
+        message:
+          "A shared administrator must already have an account. Invite them to one entity first, then apply them to all entities.",
+      });
+      return;
+    }
+
+    const confirmError = assertAdminUpdateConfirmation({
+      applyToAll: false,
+      entityCount: 1,
+      isReplacement: Boolean(currentAdmin),
+      confirmReplaceAdmin: parsed.data.confirmReplaceAdmin,
+    });
+    if (confirmError) {
+      res.status(400).json({ success: false, message: confirmError });
+      return;
+    }
+
+    const token = await prisma.$transaction(async (tx) => {
+      const previous = currentAdmin ? await listOrgAdmins(tx, existing.id) : [];
+      const inviteToken = await inviteDedicatedAdmin(tx, {
+        organizationId: existing.id,
+        email: nextEmail,
+        invitedById: req.user!.id,
+      });
+      await writeAdminTransferAudit(tx, {
+        organizationId: existing.id,
+        ...actor,
+        previousAdmins: previous,
+        nextAdminEmail: nextEmail,
+        applyToAll: false,
+        affectedOrganizationIds: [existing.id],
+        description:
+          "Sent dedicated administrator invitation; current administrator remains until the invite is accepted",
+      });
+      return inviteToken;
+    });
+    const inviteUrl = `${env.appUrl}/invite/${token}`;
+    try {
+      await sendMail(nextEmail, "adminInvite", {
+        orgName: existing.name,
+        inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+        inviteUrl,
+        inviteCode: token.slice(-8),
+      });
+    } catch (error) {
+      console.error("[mail] admin invite failed", error);
+    }
+
+    res.json({
+      success: true,
+      message: `Invitation sent to ${nextEmail}. They will become the administrator of ${existing.name} after they accept.`,
+    });
+  },
+);
 
 organizationRouter.delete("/:id", requireAuth, requireSuperadmin, async (req, res) => {
   const existing = await prisma.organization.findUnique({ where: { id: String(req.params.id) } });

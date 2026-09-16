@@ -53,13 +53,11 @@ export default function GuideModal({
       >
         <div className="guide-modal-head">
           <h2 id="guide-title">{title}</h2>
-          {/* Close text replaced with X */}
-          {/* <button type="button" className="text-btn" onClick={onClose}>Close</button> */}
           <CloseX onClick={onClose} />
         </div>
         <div className="guide-modal-body">{children}</div>
         {confirmLabel ? (
-          <div className="hero-actions">
+          <div className="form-save-actions">
             <Button onClick={onClose}>{confirmLabel}</Button>
           </div>
         ) : null}

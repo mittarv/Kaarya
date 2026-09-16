@@ -1,7 +1,14 @@
 import type { ComponentType, SVGProps } from "react";
-import { IconAuthentication, IconEmail, IconOrganizations, IconOverview } from "./icons";
+import {
+  IconAuthentication,
+  IconCalendars,
+  IconEmail,
+  IconOrganizations,
+  IconOverview,
+} from "./icons";
 
-export type AdminSectionId = "overview" | "email" | "authentication" | "organizations";
+export type AdminSectionId =
+  "overview" | "email" | "authentication" | "calendars" | "organizations";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -26,7 +33,7 @@ export const adminNav: AdminNavItem[] = [
     path: "email",
     label: "Email",
     // description: "Configure instance SMTP controls.",
-    description: "Configure organization SMTP controls.",
+    description: "Configure organization SMTP settings.",
     breadcrumb: "Email",
     Icon: IconEmail,
   },
@@ -40,12 +47,20 @@ export const adminNav: AdminNavItem[] = [
     Icon: IconAuthentication,
   },
   {
+    id: "calendars",
+    path: "calendars",
+    label: "Calendar settings",
+    description: "Holiday calendars by country and year.",
+    breadcrumb: "Calendar settings",
+    Icon: IconCalendars,
+  },
+  {
     id: "organizations",
     path: "organizations",
     // label: "Organizations",
     label: "Entities",
     // description: "Manage tenants on this instance.",
-    description: "Manage tenants on this organization.",
+    description: "Manage entities on this organization.",
     // breadcrumb: "Organizations",
     breadcrumb: "Entities",
     Icon: IconOrganizations,

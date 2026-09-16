@@ -45,8 +45,9 @@ export default function GeneralSettingsPage() {
               <strong>organization</strong> is a tenant with its own admins, employees, and
               settings. Organizations can have multiple <strong>entities</strong> (legal companies)
               under one account. */}
-              An <strong>organization</strong> is the server you are on now. Each{" "}
-              <strong>entity</strong> is a tenant with its own admins, employees, and settings.
+              An <strong>organization</strong> is this HRMS workspace. Each <strong>entity</strong>{" "}
+              is a separate tenant with its own people, settings, and administrator. One
+              administrator can manage every entity, or each entity can have its own administrator.
             </p>
           </div>
         </div>

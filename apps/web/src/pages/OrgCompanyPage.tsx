@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
-import { isIndiaCountry } from "../lib/country-options";
 import { notifyOrgDataChanged } from "../lib/org-events";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
@@ -122,9 +121,6 @@ const validateClient = (form: EntityForm, countries: CountryOption[]) => {
   const fields: Record<string, string> = {};
   if (!form.name.trim()) {
     fields.name = "Company name is required.";
-  }
-  if (!form.logoFile && (form.removeLogo || !form.logoUrl)) {
-    fields.logo = "Company logo is required.";
   }
   const check = (prefix: string, value: AddressForm) => {
     const payload = payloadAddress(value, countries);
@@ -374,15 +370,7 @@ export default function OrgCompanyPage({
       return;
     }
     if (!orgForm.legalName.trim()) {
-      showError("Legal name is required.");
-      return;
-    }
-    if (isIndiaCountry(orgForm.country) && !orgForm.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
-      return;
-    }
-    if (!orgForm.logoUrl && !orgForm.logoFile) {
-      showError("Organization logo is required.");
+      showError("Parent entity name is required.");
       return;
     }
     const nextFields = validateClient(
@@ -571,9 +559,7 @@ export default function OrgCompanyPage({
       <div className="god-section-head company-profile-head">
         <div>
           <h2>Organization profile</h2>
-          <p className="hint">
-            Legal name, contact, location, and entity addresses for this organization.
-          </p>
+          <p className="hint">Parent entity name, contact, location, and entity addresses.</p>
         </div>
         {canEdit && readOnly && form ? (
           <Button type="button" onClick={startEdit}>
@@ -659,11 +645,7 @@ export default function OrgCompanyPage({
               readOnly={readOnly}
               onChange={setOrgForm}
               onError={showError}
-              required={
-                isIndiaCountry(orgForm.country)
-                  ? ["cin", "legalName", "logo"]
-                  : ["legalName", "logo"]
-              }
+              required={["legalName"]}
               detailsExtra={
                 <label>
                   Parent company
@@ -745,7 +727,7 @@ export default function OrgCompanyPage({
               </SettingsFold>
             </div>
           </div>
-          <div className="company-edit-actions hero-actions">
+          <div className="form-save-actions">
             {!readOnly ? (
               <>
                 <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
@@ -772,7 +754,7 @@ export default function OrgCompanyPage({
             <h2 id="discard-title">
               You have unsaved changes. Are you sure you want to discard them?
             </h2>
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button
                 variant="ghost"
                 onClick={() => {

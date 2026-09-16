@@ -3,7 +3,6 @@ import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { buildColorScheme } from "../../lib/colors.js";
-import { isIndiaCountry } from "../../lib/country-catalog.js";
 import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
@@ -890,40 +889,18 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
     return;
   }
 
-  const cin = parsed.data.cin === undefined ? existing.cin : parsed.data.cin;
   const legalName =
     parsed.data.legalName === undefined ? existing.legalName : parsed.data.legalName;
-  const country = parsed.data.country === undefined ? existing.country : parsed.data.country;
   if (!legalName?.trim()) {
     res.status(400).json({
       success: false,
       code: "legal_name_required",
       message: parsed.data.onboardingComplete
-        ? "Legal name is required to complete company details."
-        : "Legal name is required.",
+        ? "Parent entity name is required to complete company details."
+        : "Parent entity name is required.",
     });
     return;
   }
-  // CIN is an India corporate identifier — only require it for Indian organizations.
-  if (isIndiaCountry(country) && !cin?.trim()) {
-    res.status(400).json({
-      success: false,
-      code: "cin_required",
-      message: parsed.data.onboardingComplete
-        ? "CIN is required for Indian organizations to complete company details."
-        : "CIN is required for Indian organizations.",
-    });
-    return;
-  }
-  if (parsed.data.onboardingComplete && !existing.logoUrl?.trim()) {
-    res.status(400).json({
-      success: false,
-      code: "logo_required",
-      message: "Organization logo is required to complete company details.",
-    });
-    return;
-  }
-
   const { onboardingComplete, ...profile } = parsed.data;
   const organization = await prisma.organization.update({
     where: { id: req.organizationId },

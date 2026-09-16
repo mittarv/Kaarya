@@ -2,7 +2,9 @@ import type { Organization } from "../../lib/types";
 
 export type OrgRow = Organization & {
   modules: Array<{ moduleId: string; enabled: boolean }>;
-  memberships: Array<{ user: { email: string; firstName: string; lastName: string } }>;
+  memberships: Array<{
+    user: { id?: string; email: string; firstName: string; lastName: string };
+  }>;
   invites: Array<{ email: string }>;
 };
 
@@ -60,8 +62,35 @@ export const orgStatusLabel = (status: string) => {
   return "Active";
 };
 
-export const authLabelForOrg = (org: OrgRow) => {
-  if (org.googleLoginEnabled && org.passwordLoginEnabled) return "Google + password";
-  if (org.googleLoginEnabled) return "Google only";
-  return "Email & password";
+export type EntityAdmin = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+};
+
+export const adminDisplayName = (user: { firstName: string; lastName: string; email: string }) =>
+  `${user.firstName} ${user.lastName}`.trim() || user.email;
+
+export const adminLine = (user: { firstName: string; lastName: string; email: string }) =>
+  `Admin: ${adminDisplayName(user)} · ${user.email}`;
+
+export const uniqueEntityAdmins = (orgs: OrgRow[]): EntityAdmin[] => {
+  const map = new Map<string, EntityAdmin>();
+  for (const org of orgs) {
+    const user = org.memberships?.[0]?.user;
+    if (!user?.email) continue;
+    const id = user.id || user.email;
+    if (!map.has(id)) {
+      map.set(id, {
+        id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) =>
+    adminDisplayName(a).localeCompare(adminDisplayName(b)),
+  );
 };
