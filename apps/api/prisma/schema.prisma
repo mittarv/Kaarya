@@ -256,6 +256,7 @@ model Membership {
   reportsTo         Membership?        @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
   directReports     Membership[]       @relation("ReportsTo")
   headedDepartments Department[]       @relation("DepartmentHead")
+<<<<<<< HEAD
   profile                    EmployeeProfile?
   moduleAccess               MembershipModule[]
   documents                  EmployeeDocument[]
@@ -271,6 +272,15 @@ model Membership {
   approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
   clearanceRunsCompleted     ExitClearanceRun[] @relation("ClearanceCompleter")
   clearanceItemsActed        ExitClearanceItem[] @relation("ClearanceItemActor")
+=======
+  profile           EmployeeProfile?
+  moduleAccess      MembershipModule[]
+  documents         EmployeeDocument[]
+  customFieldValues EmployeeCustomFieldValue[]
+  clearanceRunsCompleted ExitClearanceRun[] @relation("ClearanceCompleter")
+  clearanceItemsActed   ExitClearanceItem[] @relation("ClearanceItemActor")
+  settlementsCompleted  ExitSettlementCase[] @relation("SettlementCompleter")
+>>>>>>> dc0a049 (feat(exit): HRMS-70 exit settlement case recording, amounts, and gating)
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -659,6 +669,7 @@ model EmployeeDocument {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   uploadedBy   User?        @relation("EmployeeDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  settlementCases ExitSettlementCase[]
 
   @@index([organizationId, membershipId])
   @@map("hrms_ce_employee_documents")
@@ -1058,5 +1069,25 @@ model ExitClearanceItem {
   @@index([runId, status])
   @@map("hrms_ce_exit_clearance_items")
 }
+
+model ExitSettlementCase {
+  id                      String    @id @default(uuid())
+  exitCaseId              String    @unique
+  status                  String    @default("open")
+  notes                   String?   @db.Text
+  amountsJson             Json?
+  completedAt             DateTime?
+  completedByMembershipId String?
+  documentId              String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  completedBy Membership?       @relation("SettlementCompleter", fields: [completedByMembershipId], references: [id], onDelete: SetNull)
+  document    EmployeeDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("hrms_ce_exit_settlements")
+}
+
 
 
