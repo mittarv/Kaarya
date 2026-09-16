@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Response } from "express";
+import { actorDisplayName } from "../../lib/audit.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -9,7 +10,12 @@ import {
   serializeLeaveRequest,
   serializeLedgerEntry,
 } from "./serialize-leave.js";
-import { parseAdjustBalance, parseCreateLeaveRequest, parseDecision } from "./leave.validation.js";
+import {
+  parseAdjustBalance,
+  parseCreateLeaveRequest,
+  parseDecision,
+  parseRejectDecision,
+} from "./leave.validation.js";
 
 const router = Router();
 
@@ -183,6 +189,8 @@ router.post(
       organizationId: req.organizationId!,
       requestId: existing.id,
       approverMembershipId: req.membershipId!,
+      approverUserId: req.user!.id,
+      approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
     });
     res.json({ success: true, data: serializeLeaveRequest(row) });
@@ -195,9 +203,14 @@ router.post(
   requireAuth,
   requirePermission("leave.approve"),
   runAsync(async (req, res) => {
-    const decision = parseDecision(req.body);
+    const decision = parseRejectDecision(req.body);
     if (!decision.ok) {
-      res.status(400).json({ success: false, message: decision.message });
+      res.status(400).json({
+        success: false,
+        message: decision.message,
+        fields: "fields" in decision ? decision.fields : undefined,
+        code: "validation_error",
+      });
       return;
     }
     const existing = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
@@ -214,6 +227,8 @@ router.post(
       organizationId: req.organizationId!,
       requestId: existing.id,
       approverMembershipId: req.membershipId!,
+      approverUserId: req.user!.id,
+      approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
     });
     res.json({ success: true, data: serializeLeaveRequest(row) });
@@ -237,10 +252,27 @@ router.post(
       return;
     }
     const granted = new Set(req.permissions ?? []);
-    const canManageOthers = granted.has("leave.edit") || granted.has("leave.approve");
-    if (existing.membershipId !== req.membershipId && !canManageOthers) {
-      res.status(403).json({ success: false, message: "You can only cancel your own requests." });
-      return;
+    if (existing.membershipId !== req.membershipId) {
+      const canEdit = granted.has("leave.edit");
+      if (!canEdit) {
+        if (!granted.has("leave.approve")) {
+          res
+            .status(403)
+            .json({ success: false, message: "You can only cancel your own requests." });
+          return;
+        }
+        const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+        if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+          res.status(403).json({ success: false, message: "Outside your approval scope." });
+          return;
+        }
+      } else {
+        const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+        if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+          res.status(403).json({ success: false, message: "Outside your leave access scope." });
+          return;
+        }
+      }
     }
     const row = await leaveService.cancelRequest({
       organizationId: req.organizationId!,
@@ -267,6 +299,7 @@ router.get(
       res.status(403).json({ success: false, message: "Outside your leave access scope." });
       return;
     }
+    await leaveService.assertActiveMembership(prisma, req.organizationId!, membershipId);
     const rows = await leaveService.listBalances(req.organizationId!, membershipId);
     res.json({
       success: true,
@@ -294,6 +327,7 @@ router.post(
     const result = await leaveService.adjustBalance({
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
       input: parsed.values,
     });
     res.status(201).json({

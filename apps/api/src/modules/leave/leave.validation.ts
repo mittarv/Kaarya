@@ -129,5 +129,23 @@ export const parseDecision = (body: unknown) => {
   };
 };
 
+export const parseRejectDecision = (body: unknown) => {
+  const schema = z.object({
+    decisionNote: z.string().trim().min(1, LEAVE_MESSAGES.rejectNoteRequired).max(500),
+  });
+  const parsed = schema.safeParse(body ?? {});
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: parsed.error.issues[0]?.message ?? LEAVE_MESSAGES.rejectNoteRequired,
+      fields: { decisionNote: LEAVE_MESSAGES.rejectNoteRequired },
+    };
+  }
+  return {
+    ok: true as const,
+    values: { decisionNote: parsed.data.decisionNote.trim() },
+  };
+};
+
 export { computeDayCount, rangesOverlap };
 export type { LeaveDateRange };

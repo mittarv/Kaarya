@@ -89,10 +89,21 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   };
 
   const decide = async (id: string, action: "approve" | "reject") => {
+    let decisionNote: string | null = null;
+    if (action === "reject") {
+      const reason = window.prompt("Reason for rejection (required):");
+      if (reason === null) return;
+      const trimmed = reason.trim();
+      if (!trimmed) {
+        showError("A reason is required when rejecting leave.");
+        return;
+      }
+      decisionNote = trimmed;
+    }
     try {
       await api(`/api/org/leave/requests/${id}/${action}`, {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify(decisionNote ? { decisionNote } : {}),
       });
       showSuccess(action === "approve" ? "Leave approved." : "Leave rejected.");
       await load();
@@ -255,6 +266,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                   <th>Dates</th>
                   <th>Days</th>
                   <th>Status</th>
+                  <th>Decision</th>
                   <th />
                 </tr>
               </thead>
@@ -270,6 +282,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                     <td>
                       <span className="status-pill">{row.status}</span>
                     </td>
+                    <td className="muted">{row.decisionNote ?? "—"}</td>
                     <td>
                       {row.status === "pending" || row.status === "approved" ? (
                         <button

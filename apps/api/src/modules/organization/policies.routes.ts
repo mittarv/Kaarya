@@ -4,6 +4,7 @@ import { normalizeNameKey } from "../../lib/names.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
+import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
 
 const router = Router();
 const readPolicies = [requireAuth, requireAnyPermission("leave.view", "attendance.view")] as const;
@@ -125,6 +126,16 @@ const serializeShiftType = (row: {
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
+const carryForwardExceedsAllowance = (input: {
+  annualAllowance: number;
+  carryForward: boolean;
+  maxCarryForward: number | null | undefined;
+}) =>
+  input.carryForward &&
+  input.maxCarryForward !== null &&
+  input.maxCarryForward !== undefined &&
+  input.maxCarryForward > input.annualAllowance;
+
 router.get("/leave-types", ...readPolicies, async (req: AuthedRequest, res) => {
   const rows = await prisma.leaveType.findMany({
     where: { organizationId: req.organizationId },
@@ -139,6 +150,16 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
     res
       .status(400)
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+  if (
+    carryForwardExceedsAllowance({
+      annualAllowance: parsed.data.annualAllowance,
+      carryForward: parsed.data.carryForward,
+      maxCarryForward: parsed.data.maxCarryForward,
+    })
+  ) {
+    res.status(400).json({ success: false, message: LEAVE_MESSAGES.carryForwardExceedsAllowance });
     return;
   }
   const nameKey = normalizeNameKey(parsed.data.name);
@@ -187,6 +208,22 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Leave type not found." });
+    return;
+  }
+  const nextAnnualAllowance = parsed.data.annualAllowance ?? existing.annualAllowance;
+  const nextCarryForward = parsed.data.carryForward ?? existing.carryForward;
+  const nextMaxCarryForward =
+    parsed.data.maxCarryForward !== undefined
+      ? parsed.data.maxCarryForward
+      : existing.maxCarryForward;
+  if (
+    carryForwardExceedsAllowance({
+      annualAllowance: nextAnnualAllowance,
+      carryForward: nextCarryForward,
+      maxCarryForward: nextMaxCarryForward,
+    })
+  ) {
+    res.status(400).json({ success: false, message: LEAVE_MESSAGES.carryForwardExceedsAllowance });
     return;
   }
   const isReferenced = existing._count.leaveRequests > 0 || existing._count.balanceLedgerRows > 0;

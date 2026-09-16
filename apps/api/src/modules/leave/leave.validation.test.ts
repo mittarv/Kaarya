@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeDayCount, rangesOverlap } from "./leave-units.js";
-import { parseCreateLeaveRequest } from "./leave.validation.js";
+import { parseCreateLeaveRequest, parseRejectDecision } from "./leave.validation.js";
 
 describe("computeDayCount", () => {
   it("counts full multi-day ranges inclusively", () => {
@@ -111,5 +111,20 @@ describe("parseCreateLeaveRequest", () => {
       endDate: "2026-09-01",
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("parseRejectDecision", () => {
+  it("requires a non-empty decision note", () => {
+    expect(parseRejectDecision({}).ok).toBe(false);
+    expect(parseRejectDecision({ decisionNote: "   " }).ok).toBe(false);
+  });
+
+  it("accepts a trimmed reason", () => {
+    const result = parseRejectDecision({ decisionNote: "  Team coverage  " });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.values.decisionNote).toBe("Team coverage");
+    }
   });
 });

@@ -1,6 +1,7 @@
 export const LEAVE_SOURCE_LEAVE_REQUEST = "leave_request";
 export const LEAVE_SOURCE_ADJUSTMENT = "leave_adjustment";
 export const LEAVE_SOURCE_OPENING = "leave_type_opening";
+export const LEAVE_SOURCE_CARRY_FORWARD = "leave_carry_forward";
 
 export const LEAVE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
@@ -21,6 +22,8 @@ export const LEAVE_MESSAGES = {
   notCancellable: "This request cannot be cancelled.",
   amountRequired: "Adjustment amount is required.",
   noteRequired: "A note is required for balance adjustments.",
+  rejectNoteRequired: "A reason is required when rejecting leave.",
+  carryForwardExceedsAllowance: "Max carry forward cannot exceed the annual allowance.",
 } as const;
 
 export const HALF_DAY_VALUES = ["am", "pm"] as const;
