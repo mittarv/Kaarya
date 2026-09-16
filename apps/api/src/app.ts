@@ -28,6 +28,7 @@ import holidayCalendarRouter from "./modules/instance/holiday-calendar/holiday-c
 import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import leaveRouter from "./modules/leave/leave.routes.js";
 import orgHolidayCalendarsRouter from "./modules/organization/org-holiday-calendars.routes.js";
+import { exitRouter } from "./modules/exit/exit.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 
@@ -78,6 +79,7 @@ export function createApp(): Express {
   app.use("/api/org/leave", leaveRouter);
   app.use("/api/org/holiday-calendars", orgHolidayCalendarsRouter);
   app.use("/api/org/employee-types", employeeTypeRouter);
+  app.use("/api/org/exit", exitRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
   app.use("/api/org", workspaceRouter);

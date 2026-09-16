@@ -1,0 +1,133 @@
+import { Router, type NextFunction, type Response } from "express";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { prisma } from "../../lib/prisma.js";
+import { requireAnyPermission, requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  calculateNoticePreview,
+  getOrSeedNoticePolicy,
+  updateNoticePolicy,
+} from "./notice-policy.service.js";
+import { parseUpdateNoticePolicy } from "./notice-policy.validation.js";
+import { serializeNoticePolicy, serializeNoticePreview } from "./serialize-notice-policy.js";
+
+export const exitRouter = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
+
+/**
+ * GET /api/org/exit/notice-policy
+ * Get entity-level notice period policy.
+ */
+exitRouter.get(
+  "/notice-policy",
+  requireAuth,
+  runAsync(async (req, res) => {
+    const policy = await getOrSeedNoticePolicy(req.organizationId!);
+    res.json({ success: true, data: serializeNoticePolicy(policy) });
+  }),
+);
+
+/**
+ * PUT /api/org/exit/notice-policy
+ * Update notice period policy (default notice days and rules by employee type).
+ */
+exitRouter.put(
+  "/notice-policy",
+  requireAuth,
+  requireAnyPermission("exit.configure_fields", "policies.configure"),
+  runAsync(async (req, res) => {
+    const parsed = parseUpdateNoticePolicy(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const previous = await getOrSeedNoticePolicy(req.organizationId!);
+    const updated = await updateNoticePolicy(req.organizationId!, parsed.data);
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user?.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "exit_notice_policy",
+      entityId: updated.id,
+      module: "operations",
+      feature: "exit_management",
+      description: `Updated notice period policy (default: ${updated.defaultNoticeDays} days)`,
+      previousValues: {
+        defaultNoticeDays: previous.defaultNoticeDays,
+        rules: previous.rulesJson,
+      },
+      updatedValues: {
+        defaultNoticeDays: updated.defaultNoticeDays,
+        rules: updated.rulesJson,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: "Notice period policy updated.",
+      data: serializeNoticePolicy(updated),
+    });
+  }),
+);
+
+/**
+ * GET /api/org/exit/notice-preview
+ * Compute preview notice calculation for caller or specified employee.
+ */
+exitRouter.get(
+  "/notice-preview",
+  requireAuth,
+  runAsync(async (req, res) => {
+    const callerMembershipId = req.membershipId!;
+    const requestedMembershipId =
+      typeof req.query.membershipId === "string" && req.query.membershipId.trim()
+        ? req.query.membershipId.trim()
+        : null;
+
+    let targetMembershipId = callerMembershipId;
+    if (requestedMembershipId && requestedMembershipId !== callerMembershipId) {
+      // Must have permission to view other employee's notice preview
+      const permissions = req.permissions || [];
+      const canViewOthers =
+        permissions.includes("exit.view") ||
+        permissions.includes("exit.create_offboarding") ||
+        permissions.includes("people.read");
+      if (!canViewOthers) {
+        res.status(403).json({
+          success: false,
+          message: "You cannot preview notice for another employee.",
+        });
+        return;
+      }
+      targetMembershipId = requestedMembershipId;
+    }
+
+    const proposedLWD =
+      typeof req.query.proposedLastWorkingDay === "string" &&
+      req.query.proposedLastWorkingDay.trim()
+        ? req.query.proposedLastWorkingDay.trim()
+        : null;
+
+    try {
+      const preview = await calculateNoticePreview(
+        req.organizationId!,
+        targetMembershipId,
+        proposedLWD,
+      );
+      res.json({ success: true, data: serializeNoticePreview(preview) });
+    } catch (err) {
+      res.status(404).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not compute notice preview.",
+      });
+    }
+  }),
+);
