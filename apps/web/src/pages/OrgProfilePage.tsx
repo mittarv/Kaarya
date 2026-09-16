@@ -912,7 +912,6 @@ export default function OrgProfilePage({
               </div>
             </div>
           )}
-          {sectionFooterActions("personal", canEditPersonal)}
         </SettingsFold>
       </form>
 
@@ -1014,7 +1013,6 @@ export default function OrgProfilePage({
               />
             </div>
           )}
-          {sectionFooterActions("identity", canEditIdentity)}
         </SettingsFold>
       </form>
 
@@ -1160,7 +1158,6 @@ export default function OrgProfilePage({
               />
             </div>
           )}
-          {sectionFooterActions("bank", canEditBank)}
         </SettingsFold>
       </form>
 
@@ -1307,7 +1304,6 @@ export default function OrgProfilePage({
               </ReadField>
             </div>
           )}
-          {sectionFooterActions("statutory", canEditStatutory)}
         </SettingsFold>
       </form>
 
