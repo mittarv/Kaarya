@@ -5461,7 +5461,8 @@ form .hero-actions,
   justify-content: space-between;
 }
 
-.struct-toolbar-actions {
+.struct-toolbar-actions,
+.structure-toolbar-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6142,15 +6143,6 @@ form .hero-actions,
 .policies-skeleton {
   display: grid;
   gap: 0;
-}
-
-.policies-skeleton-caption {
-  margin: 0.85rem 0.5rem 0.35rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .policies-skeleton-row {
@@ -7009,6 +7001,10 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   line-height: 1.45;
 }
 
+.structure-callout .structure-icon-btn {
+  margin-left: auto;
+}
+
 .structure-callout svg {
   flex-shrink: 0;
   margin-top: 0.1rem;
@@ -7030,7 +7026,8 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   gap: 0.5rem;
 }
 
-.structure-toolbar .struct-toolbar-actions {
+.structure-toolbar .struct-toolbar-actions,
+.structure-toolbar .structure-toolbar-actions {
   margin-left: 0;
 }
 
@@ -7352,13 +7349,79 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   font-size: 0.875rem;
 }
 
-.structure-skeleton-caption {
-  margin: 0;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.structure-groups {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.structure-accordion {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.structure-accordion-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  background: color-mix(in srgb, var(--muted) 8%, var(--surface));
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+}
+
+.structure-accordion-head strong {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.structure-accordion-head svg {
   color: var(--muted);
+  flex-shrink: 0;
+}
+
+.structure-accordion-head[aria-expanded="true"] svg {
+  color: var(--text);
+}
+
+.structure-accordion-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem 1rem;
+}
+
+.structure-child-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.structure-child-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.15rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.structure-child-list li:last-child {
+  border-bottom: 0;
+}
+
+.structure-skeleton {
+  display: grid;
+  gap: 0;
 }
 
 .structure-skeleton-row {

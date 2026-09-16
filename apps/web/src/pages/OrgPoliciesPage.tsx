@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Ban,
   BriefcaseBusiness,
   CalendarClock,
   CalendarDays,
   CalendarOff,
+  CircleCheck,
   ClipboardList,
   Clock3,
-  PauseCircle,
   Pencil,
-  PlayCircle,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -96,6 +96,9 @@ const configuredLabel = (count: number) => `${count} configured`;
 
 const allowanceLabel = (row: LeaveType) =>
   row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
+
+const carryForwardLabel = (row: LeaveType) =>
+  row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No";
 
 export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -343,8 +346,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           <h1>Attendance &amp; leave policies</h1>
           <p>
             Leave types and shift types used when people request time off and record attendance.
-            Holiday calendars are created in organization Calendar settings and attached to this
-            entity.
+            Holiday calendars are attached to this entity from superadmin → Entities → Manage.
           </p>
         </div>
       </header>
@@ -383,7 +385,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             ) : null}
           </div>
           {loading ? (
-            <PoliciesSkeleton columns={canEdit ? 7 : 6} />
+            <PoliciesSkeleton columns={canEdit ? 7 : 6} label="Loading leave types" />
           ) : leaveTypes.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
@@ -412,9 +414,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                         </span>
                       </td>
                       <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
-                      <td className="is-numeric is-muted-cell">
-                        {row.carryForward ? "Yes" : "No"}
-                      </td>
+                      <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
                       <td>
                         <StatusPill active={row.status === "active"} />
                       </td>
@@ -436,9 +436,9 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                               onClick={() => void toggleLeaveStatus(row)}
                             >
                               {row.status === "active" ? (
-                                <PauseCircle size={16} strokeWidth={2} />
+                                <Ban size={16} strokeWidth={2} />
                               ) : (
-                                <PlayCircle size={16} strokeWidth={2} />
+                                <CircleCheck size={16} strokeWidth={2} />
                               )}
                             </IconAction>
                             <IconAction
@@ -486,7 +486,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             Read-only here. Attach calendars from superadmin → Entities → Manage.
           </p>
           {loading ? (
-            <PoliciesSkeleton columns={5} />
+            <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : holidayCalendars.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
@@ -541,7 +541,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             ) : null}
           </div>
           {loading ? (
-            <PoliciesSkeleton columns={canEditShifts ? 7 : 6} />
+            <PoliciesSkeleton columns={canEditShifts ? 7 : 6} label="Loading shift types" />
           ) : shifts.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
@@ -590,9 +590,9 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                               onClick={() => void toggleShiftStatus(row)}
                             >
                               {row.status === "active" ? (
-                                <PauseCircle size={16} strokeWidth={2} />
+                                <Ban size={16} strokeWidth={2} />
                               ) : (
-                                <PlayCircle size={16} strokeWidth={2} />
+                                <CircleCheck size={16} strokeWidth={2} />
                               )}
                             </IconAction>
                           </div>
@@ -913,10 +913,10 @@ function IconAction({
   );
 }
 
-function PoliciesSkeleton({ columns }: { columns: number }) {
+function PoliciesSkeleton({ columns, label }: { columns: number; label: string }) {
   return (
-    <div className="policies-skeleton" aria-hidden>
-      <p className="policies-skeleton-caption">Loading state</p>
+    <div className="policies-skeleton" role="status" aria-live="polite">
+      <p className="sr-only">{label}</p>
       {[0, 1, 2].map((row) => (
         <div key={row} className="policies-skeleton-row">
           {[0, 1, 2, 3].slice(0, Math.min(columns, 4)).map((col) => (

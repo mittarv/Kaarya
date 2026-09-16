@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { lastUpdatedLabel } from "../lib/relative-updated";
 import type { EmployeeType } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -32,29 +33,6 @@ const emptyForm: EmployeeTypeForm = {
   code: "",
   description: "",
   isDefault: false,
-};
-
-const relativeUpdated = (value?: number) => {
-  if (!value) {
-    return "just now";
-  }
-  const delta = Date.now() - value;
-  if (delta < 60_000) {
-    return "just now";
-  }
-  if (delta < 3_600_000) {
-    const mins = Math.max(1, Math.round(delta / 60_000));
-    return `${mins} min ago`;
-  }
-  if (delta < 86_400_000) {
-    const hours = Math.max(1, Math.round(delta / 3_600_000));
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  }
-  return new Date(value).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 };
 
 export default function OrgEmployeeTypesPage({
@@ -228,14 +206,14 @@ export default function OrgEmployeeTypesPage({
 
       {types ? (
         <p className="structure-meta">
-          {total} employee type{total === 1 ? "" : "s"} · Last updated{" "}
-          {relativeUpdated(lastUpdated)}
+          {total} employee type{total === 1 ? "" : "s"}
+          {lastUpdatedLabel(lastUpdated)}
         </p>
       ) : null}
 
       {types === null ? (
-        <div className="structure-skeleton" aria-hidden>
-          <p className="structure-skeleton-caption">Loading state</p>
+        <div className="structure-skeleton" role="status" aria-live="polite">
+          <p className="sr-only">Loading employee types</p>
           {[0, 1, 2, 3, 4, 5].map((row) => (
             <div key={row} className="structure-skeleton-row">
               <span className="structure-skeleton-bar" style={{ width: "7rem" }} />
