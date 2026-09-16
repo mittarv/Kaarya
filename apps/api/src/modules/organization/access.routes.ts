@@ -18,6 +18,7 @@ import { prisma } from "../../lib/prisma.js";
 import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
+import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import {
   accessSnapshot,
   serializeAccessConfig,
@@ -33,6 +34,7 @@ const notFound = (res: { status: (code: number) => { json: (body: unknown) => vo
 };
 
 const enabledProductModuleIds = async (organizationId: string) => {
+  await ensureOrgModules(prisma, organizationId);
   const rows = await prisma.organizationModule.findMany({
     where: { organizationId, enabled: true },
     select: { moduleId: true },

@@ -65,6 +65,7 @@ const SHORT_NAMES: Record<string, string> = {
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  salary_structure: "Salary Structure",
   company_profile: "Company",
   audit_trail: "Audit",
   org_settings: "Settings",
@@ -72,6 +73,7 @@ const SHORT_NAMES: Record<string, string> = {
   my_space: "My Space",
   my_space_home: "My Space",
   my_profile: "Profile",
+  my_compensation: "Compensation",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -89,6 +91,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   knowledge_base: BookOpen,
   team_attendance: Clock3,
   payroll_admin: Wallet,
+  salary_structure: Wallet,
+  my_compensation: Wallet,
 };
 
 const ADMIN_IDS = new Set([
@@ -112,6 +116,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("leave")) return CalendarDays;
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
+  if (to.includes("compensation")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
   return LayoutDashboard;
 };
@@ -130,8 +135,10 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
     id === "my_space" ||
     id === "my_space_home" ||
     id === "my_profile" ||
+    id === "my_compensation" ||
     to === orgBase ||
-    to.startsWith(profilePrefix)
+    to.startsWith(profilePrefix) ||
+    to.includes("/compensation")
   ) {
     return "space";
   }
