@@ -184,7 +184,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                     <div className="landing-skel landing-skel-card is-tall" />
                     <div className="landing-browser-split">
                       <div className="landing-skel landing-skel-card" />
-                      <div className="landing-skel landing-skel-card" />   
+                      <div className="landing-skel landing-skel-card" />
                     </div>
                   </div>
                   <div className="landing-browser-side">
