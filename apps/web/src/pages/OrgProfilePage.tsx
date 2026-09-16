@@ -433,10 +433,7 @@ export default function OrgProfilePage({
     section: "personal" | "identity" | "bank" | "statutory",
     canEdit: boolean,
   ) => {
-    if (!canEdit) return null;
-    if (editingSection === section) {
-      return null;
-    }
+    if (!canEdit || editingSection === section) return null;
     return (
       <Button
         type="button"
@@ -450,10 +447,11 @@ export default function OrgProfilePage({
     );
   };
 
-  const sectionFooterActions = (section: "personal" | "identity" | "bank" | "statutory") => {
-    if (editingSection !== section) {
-      return null;
-    }
+  const sectionFooterActions = (
+    section: "personal" | "identity" | "bank" | "statutory",
+    canEdit: boolean,
+  ) => {
+    if (!canEdit || editingSection !== section) return null;
     return (
       <div className="profile-form-footer-actions">
         <Button
@@ -839,7 +837,7 @@ export default function OrgProfilePage({
                   </label>
                 </div>
               </div>
-              {sectionFooterActions("personal")}
+              {sectionFooterActions("personal", canEditPersonal)}
             </div>
           ) : (
             <div className="profile-read-grid">
@@ -980,7 +978,7 @@ export default function OrgProfilePage({
                   VERIFICATION_STATUS_OPTIONS,
                 )}
               />
-              {sectionFooterActions("identity")}
+              {sectionFooterActions("identity", canEditIdentity)}
             </div>
           ) : (
             <div className="profile-read-grid">
@@ -1114,7 +1112,7 @@ export default function OrgProfilePage({
                   VERIFICATION_STATUS_OPTIONS,
                 )}
               />
-              {sectionFooterActions("bank")}
+              {sectionFooterActions("bank", canEditBank)}
             </div>
           ) : (
             <div className="profile-read-grid">
@@ -1270,7 +1268,7 @@ export default function OrgProfilePage({
                   )}
                 </SensitiveField>
               </div>
-              {sectionFooterActions("statutory")}
+              {sectionFooterActions("statutory", canEditStatutory)}
             </div>
           ) : (
             <div className="profile-read-grid">
