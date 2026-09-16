@@ -219,6 +219,7 @@ model Organization {
   payrollPeriodLocks             PayrollPeriodLock[]
   compOffCredits                 CompOffCredit[]
   holidayCalendars               OrganizationHolidayCalendar[]
+  exitNoticePolicy               ExitNoticePolicy?
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -998,3 +999,19 @@ model EmployeeType {
   @@index([organizationId])
   @@map("hrms_ce_employee_types")
 }
+
+model ExitNoticePolicy {
+  id                String   @id @default(uuid())
+  organizationId    String   @unique
+  defaultNoticeDays Int      @default(30)
+  rulesJson         Json?
+  status            String   @default("active")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@map("hrms_ce_exit_notice_policies")
+}
+
