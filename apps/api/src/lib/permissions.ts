@@ -53,6 +53,12 @@ const hrPermissions: Permission[] = [
   "audit.view",
   "audit.export",
   "sensitivity.manage",
+  "exit.view",
+  "exit.create_offboarding",
+  "exit.acknowledge",
+  "exit.manage_pipeline",
+  "exit.waive_clearance",
+  "exit.configure_fields",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
@@ -96,6 +102,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "leave.approve",
       "attendance.view",
       "attendance.approve",
+      "exit.view",
     ],
     scopes: {
       "leave.view": "TEAM",
@@ -103,6 +110,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "leave.approve": "TEAM",
       "attendance.view": "TEAM",
       "attendance.approve": "TEAM",
+      "exit.view": "TEAM",
     },
   },
   {
