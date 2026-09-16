@@ -45,6 +45,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
+  const canAssignCenters = permissions.includes("cost_revenue.assign");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
@@ -145,6 +146,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           departmentId: form.departmentId || null,
           designationId: isAdmin ? undefined : form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
+          ...(canAssignCenters
+            ? {
+                costCenterId: form.costCenterId || null,
+                revenueCenterId: form.revenueCenterId || null,
+              }
+            : {}),
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
@@ -540,6 +547,42 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   />
                 </label>
               </div>
+              {canAssignCenters ? (
+                <div className="grid-2">
+                  <label>
+                    Cost center
+                    <Select
+                      value={form.costCenterId}
+                      onChange={(next) => set("costCenterId", next)}
+                      disabled={locked}
+                      placeholder="Not assigned"
+                      options={[
+                        { value: "", label: "Not assigned" },
+                        ...(options?.costCenters || []).map((row) => ({
+                          value: row.id,
+                          label: `${row.name} (${row.code})`,
+                        })),
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    Revenue center
+                    <Select
+                      value={form.revenueCenterId}
+                      onChange={(next) => set("revenueCenterId", next)}
+                      disabled={locked}
+                      placeholder="Not assigned"
+                      options={[
+                        { value: "", label: "Not assigned" },
+                        ...(options?.revenueCenters || []).map((row) => ({
+                          value: row.id,
+                          label: `${row.name} (${row.code})`,
+                        })),
+                      ]}
+                    />
+                  </label>
+                </div>
+              ) : null}
               <div className="grid-2">
                 <label>
                   Reports to
@@ -1234,6 +1277,8 @@ function formFrom(person: PersonRecord): Record<string, string> {
     departmentId: blank(person.departmentId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
+    costCenterId: blank(person.costCenterId),
+    revenueCenterId: blank(person.revenueCenterId),
     reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",

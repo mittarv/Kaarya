@@ -309,6 +309,10 @@ export type PersonRecord = {
   company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
+  costCenterId?: string | null;
+  revenueCenterId?: string | null;
+  costCenter?: { id: string; name: string; code: string; status: string } | null;
+  revenueCenter?: { id: string; name: string; code: string; status: string } | null;
   employmentType: string | null;
   employmentStatus: string;
   joinedOn: string | null;
@@ -367,6 +371,33 @@ export type ManagerOption = {
   employeeNumber: string | null;
   name: string;
   email: string;
+};
+
+export type CostCenter = {
+  id: string;
+  name: string;
+  code: string;
+  budgetAmount: number | null;
+  status: string;
+  ownerMembershipId: string | null;
+  owner?: { membershipId: string; name: string; email: string } | null;
+  assignedEmployees?: number;
+};
+
+export type RevenueCenter = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  ownerMembershipId: string | null;
+  owner?: { membershipId: string; name: string; email: string } | null;
+  assignedEmployees?: number;
+};
+
+export type FinancialCenterOption = {
+  id: string;
+  name: string;
+  code: string;
 };
 
 export type EmployeeDocument = {
@@ -452,6 +483,8 @@ export type PeopleOptions = {
   employeeTypes?: EmployeeType[];
   companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
+  costCenters?: FinancialCenterOption[];
+  revenueCenters?: FinancialCenterOption[];
 };
 
 export type DepartmentHead = {

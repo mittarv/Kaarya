@@ -143,6 +143,8 @@ model Organization {
   leaveTypes             LeaveType[]
   shiftTypes             ShiftType[]
   employeeTypes          EmployeeType[]
+  costCenters            CostCenter[]
+  revenueCenters         RevenueCenter[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -211,6 +213,10 @@ model Membership {
   moduleAccess      MembershipModule[]
   documents         EmployeeDocument[]
   customFieldValues EmployeeCustomFieldValue[]
+  costCenterAssignments   MembershipCostCenterAssignment[]
+  revenueCenterAssignments MembershipRevenueCenterAssignment[]
+  ownedCostCenters        CostCenter[] @relation("CostCenterOwner")
+  ownedRevenueCenters     RevenueCenter[] @relation("RevenueCenterOwner")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -402,6 +408,95 @@ model SalaryGrade {
   @@index([organizationId])
   @@index([organizationId, status, sortOrder])
   @@map("hrms_ce_salary_grades")
+}
+
+model CostCenter {
+  id                  String   @id @default(uuid())
+  organizationId      String
+  name                String
+  nameKey             String
+  code                String
+  codeKey             String
+  ownerMembershipId   String?
+  budgetAmount        Int?
+  status              String   @default("active")
+  createdByUserId     String?
+  updatedByUserId     String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner        Membership?  @relation("CostCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
+  assignments  MembershipCostCenterAssignment[]
+
+  @@unique([organizationId, nameKey])
+  @@unique([organizationId, codeKey])
+  @@index([organizationId, status])
+  @@map("hrms_ce_cost_centers")
+}
+
+model RevenueCenter {
+  id                String   @id @default(uuid())
+  organizationId    String
+  name              String
+  nameKey           String
+  code              String
+  codeKey           String
+  ownerMembershipId String?
+  status            String   @default("active")
+  createdByUserId   String?
+  updatedByUserId   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner        Membership?  @relation("RevenueCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
+  assignments  MembershipRevenueCenterAssignment[]
+
+  @@unique([organizationId, nameKey])
+  @@unique([organizationId, codeKey])
+  @@index([organizationId, status])
+  @@map("hrms_ce_revenue_centers")
+}
+
+model MembershipCostCenterAssignment {
+  id              String    @id @default(uuid())
+  organizationId  String
+  membershipId    String
+  costCenterId    String
+  effectiveFrom   DateTime  @db.Date
+  effectiveTo     DateTime? @db.Date
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  costCenter CostCenter @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, costCenterId], map: "mcc_assign_org_center")
+  @@index([membershipId, effectiveFrom], map: "mcc_assign_member_from")
+  @@index([membershipId, effectiveTo], map: "mcc_assign_member_to")
+  @@map("hrms_ce_membership_cost_center_assignments")
+}
+
+model MembershipRevenueCenterAssignment {
+  id                String    @id @default(uuid())
+  organizationId    String
+  membershipId      String
+  revenueCenterId   String
+  effectiveFrom     DateTime  @db.Date
+  effectiveTo       DateTime? @db.Date
+  createdByUserId   String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  membership    Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  revenueCenter RevenueCenter @relation(fields: [revenueCenterId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, revenueCenterId], map: "mrc_assign_org_center")
+  @@index([membershipId, effectiveFrom], map: "mrc_assign_member_from")
+  @@index([membershipId, effectiveTo], map: "mrc_assign_member_to")
+  @@map("hrms_ce_membership_revenue_center_assignments")
 }
 
 model Designation {

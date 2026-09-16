@@ -42,6 +42,8 @@ const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
+const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
+const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
 
 const KNOWN_SECTIONS = new Set([
   "home",
@@ -362,13 +364,24 @@ export default function OrgHomePage() {
 }
 
 function StructureTab({ permissions }: { permissions: string[] }) {
-  const [pane, setPane] = useState<"departments" | "titles" | "levels" | "employeeTypes">(
-    "departments",
-  );
+  const [pane, setPane] = useState<
+    "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters"
+  >("departments");
 
-  const switchPane = (next: "departments" | "titles" | "levels" | "employeeTypes") => {
+  const switchPane = (
+    next: "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters",
+  ) => {
     setPane(next);
   };
+
+  const showCostCenters =
+    permissions.includes("cost_center.view") ||
+    permissions.includes("cost_center.manage") ||
+    permissions.includes("structure.view");
+  const showRevenueCenters =
+    permissions.includes("revenue_center.view") ||
+    permissions.includes("revenue_center.manage") ||
+    permissions.includes("structure.view");
 
   return (
     <div className="org-stack org-stack-compact">
@@ -416,6 +429,28 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         >
           Employee types
         </button>
+        {showCostCenters ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === "costCenters"}
+            className={`policy-tab${pane === "costCenters" ? " is-active" : ""}`}
+            onClick={() => switchPane("costCenters")}
+          >
+            Cost centers
+          </button>
+        ) : null}
+        {showRevenueCenters ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === "revenueCenters"}
+            className={`policy-tab${pane === "revenueCenters" ? " is-active" : ""}`}
+            onClick={() => switchPane("revenueCenters")}
+          >
+            Revenue centers
+          </button>
+        ) : null}
       </div>
 
       <section className="card card-compact">
@@ -435,6 +470,12 @@ function StructureTab({ permissions }: { permissions: string[] }) {
           ) : null}
           {pane === "employeeTypes" ? (
             <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+          {pane === "costCenters" ? (
+            <OrgCostCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+          ) : null}
+          {pane === "revenueCenters" ? (
+            <OrgRevenueCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
           ) : null}
         </Suspense>
       </section>

@@ -28,6 +28,11 @@ import {
   DEACTIVATED_EMPLOYMENT_STATUS,
   loadOffboardCheck,
 } from "../../lib/employee-offboard.js";
+import {
+  applyCostCenterAssignment,
+  applyRevenueCenterAssignment,
+  loadCurrentCenterAssignments,
+} from "../../lib/center-assignments.js";
 import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
 import {
   DOCUMENT_VERIFICATION_STATUSES,
@@ -103,6 +108,9 @@ const updateSchema = z.object({
   departmentId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
+  costCenterId: z.string().optional().nullable(),
+  revenueCenterId: z.string().optional().nullable(),
+  centerEffectiveFrom: dateOnly,
   reportsToMembershipId: z.string().optional().nullable(),
   employmentType: optionalText,
   employmentStatus: z.enum(["active", "on_leave", "exited"]).optional(),
@@ -437,48 +445,66 @@ employeesRouter.get(
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
     await ensureDefaultEmployeeTypes(req.organizationId!);
-    const [departments, designations, salaryGrades, employeeTypes, managers, companies] =
-      await Promise.all([
-        prisma.department.findMany({
-          where: { organizationId: req.organizationId, status: "active" },
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            description: true,
-          },
-          orderBy: { name: "asc" },
-        }),
-        prisma.designation.findMany({
-          where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
-          select: {
-            id: true,
-            name: true,
-            departmentId: true,
-            description: true,
-            department: { select: { id: true, name: true } },
-          },
-          orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-        }),
-        prisma.salaryGrade.findMany({
-          where: { organizationId: req.organizationId, status: "active" },
-          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        }),
-        prisma.employeeType.findMany({
-          where: { organizationId: req.organizationId },
-          orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-        }),
-        prisma.membership.findMany({
-          where: { organizationId: req.organizationId, employmentStatus: "active" },
-          include: { user: true },
-          orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
-        }),
-        prisma.company.findMany({
-          where: { organizationId: req.organizationId, status: "ACTIVE" },
-          select: { id: true, name: true },
-          orderBy: { name: "asc" },
-        }),
-      ]);
+    const [
+      departments,
+      designations,
+      salaryGrades,
+      employeeTypes,
+      managers,
+      companies,
+      costCenters,
+      revenueCenters,
+    ] = await Promise.all([
+      prisma.department.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          description: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.designation.findMany({
+        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
+        select: {
+          id: true,
+          name: true,
+          departmentId: true,
+          description: true,
+          department: { select: { id: true, name: true } },
+        },
+        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+      }),
+      prisma.salaryGrade.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.employeeType.findMany({
+        where: { organizationId: req.organizationId },
+        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
+      }),
+      prisma.membership.findMany({
+        where: { organizationId: req.organizationId, employmentStatus: "active" },
+        include: { user: true },
+        orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+      }),
+      prisma.company.findMany({
+        where: { organizationId: req.organizationId, status: "ACTIVE" },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.costCenter.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true, code: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.revenueCenter.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true, code: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
     res.json({
       success: true,
       data: {
@@ -487,6 +513,8 @@ employeesRouter.get(
         salaryGrades,
         employeeTypes,
         companies,
+        costCenters,
+        revenueCenters,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,
@@ -1264,10 +1292,12 @@ employeesRouter.get(
       loadCustomFieldValues(membership.id),
     ]);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const centers = await loadCurrentCenterAssignments(membership.id);
     res.json({
       success: true,
       data: {
         ...serializeMember(membership, modules, departmentTools, { policies }, customFields),
+        ...centers,
         canRevealSensitive,
       },
     });
@@ -1359,6 +1389,17 @@ employeesRouter.patch(
       res.status(400).json({ success: false, message: "An employee cannot report to themselves." });
       return;
     }
+
+    const wantsCenterChange =
+      parsed.data.costCenterId !== undefined || parsed.data.revenueCenterId !== undefined;
+    if (wantsCenterChange && !(req.permissions || []).includes("cost_revenue.assign")) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to assign cost or revenue centers.",
+      });
+      return;
+    }
+
     if (nextReportsToMembershipId) {
       const manager = await prisma.membership.findFirst({
         where: { id: nextReportsToMembershipId, organizationId: req.organizationId },
@@ -1490,6 +1531,24 @@ employeesRouter.patch(
           where: { id: membership.id },
           data: { profileComplete },
         });
+        if (parsed.data.costCenterId !== undefined) {
+          await applyCostCenterAssignment(tx, {
+            organizationId: req.organizationId!,
+            membershipId: membership.id,
+            costCenterId: parsed.data.costCenterId,
+            actorUserId: req.user!.id,
+            effectiveFrom: parsed.data.centerEffectiveFrom,
+          });
+        }
+        if (parsed.data.revenueCenterId !== undefined) {
+          await applyRevenueCenterAssignment(tx, {
+            organizationId: req.organizationId!,
+            membershipId: membership.id,
+            revenueCenterId: parsed.data.revenueCenterId,
+            actorUserId: req.user!.id,
+            effectiveFrom: parsed.data.centerEffectiveFrom,
+          });
+        }
         const after = {
           roleSlug: nextRole,
           employeeNumber,
@@ -1527,11 +1586,12 @@ employeesRouter.patch(
     } catch (error) {
       const duplicate =
         typeof error === "object" && error && "code" in error && error.code === "P2002";
+      const centerMessage = error instanceof Error ? error.message : null;
       res.status(duplicate ? 409 : 400).json({
         success: false,
         message: duplicate
           ? "That employee ID is already in use."
-          : "Could not save employee details.",
+          : centerMessage || "Could not save employee details.",
       });
       return;
     }
@@ -1546,10 +1606,14 @@ employeesRouter.patch(
       loadFieldPolicies(req.organizationId!),
       loadCustomFieldValues(refreshed.id),
     ]);
+    const centers = await loadCurrentCenterAssignments(refreshed.id);
     res.json({
       success: true,
       message: "Employee saved.",
-      data: serializeMember(refreshed, modules, departmentTools, { policies }, customFields),
+      data: {
+        ...serializeMember(refreshed, modules, departmentTools, { policies }, customFields),
+        ...centers,
+      },
     });
   },
 );
