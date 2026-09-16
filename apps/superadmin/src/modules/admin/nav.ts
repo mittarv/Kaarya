@@ -1,7 +1,14 @@
 import type { ComponentType, SVGProps } from "react";
-import { IconAuthentication, IconEmail, IconOrganizations, IconOverview } from "./icons";
+import {
+  IconAuthentication,
+  IconCalendars,
+  IconEmail,
+  IconOrganizations,
+  IconOverview,
+} from "./icons";
 
-export type AdminSectionId = "overview" | "email" | "authentication" | "organizations";
+export type AdminSectionId =
+  "overview" | "email" | "authentication" | "calendars" | "organizations";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -38,6 +45,14 @@ export const adminNav: AdminNavItem[] = [
     description: "Google OAuth for entity sign-in.",
     breadcrumb: "Authentication",
     Icon: IconAuthentication,
+  },
+  {
+    id: "calendars",
+    path: "calendars",
+    label: "Calendar settings",
+    description: "Holiday calendars by country and year.",
+    breadcrumb: "Calendar settings",
+    Icon: IconCalendars,
   },
   {
     id: "organizations",

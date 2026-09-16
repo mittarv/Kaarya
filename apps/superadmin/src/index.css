@@ -4554,3 +4554,70 @@ body.is-instance-admin {
   justify-content: center;
   margin-top: 1.25rem;
 }
+
+.calendar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0 0 1rem;
+}
+
+.calendar-toolbar input,
+.calendar-toolbar select {
+  min-height: 2.4rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font: inherit;
+}
+
+.calendar-toolbar input {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.calendar-table-card,
+.calendar-detail-card {
+  padding: 0;
+}
+
+.calendar-detail-card {
+  margin-top: 1rem;
+  padding: 1rem 1.15rem 1.15rem;
+}
+
+.calendar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.calendar-table th,
+.calendar-table td {
+  padding: 0.7rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--admin-border);
+  vertical-align: middle;
+}
+
+.calendar-table th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--admin-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #fafafa;
+}
+
+.calendar-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  white-space: nowrap;
+}
+
+.calendar-confirm-row {
+  margin-top: 0.85rem;
+}

@@ -40,6 +40,7 @@ import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
+import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
@@ -273,7 +274,7 @@ export default function OrgHomePage() {
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
-      {section === "leave" ? <OrgPoliciesPage permissions={permissions} /> : null}
+      {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
       {section === "attendance" || section === "payroll" || section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
@@ -375,6 +376,41 @@ const STRUCTURE_TABS = [
   { id: "levels", label: "Levels", icon: Layers3 },
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
 ] as const;
+
+function LeaveSection({ permissions }: { permissions: string[] }) {
+  const canConfigure =
+    permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const [tab, setTab] = useState<"requests" | "policies">("requests");
+
+  return (
+    <div className="org-stack org-stack-compact">
+      <div className="policy-tabs" role="tablist" aria-label="Leave sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "requests"}
+          className={`policy-tab${tab === "requests" ? " is-active" : ""}`}
+          onClick={() => setTab("requests")}
+        >
+          Requests
+        </button>
+        {canConfigure ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "policies"}
+            className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
+            onClick={() => setTab("policies")}
+          >
+            Policies
+          </button>
+        ) : null}
+      </div>
+      {tab === "requests" ? <OrgLeaveOpsPage permissions={permissions} /> : null}
+      {tab === "policies" && canConfigure ? <OrgPoliciesPage permissions={permissions} /> : null}
+    </div>
+  );
+}
 
 type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
 

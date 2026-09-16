@@ -12,6 +12,7 @@ import {
   uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
+import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 type Props = {
   org: OrgRow;
@@ -23,6 +24,13 @@ type Props = {
   onError: (message: string) => void;
   onPauseAccess: () => void;
   onRestoreAccess: () => void;
+};
+
+const calendarIdsFromOrg = (org: OrgRow) => {
+  const attached = org.holidayCalendars ?? [];
+  const defaults = attached.filter((row) => row.isDefault).map((row) => row.id);
+  const rest = attached.filter((row) => !row.isDefault).map((row) => row.id);
+  return [...defaults, ...rest];
 };
 
 export default function EditOrganizationModal({
@@ -37,6 +45,7 @@ export default function EditOrganizationModal({
   onRestoreAccess,
 }: Props) {
   const [name, setName] = useState(org.name);
+  const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [editingDetails, setEditingDetails] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,6 +73,7 @@ export default function EditOrganizationModal({
 
   useEffect(() => {
     setName(org.name);
+    setHolidayCalendarIds(calendarIdsFromOrg(org));
     setEditingDetails(false);
     setEditingAdmin(false);
     setApplyToAll(false);
@@ -85,7 +95,22 @@ export default function EditOrganizationModal({
     editingAdmin &&
     (adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll);
   const applyAllConfirmed = !applyToAll || Number.parseInt(confirmEntityCount, 10) === orgs.length;
-  const isEditing = editingDetails || editingAdmin;
+  const originalCalendarIds = calendarIdsFromOrg(org);
+  const calendarsChanged =
+    holidayCalendarIds.length !== originalCalendarIds.length ||
+    holidayCalendarIds.some((id, index) => id !== originalCalendarIds[index]);
+  const attachedCalendarOptions = useMemo(
+    () =>
+      (org.holidayCalendars ?? []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        year: row.year,
+        country: row.country,
+        status: row.status,
+      })),
+    [org.holidayCalendars],
+  );
+  const isEditing = editingDetails || editingAdmin || calendarsChanged;
 
   const resetAdminForm = () => {
     setEditingAdmin(false);
@@ -103,6 +128,7 @@ export default function EditOrganizationModal({
 
   const onCloseEdit = () => {
     setName(org.name);
+    setHolidayCalendarIds(calendarIdsFromOrg(org));
     setEditingDetails(false);
     resetAdminForm();
   };
@@ -116,11 +142,22 @@ export default function EditOrganizationModal({
         onError("Entity name must be at least 2 characters.");
         return;
       }
-      if (trimmedName !== org.name) {
-        await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ name: trimmedName }),
-        });
+
+      let notice = "";
+
+      // Persist name / calendars even when an admin edit is also in progress.
+      if (trimmedName !== org.name || calendarsChanged) {
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: trimmedName,
+              holidayCalendarIds,
+            }),
+          },
+        );
+        notice = body.message;
       }
 
       if (editingAdmin) {
@@ -174,15 +211,15 @@ export default function EditOrganizationModal({
           `/api/platform/organizations/${org.id}/admin`,
           { method: "PATCH", body: JSON.stringify(payload) },
         );
-        onSaved(body.message);
+        onSaved(notice ? `${notice} ${body.message}` : body.message);
         resetAdminForm();
         setEditingDetails(false);
         return;
       }
 
       setEditingDetails(false);
-      if (trimmedName !== org.name) {
-        onSaved("Entity updated.");
+      if (notice) {
+        onSaved(notice);
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save entity settings.");
@@ -260,6 +297,15 @@ export default function EditOrganizationModal({
               </div>
             ) : null}
           </dl>
+        </section>
+
+        <section className="org-edit-section">
+          <h3 className="org-edit-section-title">Holiday calendars</h3>
+          <HolidayCalendarMultiSelect
+            selectedIds={holidayCalendarIds}
+            onChange={setHolidayCalendarIds}
+            attachedOptions={attachedCalendarOptions}
+          />
         </section>
 
         <section className="org-edit-section">
