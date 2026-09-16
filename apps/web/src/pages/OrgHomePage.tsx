@@ -51,6 +51,8 @@ const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
+const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
+const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 
 const KNOWN_SECTIONS = new Set([
   "home",
@@ -68,6 +70,7 @@ const KNOWN_SECTIONS = new Set([
   "structure",
   "people",
   "tools",
+  "exit",
 ]);
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -324,6 +327,17 @@ export default function OrgHomePage() {
             onClose={() => navigate(navTo("people"))}
           />
         </div>
+      ) : null}
+      {section === "exit" ? (
+        can(permissions, "exit.view") ? (
+          <Suspense fallback={<LoadingMark label="Loading exit management" />}>
+            <OrgExitManagementPage permissions={permissions} />
+          </Suspense>
+        ) : (
+          <Suspense fallback={<LoadingMark label="Loading exit status" />}>
+            <OrgVoluntaryExitPage />
+          </Suspense>
+        )
       ) : null}
       {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (

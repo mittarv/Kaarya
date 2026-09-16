@@ -1,8 +1,9 @@
 import { AlertTriangle, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { OffboardCheck, PersonRecord } from "../lib/types";
+import type { ExitCase, OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import FormModal from "./FormModal";
 import SettingsFold from "./SettingsFold";
@@ -21,6 +22,7 @@ export default function OrgEmployeeOffboard({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [check, setCheck] = useState<OffboardCheck | null>(null);
+  const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,10 +33,17 @@ export default function OrgEmployeeOffboard({
   const loadCheck = async () => {
     setLoading(true);
     try {
-      const body = await api<{ success: true; data: OffboardCheck }>(
-        `/api/org/employees/${person.id}/offboard-check`,
-      );
-      setCheck(body.data);
+      const [checkBody, casesBody] = await Promise.all([
+        api<{ success: true; data: OffboardCheck }>(
+          `/api/org/employees/${person.id}/offboard-check`,
+        ),
+        api<{ success: true; data: ExitCase[] }>(
+          `/api/org/exit/cases?membershipIds=${person.membershipId}`,
+        ).catch(() => ({ success: true as const, data: [] })),
+      ]);
+      setCheck(checkBody.data);
+      const active = (casesBody.data || []).find((c) => c.status !== "closed") || null;
+      setActiveExitCase(active);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load offboard requirements.");
       setCheck(null);
@@ -144,6 +153,37 @@ export default function OrgEmployeeOffboard({
         hint="Deactivating removes this person from the active roster, manager pickers, and headcount."
       >
         <div className="employee-offboard-fold">
+          {activeExitCase ? (
+            <div
+              style={{
+                padding: "0.75rem",
+                borderRadius: "6px",
+                background: "var(--color-primary-bg, #eff6ff)",
+                border: "1px solid var(--color-primary-border, #bfdbfe)",
+                marginBottom: "0.75rem",
+              }}
+            >
+              <strong style={{ color: "#1e40af" }}>Exit Case in Progress</strong>
+              <p style={{ margin: "0.25rem 0", fontSize: "0.85rem", color: "#1e3a8a" }}>
+                Stage:{" "}
+                <span className="status-pill is-attention">
+                  {activeExitCase.status.toUpperCase()}
+                </span>{" "}
+                (
+                {activeExitCase.exitType === "voluntary"
+                  ? "Voluntary Resignation"
+                  : "Company Offboarding"}
+                )
+              </p>
+              <Link
+                to="../../exit"
+                className="btn btn-ghost"
+                style={{ marginTop: "0.25rem", display: "inline-flex", fontSize: "0.8rem" }}
+              >
+                View in Exit Management &rarr;
+              </Link>
+            </div>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
