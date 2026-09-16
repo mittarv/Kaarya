@@ -10,6 +10,14 @@ import {
 } from "./notice-policy.service.js";
 import { parseUpdateNoticePolicy } from "./notice-policy.validation.js";
 import { serializeNoticePolicy, serializeNoticePreview } from "./serialize-notice-policy.js";
+import {
+  getOrSeedClearanceTemplate,
+  updateClearanceTemplate,
+  getClearanceRunForCase,
+  updateClearanceItem,
+} from "./clearance.service.js";
+import { parseUpdateClearanceTemplate, parseUpdateClearanceItem } from "./clearance.validation.js";
+import { serializeClearanceTemplate, serializeClearanceRun } from "./serialize-clearance.js";
 
 export const exitRouter = Router();
 
@@ -180,6 +188,142 @@ exitRouter.get(
       res.status(404).json({
         success: false,
         message: err instanceof Error ? err.message : "Could not compute notice preview.",
+      });
+    }
+  }),
+);
+
+/**
+ * GET /api/org/exit/clearance/templates
+ * Get entity-level clearance checklist template and items.
+ */
+exitRouter.get(
+  "/clearance/templates",
+  requireAuth,
+  requireAnyPermission("exit.configure_fields", "exit.view"),
+  runAsync(async (req, res) => {
+    const template = await getOrSeedClearanceTemplate(req.organizationId!);
+    res.json({ success: true, data: serializeClearanceTemplate(template) });
+  }),
+);
+
+/**
+ * PUT /api/org/exit/clearance/templates
+ * Update clearance checklist template items.
+ */
+exitRouter.put(
+  "/clearance/templates",
+  requireAuth,
+  requireAnyPermission("exit.configure_fields", "policies.configure"),
+  runAsync(async (req, res) => {
+    const parsed = parseUpdateClearanceTemplate(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const updated = await updateClearanceTemplate(req.organizationId!, parsed.data);
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user?.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "exit_clearance_template",
+      entityId: updated.id,
+      module: "operations",
+      feature: "exit_management",
+      description: `Updated clearance template "${updated.title}" with ${updated.items.length} items`,
+      updatedValues: {
+        itemsCount: updated.items.length,
+        items: updated.items.map((i) => i.title),
+      },
+    });
+
+    res.json({
+      success: true,
+      message: "Clearance checklist template updated.",
+      data: serializeClearanceTemplate(updated),
+    });
+  }),
+);
+
+/**
+ * GET /api/org/exit/cases/:id/clearance
+ * Get clearance run and items for an exit case.
+ */
+exitRouter.get(
+  "/cases/:id/clearance",
+  requireAuth,
+  requireAnyPermission("exit.view", "exit.manage_pipeline"),
+  runAsync(async (req, res) => {
+    const run = await getClearanceRunForCase(String(req.params.id));
+    if (!run) {
+      res.status(404).json({ success: false, message: "Clearance run not found." });
+      return;
+    }
+    res.json({ success: true, data: serializeClearanceRun(run) });
+  }),
+);
+
+/**
+ * PATCH /api/org/exit/cases/:id/clearance/items/:itemId
+ * Update clearance item status (pending | done | waived).
+ */
+exitRouter.patch(
+  "/cases/:id/clearance/items/:itemId",
+  requireAuth,
+  requireAnyPermission("exit.manage_pipeline", "exit.waive_clearance"),
+  runAsync(async (req, res) => {
+    const parsed = parseUpdateClearanceItem(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const permissions = req.permissions || [];
+    const canWaive =
+      permissions.includes("exit.waive_clearance") ||
+      permissions.includes("exit.manage_pipeline") ||
+      Boolean(req.user?.isPlatformSuperadmin);
+
+    try {
+      const { run, item } = await updateClearanceItem(
+        String(req.params.id),
+        String(req.params.itemId),
+        {
+          status: parsed.data.status,
+          actionNote: parsed.data.actionNote,
+          actorMembershipId: req.membershipId!,
+          canWaive,
+        },
+      );
+
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+        action: parsed.data.status === "waived" ? "WAIVE" : "UPDATE",
+        entityType: "exit_clearance_item",
+        entityId: item.id,
+        module: "operations",
+        feature: "exit_management",
+        description: `Clearance item "${item.title}" marked ${parsed.data.status}${parsed.data.actionNote ? `: ${parsed.data.actionNote}` : ""}`,
+        updatedValues: {
+          status: item.status,
+          actionNote: item.actionNote,
+        },
+      });
+
+      res.json({
+        success: true,
+        message: `Clearance item marked ${parsed.data.status}.`,
+        data: serializeClearanceRun(run),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not update clearance item.",
       });
     }
   }),

@@ -191,6 +191,7 @@ model Organization {
   compOffCredits                 CompOffCredit[]
   holidayCalendars               OrganizationHolidayCalendar[]
   exitNoticePolicy               ExitNoticePolicy?
+  exitClearanceTemplates         ExitClearanceTemplate[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -268,6 +269,8 @@ model Membership {
   approvedLeaves             LeaveRequest[]             @relation("LeaveApprover")
   cancelledLeaves            LeaveRequest[]             @relation("LeaveCanceller")
   approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
+  clearanceRunsCompleted     ExitClearanceRun[] @relation("ClearanceCompleter")
+  clearanceItemsActed        ExitClearanceItem[] @relation("ClearanceItemActor")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -987,4 +990,73 @@ model ExitNoticePolicy {
   @@index([organizationId, status])
   @@map("hrms_ce_exit_notice_policies")
 }
+
+model ExitClearanceTemplate {
+  id             String   @id @default(uuid())
+  organizationId String
+  title          String
+  description    String?
+  departmentId   String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        ExitClearanceTemplateItem[]
+
+  @@index([organizationId, isActive])
+  @@map("hrms_ce_exit_clearance_templates")
+}
+
+model ExitClearanceTemplateItem {
+  id           String   @id @default(uuid())
+  templateId   String
+  title        String
+  description  String?
+  required     Boolean  @default(true)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  template ExitClearanceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, displayOrder])
+  @@map("hrms_ce_exit_clearance_template_items")
+}
+
+model ExitClearanceRun {
+  id                      String    @id @default(uuid())
+  exitCaseId              String    @unique
+  status                  String    @default("pending")
+  completedAt             DateTime?
+  completedByMembershipId String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  completedBy Membership?         @relation("ClearanceCompleter", fields: [completedByMembershipId], references: [id], onDelete: SetNull)
+  items       ExitClearanceItem[]
+
+  @@index([status])
+  @@map("hrms_ce_exit_clearance_runs")
+}
+
+model ExitClearanceItem {
+  id                String   @id @default(uuid())
+  runId             String
+  title             String
+  description       String?
+  required          Boolean  @default(true)
+  status            String   @default("pending")
+  actorMembershipId String?
+  actionNote        String?  @db.VarChar(500)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  run   ExitClearanceRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  actor Membership?      @relation("ClearanceItemActor", fields: [actorMembershipId], references: [id], onDelete: SetNull)
+
+  @@index([runId, status])
+  @@map("hrms_ce_exit_clearance_items")
+}
+
 
