@@ -1,6 +1,14 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { CircleAlert, MapPin, Pencil } from "lucide-react";
+import {
+  CircleAlert,
+  Home,
+  Mail,
+  MapPin,
+  Pencil,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -427,22 +435,7 @@ export default function OrgProfilePage({
   ) => {
     if (!canEdit) return null;
     if (editingSection === section) {
-      return (
-        <div className="profile-fold-edit-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            className="profile-fold-action"
-            onClick={discardEdits}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" className="profile-fold-action" disabled={saving}>
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      );
+      return null;
     }
     return (
       <Button
@@ -454,6 +447,32 @@ export default function OrgProfilePage({
         <Pencil size={14} strokeWidth={2.2} aria-hidden />
         Edit
       </Button>
+    );
+  };
+
+  const sectionFooterActions = (section: "personal" | "identity" | "bank" | "statutory") => {
+    if (editingSection !== section) {
+      return null;
+    }
+    return (
+      <div className="profile-form-footer-actions">
+        <Button
+          type="button"
+          variant="ghost"
+          className="profile-fold-action profile-cancel-button"
+          onClick={discardEdits}
+          disabled={saving}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          className="profile-fold-action profile-save-button"
+          disabled={saving}
+        >
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
     );
   };
 
@@ -596,236 +615,290 @@ export default function OrgProfilePage({
         >
           {editingSection === "personal" ? (
             <div className="profile-details-fields">
-              <div className="profile-identity">
-                <LogoControl
-                  variant="photo"
-                  previewUrl={shownPhoto}
-                  error={photoError}
-                  emptyLabel="Photo"
-                  hint=""
-                  onPicked={(file) => {
-                    setPhotoFile(file);
-                    setPhotoRemoved(false);
-                    setPhotoError("");
-                  }}
-                  onRemove={() => {
-                    setPhotoFile(null);
-                    setPhotoRemoved(true);
-                    setPhotoError("");
-                  }}
-                  onError={setPhotoError}
-                />
-                <div className="profile-identity-fields">
-                  <div className="grid-2">
-                    <label>
-                      <FieldLabel required>First name</FieldLabel>
-                      <input
-                        value={form.firstName || ""}
-                        onChange={(e) => set("firstName", e.target.value)}
-                        required
-                      />
-                    </label>
-                    <label>
-                      <FieldLabel required>Last name</FieldLabel>
-                      <input
-                        value={form.lastName || ""}
-                        onChange={(e) => set("lastName", e.target.value)}
-                        required
-                      />
-                    </label>
+              <div className="profile-details-section">
+                <div className="profile-details-section-head">
+                  <span className="profile-details-section-icon" aria-hidden>
+                    <UserRound size={14} strokeWidth={2.2} />
+                  </span>
+                  <h3>Basic information</h3>
+                </div>
+                <div className="profile-identity">
+                  <LogoControl
+                    variant="photo"
+                    previewUrl={shownPhoto}
+                    error={photoError}
+                    emptyLabel="Photo"
+                    hint=""
+                    onPicked={(file) => {
+                      setPhotoFile(file);
+                      setPhotoRemoved(false);
+                      setPhotoError("");
+                    }}
+                    onRemove={() => {
+                      setPhotoFile(null);
+                      setPhotoRemoved(true);
+                      setPhotoError("");
+                    }}
+                    onError={setPhotoError}
+                  />
+                  <div className="profile-identity-fields">
+                    <div className="profile-basic-grid">
+                      <label>
+                        <FieldLabel required>First name</FieldLabel>
+                        <input
+                          value={form.firstName || ""}
+                          onChange={(e) => set("firstName", e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <FieldLabel required>Last name</FieldLabel>
+                        <input
+                          value={form.lastName || ""}
+                          onChange={(e) => set("lastName", e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Preferred name
+                        <input
+                          value={form.preferredName || ""}
+                          onChange={(e) => set("preferredName", e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <FieldLabel required>Gender</FieldLabel>
+                        <Select
+                          value={form.gender || ""}
+                          onChange={(next) => set("gender", next)}
+                          required
+                          options={GENDER_OPTIONS}
+                        />
+                      </label>
+                      <label>
+                        <FieldLabel required>Date of birth</FieldLabel>
+                        <input
+                          type="date"
+                          value={form.dateOfBirth || ""}
+                          onChange={(e) => set("dateOfBirth", e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Nationality
+                        <input
+                          value={form.nationality || ""}
+                          onChange={(e) => set("nationality", e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Marital status
+                        <Select
+                          value={form.maritalStatus || ""}
+                          onChange={(next) => set("maritalStatus", next)}
+                          options={MARITAL_OPTIONS}
+                        />
+                      </label>
+                      <label>
+                        Blood group
+                        <input
+                          value={form.bloodGroup || ""}
+                          onChange={(e) => set("bloodGroup", e.target.value)}
+                        />
+                      </label>
+                    </div>
                   </div>
+                </div>
+              </div>
+
+              <div className="profile-details-section">
+                <div className="profile-details-section-head">
+                  <span className="profile-details-section-icon" aria-hidden>
+                    <Mail size={14} strokeWidth={2.2} />
+                  </span>
+                  <h3>Contact information</h3>
+                </div>
+                <div className="profile-contact-grid">
                   <label>
-                    Preferred name
+                    Work email
+                    <input value={meta.email} disabled />
+                  </label>
+                  <label>
+                    Personal email
                     <input
-                      value={form.preferredName || ""}
-                      onChange={(e) => set("preferredName", e.target.value)}
+                      type="email"
+                      value={form.personalEmail || ""}
+                      onChange={(e) => set("personalEmail", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <FieldLabel required>Phone</FieldLabel>
+                    <input
+                      value={form.phone || ""}
+                      onChange={(e) => set("phone", e.target.value)}
+                      required
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder={phonePlaceholder}
+                    />
+                  </label>
+                  <label>
+                    Alternate phone
+                    <input
+                      value={form.alternatePhone || ""}
+                      onChange={(e) => set("alternatePhone", e.target.value)}
+                      inputMode="tel"
+                      placeholder={phonePlaceholder}
                     />
                   </label>
                 </div>
               </div>
-              <div className="profile-edit-grid">
-                <label>
-                  <FieldLabel required>Date of birth</FieldLabel>
-                  <input
-                    type="date"
-                    value={form.dateOfBirth || ""}
-                    onChange={(e) => set("dateOfBirth", e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>Gender</FieldLabel>
-                  <Select
-                    value={form.gender || ""}
-                    onChange={(next) => set("gender", next)}
-                    required
-                    options={GENDER_OPTIONS}
-                  />
-                </label>
-                <label>
-                  Work email
-                  <input value={meta.email} disabled />
-                </label>
-                <label>
-                  Personal email
-                  <input
-                    type="email"
-                    value={form.personalEmail || ""}
-                    onChange={(e) => set("personalEmail", e.target.value)}
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>Phone</FieldLabel>
-                  <input
-                    value={form.phone || ""}
-                    onChange={(e) => set("phone", e.target.value)}
-                    required
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder={phonePlaceholder}
-                  />
-                </label>
-                <label>
-                  Alternate phone
-                  <input
-                    value={form.alternatePhone || ""}
-                    onChange={(e) => set("alternatePhone", e.target.value)}
-                    inputMode="tel"
-                    placeholder={phonePlaceholder}
-                  />
-                </label>
-                <label>
-                  Nationality
-                  <input
-                    value={form.nationality || ""}
-                    onChange={(e) => set("nationality", e.target.value)}
-                  />
-                </label>
-                <label>
-                  Marital status
-                  <Select
-                    value={form.maritalStatus || ""}
-                    onChange={(next) => set("maritalStatus", next)}
-                    options={MARITAL_OPTIONS}
-                  />
-                </label>
-                <label>
-                  Blood group
-                  <input
-                    value={form.bloodGroup || ""}
-                    onChange={(e) => set("bloodGroup", e.target.value)}
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>Country</FieldLabel>
-                  <CountrySelect value={form.country || ""} onChange={onCountryChange} required />
-                </label>
-                <label>
-                  {postalLabel}
-                  <input
-                    value={form.postalCode || ""}
-                    onChange={(e) => set("postalCode", e.target.value)}
-                    placeholder={selectedCountry?.postalHint || postalLabel}
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>City</FieldLabel>
-                  <input
-                    value={form.city || ""}
-                    onChange={(e) => set("city", e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  State
-                  <input value={form.state || ""} onChange={(e) => set("state", e.target.value)} />
-                </label>
-                <label className="is-wide">
-                  <FieldLabel required>Address line 1</FieldLabel>
-                  <input
-                    value={form.addressLine1 || ""}
-                    onChange={(e) => set("addressLine1", e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="is-wide">
-                  Address line 2
-                  <input
-                    value={form.addressLine2 || ""}
-                    onChange={(e) => set("addressLine2", e.target.value)}
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>Emergency contact</FieldLabel>
-                  <input
-                    value={form.emergencyContactName || ""}
-                    onChange={(e) => set("emergencyContactName", e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  <FieldLabel required>Emergency mobile</FieldLabel>
-                  <input
-                    value={form.emergencyContactPhone || ""}
-                    onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                    required
-                    inputMode="tel"
-                    placeholder={phonePlaceholder}
-                  />
-                </label>
-                <label>
-                  Relationship
-                  <input
-                    value={form.emergencyContactRelation || ""}
-                    onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                  />
-                </label>
+
+              <div className="profile-details-section">
+                <div className="profile-details-section-head">
+                  <span className="profile-details-section-icon" aria-hidden>
+                    <MapPin size={14} strokeWidth={2.2} />
+                  </span>
+                  <h3>Address</h3>
+                </div>
+                <div className="profile-edit-grid">
+                  <label>
+                    <FieldLabel required>Country</FieldLabel>
+                    <CountrySelect value={form.country || ""} onChange={onCountryChange} required />
+                  </label>
+                  <label>
+                    {postalLabel}
+                    <input
+                      value={form.postalCode || ""}
+                      onChange={(e) => set("postalCode", e.target.value)}
+                      placeholder={selectedCountry?.postalHint || postalLabel}
+                    />
+                  </label>
+                  <label>
+                    <FieldLabel required>City</FieldLabel>
+                    <input
+                      value={form.city || ""}
+                      onChange={(e) => set("city", e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    State
+                    <input value={form.state || ""} onChange={(e) => set("state", e.target.value)} />
+                  </label>
+                  <label className="is-wide">
+                    <FieldLabel required>Address line 1</FieldLabel>
+                    <input
+                      value={form.addressLine1 || ""}
+                      onChange={(e) => set("addressLine1", e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="is-wide">
+                    Address line 2
+                    <input
+                      value={form.addressLine2 || ""}
+                      onChange={(e) => set("addressLine2", e.target.value)}
+                    />
+                  </label>
+                </div>
               </div>
+
+              <div className="profile-details-section">
+                <div className="profile-details-section-head">
+                  <span className="profile-details-section-icon" aria-hidden>
+                    <UsersRound size={14} strokeWidth={2.2} />
+                  </span>
+                  <h3>Emergency contact</h3>
+                </div>
+                <div className="profile-emergency-grid">
+                  <label>
+                    <FieldLabel required>Emergency contact</FieldLabel>
+                    <input
+                      value={form.emergencyContactName || ""}
+                      onChange={(e) => set("emergencyContactName", e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    <FieldLabel required>Emergency mobile</FieldLabel>
+                    <input
+                      value={form.emergencyContactPhone || ""}
+                      onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                      required
+                      inputMode="tel"
+                      placeholder={phonePlaceholder}
+                    />
+                  </label>
+                  <label>
+                    Relationship
+                    <input
+                      value={form.emergencyContactRelation || ""}
+                      onChange={(e) => set("emergencyContactRelation", e.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
+              {sectionFooterActions("personal")}
             </div>
           ) : (
             <div className="profile-read-grid">
-              <ReadField label="Full name" value={displayValue(name)} />
-              <ReadField label="Preferred name" value={displayValue(meta.profile.preferredName)} />
-              <ReadField label="Date of birth" value={displayDate(meta.profile.dateOfBirth)} />
-              <ReadField label="Gender" value={displayLabel(meta.profile.gender, GENDER_LABELS)} />
-              <ReadField label="Work email" value={displayValue(meta.email)} />
-              <ReadField label="Personal email" value={displayValue(meta.profile.personalEmail)} />
-              <ReadField label="Phone" value={displayValue(meta.phone || meta.profile.phone)} />
-              <ReadField
-                label="Alternate phone"
-                value={displayValue(meta.profile.alternatePhone)}
-              />
-              <ReadField label="Nationality" value={displayValue(meta.profile.nationality)} />
-              <ReadField
-                label="Marital status"
-                value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)}
-              />
-              <ReadField label="Blood group" value={displayValue(meta.profile.bloodGroup)} />
-              <ReadField
-                label="Country"
-                value={
-                  findCountryOption(countries, meta.profile.country)?.name ||
-                  displayValue(meta.profile.country)
-                }
-              />
-              <ReadField label="Address" value={displayValue(address)} wide />
-              <ReadField
-                label="Emergency contact"
-                wide
-                value={
-                  meta.profile.emergencyContactName
-                    ? `${meta.profile.emergencyContactName}${
-                        meta.profile.emergencyContactRelation
-                          ? ` · ${meta.profile.emergencyContactRelation}`
-                          : ""
-                      }${
-                        meta.profile.emergencyContactPhone
-                          ? ` · ${meta.profile.emergencyContactPhone}`
-                          : ""
-                      }`
-                    : EMPTY_VALUE
-                }
-              />
+              <div className="profile-read-section">
+                <h3>Basic information</h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField label="Full name" value={displayValue(name)} />
+                  <ReadField label="Preferred name" value={displayValue(meta.profile.preferredName)} />
+                  <ReadField label="Date of birth" value={displayDate(meta.profile.dateOfBirth)} />
+                  <ReadField label="Gender" value={displayLabel(meta.profile.gender, GENDER_LABELS)} />
+                </div>
+              </div>
+
+              <div className="profile-read-section">
+                <h3>Contact information</h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField label="Work email" value={displayValue(meta.email)} />
+                  <ReadField label="Personal email" value={displayValue(meta.profile.personalEmail)} />
+                  <ReadField label="Phone" value={displayValue(meta.phone || meta.profile.phone)} />
+                  <ReadField label="Alternate phone" value={displayValue(meta.profile.alternatePhone)} />
+                  <ReadField label="Nationality" value={displayValue(meta.profile.nationality)} />
+                  <ReadField label="Marital status" value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)} />
+                  <ReadField label="Blood group" value={displayValue(meta.profile.bloodGroup)} />
+                </div>
+              </div>
+
+              <div className="profile-read-section">
+                <h3>Address</h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField label="Country" value={findCountryOption(countries, meta.profile.country)?.name || displayValue(meta.profile.country)} />
+                  <ReadField label="City" value={displayValue(meta.profile.city)} />
+                  <ReadField label="State" value={displayValue(meta.profile.state)} />
+                  <ReadField label="Postal code" value={displayValue(meta.profile.postalCode)} />
+                  <ReadField label="Address" value={displayValue(address)} wide />
+                </div>
+              </div>
+
+              <div className="profile-read-section">
+                <h3>Emergency contact</h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField
+                    label="Emergency contact"
+                    value={
+                      meta.profile.emergencyContactName
+                        ? `${meta.profile.emergencyContactName}${
+                            meta.profile.emergencyContactRelation
+                              ? ` · ${meta.profile.emergencyContactRelation}`
+                              : ""
+                          }${
+                            meta.profile.emergencyContactPhone
+                              ? ` · ${meta.profile.emergencyContactPhone}`
+                              : ""
+                          }`
+                        : EMPTY_VALUE
+                    }
+                    wide
+                  />
+                </div>
+              </div>
             </div>
           )}
         </SettingsFold>
@@ -907,6 +980,7 @@ export default function OrgProfilePage({
                   VERIFICATION_STATUS_OPTIONS,
                 )}
               />
+              {sectionFooterActions("identity")}
             </div>
           ) : (
             <div className="profile-read-grid">
@@ -1040,6 +1114,7 @@ export default function OrgProfilePage({
                   VERIFICATION_STATUS_OPTIONS,
                 )}
               />
+              {sectionFooterActions("bank")}
             </div>
           ) : (
             <div className="profile-read-grid">
@@ -1195,6 +1270,7 @@ export default function OrgProfilePage({
                   )}
                 </SensitiveField>
               </div>
+              {sectionFooterActions("statutory")}
             </div>
           ) : (
             <div className="profile-read-grid">
