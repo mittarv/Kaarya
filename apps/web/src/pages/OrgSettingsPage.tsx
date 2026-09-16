@@ -100,7 +100,7 @@ export default function OrgSettingsPage({
         ) : (
           <LoadingMark label="Loading color catalog" />
         )}
-        <div className="palette-footer">
+        <div className="form-save-actions">
           <Button variant="ghost" disabled={!dirty || saving} onClick={onResetColors}>
             Reset
           </Button>

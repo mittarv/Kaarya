@@ -1,4 +1,12 @@
-import { CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  CheckCircle2,
+  Layers3,
+  Network,
+  UserPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -32,8 +40,10 @@ import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
+import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import LoadingMark from "../ui/LoadingMark";
+import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
 
@@ -264,7 +274,7 @@ export default function OrgHomePage() {
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
-      {section === "leave" ? <OrgPoliciesPage permissions={permissions} /> : null}
+      {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
       {section === "attendance" || section === "payroll" || section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
@@ -315,14 +325,7 @@ export default function OrgHomePage() {
           />
         </div>
       ) : null}
-      {!KNOWN_SECTIONS.has(section) ? (
-        <NotFoundPage
-          homeTo={navTo("")}
-          homeLabel="Back to My Space"
-          title="Page not found"
-          message="This organization link isn’t a valid Mitt Arv screen. Try My Space or pick a page from the sidebar."
-        />
-      ) : null}
+      {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
           <div
@@ -367,82 +370,105 @@ export default function OrgHomePage() {
   );
 }
 
-function StructureTab({ permissions }: { permissions: string[] }) {
-  const [pane, setPane] = useState<"departments" | "titles" | "levels" | "employeeTypes">(
-    "departments",
-  );
+const STRUCTURE_TABS = [
+  { id: "departments", label: "Departments", icon: Network },
+  { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
+  { id: "levels", label: "Levels", icon: Layers3 },
+  { id: "employeeTypes", label: "Employee types", icon: UsersRound },
+] as const;
 
-  const switchPane = (next: "departments" | "titles" | "levels" | "employeeTypes") => {
-    setPane(next);
-  };
+function LeaveSection({ permissions }: { permissions: string[] }) {
+  const canConfigure =
+    permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const [tab, setTab] = useState<"requests" | "policies">("requests");
 
   return (
     <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Organization structure</h1>
-        <p className="lede">
-          Departments and job titles used when assigning people in your organization.
-        </p>
+      <div className="policy-tabs" role="tablist" aria-label="Leave sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "requests"}
+          className={`policy-tab${tab === "requests" ? " is-active" : ""}`}
+          onClick={() => setTab("requests")}
+        >
+          Requests
+        </button>
+        {canConfigure ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "policies"}
+            className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
+            onClick={() => setTab("policies")}
+          >
+            Policies
+          </button>
+        ) : null}
+      </div>
+      {tab === "requests" ? <OrgLeaveOpsPage permissions={permissions} /> : null}
+      {tab === "policies" && canConfigure ? <OrgPoliciesPage permissions={permissions} /> : null}
+    </div>
+  );
+}
+
+type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
+
+function StructureTab({ permissions }: { permissions: string[] }) {
+  const [pane, setPane] = useState<StructurePane>("departments");
+
+  return (
+    <div className="org-stack structure-page">
+      <header className="structure-hero">
+        <div className="structure-hero-icon" aria-hidden>
+          <Network size={20} strokeWidth={2} />
+        </div>
+        <div className="structure-hero-copy">
+          <h1>Organization structure</h1>
+          <p>Departments and job titles used when assigning people in your organization.</p>
+        </div>
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Structure sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "departments"}
-          className={`policy-tab${pane === "departments" ? " is-active" : ""}`}
-          onClick={() => switchPane("departments")}
-        >
-          Departments
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "titles"}
-          className={`policy-tab${pane === "titles" ? " is-active" : ""}`}
-          onClick={() => switchPane("titles")}
-        >
-          Job titles
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "levels"}
-          className={`policy-tab${pane === "levels" ? " is-active" : ""}`}
-          onClick={() => switchPane("levels")}
-        >
-          Levels
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "employeeTypes"}
-          className={`policy-tab${pane === "employeeTypes" ? " is-active" : ""}`}
-          onClick={() => switchPane("employeeTypes")}
-        >
-          Employee types
-        </button>
-      </div>
+      <section className="card structure-card">
+        <div className="structure-tabs" role="tablist" aria-label="Structure sections">
+          {STRUCTURE_TABS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={pane === item.id}
+                className={`structure-tab${pane === item.id ? " is-active" : ""}`}
+                onClick={() => setPane(item.id)}
+              >
+                <Icon size={16} strokeWidth={2} aria-hidden />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
 
-      <section className="card card-compact">
-        <Suspense fallback={<LoadingMark label="Loading structure" />}>
-          {pane === "departments" ? (
-            <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-          {pane === "titles" ? (
-            <OrgJobRolesPage
-              permissions={permissions}
-              onConfigureDepartments={() => switchPane("departments")}
-              onChanged={notifyOrgDataChanged}
-            />
-          ) : null}
-          {pane === "levels" ? (
-            <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-          {pane === "employeeTypes" ? (
-            <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-          ) : null}
-        </Suspense>
+        <div className="structure-pane">
+          <Suspense fallback={<LoadingMark label="Loading structure" />}>
+            {pane === "departments" ? (
+              <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "titles" ? (
+              <OrgJobRolesPage
+                permissions={permissions}
+                onConfigureDepartments={() => setPane("departments")}
+                onChanged={notifyOrgDataChanged}
+              />
+            ) : null}
+            {pane === "levels" ? (
+              <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "employeeTypes" ? (
+              <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+          </Suspense>
+        </div>
       </section>
     </div>
   );
@@ -653,10 +679,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
       setOptions(optionsBody.data);
       if (setupBody) {
-        const priorStepsDone = setupBody.data.steps
-          .filter((step) => step.id !== "non_admin_member")
-          .every((step) => step.complete);
-        setInviteReady(priorStepsDone);
+        setInviteReady(true);
       } else {
         setInviteReady(null);
       }
@@ -853,19 +876,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 ? "only your profile"
                 : "a limited directory view"}{" "}
           based on your access scope.
-        </div>
-      ) : null}
-
-      {canInvite && inviteReady === false ? (
-        <div className="struct-empty-panel">
-          <h3>Finish Getting Started first</h3>
-          <p>
-            Complete steps 1–3 on Admin Overview (legal entity, departments and job titles, and
-            access review) before inviting anyone.
-          </p>
-          <Link to={orgPath(orgSlug, "overview")}>
-            <Button type="button">Go to Admin Overview</Button>
-          </Link>
         </div>
       ) : null}
 
@@ -1380,7 +1390,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   </label>
                 </div>
               </fieldset>
-              <div className="row-actions">
+              <div className="form-save-actions">
                 <Button
                   type="button"
                   variant="ghost"
@@ -1392,7 +1402,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <Button type="submit" disabled={inviting} className={inviting ? "is-busy" : ""}>
                   {inviting ? (
                     <>
-                      <Loader2 size={16} strokeWidth={2.2} className="icon-spin" aria-hidden />
+                      <TypingLoader size="sm" decorative />
                       Sending invite…
                     </>
                   ) : (

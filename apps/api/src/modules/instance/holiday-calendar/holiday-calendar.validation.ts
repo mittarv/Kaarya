@@ -38,7 +38,7 @@ export const parseYear = (value: unknown): number | null => {
 
 export const parseStatus = (
   value: unknown,
-  fallback: "active" | "inactive" = "active",
+  fallback: "active" | "inactive" | null = null,
 ): "active" | "inactive" | null => {
   if (value === undefined || value === null || value === "") return fallback;
   if (value === "active" || value === "inactive") return value;
@@ -67,7 +67,7 @@ export const parseCalendarCreate = (
   const name = trimString(raw.name);
   const year = parseYear(raw.year);
   const country = normalizeCountry(raw.country);
-  const status = parseStatus(raw.status, "active");
+  const status = parseStatus(raw.status);
 
   if (!name) errors.name = HOLIDAY_CALENDAR_MESSAGES.nameRequired;
   else if (name.length > 120) errors.name = "Use 120 characters or fewer.";
@@ -119,7 +119,7 @@ export const parseCalendarUpdate = (
   }
 
   if ("status" in raw) {
-    const status = parseStatus(raw.status, "active");
+    const status = parseStatus(raw.status);
     if (status === null) errors.status = HOLIDAY_CALENDAR_MESSAGES.statusInvalid;
     else data.status = status;
   }

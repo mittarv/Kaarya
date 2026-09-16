@@ -150,7 +150,7 @@ export default function SignupPage() {
             id="signup-org"
             type="text"
             autoComplete="organization"
-            placeholder="Acme Industries"
+            placeholder="Entity name"
             maxLength={100}
             value={organizationName}
             onChange={(event) => {

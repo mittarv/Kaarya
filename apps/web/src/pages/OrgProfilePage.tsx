@@ -899,6 +899,7 @@ export default function OrgProfilePage({
               </div>
             </div>
           )}
+          {sectionSaveActions("personal", canEditPersonal)}
         </SettingsFold>
       </form>
 
@@ -1000,6 +1001,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
+          {sectionSaveActions("identity", canEditIdentity)}
         </SettingsFold>
       </form>
 
@@ -1145,6 +1147,7 @@ export default function OrgProfilePage({
               />
             </div>
           )}
+          {sectionSaveActions("bank", canEditBank)}
         </SettingsFold>
       </form>
 
@@ -1291,6 +1294,7 @@ export default function OrgProfilePage({
               </ReadField>
             </div>
           )}
+          {sectionSaveActions("statutory", canEditStatutory)}
         </SettingsFold>
       </form>
 

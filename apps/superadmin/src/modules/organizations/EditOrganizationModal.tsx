@@ -1,64 +1,137 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import {
-  authLabelForOrg,
+  adminDisplayName,
+  adminLine,
   initials,
   orgStatusLabel,
   schemeColor,
+  uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
-
-type AuthState = {
-  passwordLoginEnabled: boolean;
-  googleLoginEnabled: boolean;
-};
+import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 type Props = {
   org: OrgRow;
+  orgs: OrgRow[];
   modules: HrmsModule[];
-  instanceGoogleConfigured: boolean;
+  actionBusy?: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
   onError: (message: string) => void;
+  onPauseAccess: () => void;
+  onRestoreAccess: () => void;
+};
+
+const calendarIdsFromOrg = (org: OrgRow) => {
+  const attached = org.holidayCalendars ?? [];
+  const defaults = attached.filter((row) => row.isDefault).map((row) => row.id);
+  const rest = attached.filter((row) => !row.isDefault).map((row) => row.id);
+  return [...defaults, ...rest];
 };
 
 export default function EditOrganizationModal({
   org,
+  orgs,
   modules,
-  instanceGoogleConfigured,
+  actionBusy = false,
   onClose,
   onSaved,
   onError,
+  onPauseAccess,
+  onRestoreAccess,
 }: Props) {
-  const [auth, setAuth] = useState<AuthState>({
-    passwordLoginEnabled: true,
-    googleLoginEnabled: false,
-    // passwordLoginEnabled: org.passwordLoginEnabled !== false,
-    // googleLoginEnabled: Boolean(org.googleLoginEnabled),
-  });
   const [name, setName] = useState(org.name);
+  const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [editingDetails, setEditingDetails] = useState(false);
+  const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
+  const admin = org.memberships?.[0]?.user;
+  const pendingInvite = org.invites?.[0]?.email;
+  const existingAdmins = useMemo(
+    () =>
+      uniqueEntityAdmins(orgs).filter(
+        (item) => item.id !== admin?.id && item.email !== admin?.email,
+      ),
+    [orgs, admin?.id, admin?.email],
+  );
+  const [adminMode, setAdminMode] = useState<"current" | "shared" | "dedicated">(
+    admin ? "current" : pendingInvite ? "dedicated" : "dedicated",
+  );
+  const [sharedAdminUserId, setSharedAdminUserId] = useState("");
+  const [adminForm, setAdminForm] = useState({
+    firstName: admin?.firstName ?? "",
+    lastName: admin?.lastName ?? "",
+    email: admin?.email ?? "",
+  });
+  const [applyToAll, setApplyToAll] = useState(false);
+  const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
+  const [confirmEntityCount, setConfirmEntityCount] = useState("");
 
   useEffect(() => {
     setName(org.name);
-    setAuth({
-      passwordLoginEnabled: true,
-      googleLoginEnabled: false,
-    });
+    setHolidayCalendarIds(calendarIdsFromOrg(org));
     setEditingDetails(false);
+    setEditingAdmin(false);
+    setApplyToAll(false);
+    setConfirmReplaceAdmin(false);
+    setConfirmEntityCount("");
+    setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
+    setSharedAdminUserId("");
+    setAdminForm({
+      firstName: org.memberships?.[0]?.user?.firstName ?? "",
+      lastName: org.memberships?.[0]?.user?.lastName ?? "",
+      email: org.memberships?.[0]?.user?.email ?? "",
+    });
   }, [org]);
 
-  const admin = org.memberships?.[0]?.user;
-  const pendingInvite = org.invites?.[0]?.email;
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
   void enabledModules;
-  const googleDisabled = true;
-  // const googleDisabled = !instanceGoogleConfigured && !org.googleConfigured;
+  const replacingAdmin =
+    editingAdmin &&
+    (adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll);
+  const applyAllConfirmed = !applyToAll || Number.parseInt(confirmEntityCount, 10) === orgs.length;
+  const originalCalendarIds = calendarIdsFromOrg(org);
+  const calendarsChanged =
+    holidayCalendarIds.length !== originalCalendarIds.length ||
+    holidayCalendarIds.some((id, index) => id !== originalCalendarIds[index]);
+  const attachedCalendarOptions = useMemo(
+    () =>
+      (org.holidayCalendars ?? []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        year: row.year,
+        country: row.country,
+        status: row.status,
+      })),
+    [org.holidayCalendars],
+  );
+  const isEditing = editingDetails || editingAdmin || calendarsChanged;
+
+  const resetAdminForm = () => {
+    setEditingAdmin(false);
+    setApplyToAll(false);
+    setConfirmReplaceAdmin(false);
+    setConfirmEntityCount("");
+    setAdminMode(org.memberships?.[0]?.user ? "current" : "dedicated");
+    setSharedAdminUserId("");
+    setAdminForm({
+      firstName: org.memberships?.[0]?.user?.firstName ?? "",
+      lastName: org.memberships?.[0]?.user?.lastName ?? "",
+      email: org.memberships?.[0]?.user?.email ?? "",
+    });
+  };
+
+  const onCloseEdit = () => {
+    setName(org.name);
+    setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setEditingDetails(false);
+    resetAdminForm();
+  };
 
   const onSave = async () => {
     setSaving(true);
@@ -69,22 +142,85 @@ export default function EditOrganizationModal({
         onError("Entity name must be at least 2 characters.");
         return;
       }
-      if (trimmedName !== org.name) {
-        await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ name: trimmedName }),
-        });
+
+      let notice = "";
+
+      // Persist name / calendars even when an admin edit is also in progress.
+      if (trimmedName !== org.name || calendarsChanged) {
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: trimmedName,
+              holidayCalendarIds,
+            }),
+          },
+        );
+        notice = body.message;
       }
-      await api<{ success: true; message: string }>(`/api/platform/organizations/${org.id}/auth`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          passwordLoginEnabled: true,
-          googleLoginEnabled: false,
-          // ...auth,
-        }),
-      });
-      onSaved("Entity updated.");
-      onClose();
+
+      if (editingAdmin) {
+        const replacing =
+          adminMode === "shared" || (adminMode === "dedicated" && Boolean(admin)) || applyToAll;
+        if (replacing && !confirmReplaceAdmin) {
+          onError("Confirm that you want to replace the current administrator.");
+          return;
+        }
+        if (applyToAll) {
+          const typedCount = Number.parseInt(confirmEntityCount, 10);
+          if (typedCount !== orgs.length) {
+            onError(`Type ${orgs.length} to confirm applying this change to all entities.`);
+            return;
+          }
+        }
+        const payload: Record<string, unknown> = {
+          applyToAllEntities: applyToAll,
+        };
+        if (replacing) {
+          payload.confirmReplaceAdmin = true;
+        }
+        if (applyToAll) {
+          payload.confirmEntityCount = orgs.length;
+        }
+        if (adminMode === "shared") {
+          if (!sharedAdminUserId) {
+            onError("Select an existing administrator.");
+            return;
+          }
+          payload.userId = sharedAdminUserId;
+        } else if (adminMode === "current" && admin?.id) {
+          payload.userId = admin.id;
+          payload.email = adminForm.email.trim();
+          payload.firstName = adminForm.firstName.trim();
+          payload.lastName = adminForm.lastName.trim();
+          if (!adminForm.email.trim()) {
+            onError("Administrator email is required.");
+            return;
+          }
+        } else {
+          if (!adminForm.email.trim()) {
+            onError("Administrator email is required.");
+            return;
+          }
+          payload.email = adminForm.email.trim();
+          if (adminForm.firstName.trim()) payload.firstName = adminForm.firstName.trim();
+          if (adminForm.lastName.trim()) payload.lastName = adminForm.lastName.trim();
+        }
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}/admin`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        );
+        onSaved(notice ? `${notice} ${body.message}` : body.message);
+        resetAdminForm();
+        setEditingDetails(false);
+        return;
+      }
+
+      setEditingDetails(false);
+      if (notice) {
+        onSaved(notice);
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save entity settings.");
     } finally {
@@ -96,7 +232,6 @@ export default function EditOrganizationModal({
     <AdminModal
       onClose={onClose}
       title={org.name}
-      // subtitle={org.subdomain}
       size="lg"
       mark={
         <div
@@ -112,19 +247,21 @@ export default function EditOrganizationModal({
         </span>
       }
       footer={
-        <>
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            className="admin-btn-primary"
-            disabled={saving}
-            onClick={() => void onSave()}
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
-        </>
+        isEditing ? (
+          <>
+            <Button type="button" variant="ghost" onClick={onCloseEdit}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={saving || (replacingAdmin && !confirmReplaceAdmin) || !applyAllConfirmed}
+              onClick={() => void onSave()}
+            >
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </>
+        ) : null
       }
     >
       <div className="org-edit-layout">
@@ -132,18 +269,13 @@ export default function EditOrganizationModal({
           <div className="org-edit-section-head">
             <h3 className="org-edit-section-title">Overview</h3>
             {!editingDetails ? (
-              <button
-                type="button"
-                className="admin-link-btn"
-                onClick={() => setEditingDetails(true)}
-              >
+              <Button type="button" variant="ghost" onClick={() => setEditingDetails(true)}>
                 Edit
-              </button>
+              </Button>
             ) : null}
           </div>
           {editingDetails ? (
             <label className="admin-field">
-              {/* <span>Organization name</span> */}
               <span>Entity name</span>
               <input
                 value={name}
@@ -155,36 +287,9 @@ export default function EditOrganizationModal({
           ) : null}
           <dl className="org-edit-facts">
             <div>
-              <dt>Sign-in today</dt>
-              <dd>{authLabelForOrg({ ...org, ...auth })}</dd>
+              <dt>Parent entity name</dt>
+              <dd>{org.legalName || "Not set"}</dd>
             </div>
-            <div>
-              {/* <dt>Organization admin</dt> */}
-              <dt>Entity admin</dt>
-              <dd>
-                {admin ? (
-                  <>
-                    <span className="org-edit-admin-name">
-                      {admin.firstName} {admin.lastName}
-                    </span>
-                    <span className="org-edit-admin-email">{admin.email}</span>
-                  </>
-                ) : pendingInvite ? (
-                  <>
-                    <span className="org-edit-admin-name">Invite pending</span>
-                    <span className="org-edit-admin-email">{pendingInvite}</span>
-                  </>
-                ) : (
-                  "No admin yet"
-                )}
-              </dd>
-            </div>
-            {org.legalName ? (
-              <div>
-                <dt>Legal name</dt>
-                <dd>{org.legalName}</dd>
-              </div>
-            ) : null}
             {org.country ? (
               <div>
                 <dt>Country</dt>
@@ -194,65 +299,240 @@ export default function EditOrganizationModal({
           </dl>
         </section>
 
-        {/* Modules in catalog — commented, do not delete
         <section className="org-edit-section">
-          <h3 className="org-edit-section-title">Modules</h3>
-          {enabledModules.length ? (
-            <ul className="org-edit-module-list">
-              {enabledModules.map((module) => (
-                <li key={module.id} className="org-edit-module-chip">
-                  {module.name}
-                </li>
-              ))}
-            </ul>
+          <h3 className="org-edit-section-title">Holiday calendars</h3>
+          <HolidayCalendarMultiSelect
+            selectedIds={holidayCalendarIds}
+            onChange={setHolidayCalendarIds}
+            attachedOptions={attachedCalendarOptions}
+          />
+        </section>
+
+        <section className="org-edit-section">
+          <div className="org-edit-section-head">
+            <h3 className="org-edit-section-title">Administrator</h3>
+            {!editingAdmin ? (
+              <Button type="button" variant="ghost" onClick={() => setEditingAdmin(true)}>
+                Edit
+              </Button>
+            ) : null}
+          </div>
+          {!editingAdmin ? (
+            <p className="org-edit-admin-summary">
+              {admin ? (
+                adminLine(admin)
+              ) : pendingInvite ? (
+                <>Admin invitation pending · {pendingInvite}</>
+              ) : (
+                "No administrator assigned"
+              )}
+            </p>
           ) : (
-            <p className="org-edit-empty">No modules enabled for this organization.</p>
+            <div className="org-edit-admin-form">
+              <fieldset className="admin-choice-fieldset">
+                <legend>Administrator access</legend>
+                {admin ? (
+                  <label className={`admin-choice${adminMode === "current" ? " is-on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="edit-admin-mode"
+                      checked={adminMode === "current"}
+                      onChange={() => {
+                        setAdminMode("current");
+                        setAdminForm({
+                          firstName: admin?.firstName ?? "",
+                          lastName: admin?.lastName ?? "",
+                          email: admin?.email ?? "",
+                        });
+                      }}
+                    />
+                    <span>
+                      <strong>Edit this administrator</strong>
+                      <small>Update the name or email of the current administrator.</small>
+                    </span>
+                  </label>
+                ) : null}
+                <label className={`admin-choice${adminMode === "shared" ? " is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="edit-admin-mode"
+                    checked={adminMode === "shared"}
+                    disabled={existingAdmins.length === 0}
+                    onChange={() => setAdminMode("shared")}
+                  />
+                  <span>
+                    <strong>Use an existing administrator</strong>
+                    <small>
+                      {existingAdmins.length
+                        ? "Override this entity so an administrator from another entity can manage it."
+                        : "Available after another entity has an administrator."}
+                    </small>
+                  </span>
+                </label>
+                <label className={`admin-choice${adminMode === "dedicated" ? " is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="edit-admin-mode"
+                    checked={adminMode === "dedicated"}
+                    onChange={() => {
+                      setAdminMode("dedicated");
+                      setApplyToAll(false);
+                      setConfirmReplaceAdmin(false);
+                      setConfirmEntityCount("");
+                      setAdminForm({ firstName: "", lastName: "", email: "" });
+                    }}
+                  />
+                  <span>
+                    <strong>Invite a dedicated administrator</strong>
+                    <small>Replace the current administrator with a new invitation.</small>
+                  </span>
+                </label>
+              </fieldset>
+
+              {adminMode === "shared" ? (
+                <label className="admin-field">
+                  <span>Administrator</span>
+                  <select
+                    value={sharedAdminUserId}
+                    onChange={(event) => setSharedAdminUserId(event.target.value)}
+                    required
+                  >
+                    <option value="">Select administrator</option>
+                    {existingAdmins.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {adminDisplayName(item)} · {item.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <div className="admin-field-grid">
+                  <label className="admin-field">
+                    <span>First name</span>
+                    <input
+                      value={adminForm.firstName}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, firstName: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Last name</span>
+                    <input
+                      value={adminForm.lastName}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, lastName: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Email</span>
+                    <input
+                      type="email"
+                      value={adminForm.email}
+                      onChange={(event) =>
+                        setAdminForm({ ...adminForm, email: event.target.value })
+                      }
+                      required
+                    />
+                  </label>
+                </div>
+              )}
+
+              {adminMode === "current" ? (
+                <p className="org-edit-note">
+                  Name and email belong to this person&apos;s account. Changes apply everywhere they
+                  sign in, including every entity they administer.
+                </p>
+              ) : null}
+
+              <label className="admin-check">
+                <input
+                  type="checkbox"
+                  checked={applyToAll}
+                  disabled={adminMode === "dedicated"}
+                  onChange={(event) => {
+                    setApplyToAll(event.target.checked);
+                    setConfirmReplaceAdmin(false);
+                    setConfirmEntityCount("");
+                  }}
+                />
+                <span>Apply this administrator to all entities</span>
+              </label>
+              {adminMode === "dedicated" ? (
+                <p className="org-edit-note">
+                  Invite one entity first. After they accept, you can apply them to other entities.
+                </p>
+              ) : null}
+
+              {applyToAll ? (
+                <div className="admin-danger">
+                  <p>
+                    This replaces the administrator on every entity ({orgs.length}). The new
+                    administrator is added first; previous organization administrators keep their
+                    employee records and lose organization-admin access only after that succeeds.
+                    Type {orgs.length} to confirm.
+                  </p>
+                  <label className="admin-field">
+                    <span>Entity count</span>
+                    <input
+                      inputMode="numeric"
+                      value={confirmEntityCount}
+                      onChange={(event) => setConfirmEntityCount(event.target.value)}
+                      placeholder={String(orgs.length)}
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              {replacingAdmin ? (
+                <div className="admin-danger">
+                  <p>
+                    {adminMode === "dedicated"
+                      ? "The current administrator keeps access until the invitation is accepted. After they accept, other administrators for this entity keep their employee records and lose organization-admin access."
+                      : "The new administrator is added first. Other organization administrators for the selected entities keep their employee records and lose organization-admin access."}
+                  </p>
+                  <label className="admin-check">
+                    <input
+                      type="checkbox"
+                      checked={confirmReplaceAdmin}
+                      onChange={(event) => setConfirmReplaceAdmin(event.target.checked)}
+                    />
+                    <span>
+                      I understand the current administrator will lose organization-admin access
+                      after this change.
+                    </span>
+                  </label>
+                </div>
+              ) : null}
+            </div>
           )}
         </section>
-        */}
 
         <section className="org-edit-section">
-          <h3 className="org-edit-section-title">Sign-in methods</h3>
-          <p className="org-edit-section-hint">
-            {/* Choose how admins and employees sign in. Instance superadmin always uses email and
-            password. */}
-            Email and password is required. Organization Superadmin always uses email and password.
-          </p>
-
-          <div className="auth-toggle-cards">
-            <label className="auth-toggle-card is-on is-locked">
-              <input type="checkbox" checked disabled readOnly />
-              <span className="auth-toggle-card-copy">
-                <strong>Email and password</strong>
-                <small>
-                  People set a password from their invite email. This method is required.
-                </small>
-              </span>
-            </label>
-
-            <label className={`auth-toggle-card is-disabled${googleDisabled ? "" : ""}`}>
-              <input type="checkbox" checked={false} disabled />
-              <span className="auth-toggle-card-copy">
-                <strong>Google sign-in</strong>
-                <small>
-                  {instanceGoogleConfigured
-                    ? "Uses the organization Google OAuth client."
-                    : "Configure Google OAuth in Authentication first."}
-                </small>
-              </span>
-            </label>
+          <div className="org-edit-section-head">
+            <h3 className="org-edit-section-title">Access</h3>
           </div>
-
-          {/*
-          {googleDisabled ? (
-            <p className="org-edit-note">
-              <Link to="../authentication" className="admin-text-link">
-                Set up Google OAuth
-              </Link>{" "}
-              on this instance before enabling Google for organizations.
-            </p>
-          ) : null}
-          */}
+          <p className="org-edit-section-hint">
+            {org.status === "ACTIVE"
+              ? "Pause access if members should not sign in. Data is kept on the organization."
+              : "Access is paused. Restore it so members can sign in again."}
+          </p>
+          {org.status === "ACTIVE" ? (
+            <Button type="button" variant="ghost" disabled={actionBusy} onClick={onPauseAccess}>
+              Pause access
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={actionBusy}
+              onClick={onRestoreAccess}
+            >
+              Restore access
+            </Button>
+          )}
         </section>
       </div>
     </AdminModal>

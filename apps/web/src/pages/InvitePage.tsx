@@ -11,6 +11,7 @@ import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import PasswordInput from "../ui/PasswordInput";
 import PasswordRules from "../ui/PasswordRules";
+import TypingLoader from "../ui/TypingLoader";
 
 type InvitePayload = {
   email: string;
@@ -121,8 +122,8 @@ export default function InvitePage() {
 
   if (!invite && !loadFailed) {
     return (
-      <div className="boot-screen is-loading">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading invite</p>
       </div>
     );

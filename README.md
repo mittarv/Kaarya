@@ -1,6 +1,4 @@
 <div align="center">
-  <img src="https://mittarvtesting.blob.core.windows.net/mittarv-icons/mittarv-logo-horizontal-coloured.png" alt="MittArv HRMS" width="280" />
-
   <h1>MittArv HRMS</h1>
 
   <p>
