@@ -283,9 +283,7 @@ exitRouter.patch(
 
     const permissions = req.permissions || [];
     const canWaive =
-      permissions.includes("exit.waive_clearance") ||
-      permissions.includes("exit.manage_pipeline") ||
-      Boolean(req.user?.isPlatformSuperadmin);
+      permissions.includes("exit.waive_clearance") || Boolean(req.user?.isPlatformSuperadmin);
 
     try {
       const { run, item } = await updateClearanceItem(
