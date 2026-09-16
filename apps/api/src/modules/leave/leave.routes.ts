@@ -1,13 +1,14 @@
 import { Router, type NextFunction, type Response } from "express";
-import {
-  directoryScopeFilter,
-  resolvePermissionScope,
-} from "../../lib/people-directory-scope.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
-import { serializeBalance, serializeLeaveRequest, serializeLedgerEntry } from "./serialize-leave.js";
+import {
+  serializeBalance,
+  serializeLeaveRequest,
+  serializeLedgerEntry,
+} from "./serialize-leave.js";
 import { parseAdjustBalance, parseCreateLeaveRequest, parseDecision } from "./leave.validation.js";
 
 const router = Router();
@@ -44,7 +45,10 @@ const viewerFromReq = async (req: AuthedRequest) => {
   };
 };
 
-const membershipIdsForScope = async (req: AuthedRequest, permission: "leave.view" | "leave.approve") => {
+const membershipIdsForScope = async (
+  req: AuthedRequest,
+  permission: "leave.view" | "leave.approve",
+) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
 
@@ -106,7 +110,9 @@ router.post(
       // Creating on behalf of someone else requires leave.edit (HR) within view scope.
       const granted = new Set(req.permissions ?? []);
       if (!granted.has("leave.edit") && !granted.has("leave.adjust")) {
-        res.status(403).json({ success: false, message: "You can only request leave for yourself." });
+        res
+          .status(403)
+          .json({ success: false, message: "You can only request leave for yourself." });
         return;
       }
       const { membershipIds } = await membershipIdsForScope(req, "leave.view");

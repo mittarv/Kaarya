@@ -191,9 +191,7 @@ export default function OrganizationsPage() {
                             Calendars:{" "}
                             {org.holidayCalendars
                               .map((calendar) =>
-                                calendar.isDefault
-                                  ? `${calendar.name} (default)`
-                                  : calendar.name,
+                                calendar.isDefault ? `${calendar.name} (default)` : calendar.name,
                               )
                               .join(" · ")}
                           </p>

@@ -6,11 +6,7 @@ import {
 
 describe("org-holiday-calendars", () => {
   it("normalizes ids and keeps first as default order", () => {
-    expect(normalizeHolidayCalendarIds([" a ", "b", "a", "", "b", "c"])).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(normalizeHolidayCalendarIds([" a ", "b", "a", "", "b", "c"])).toEqual(["a", "b", "c"]);
   });
 
   it("rejects missing calendars", () => {

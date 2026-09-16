@@ -3,17 +3,15 @@ import { z } from "zod";
 import { normalizeNameKey } from "../../lib/names.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import {
-  requireAuth,
-  requireAnyPermission,
-  requirePermission,
-  type AuthedRequest,
-} from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 
 const router = Router();
 const readPolicies = [requireAuth, requireAnyPermission("leave.view", "attendance.view")] as const;
 const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;
-const shiftAdmin = [requireAuth, requireAnyPermission("attendance.configure", "policies.configure")] as const;
+const shiftAdmin = [
+  requireAuth,
+  requireAnyPermission("attendance.configure", "policies.configure"),
+] as const;
 
 const optionalText = z.string().trim().max(500).optional().nullable();
 const statusSchema = z.enum(["active", "inactive"]);
@@ -43,7 +41,11 @@ const leaveTypeSchema = z.object({
   negativeBalanceAllowed: z.boolean().optional(),
   halfDayAllowed: z.boolean().optional(),
   accrualFrequency: z.enum(["monthly", "quarterly", "annually", "none"]).optional().nullable(),
-  effectiveOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  effectiveOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
   status: statusSchema.optional(),
 });
 
@@ -134,7 +136,9 @@ router.get("/leave-types", ...readPolicies, async (req: AuthedRequest, res) => {
 router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const parsed = leaveTypeSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
   const nameKey = normalizeNameKey(parsed.data.name);
@@ -172,7 +176,9 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
 router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const parsed = leaveTypeSchema.partial().safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
   const existing = await prisma.leaveType.findFirst({
@@ -195,7 +201,8 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
     if (isReferenced) {
       res.status(409).json({
         success: false,
-        message: "Cannot change 'paid' on a leave type referenced by requests or ledger rows. Deactivate and create a new type instead.",
+        message:
+          "Cannot change 'paid' on a leave type referenced by requests or ledger rows. Deactivate and create a new type instead.",
       });
       return;
     }
@@ -208,7 +215,8 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
     data.negativeBalanceAllowed = parsed.data.negativeBalanceAllowed;
   }
   if (parsed.data.halfDayAllowed !== undefined) data.halfDayAllowed = parsed.data.halfDayAllowed;
-  if (parsed.data.accrualFrequency !== undefined) data.accrualFrequency = parsed.data.accrualFrequency;
+  if (parsed.data.accrualFrequency !== undefined)
+    data.accrualFrequency = parsed.data.accrualFrequency;
   if (parsed.data.effectiveOn !== undefined) {
     data.effectiveOn = parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null;
   }
@@ -293,7 +301,9 @@ router.get("/shift-types", ...readPolicies, async (req: AuthedRequest, res) => {
 router.post("/shift-types", ...shiftAdmin, async (req: AuthedRequest, res) => {
   const parsed = shiftSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
   const row = await prisma.shiftType.create({
@@ -331,7 +341,9 @@ router.post("/shift-types", ...shiftAdmin, async (req: AuthedRequest, res) => {
 router.patch("/shift-types/:id", ...shiftAdmin, async (req: AuthedRequest, res) => {
   const parsed = shiftSchema.partial().safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
   const existing = await prisma.shiftType.findFirst({

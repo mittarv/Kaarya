@@ -76,8 +76,7 @@ const WEEKDAYS = [
 
 export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canEdit =
-    permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const canEdit = permissions.includes("leave.edit") || permissions.includes("policies.configure");
   const canEditShifts =
     permissions.includes("attendance.configure") || permissions.includes("policies.configure");
   const [tab, setTab] = useState<Tab>("leave");

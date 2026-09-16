@@ -145,11 +145,7 @@ export const syncOrganizationHolidayCalendars = async (
       where: { id: { in: uniqueIds } },
       select: { id: true, status: true },
     });
-    const validated = validateHolidayCalendarAttachIds(
-      uniqueIds,
-      found,
-      currentlyAttachedIds,
-    );
+    const validated = validateHolidayCalendarAttachIds(uniqueIds, found, currentlyAttachedIds);
     if (!validated.ok) return validated;
   }
 

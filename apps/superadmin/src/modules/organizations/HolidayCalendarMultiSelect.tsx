@@ -54,8 +54,9 @@ export default function HolidayCalendarMultiSelect({
     for (const row of attachedOptions) {
       if (!byId.has(row.id)) byId.set(row.id, row);
     }
-    return [...byId.values()].sort(
-      (a, b) => b.year - a.year || a.country.localeCompare(b.country) || a.name.localeCompare(b.name),
+    return [...byId.values()].toSorted(
+      (a, b) =>
+        b.year - a.year || a.country.localeCompare(b.country) || a.name.localeCompare(b.name),
     );
   }, [options, attachedOptions]);
 
@@ -91,11 +92,7 @@ export default function HolidayCalendarMultiSelect({
                 className={`admin-check${checked ? " is-on" : ""}`}
                 style={{ alignItems: "flex-start" }}
               >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggle(calendar.id)}
-                />
+                <input type="checkbox" checked={checked} onChange={() => toggle(calendar.id)} />
                 <span>
                   <strong>
                     {calendar.name}

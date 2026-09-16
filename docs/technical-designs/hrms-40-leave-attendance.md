@@ -22,16 +22,16 @@ Operations UI and My Space share these tables. Gate with `requirePermission(...)
 
 ## Architecture
 
-| Decision | Choice |
-| -------- | ------ |
-| Holiday calendars | Organization (superadmin). Leave types & shifts = entity. |
-| Employee key | `membershipId` + entity `organizationId` from auth. |
-| Leave balance | **Immutable ledger.** Balance = `SUM(amount)`. Corrections = new reversing rows — never UPDATE amounts. |
-| Units | One fixed decimal scale for `dayCount`, ledger `amount`, and balance projections (same everywhere). |
-| Attendance | One row per `(membershipId, workDate)`. Status recomputed from shift + leave (+ holiday only after attach). |
-| Approvals | Shared pending inbox, **scope-filtered** (SELF / TEAM / ORGANIZATION). TEAM = `reportsToMembershipId` chain. |
-| Payroll cutoff | `PayrollPeriodLock` checked on **every** leave/attendance write (not only `AttendanceRecord.locked`). |
-| Comp-off | Single path: `CompOffCredit` → ledger credit → `consumed`. No second balance store. |
+| Decision          | Choice                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Holiday calendars | Organization (superadmin). Leave types & shifts = entity.                                                    |
+| Employee key      | `membershipId` + entity `organizationId` from auth.                                                          |
+| Leave balance     | **Immutable ledger.** Balance = `SUM(amount)`. Corrections = new reversing rows — never UPDATE amounts.      |
+| Units             | One fixed decimal scale for `dayCount`, ledger `amount`, and balance projections (same everywhere).          |
+| Attendance        | One row per `(membershipId, workDate)`. Status recomputed from shift + leave (+ holiday only after attach).  |
+| Approvals         | Shared pending inbox, **scope-filtered** (SELF / TEAM / ORGANIZATION). TEAM = `reportsToMembershipId` chain. |
+| Payroll cutoff    | `PayrollPeriodLock` checked on **every** leave/attendance write (not only `AttendanceRecord.locked`).        |
+| Comp-off          | Single path: `CompOffCredit` → ledger credit → `consumed`. No second balance store.                          |
 
 ```
 superadmin ── Calendar settings ── /api/platform/holiday-calendars
@@ -53,7 +53,7 @@ entity web ── Policies / Leave / Attendance / Approvals / My Space
 
 ### Policy
 
-- **`LeaveType`** (entity) — name, code, paid, allowance, carry-forward, optional accrualFrequency (config only), negativeBalanceAllowed, halfDayAllowed, effectiveOn, status. Unique `(organizationId, code)`. **No hard delete once referenced** — deactivate only (`status = inactive`). Inactive blocked for *new* requests; historical rows keep the FK.
+- **`LeaveType`** (entity) — name, code, paid, allowance, carry-forward, optional accrualFrequency (config only), negativeBalanceAllowed, halfDayAllowed, effectiveOn, status. Unique `(organizationId, code)`. **No hard delete once referenced** — deactivate only (`status = inactive`). Inactive blocked for _new_ requests; historical rows keep the FK.
 - **`ShiftType`** (entity) — times, workingDays, break, status + policy knobs. `lateMarkRule` / `overtimeRule` are **versioned typed JSON** (e.g. `{ "v": 1, ... }`), not free-form blobs. Overnight = `endTime < startTime`.
 - **`HolidayCalendar` / `Holiday`** — organization-scoped (HRMS-60). Entity day engine uses holidays **only after** entity↔calendar attach (or an explicit temporary country→calendar rule). Until then, do not emit `holiday` status.
 
@@ -106,11 +106,11 @@ One transaction: insert reversing ledger credit + set `cancelled` / `cancelledAt
 
 ### Approval inbox scope
 
-| Scope | Sees pending for |
-| ----- | ---------------- |
-| SELF | Own requests only (if shown) |
-| TEAM | Memberships where viewer is in `reportsToMembershipId` chain |
-| ORGANIZATION | All entity pending |
+| Scope        | Sees pending for                                             |
+| ------------ | ------------------------------------------------------------ |
+| SELF         | Own requests only (if shown)                                 |
+| TEAM         | Memberships where viewer is in `reportsToMembershipId` chain |
+| ORGANIZATION | All entity pending                                           |
 
 Never return all-org pending to TEAM/SELF approvers.
 
@@ -129,24 +129,24 @@ Recompute on punch, leave decision, cancel, regularization, correction.
 
 `leave.view|approve|adjust|export`, `attendance.view|configure|approve|correct|export` (+ policy configure). Holiday calendar configure = **superadmin** only.
 
-| UI | Responsibility |
-| -- | -------------- |
-| Superadmin → Calendar settings | Holiday calendars |
-| Entity → Policies | Leave types, shifts |
-| Entity → Leave / Attendance / Approvals | Ops + scoped inbox |
-| My Space | Request leave, balance, attendance, regularize |
+| UI                                      | Responsibility                                 |
+| --------------------------------------- | ---------------------------------------------- |
+| Superadmin → Calendar settings          | Holiday calendars                              |
+| Entity → Policies                       | Leave types, shifts                            |
+| Entity → Leave / Attendance / Approvals | Ops + scoped inbox                             |
+| My Space                                | Request leave, balance, attendance, regularize |
 
 ---
 
 ## Build order
 
-| Slice | Deliver | Hardening gate |
-| ----- | ------- | -------------- |
-| **1** | Policy fields + finer permissions | LeaveType: deactivate-only when referenced |
-| **2** | Leave request + ledger + approve + My Space | **P0:** approve txn + unique ledger source; overlap; cancel+recompute+cancelledBy; scoped inbox |
+| Slice | Deliver                                       | Hardening gate                                                                                               |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **1** | Policy fields + finer permissions             | LeaveType: deactivate-only when referenced                                                                   |
+| **2** | Leave request + ledger + approve + My Space   | **P0:** approve txn + unique ledger source; overlap; cancel+recompute+cancelledBy; scoped inbox              |
 | **3** | Leave dashboard / calendar / adjust / reports | **P1:** decimal scale; ledger immutability; half-day shape; period lock on leave writes; CompOff single path |
-| **4** | Attendance day engine + dashboards | **P2:** holiday only after attach; ShiftType JSON v1; block terminated; correction history |
-| **5** | Regularization, bulk correct, payroll lock UX | Period lock on all attendance writes |
-| **6** | Comp-off bridge + richer reports | CompOff → ledger → consumed only |
+| **4** | Attendance day engine + dashboards            | **P2:** holiday only after attach; ShiftType JSON v1; block terminated; correction history                   |
+| **5** | Regularization, bulk correct, payroll lock UX | Period lock on all attendance writes                                                                         |
+| **6** | Comp-off bridge + richer reports              | CompOff → ledger → consumed only                                                                             |
 
 Each slice: migration → API → tests (ledger concurrency, overlap, cancel, scope) → UI → `pnpm check`.

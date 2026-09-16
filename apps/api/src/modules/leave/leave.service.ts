@@ -18,11 +18,8 @@ const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 
 /** Deterministic opening-ledger source for a membership + leave type + year. */
-export const openingBalanceSourceId = (
-  membershipId: string,
-  leaveTypeId: string,
-  year: number,
-) => `${membershipId}:${leaveTypeId}:${year}`;
+export const openingBalanceSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
+  `${membershipId}:${leaveTypeId}:${year}`;
 
 /**
  * Post annualAllowance as an `opening` ledger row once per membership/type/year.
@@ -220,10 +217,7 @@ export const createRequest = async (args: {
   if (leaveType.status !== "active") {
     throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
   }
-  if (
-    (args.startHalfDay || args.endHalfDay) &&
-    !leaveType.halfDayAllowed
-  ) {
+  if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
     throw new HttpError(400, LEAVE_MESSAGES.halfDayNotAllowed);
   }
 
@@ -613,7 +607,9 @@ export const listRequests = (args: {
     where: {
       organizationId: args.organizationId,
       ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
-      ...(args.status ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" } : {}),
+      ...(args.status
+        ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
+        : {}),
     },
     include: requestInclude,
     orderBy: [{ createdAt: "desc" }],

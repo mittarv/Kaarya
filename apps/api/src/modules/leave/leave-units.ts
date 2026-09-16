@@ -29,7 +29,8 @@ export const parseUnits = (value: string | number): number => {
   const negative = raw.startsWith("-");
   const [wholePart, fracPart = ""] = (negative ? raw.slice(1) : raw).split(".");
   const padded = `${fracPart}${"0".repeat(LEAVE_UNIT_SCALE)}`.slice(0, LEAVE_UNIT_SCALE);
-  const minor = Number.parseInt(wholePart || "0", 10) * SCALE_FACTOR + Number.parseInt(padded || "0", 10);
+  const minor =
+    Number.parseInt(wholePart || "0", 10) * SCALE_FACTOR + Number.parseInt(padded || "0", 10);
   return negative ? -minor : minor;
 };
 
@@ -42,7 +43,8 @@ export const formatUnits = (minor: number): string => {
   return `${negative ? "-" : ""}${whole}.${frac}`;
 };
 
-export const addUnits = (a: string, b: string): string => formatUnits(parseUnits(a) + parseUnits(b));
+export const addUnits = (a: string, b: string): string =>
+  formatUnits(parseUnits(a) + parseUnits(b));
 
 export const compareUnits = (a: string, b: string): number => {
   const diff = parseUnits(a) - parseUnits(b);

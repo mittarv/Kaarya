@@ -1,10 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import { prisma } from "../../lib/prisma.js";
-import {
-  requireAuth,
-  requireAnyPermission,
-  type AuthedRequest,
-} from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 import { serializeAttachedHolidayCalendar } from "./org-holiday-calendars.js";
 
 const router = Router();

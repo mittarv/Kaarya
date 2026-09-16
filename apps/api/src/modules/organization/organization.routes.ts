@@ -473,9 +473,7 @@ organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res
     res.json({
       success: true,
       message:
-        parsed.data.holidayCalendarIds !== undefined
-          ? "Entity updated."
-          : "Entity name updated.",
+        parsed.data.holidayCalendarIds !== undefined ? "Entity updated." : "Entity name updated.",
       data: exposeOrg(updated, instanceGoogleConfigured),
     });
   } catch (error) {

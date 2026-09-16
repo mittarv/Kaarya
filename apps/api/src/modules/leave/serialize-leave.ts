@@ -59,8 +59,9 @@ export const serializeLeaveRequest = (row: {
         id: row.membership.id,
         employeeNumber: row.membership.employeeNumber,
         name: row.membership.user
-          ? [row.membership.user.firstName, row.membership.user.lastName].filter(Boolean).join(" ") ||
-            row.membership.user.email
+          ? [row.membership.user.firstName, row.membership.user.lastName]
+              .filter(Boolean)
+              .join(" ") || row.membership.user.email
           : null,
       }
     : undefined,

@@ -123,7 +123,9 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <h1>Leave requests</h1>
-        <p className="lede">Submit time off, check balances, and act on pending approvals in your scope.</p>
+        <p className="lede">
+          Submit time off, check balances, and act on pending approvals in your scope.
+        </p>
       </header>
 
       <section className="card card-compact">
@@ -162,7 +164,9 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                     <td>{row.leaveTypeName}</td>
                     <td>{row.leaveTypeCode}</td>
                     <td>
-                      {row.annualAllowance != null ? `${row.annualAllowance} days` : "—"}
+                      {row.annualAllowance !== null && row.annualAllowance !== undefined
+                        ? `${row.annualAllowance} days`
+                        : "—"}
                     </td>
                     <td>{row.balance} days</td>
                   </tr>
