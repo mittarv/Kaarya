@@ -1,14 +1,6 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import {
-  CircleAlert,
-  Home,
-  Mail,
-  MapPin,
-  Pencil,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { CircleAlert, Home, Mail, MapPin, Pencil, UserRound, UsersRound } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -463,11 +455,7 @@ export default function OrgProfilePage({
         >
           Cancel
         </Button>
-        <Button
-          type="submit"
-          className="profile-fold-action profile-save-button"
-          disabled={saving}
-        >
+        <Button type="submit" className="profile-fold-action profile-save-button" disabled={saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -782,7 +770,10 @@ export default function OrgProfilePage({
                   </label>
                   <label>
                     State
-                    <input value={form.state || ""} onChange={(e) => set("state", e.target.value)} />
+                    <input
+                      value={form.state || ""}
+                      onChange={(e) => set("state", e.target.value)}
+                    />
                   </label>
                   <label className="is-wide">
                     <FieldLabel required>Address line 1</FieldLabel>
@@ -845,9 +836,15 @@ export default function OrgProfilePage({
                 <h3>Basic information</h3>
                 <div className="profile-read-grid-inner">
                   <ReadField label="Full name" value={displayValue(name)} />
-                  <ReadField label="Preferred name" value={displayValue(meta.profile.preferredName)} />
+                  <ReadField
+                    label="Preferred name"
+                    value={displayValue(meta.profile.preferredName)}
+                  />
                   <ReadField label="Date of birth" value={displayDate(meta.profile.dateOfBirth)} />
-                  <ReadField label="Gender" value={displayLabel(meta.profile.gender, GENDER_LABELS)} />
+                  <ReadField
+                    label="Gender"
+                    value={displayLabel(meta.profile.gender, GENDER_LABELS)}
+                  />
                 </div>
               </div>
 
@@ -855,11 +852,20 @@ export default function OrgProfilePage({
                 <h3>Contact information</h3>
                 <div className="profile-read-grid-inner">
                   <ReadField label="Work email" value={displayValue(meta.email)} />
-                  <ReadField label="Personal email" value={displayValue(meta.profile.personalEmail)} />
+                  <ReadField
+                    label="Personal email"
+                    value={displayValue(meta.profile.personalEmail)}
+                  />
                   <ReadField label="Phone" value={displayValue(meta.phone || meta.profile.phone)} />
-                  <ReadField label="Alternate phone" value={displayValue(meta.profile.alternatePhone)} />
+                  <ReadField
+                    label="Alternate phone"
+                    value={displayValue(meta.profile.alternatePhone)}
+                  />
                   <ReadField label="Nationality" value={displayValue(meta.profile.nationality)} />
-                  <ReadField label="Marital status" value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)} />
+                  <ReadField
+                    label="Marital status"
+                    value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)}
+                  />
                   <ReadField label="Blood group" value={displayValue(meta.profile.bloodGroup)} />
                 </div>
               </div>
@@ -867,7 +873,13 @@ export default function OrgProfilePage({
               <div className="profile-read-section">
                 <h3>Address</h3>
                 <div className="profile-read-grid-inner">
-                  <ReadField label="Country" value={findCountryOption(countries, meta.profile.country)?.name || displayValue(meta.profile.country)} />
+                  <ReadField
+                    label="Country"
+                    value={
+                      findCountryOption(countries, meta.profile.country)?.name ||
+                      displayValue(meta.profile.country)
+                    }
+                  />
                   <ReadField label="City" value={displayValue(meta.profile.city)} />
                   <ReadField label="State" value={displayValue(meta.profile.state)} />
                   <ReadField label="Postal code" value={displayValue(meta.profile.postalCode)} />
