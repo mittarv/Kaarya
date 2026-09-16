@@ -299,7 +299,7 @@ router.get(
       res.status(403).json({ success: false, message: "Outside your leave access scope." });
       return;
     }
-    await leaveService.assertActiveMembership(prisma, req.organizationId!, membershipId);
+    await leaveService.assertMembershipInOrg(prisma, req.organizationId!, membershipId);
     const rows = await leaveService.listBalances(req.organizationId!, membershipId);
     res.json({
       success: true,

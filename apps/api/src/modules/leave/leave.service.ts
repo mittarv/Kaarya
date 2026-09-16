@@ -65,7 +65,8 @@ const carryForwardAmount = (
 /**
  * Post annualAllowance as an `opening` ledger row once per membership/type/year.
  * Applies capped carry-forward from the prior calendar year when configured.
- * Idempotent via unique (sourceType, sourceId, entryType).
+ * Both opening and carry-forward are idempotent via unique (sourceType, sourceId, entryType).
+ * Carry-forward is still ensured when an opening row already exists (pre-carry DBs).
  */
 export const ensureOpeningBalance = async (
   db: Db,
@@ -83,16 +84,6 @@ export const ensureOpeningBalance = async (
   const year = args.year ?? new Date().getUTCFullYear();
   const sourceId = openingBalanceSourceId(args.membershipId, args.leaveTypeId, year);
 
-  const existing = await db.leaveBalanceLedger.findFirst({
-    where: {
-      sourceType: LEAVE_SOURCE_OPENING,
-      sourceId,
-      entryType: "opening",
-    },
-    select: { id: true },
-  });
-  if (existing) return;
-
   let carryForward = args.carryForward;
   let maxCarryForward = args.maxCarryForward;
   if (carryForward === undefined || maxCarryForward === undefined) {
@@ -105,39 +96,59 @@ export const ensureOpeningBalance = async (
   }
 
   if (year > 1) {
-    const priorMinor = parseUnits(
-      await sumBalance(db, args.organizationId, args.membershipId, args.leaveTypeId, year - 1),
-    );
-    const carryMinor = carryForwardAmount(
-      priorMinor,
-      carryForward ?? false,
-      maxCarryForward ?? null,
-    );
-    if (carryMinor > 0) {
-      const carrySourceId = carryForwardSourceId(args.membershipId, args.leaveTypeId, year);
-      try {
-        await db.leaveBalanceLedger.create({
-          data: {
-            organizationId: args.organizationId,
-            membershipId: args.membershipId,
-            leaveTypeId: args.leaveTypeId,
-            amount: formatUnits(carryMinor),
-            entryType: "carry_forward",
-            sourceType: LEAVE_SOURCE_CARRY_FORWARD,
-            sourceId: carrySourceId,
-            note: `Carry forward from ${year - 1}`,
-            effectiveFrom: toDate(`${year}-01-01`),
-            effectiveTo: toDate(`${year}-12-31`),
-            createdByUserId: args.actorUserId ?? null,
-          },
-        });
-      } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
-          throw error;
+    const carrySourceId = carryForwardSourceId(args.membershipId, args.leaveTypeId, year);
+    const existingCarry = await db.leaveBalanceLedger.findFirst({
+      where: {
+        sourceType: LEAVE_SOURCE_CARRY_FORWARD,
+        sourceId: carrySourceId,
+        entryType: "carry_forward",
+      },
+      select: { id: true },
+    });
+    if (!existingCarry) {
+      const priorMinor = parseUnits(
+        await sumBalance(db, args.organizationId, args.membershipId, args.leaveTypeId, year - 1),
+      );
+      const carryMinor = carryForwardAmount(
+        priorMinor,
+        carryForward ?? false,
+        maxCarryForward ?? null,
+      );
+      if (carryMinor > 0) {
+        try {
+          await db.leaveBalanceLedger.create({
+            data: {
+              organizationId: args.organizationId,
+              membershipId: args.membershipId,
+              leaveTypeId: args.leaveTypeId,
+              amount: formatUnits(carryMinor),
+              entryType: "carry_forward",
+              sourceType: LEAVE_SOURCE_CARRY_FORWARD,
+              sourceId: carrySourceId,
+              note: `Carry forward from ${year - 1}`,
+              effectiveFrom: toDate(`${year}-01-01`),
+              effectiveTo: toDate(`${year}-12-31`),
+              createdByUserId: args.actorUserId ?? null,
+            },
+          });
+        } catch (error) {
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+            throw error;
+          }
         }
       }
     }
   }
+
+  const existingOpening = await db.leaveBalanceLedger.findFirst({
+    where: {
+      sourceType: LEAVE_SOURCE_OPENING,
+      sourceId,
+      entryType: "opening",
+    },
+    select: { id: true },
+  });
+  if (existingOpening) return;
 
   if (!Number.isFinite(args.annualAllowance) || args.annualAllowance <= 0) {
     return;
@@ -205,7 +216,8 @@ export const sumBalance = async (
   return formatUnits(minor);
 };
 
-export const assertActiveMembership = async (
+/** Membership belongs to this org — no employment-status gate (for balance/view reads). */
+export const assertMembershipInOrg = async (
   db: Db,
   organizationId: string,
   membershipId: string,
@@ -217,6 +229,16 @@ export const assertActiveMembership = async (
   if (!membership) {
     throw new HttpError(404, LEAVE_MESSAGES.membershipRequired);
   }
+  return membership;
+};
+
+/** Active employment only — used when creating requests or adjusting balances. */
+export const assertActiveMembership = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+) => {
+  const membership = await assertMembershipInOrg(db, organizationId, membershipId);
   if (!ACTIVE_EMPLOYMENT_STATUSES.has(membership.employmentStatus)) {
     throw new HttpError(409, LEAVE_MESSAGES.membershipInactive);
   }
