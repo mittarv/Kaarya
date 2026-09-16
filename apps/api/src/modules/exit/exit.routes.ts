@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAnyPermission, requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import {
@@ -19,13 +20,50 @@ const runAsync =
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
 
+const viewerFromReq = async (req: AuthedRequest) => {
+  const membership = await prisma.membership.findFirst({
+    where: { id: req.membershipId!, organizationId: req.organizationId! },
+    select: {
+      id: true,
+      userId: true,
+      departmentId: true,
+      roleSlug: true,
+      designationId: true,
+    },
+  });
+  if (!membership) return null;
+  return {
+    membershipId: membership.id,
+    userId: membership.userId,
+    departmentId: membership.departmentId,
+    roleSlug: membership.roleSlug,
+    designationId: membership.designationId,
+  };
+};
+
+const membershipIdsForScope = async (req: AuthedRequest) => {
+  const viewer = await viewerFromReq(req);
+  if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, "exit.view");
+  const filter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+  if (!filter) {
+    return { scope, membershipIds: null as string[] | null };
+  }
+  const rows = await prisma.membership.findMany({
+    where: { organizationId: req.organizationId!, ...filter },
+    select: { id: true },
+  });
+  return { scope, membershipIds: rows.map((r) => r.id) };
+};
+
 /**
  * GET /api/org/exit/notice-policy
- * Get entity-level notice period policy.
+ * Get entity-level notice period policy (Ops / configure).
  */
 exitRouter.get(
   "/notice-policy",
   requireAuth,
+  requireAnyPermission("exit.view", "exit.configure_fields"),
   runAsync(async (req, res) => {
     const policy = await getOrSeedNoticePolicy(req.organizationId!);
     res.json({ success: true, data: serializeNoticePolicy(policy) });
@@ -94,17 +132,32 @@ exitRouter.get(
 
     let targetMembershipId = callerMembershipId;
     if (requestedMembershipId && requestedMembershipId !== callerMembershipId) {
-      // Must have permission to view other employee's notice preview
       const permissions = req.permissions || [];
       const canViewOthers =
-        permissions.includes("exit.view") ||
-        permissions.includes("exit.create_offboarding") ||
-        permissions.includes("people.read");
+        permissions.includes("exit.view") || permissions.includes("exit.create_offboarding");
       if (!canViewOthers) {
         res.status(403).json({
           success: false,
           message: "You cannot preview notice for another employee.",
         });
+        return;
+      }
+      if (permissions.includes("exit.view") && !permissions.includes("exit.create_offboarding")) {
+        const { membershipIds } = await membershipIdsForScope(req);
+        if (membershipIds && !membershipIds.includes(requestedMembershipId)) {
+          res.status(403).json({
+            success: false,
+            message: "Outside your exit access scope.",
+          });
+          return;
+        }
+      }
+      const membership = await prisma.membership.findFirst({
+        where: { id: requestedMembershipId, organizationId: req.organizationId! },
+        select: { id: true },
+      });
+      if (!membership) {
+        res.status(404).json({ success: false, message: "Employee not found." });
         return;
       }
       targetMembershipId = requestedMembershipId;

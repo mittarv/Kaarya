@@ -58,6 +58,27 @@ export const updateNoticePolicy = async (
   });
 };
 
+/**
+ * Resolve the EmployeeType row for a membership.
+ * People store `membership.employmentType` as the type **name**; policy rules key by EmployeeType.id.
+ */
+export const resolveMembershipEmployeeType = async (
+  organizationId: string,
+  employmentType: string | null,
+): Promise<{ id: string; name: string } | null> => {
+  if (!employmentType?.trim()) return null;
+  const value = employmentType.trim();
+  const byId = await prisma.employeeType.findFirst({
+    where: { organizationId, id: value },
+    select: { id: true, name: true },
+  });
+  if (byId) return byId;
+  return prisma.employeeType.findFirst({
+    where: { organizationId, name: value },
+    select: { id: true, name: true },
+  });
+};
+
 export const computeNoticeDaysForMembership = async (
   organizationId: string,
   membershipId: string,
@@ -68,6 +89,7 @@ export const computeNoticeDaysForMembership = async (
     employmentType: string | null;
     user: { firstName: string; lastName: string; email: string };
   };
+  employeeType: { id: string; name: string } | null;
   policy: { defaultNoticeDays: number; rulesJson: unknown };
   applicableNoticeDays: number;
   ruleSource: "employee_type" | "default";
@@ -88,12 +110,16 @@ export const computeNoticeDaysForMembership = async (
 
   const policy = await getOrSeedNoticePolicy(organizationId);
   const rules = (policy.rulesJson as NoticePolicyRule[] | null) ?? [];
+  const employeeType = await resolveMembershipEmployeeType(
+    organizationId,
+    membership.employmentType,
+  );
 
   let applicableNoticeDays = policy.defaultNoticeDays;
   let ruleSource: "employee_type" | "default" = "default";
 
-  if (membership.employmentType) {
-    const matched = rules.find((r) => r.employeeTypeId === membership.employmentType);
+  if (employeeType) {
+    const matched = rules.find((r) => r.employeeTypeId === employeeType.id);
     if (matched) {
       applicableNoticeDays = matched.noticeDays;
       ruleSource = "employee_type";
@@ -102,6 +128,7 @@ export const computeNoticeDaysForMembership = async (
 
   return {
     membership,
+    employeeType,
     policy,
     applicableNoticeDays,
     ruleSource,
@@ -114,7 +141,7 @@ export const calculateNoticePreview = async (
   proposedLastWorkingDay?: string | null,
   nowDate: Date = new Date(),
 ): Promise<NoticePreviewResult> => {
-  const { membership, policy, applicableNoticeDays, ruleSource } =
+  const { membership, employeeType, policy, applicableNoticeDays, ruleSource } =
     await computeNoticeDaysForMembership(organizationId, membershipId);
 
   const employeeName =
@@ -145,8 +172,8 @@ export const calculateNoticePreview = async (
     membershipId: membership.id,
     employeeName,
     employeeNumber: membership.employeeNumber,
-    employeeTypeId: membership.employmentType,
-    employeeTypeName: membership.employmentType,
+    employeeTypeId: employeeType?.id ?? null,
+    employeeTypeName: employeeType?.name ?? membership.employmentType,
     defaultNoticeDays: policy.defaultNoticeDays,
     applicableNoticeDays,
     ruleSource,
