@@ -1,11 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, X, Check } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { lastUpdatedLabel } from "../lib/relative-updated";
 import type { EmployeeType } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
-import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 type EmployeeTypeForm = {
   name: string;
@@ -13,6 +23,10 @@ type EmployeeTypeForm = {
   description: string;
   isDefault: boolean;
 };
+
+type KindFilter = "all" | "default" | "custom";
+
+const PAGE_SIZE = 10;
 
 const emptyForm: EmployeeTypeForm = {
   name: "",
@@ -32,6 +46,8 @@ export default function OrgEmployeeTypesPage({
   const canManage = permissions.includes("structure.manage");
   const [types, setTypes] = useState<EmployeeType[] | null>(null);
   const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [page, setPage] = useState(1);
   const [modal, setModal] = useState<"create" | EmployeeType | null>(null);
   const [form, setForm] = useState<EmployeeTypeForm>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -50,6 +66,10 @@ export default function OrgEmployeeTypesPage({
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, kindFilter]);
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -127,106 +147,189 @@ export default function OrgEmployeeTypesPage({
   const filtered = useMemo(() => {
     if (!types) return [];
     const q = search.trim().toLowerCase();
-    if (!q) return types;
-    return types.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        (t.code && t.code.toLowerCase().includes(q)) ||
-        (t.description && t.description.toLowerCase().includes(q)),
-    );
-  }, [types, search]);
+    return types.filter((item) => {
+      if (kindFilter === "default" && !item.isDefault) return false;
+      if (kindFilter === "custom" && item.isDefault) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        Boolean(item.code?.toLowerCase().includes(q)) ||
+        Boolean(item.description?.toLowerCase().includes(q))
+      );
+    });
+  }, [types, search, kindFilter]);
 
-  if (types === null) {
-    return <LoadingMark label="Loading employee types…" />;
-  }
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const to = Math.min(currentPage * PAGE_SIZE, total);
+  const lastUpdated = (types ?? []).reduce((latest, row) => {
+    const stamp = Date.parse(row.updatedAt || row.createdAt || "");
+    return Number.isNaN(stamp) ? latest : Math.max(latest, stamp);
+  }, 0);
+  const emptyUnfiltered =
+    Boolean(types) && types!.length === 0 && !search.trim() && kindFilter === "all";
+  const emptyFiltered = Boolean(types) && total === 0 && !emptyUnfiltered;
 
   return (
-    <div className="org-stack employee-types-pane">
-      <div className="struct-pane-head">
-        <div>
-          <p className="hint">
-            Define categories of employees (e.g. User, Full-time, Part-time, Contractor, Intern).
-          </p>
-        </div>
-      </div>
-
-      <div className="employee-types-toolbar">
-        <div className="people-directory-toolbar">
+    <div className="structure-pane-stack">
+      <div className="structure-toolbar">
+        <label className="structure-search">
+          <Search size={16} strokeWidth={2} aria-hidden />
+          <span className="sr-only">Search employee types</span>
           <input
             type="search"
             placeholder="Search employee types…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        </div>
-
-        {canManage && (
+        </label>
+        <Select
+          className="structure-status-filter"
+          value={kindFilter}
+          onChange={(next) => setKindFilter((next as KindFilter) || "all")}
+          options={[
+            { value: "all", label: "All types" },
+            { value: "default", label: "Default" },
+            { value: "custom", label: "Custom" },
+          ]}
+        />
+        {canManage ? (
           <Button type="button" onClick={openCreate}>
             <Plus size={16} strokeWidth={2.2} aria-hidden />
             Add employee type
           </Button>
-        )}
+        ) : null}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="struct-empty-panel">
-          <h3>No employee types found</h3>
-          <p>Create your first employee type to categorize employment status.</p>
-          {canManage && (
+      {types ? (
+        <p className="structure-meta">
+          {total} employee type{total === 1 ? "" : "s"}
+          {lastUpdatedLabel(lastUpdated)}
+        </p>
+      ) : null}
+
+      {types === null ? (
+        <div className="structure-skeleton" role="status" aria-live="polite">
+          <p className="sr-only">Loading employee types</p>
+          {[0, 1, 2, 3, 4, 5].map((row) => (
+            <div key={row} className="structure-skeleton-row">
+              <span className="structure-skeleton-bar" style={{ width: "7rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "3rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "10rem" }} />
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {emptyUnfiltered ? (
+        <div className="structure-empty">
+          <UsersRound size={20} strokeWidth={1.6} aria-hidden />
+          <div>
+            <h3>No employee types yet</h3>
+            <p>Create an employee type to standardize roles across your organization.</p>
+          </div>
+          {canManage ? (
             <Button type="button" onClick={openCreate}>
               <Plus size={16} strokeWidth={2.2} aria-hidden />
               Add employee type
             </Button>
-          )}
+          ) : null}
         </div>
-      ) : (
-        <div className="struct-grid">
-          {filtered.map((item) => (
-            <div key={item.id} className="card struct-card">
-              <div className="struct-card-head">
-                <div>
-                  <h3 className="struct-card-title">{item.name}</h3>
-                  <div className="row-actions mt-1">
-                    {item.code && <span className="badge">{item.code}</span>}
-                    {item.isDefault && (
-                      <span className="badge is-success">
-                        <Check size={12} className="inline mr-1" /> Default
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {canManage && (
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      className="workspace-icon-btn"
-                      title="Edit employee type"
-                      onClick={() => openEdit(item)}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="workspace-icon-btn"
-                      title="Delete employee type"
-                      onClick={() => setRemoving(item)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                )}
-              </div>
-              {item.description && <p className="hint mt-2">{item.description}</p>}
-            </div>
-          ))}
-        </div>
-      )}
+      ) : null}
 
-      {modal && (
+      {emptyFiltered ? <p className="empty-state">No employee types found.</p> : null}
+
+      {pageRows.length ? (
+        <>
+          <div className="structure-table-wrap">
+            <table className="structure-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Code</th>
+                  <th>Default</th>
+                  <th>Description</th>
+                  {canManage ? <th className="is-actions">Actions</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((item) => (
+                  <tr key={item.id}>
+                    <td className="is-strong">{item.name}</td>
+                    <td className="is-muted-cell">{item.code || "—"}</td>
+                    <td>
+                      {item.isDefault ? (
+                        <span className="structure-badge">Default</span>
+                      ) : (
+                        <span className="is-muted-cell">—</span>
+                      )}
+                    </td>
+                    <td className="is-muted-cell">{item.description || "—"}</td>
+                    {canManage ? (
+                      <td className="is-actions">
+                        <div className="structure-row-actions">
+                          <button
+                            type="button"
+                            className="structure-icon-btn"
+                            aria-label={`Edit ${item.name}`}
+                            title={`Edit ${item.name}`}
+                            onClick={() => openEdit(item)}
+                          >
+                            <Pencil size={16} strokeWidth={2} />
+                          </button>
+                          <button
+                            type="button"
+                            className="structure-icon-btn is-danger"
+                            aria-label={`Delete ${item.name}`}
+                            title={`Delete ${item.name}`}
+                            onClick={() => setRemoving(item)}
+                          >
+                            <Trash2 size={16} strokeWidth={2} />
+                          </button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="structure-pagination">
+            <span>
+              Showing {from}–{to} of {total} employee type{total === 1 ? "" : "s"}
+            </span>
+            <div className="structure-pagination-controls">
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Previous page"
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Next page"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                <ChevronRight size={16} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {modal ? (
         <div className="guide-overlay" role="presentation">
           <form className="guide-modal" role="dialog" aria-modal="true" onSubmit={handleSave}>
             <div className="guide-modal-head">
-              <h2>{modal === "create" ? "Add Employee Type" : "Edit Employee Type"}</h2>
+              <h2>{modal === "create" ? "Add employee type" : "Edit employee type"}</h2>
               <button
                 type="button"
                 className="guide-modal-close"
@@ -242,7 +345,7 @@ export default function OrgEmployeeTypesPage({
                 <FieldLabel required>Type name</FieldLabel>
                 <input
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
                   placeholder="e.g. Full-time or User"
                   required
                 />
@@ -251,7 +354,7 @@ export default function OrgEmployeeTypesPage({
                 <FieldLabel>Code</FieldLabel>
                 <input
                   value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  onChange={(event) => setForm({ ...form, code: event.target.value })}
                   placeholder="e.g. FT or USER"
                 />
               </label>
@@ -259,16 +362,16 @@ export default function OrgEmployeeTypesPage({
                 <FieldLabel>Description</FieldLabel>
                 <textarea
                   value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  onChange={(event) => setForm({ ...form, description: event.target.value })}
                   placeholder="Details regarding this employee category"
                   rows={3}
                 />
               </label>
-              <label className="checkbox-row mt-2">
+              <label className="checkbox-row">
                 <input
                   type="checkbox"
                   checked={form.isDefault}
-                  onChange={(e) => setForm({ ...form, isDefault: e.target.checked })}
+                  onChange={(event) => setForm({ ...form, isDefault: event.target.checked })}
                 />
                 <span>Set as default employee type when inviting users</span>
               </label>
@@ -283,22 +386,26 @@ export default function OrgEmployeeTypesPage({
             </div>
           </form>
         </div>
-      )}
+      ) : null}
 
-      {removing && (
+      {removing ? (
         <div
           className="guide-overlay"
           role="presentation"
-          onClick={() => !removeBusy && setRemoving(null)}
+          onClick={() => {
+            if (!removeBusy) {
+              setRemoving(null);
+            }
+          }}
         >
           <div
             className="guide-modal"
             role="dialog"
             aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
             <div className="guide-modal-head">
-              <h2>Delete Employee Type</h2>
+              <h2>Delete employee type</h2>
             </div>
             <p>Are you sure you want to delete employee type &ldquo;{removing.name}&rdquo;?</p>
             <div className="form-save-actions">
@@ -310,13 +417,13 @@ export default function OrgEmployeeTypesPage({
               >
                 Cancel
               </Button>
-              <Button type="button" variant="primary" disabled={removeBusy} onClick={handleDelete}>
+              <Button type="button" disabled={removeBusy} onClick={() => void handleDelete()}>
                 {removeBusy ? "Deleting…" : "Delete employee type"}
               </Button>
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
