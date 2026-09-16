@@ -21,6 +21,11 @@ import { requireAuth, requireSuperadmin, type AuthedRequest } from "../../middle
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail } from "../notifications/mailer.js";
 import { ensureDefaultCompany } from "./company.provision.js";
+import {
+  holidayCalendarAttachmentInclude,
+  serializeAttachedHolidayCalendar,
+  syncOrganizationHolidayCalendars,
+} from "./org-holiday-calendars.js";
 
 const organizationRouter = Router();
 
@@ -41,8 +46,18 @@ const createOrgSchema = z.object({
   sharedAdminUserId: z.string().min(1).optional(),
   colors: colorInput.optional(),
   moduleIds: z.array(z.string()).optional(),
+  holidayCalendarIds: z.array(z.string().min(1)).optional(),
   ...authFields,
 });
+
+const updateOrgSchema = z
+  .object({
+    name: z.string().min(2).optional(),
+    holidayCalendarIds: z.array(z.string().min(1)).optional(),
+  })
+  .refine((data) => data.name !== undefined || data.holidayCalendarIds !== undefined, {
+    message: "Provide a name and/or holiday calendars.",
+  });
 
 const updateAdminSchema = z.object({
   firstName: z.string().trim().min(1).max(191).optional(),
@@ -62,15 +77,28 @@ const exposeOrg = <
     googleClientId: string | null;
     passwordLoginEnabled: boolean;
     googleLoginEnabled: boolean;
+    holidayCalendars?: Array<{
+      isDefault: boolean;
+      calendar: {
+        id: string;
+        name: string;
+        year: number;
+        country: string;
+        status: string;
+      };
+    }>;
   },
 >(
   org: T,
   instanceGoogleConfigured = false,
 ) => {
-  const { googleClientSecret: _secret, ...rest } = org;
+  const { googleClientSecret: _secret, holidayCalendars, ...rest } = org;
   return {
     ...rest,
     ...publicOrgAuth(org, instanceGoogleConfigured),
+    ...(holidayCalendars
+      ? { holidayCalendars: holidayCalendars.map(serializeAttachedHolidayCalendar) }
+      : {}),
   };
 };
 
@@ -94,6 +122,7 @@ organizationRouter.get("/", requireAuth, requireSuperadmin, async (_req, res) =>
         where: { acceptedAt: null, kind: "ORG_ADMIN" },
         select: { email: true },
       },
+      ...holidayCalendarAttachmentInclude,
     },
   });
   res.json({
@@ -176,6 +205,7 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
     return;
   }
 
+  const holidayCalendarIds = parsed.data.holidayCalendarIds;
   const created = await prisma.$transaction(async (tx) => {
     const organization = await tx.organization.create({
       data: {
@@ -210,9 +240,31 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
       createdByUserId: req.user!.id,
     });
 
+    if (holidayCalendarIds !== undefined) {
+      const synced = await syncOrganizationHolidayCalendars(
+        tx,
+        organization.id,
+        holidayCalendarIds,
+      );
+      if (!synced.ok) {
+        throw Object.assign(new Error(synced.message), {
+          status: 400,
+          code: "invalid_holiday_calendars",
+        });
+      }
+    }
+
     if (existingAdmin) {
       await assignExistingAdmin(tx, organization.id, existingAdmin.id);
-      return { organization, token: null as string | null, assignedAdmin: existingAdmin };
+      const withCalendars = await tx.organization.findUniqueOrThrow({
+        where: { id: organization.id },
+        include: holidayCalendarAttachmentInclude,
+      });
+      return {
+        organization: withCalendars,
+        token: null as string | null,
+        assignedAdmin: existingAdmin,
+      };
     }
 
     const token = await inviteDedicatedAdmin(tx, {
@@ -220,7 +272,11 @@ organizationRouter.post("/", requireAuth, requireSuperadmin, async (req: AuthedR
       email: adminEmail,
       invitedById: req.user!.id,
     });
-    return { organization, token, assignedAdmin: null };
+    const withCalendars = await tx.organization.findUniqueOrThrow({
+      where: { id: organization.id },
+      include: holidayCalendarAttachmentInclude,
+    });
+    return { organization: withCalendars, token, assignedAdmin: null };
   });
 
   if (created.token) {
@@ -365,19 +421,19 @@ organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res
     return;
   }
 
-  const parsed = z.object({ name: z.string().min(2) }).safeParse(req.body);
+  const parsed = updateOrgSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid entity name.",
+      message: parsed.error.issues[0]?.message ?? "Invalid entity.",
     });
     return;
   }
 
-  const name = parsed.data.name.trim();
-  if (name !== existing.name) {
+  const nextName = parsed.data.name !== undefined ? parsed.data.name.trim() : undefined;
+  if (nextName !== undefined && nextName !== existing.name) {
     const taken = await prisma.organization.findUnique({
-      where: { name },
+      where: { name: nextName },
       select: { id: true },
     });
     if (taken) {
@@ -390,16 +446,53 @@ organizationRouter.patch("/:id", requireAuth, requireSuperadmin, async (req, res
     }
   }
 
-  const updated = await prisma.organization.update({
-    where: { id: existing.id },
-    data: { name },
-  });
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      if (parsed.data.holidayCalendarIds !== undefined) {
+        const synced = await syncOrganizationHolidayCalendars(
+          tx,
+          existing.id,
+          parsed.data.holidayCalendarIds,
+        );
+        if (!synced.ok) {
+          throw Object.assign(new Error(synced.message), {
+            status: 400,
+            code: "invalid_holiday_calendars",
+          });
+        }
+      }
 
-  res.json({
-    success: true,
-    message: "Entity name updated.",
-    data: exposeOrg(updated),
-  });
+      return tx.organization.update({
+        where: { id: existing.id },
+        data: nextName !== undefined ? { name: nextName } : {},
+        include: holidayCalendarAttachmentInclude,
+      });
+    });
+
+    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    res.json({
+      success: true,
+      message:
+        parsed.data.holidayCalendarIds !== undefined ? "Entity updated." : "Entity name updated.",
+      data: exposeOrg(updated, instanceGoogleConfigured),
+    });
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "status" in error &&
+      Number((error as { status: number }).status) === 400
+    ) {
+      const err = error as { status: number; message?: string; code?: string };
+      res.status(400).json({
+        success: false,
+        code: err.code,
+        message: err.message ?? "Invalid holiday calendars.",
+      });
+      return;
+    }
+    throw error;
+  }
 });
 
 organizationRouter.patch(

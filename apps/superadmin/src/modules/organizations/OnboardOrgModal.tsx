@@ -6,6 +6,7 @@ import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodField
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import { adminDisplayName, type EntityAdmin } from "../admin/utils";
+import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 const emptyAuth = (): AuthMethodValue => ({
   passwordLoginEnabled: true,
@@ -41,6 +42,7 @@ export default function OnboardOrgModal({
     adminMode: "dedicated" as "shared" | "dedicated",
     sharedAdminUserId: "",
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
+    holidayCalendarIds: [] as string[],
     auth: emptyAuth(),
   });
 
@@ -69,6 +71,7 @@ export default function OnboardOrgModal({
           adminMode: form.adminMode,
           sharedAdminUserId: sharedAdmin?.id,
           moduleIds: form.moduleIds,
+          holidayCalendarIds: form.holidayCalendarIds,
           passwordLoginEnabled: true,
           googleLoginEnabled: false,
         }),
@@ -97,6 +100,11 @@ export default function OnboardOrgModal({
               required
             />
           </label>
+
+          <HolidayCalendarMultiSelect
+            selectedIds={form.holidayCalendarIds}
+            onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+          />
 
           <fieldset className="admin-choice-fieldset">
             <legend>Administrator access</legend>

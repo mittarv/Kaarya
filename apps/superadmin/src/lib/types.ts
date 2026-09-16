@@ -27,6 +27,14 @@ export type Organization = {
   taxId?: string | null;
   registrationNumber?: string | null;
   fiscalYearStartMonth?: number | null;
+  holidayCalendars?: Array<{
+    id: string;
+    name: string;
+    year: number;
+    country: string;
+    status: string;
+    isDefault: boolean;
+  }>;
 };
 
 export type User = {

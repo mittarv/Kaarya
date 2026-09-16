@@ -311,6 +311,20 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "leave.adjust",
+    featureId: "leave_management",
+    name: "Adjust balance",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "policies.configure",
+    featureId: "leave_management",
+    name: "Configure leave & shift policies",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "knowledge.view",
     featureId: "knowledge_base",
     name: "View",
@@ -350,6 +364,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "team_attendance",
     name: "Export",
     action: "export",
+    locked: false,
+  },
+  {
+    id: "attendance.configure",
+    featureId: "team_attendance",
+    name: "Configure shifts & day engine",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "attendance.approve",
+    featureId: "team_attendance",
+    name: "Approve regularization",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "attendance.correct",
+    featureId: "team_attendance",
+    name: "Manual correction",
+    action: "edit",
     locked: false,
   },
   { id: "payroll.view", featureId: "payroll_admin", name: "View", action: "view", locked: false },
@@ -446,6 +481,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "audit_trail",
   "org_settings",
   "leave_management",
+  "team_attendance",
 ]);
 
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));

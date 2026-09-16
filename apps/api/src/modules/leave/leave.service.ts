@@ -1,0 +1,819 @@
+import { randomUUID } from "node:crypto";
+import { writeAuditLog } from "../../lib/audit.js";
+import { HttpError } from "../../lib/http.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
+import {
+  ACTIVE_EMPLOYMENT_STATUSES,
+  LEAVE_MESSAGES,
+  LEAVE_SOURCE_ADJUSTMENT,
+  LEAVE_SOURCE_CARRY_FORWARD,
+  LEAVE_SOURCE_LEAVE_REQUEST,
+  LEAVE_SOURCE_OPENING,
+} from "./leave.constants.js";
+import { addUnits, compareUnits, formatUnits, parseUnits, rangesOverlap } from "./leave-units.js";
+import type { AdjustBalanceInput } from "./leave.validation.js";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
+
+const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+
+/** Deterministic opening-ledger source for a membership + leave type + year. */
+export const openingBalanceSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
+  `${membershipId}:${leaveTypeId}:${year}`;
+
+export const carryForwardSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
+  `carry:${membershipId}:${leaveTypeId}:${year}`;
+
+type LedgerYearRow = {
+  amount: string;
+  entryType: string;
+  effectiveFrom: Date | null;
+  effectiveTo: Date | null;
+  createdAt: Date;
+};
+
+/** Whether a ledger row contributes to the calendar-year balance. */
+export const ledgerAppliesToYear = (row: LedgerYearRow, year: number): boolean => {
+  if (row.entryType === "request_debit" || row.entryType === "request_credit") {
+    const anchor = row.effectiveFrom ?? row.createdAt;
+    return anchor.getUTCFullYear() === year;
+  }
+  const yearStart = toDate(`${year}-01-01`);
+  const yearEnd = toDate(`${year}-12-31`);
+  const from = row.effectiveFrom ?? row.createdAt;
+  const to = row.effectiveTo ?? row.effectiveFrom ?? row.createdAt;
+  return from <= yearEnd && to >= yearStart;
+};
+
+const carryForwardAmount = (
+  priorBalanceMinor: number,
+  carryForward: boolean,
+  maxCarryForward: number | null,
+): number => {
+  if (!carryForward || priorBalanceMinor <= 0) {
+    return 0;
+  }
+  const cap =
+    maxCarryForward !== null && Number.isFinite(maxCarryForward)
+      ? parseUnits(maxCarryForward)
+      : priorBalanceMinor;
+  return Math.min(priorBalanceMinor, cap);
+};
+
+/**
+ * Post annualAllowance as an `opening` ledger row once per membership/type/year.
+ * Applies capped carry-forward from the prior calendar year when configured.
+ * Both opening and carry-forward are idempotent via unique (sourceType, sourceId, entryType).
+ * Carry-forward is still ensured when an opening row already exists (pre-carry DBs).
+ */
+export const ensureOpeningBalance = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    leaveTypeId: string;
+    annualAllowance: number;
+    carryForward?: boolean;
+    maxCarryForward?: number | null;
+    year?: number;
+    actorUserId?: string | null;
+  },
+): Promise<void> => {
+  const year = args.year ?? new Date().getUTCFullYear();
+  const sourceId = openingBalanceSourceId(args.membershipId, args.leaveTypeId, year);
+
+  let carryForward = args.carryForward;
+  let maxCarryForward = args.maxCarryForward;
+  if (carryForward === undefined || maxCarryForward === undefined) {
+    const leaveType = await db.leaveType.findFirst({
+      where: { id: args.leaveTypeId, organizationId: args.organizationId },
+      select: { carryForward: true, maxCarryForward: true },
+    });
+    carryForward = leaveType?.carryForward ?? false;
+    maxCarryForward = leaveType?.maxCarryForward ?? null;
+  }
+
+  if (year > 1) {
+    const carrySourceId = carryForwardSourceId(args.membershipId, args.leaveTypeId, year);
+    const existingCarry = await db.leaveBalanceLedger.findFirst({
+      where: {
+        sourceType: LEAVE_SOURCE_CARRY_FORWARD,
+        sourceId: carrySourceId,
+        entryType: "carry_forward",
+      },
+      select: { id: true },
+    });
+    if (!existingCarry) {
+      const priorMinor = parseUnits(
+        await sumBalance(db, args.organizationId, args.membershipId, args.leaveTypeId, year - 1),
+      );
+      const carryMinor = carryForwardAmount(
+        priorMinor,
+        carryForward ?? false,
+        maxCarryForward ?? null,
+      );
+      if (carryMinor > 0) {
+        try {
+          await db.leaveBalanceLedger.create({
+            data: {
+              organizationId: args.organizationId,
+              membershipId: args.membershipId,
+              leaveTypeId: args.leaveTypeId,
+              amount: formatUnits(carryMinor),
+              entryType: "carry_forward",
+              sourceType: LEAVE_SOURCE_CARRY_FORWARD,
+              sourceId: carrySourceId,
+              note: `Carry forward from ${year - 1}`,
+              effectiveFrom: toDate(`${year}-01-01`),
+              effectiveTo: toDate(`${year}-12-31`),
+              createdByUserId: args.actorUserId ?? null,
+            },
+          });
+        } catch (error) {
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+            throw error;
+          }
+        }
+      }
+    }
+  }
+
+  const existingOpening = await db.leaveBalanceLedger.findFirst({
+    where: {
+      sourceType: LEAVE_SOURCE_OPENING,
+      sourceId,
+      entryType: "opening",
+    },
+    select: { id: true },
+  });
+  if (existingOpening) return;
+
+  if (!Number.isFinite(args.annualAllowance) || args.annualAllowance <= 0) {
+    return;
+  }
+
+  try {
+    await db.leaveBalanceLedger.create({
+      data: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        leaveTypeId: args.leaveTypeId,
+        amount: formatUnits(parseUnits(args.annualAllowance)),
+        entryType: "opening",
+        sourceType: LEAVE_SOURCE_OPENING,
+        sourceId,
+        note: `Opening balance for ${year}`,
+        effectiveFrom: toDate(`${year}-01-01`),
+        effectiveTo: toDate(`${year}-12-31`),
+        createdByUserId: args.actorUserId ?? null,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return;
+    }
+    throw error;
+  }
+};
+
+/** Stub for attendance recompute after leave cancel — day engine lands in a later slice. */
+export const recomputeAttendanceForLeave = async (_args: {
+  organizationId: string;
+  membershipId: string;
+  startDate: Date;
+  endDate: Date;
+  leaveRequestId: string;
+}): Promise<void> => {
+  // no-op until attendance day engine (slice 4)
+};
+
+export const sumBalance = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+  leaveTypeId: string,
+  year?: number,
+): Promise<string> => {
+  const calendarYear = year ?? new Date().getUTCFullYear();
+  const rows = await db.leaveBalanceLedger.findMany({
+    where: { organizationId, membershipId, leaveTypeId },
+    select: {
+      amount: true,
+      entryType: true,
+      effectiveFrom: true,
+      effectiveTo: true,
+      createdAt: true,
+    },
+  });
+  let minor = 0;
+  for (const row of rows) {
+    if (ledgerAppliesToYear(row, calendarYear)) {
+      minor += parseUnits(row.amount);
+    }
+  }
+  return formatUnits(minor);
+};
+
+/** Membership belongs to this org — no employment-status gate (for balance/view reads). */
+export const assertMembershipInOrg = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+) => {
+  const membership = await db.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: { id: true, employmentStatus: true },
+  });
+  if (!membership) {
+    throw new HttpError(404, LEAVE_MESSAGES.membershipRequired);
+  }
+  return membership;
+};
+
+/** Active employment only — used when creating requests or adjusting balances. */
+export const assertActiveMembership = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+) => {
+  const membership = await assertMembershipInOrg(db, organizationId, membershipId);
+  if (!ACTIVE_EMPLOYMENT_STATUSES.has(membership.employmentStatus)) {
+    throw new HttpError(409, LEAVE_MESSAGES.membershipInactive);
+  }
+  return membership;
+};
+
+export const assertPayrollUnlocked = async (
+  db: Db,
+  organizationId: string,
+  startDate: string,
+  endDate: string,
+) => {
+  const locked = await db.payrollPeriodLock.findFirst({
+    where: {
+      organizationId,
+      locked: true,
+      startDate: { lte: toDate(endDate) },
+      endDate: { gte: toDate(startDate) },
+    },
+    select: { id: true, periodName: true },
+  });
+  if (locked) {
+    throw new HttpError(409, LEAVE_MESSAGES.payrollLocked);
+  }
+};
+
+export const assertNoOverlap = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    startDate: string;
+    endDate: string;
+    startHalfDay?: string | null;
+    endHalfDay?: string | null;
+    excludeRequestId?: string;
+  },
+) => {
+  const candidates = await db.leaveRequest.findMany({
+    where: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      status: { in: ["pending", "approved"] },
+      ...(args.excludeRequestId ? { id: { not: args.excludeRequestId } } : {}),
+      startDate: { lte: toDate(args.endDate) },
+      endDate: { gte: toDate(args.startDate) },
+    },
+    select: {
+      id: true,
+      startDate: true,
+      endDate: true,
+      startHalfDay: true,
+      endHalfDay: true,
+    },
+  });
+
+  const incoming = {
+    startDate: args.startDate,
+    endDate: args.endDate,
+    startHalfDay: (args.startHalfDay as "am" | "pm" | null | undefined) ?? null,
+    endHalfDay: (args.endHalfDay as "am" | "pm" | null | undefined) ?? null,
+  };
+
+  for (const row of candidates) {
+    if (
+      rangesOverlap(incoming, {
+        startDate: dateKey(row.startDate),
+        endDate: dateKey(row.endDate),
+        startHalfDay: (row.startHalfDay as "am" | "pm" | null) ?? null,
+        endHalfDay: (row.endHalfDay as "am" | "pm" | null) ?? null,
+      })
+    ) {
+      throw new HttpError(409, LEAVE_MESSAGES.overlap);
+    }
+  }
+};
+
+export const createRequest = async (args: {
+  organizationId: string;
+  actorMembershipId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: string | null;
+  endHalfDay: string | null;
+  dayCount: string;
+  reason: string | null;
+}) => {
+  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+  await assertPayrollUnlocked(prisma, args.organizationId, args.startDate, args.endDate);
+
+  const leaveType = await prisma.leaveType.findFirst({
+    where: { id: args.leaveTypeId, organizationId: args.organizationId },
+  });
+  if (!leaveType) {
+    throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+  }
+  if (leaveType.status !== "active") {
+    throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
+  }
+  if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
+    throw new HttpError(400, LEAVE_MESSAGES.halfDayNotAllowed);
+  }
+
+  await assertNoOverlap(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: args.startDate,
+    endDate: args.endDate,
+    startHalfDay: args.startHalfDay,
+    endHalfDay: args.endHalfDay,
+  });
+
+  const balanceYear = toDate(args.startDate).getUTCFullYear();
+  await ensureOpeningBalance(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveTypeId: leaveType.id,
+    annualAllowance: leaveType.annualAllowance,
+    carryForward: leaveType.carryForward,
+    maxCarryForward: leaveType.maxCarryForward,
+    year: balanceYear,
+  });
+
+  const balance = await sumBalance(
+    prisma,
+    args.organizationId,
+    args.membershipId,
+    args.leaveTypeId,
+    balanceYear,
+  );
+
+  if (
+    !leaveType.negativeBalanceAllowed &&
+    compareUnits(addUnits(balance, `-${args.dayCount}`), "0.00") < 0
+  ) {
+    throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+  }
+
+  return prisma.leaveRequest.create({
+    data: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      leaveTypeId: args.leaveTypeId,
+      startDate: toDate(args.startDate),
+      endDate: toDate(args.endDate),
+      startHalfDay: args.startHalfDay,
+      endHalfDay: args.endHalfDay,
+      dayCount: args.dayCount,
+      status: "pending",
+      balanceAtSubmit: balance,
+      reason: args.reason,
+    },
+    include: {
+      leaveType: { select: { id: true, name: true, code: true } },
+      membership: {
+        select: {
+          id: true,
+          employeeNumber: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+    },
+  });
+};
+
+export const approveRequest = async (args: {
+  organizationId: string;
+  requestId: string;
+  approverMembershipId: string;
+  approverUserId: string;
+  approverName: string | null;
+  decisionNote?: string | null;
+}) => {
+  return prisma.$transaction(async (tx) => {
+    const pending = await tx.leaveRequest.findFirst({
+      where: {
+        id: args.requestId,
+        organizationId: args.organizationId,
+        status: "pending",
+      },
+    });
+    if (!pending) {
+      const existing = await tx.leaveRequest.findFirst({
+        where: { id: args.requestId, organizationId: args.organizationId },
+        select: { id: true, status: true },
+      });
+      if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+      throw new HttpError(409, LEAVE_MESSAGES.notPending);
+    }
+
+    await assertPayrollUnlocked(
+      tx,
+      args.organizationId,
+      dateKey(pending.startDate),
+      dateKey(pending.endDate),
+    );
+
+    const leaveType = await tx.leaveType.findFirst({
+      where: { id: pending.leaveTypeId, organizationId: args.organizationId },
+    });
+    if (!leaveType) {
+      throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+    }
+
+    const balanceYear = pending.startDate.getUTCFullYear();
+    await ensureOpeningBalance(tx, {
+      organizationId: args.organizationId,
+      membershipId: pending.membershipId,
+      leaveTypeId: leaveType.id,
+      annualAllowance: leaveType.annualAllowance,
+      carryForward: leaveType.carryForward,
+      maxCarryForward: leaveType.maxCarryForward,
+      year: balanceYear,
+    });
+
+    const balance = await sumBalance(
+      tx,
+      args.organizationId,
+      pending.membershipId,
+      pending.leaveTypeId,
+      balanceYear,
+    );
+    if (
+      !leaveType.negativeBalanceAllowed &&
+      compareUnits(addUnits(balance, `-${pending.dayCount}`), "0.00") < 0
+    ) {
+      throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+    }
+
+    const updated = await tx.leaveRequest.updateMany({
+      where: {
+        id: pending.id,
+        organizationId: args.organizationId,
+        status: "pending",
+      },
+      data: {
+        status: "approved",
+        approvedByMembershipId: args.approverMembershipId,
+        approvedAt: new Date(),
+        decisionNote: args.decisionNote ?? null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new HttpError(409, LEAVE_MESSAGES.notPending);
+    }
+
+    const debitAmount = formatUnits(-parseUnits(pending.dayCount));
+    try {
+      await tx.leaveBalanceLedger.create({
+        data: {
+          organizationId: args.organizationId,
+          membershipId: pending.membershipId,
+          leaveTypeId: pending.leaveTypeId,
+          amount: debitAmount,
+          entryType: "request_debit",
+          sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+          sourceId: pending.id,
+          note: args.decisionNote ?? null,
+          effectiveFrom: pending.startDate,
+          effectiveTo: pending.endDate,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new HttpError(409, LEAVE_MESSAGES.notPending);
+      }
+      throw error;
+    }
+
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.approverUserId,
+      actorName: args.approverName,
+      action: "UPDATE",
+      entityType: "leave_request",
+      entityId: pending.id,
+      feature: "leave",
+      description: `Approved leave request (${pending.dayCount} days).`,
+      metadata: { status: "approved", decisionNote: args.decisionNote ?? null },
+    });
+
+    return tx.leaveRequest.findFirstOrThrow({
+      where: { id: pending.id },
+      include: {
+        leaveType: { select: { id: true, name: true, code: true } },
+        membership: {
+          select: {
+            id: true,
+            employeeNumber: true,
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+  });
+};
+
+export const rejectRequest = async (args: {
+  organizationId: string;
+  requestId: string;
+  approverMembershipId: string;
+  approverUserId: string;
+  approverName: string | null;
+  decisionNote: string;
+}) => {
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.leaveRequest.updateMany({
+      where: {
+        id: args.requestId,
+        organizationId: args.organizationId,
+        status: "pending",
+      },
+      data: {
+        status: "rejected",
+        approvedByMembershipId: args.approverMembershipId,
+        approvedAt: new Date(),
+        decisionNote: args.decisionNote,
+      },
+    });
+    if (updated.count !== 1) {
+      const existing = await tx.leaveRequest.findFirst({
+        where: { id: args.requestId, organizationId: args.organizationId },
+        select: { id: true },
+      });
+      if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+      throw new HttpError(409, LEAVE_MESSAGES.notPending);
+    }
+
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.approverUserId,
+      actorName: args.approverName,
+      action: "UPDATE",
+      entityType: "leave_request",
+      entityId: args.requestId,
+      feature: "leave",
+      description: "Rejected leave request.",
+      metadata: { status: "rejected", decisionNote: args.decisionNote },
+    });
+
+    return tx.leaveRequest.findFirstOrThrow({
+      where: { id: args.requestId },
+      include: {
+        leaveType: { select: { id: true, name: true, code: true } },
+        membership: {
+          select: {
+            id: true,
+            employeeNumber: true,
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+  });
+};
+
+export const cancelRequest = async (args: {
+  organizationId: string;
+  requestId: string;
+  actorMembershipId: string;
+  cancelReason?: string | null;
+}) => {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.leaveRequest.findFirst({
+      where: { id: args.requestId, organizationId: args.organizationId },
+    });
+    if (!existing) {
+      throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+    }
+    if (existing.status === "cancelled" || existing.status === "rejected") {
+      throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+    }
+
+    await assertPayrollUnlocked(
+      tx,
+      args.organizationId,
+      dateKey(existing.startDate),
+      dateKey(existing.endDate),
+    );
+
+    if (existing.status === "approved") {
+      await tx.leaveBalanceLedger.create({
+        data: {
+          organizationId: args.organizationId,
+          membershipId: existing.membershipId,
+          leaveTypeId: existing.leaveTypeId,
+          amount: existing.dayCount,
+          entryType: "request_credit",
+          sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+          sourceId: existing.id,
+          note: args.cancelReason ?? "Leave cancelled — balance restored",
+          effectiveFrom: existing.startDate,
+          effectiveTo: existing.endDate,
+        },
+      });
+    }
+
+    const updated = await tx.leaveRequest.update({
+      where: { id: existing.id },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelledByMembershipId: args.actorMembershipId,
+        cancelReason: args.cancelReason ?? null,
+      },
+      include: {
+        leaveType: { select: { id: true, name: true, code: true } },
+        membership: {
+          select: {
+            id: true,
+            employeeNumber: true,
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+
+    await recomputeAttendanceForLeave({
+      organizationId: args.organizationId,
+      membershipId: existing.membershipId,
+      startDate: existing.startDate,
+      endDate: existing.endDate,
+      leaveRequestId: existing.id,
+    });
+
+    return updated;
+  });
+};
+
+export const adjustBalance = async (args: {
+  organizationId: string;
+  actorUserId: string;
+  actorName: string | null;
+  input: AdjustBalanceInput;
+}) => {
+  await assertActiveMembership(prisma, args.organizationId, args.input.membershipId);
+  const leaveType = await prisma.leaveType.findFirst({
+    where: { id: args.input.leaveTypeId, organizationId: args.organizationId },
+  });
+  if (!leaveType) {
+    throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+  }
+
+  const amount = formatUnits(parseUnits(args.input.amount));
+  const sourceId = randomUUID();
+
+  const entry = await prisma.leaveBalanceLedger.create({
+    data: {
+      organizationId: args.organizationId,
+      membershipId: args.input.membershipId,
+      leaveTypeId: args.input.leaveTypeId,
+      amount,
+      entryType: "adjustment",
+      sourceType: LEAVE_SOURCE_ADJUSTMENT,
+      sourceId,
+      note: args.input.note,
+      effectiveFrom: args.input.effectiveFrom ? toDate(args.input.effectiveFrom) : null,
+      effectiveTo: args.input.effectiveTo ? toDate(args.input.effectiveTo) : null,
+      createdByUserId: args.actorUserId,
+    },
+  });
+
+  const balance = await sumBalance(
+    prisma,
+    args.organizationId,
+    args.input.membershipId,
+    args.input.leaveTypeId,
+  );
+
+  await writeAuditLog(prisma, {
+    organizationId: args.organizationId,
+    actorUserId: args.actorUserId,
+    actorName: args.actorName,
+    action: "UPDATE",
+    entityType: "leave_balance",
+    entityId: entry.id,
+    feature: "leave",
+    description: `Adjusted leave balance by ${amount} days.`,
+    metadata: {
+      membershipId: args.input.membershipId,
+      leaveTypeId: args.input.leaveTypeId,
+      amount,
+      note: args.input.note,
+      balanceAfter: balance,
+    },
+  });
+
+  return { entry, balance };
+};
+
+export const listBalances = async (organizationId: string, membershipId: string) => {
+  const calendarYear = new Date().getUTCFullYear();
+  const leaveTypes = await prisma.leaveType.findMany({
+    where: { organizationId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      status: true,
+      annualAllowance: true,
+    },
+  });
+  const balances = await Promise.all(
+    leaveTypes.map(async (leaveType) => {
+      if (leaveType.status === "active") {
+        await ensureOpeningBalance(prisma, {
+          organizationId,
+          membershipId,
+          leaveTypeId: leaveType.id,
+          annualAllowance: leaveType.annualAllowance,
+          year: calendarYear,
+        });
+      }
+      return {
+        leaveTypeId: leaveType.id,
+        leaveTypeName: leaveType.name,
+        leaveTypeCode: leaveType.code,
+        annualAllowance: leaveType.annualAllowance,
+        balance: await sumBalance(prisma, organizationId, membershipId, leaveType.id, calendarYear),
+        status: leaveType.status,
+      };
+    }),
+  );
+  return balances;
+};
+
+const requestInclude = {
+  leaveType: { select: { id: true, name: true, code: true } },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+} as const;
+
+export const getRequest = (organizationId: string, requestId: string) =>
+  prisma.leaveRequest.findFirst({
+    where: { id: requestId, organizationId },
+    include: requestInclude,
+  });
+
+export const listRequests = (args: {
+  organizationId: string;
+  membershipIds?: string[];
+  status?: string;
+}) =>
+  prisma.leaveRequest.findMany({
+    where: {
+      organizationId: args.organizationId,
+      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+      ...(args.status
+        ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
+        : {}),
+    },
+    include: requestInclude,
+    orderBy: [{ createdAt: "desc" }],
+    take: 200,
+  });
+
+export const listPendingApprovals = (args: {
+  organizationId: string;
+  membershipIds?: string[] | null;
+}) =>
+  prisma.leaveRequest.findMany({
+    where: {
+      organizationId: args.organizationId,
+      status: "pending",
+      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+    },
+    include: requestInclude,
+    orderBy: [{ createdAt: "asc" }],
+    take: 200,
+  });

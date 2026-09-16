@@ -22,7 +22,7 @@ type HolidayCalendarRecord = {
   createdAt: Date;
   updatedAt: Date;
   holidays?: HolidayRecord[];
-  _count?: { holidays: number };
+  _count?: { holidays: number; organizationAttachments?: number };
 };
 
 export type HolidayDto = {
@@ -44,6 +44,7 @@ export type HolidayCalendarDto = {
   country: string;
   status: string;
   holidayCount: number;
+  entityCount?: number;
   holidays?: HolidayDto[];
   createdAt: string;
   updatedAt: string;
@@ -79,6 +80,9 @@ export const serializeHolidayCalendar = (
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+  if (row._count?.organizationAttachments !== undefined) {
+    dto.entityCount = row._count.organizationAttachments;
+  }
   if (opts?.includeHolidays && row.holidays) {
     dto.holidays = row.holidays.map(serializeHoliday);
   }
