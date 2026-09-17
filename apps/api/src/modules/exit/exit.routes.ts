@@ -390,7 +390,7 @@ exitRouter.get(
       }
       if (permissions.includes("exit.view") && !permissions.includes("exit.create_offboarding")) {
         const { membershipIds } = await membershipIdsForScope(req);
-        if (membershipIds && !membershipIds.includes(requestedMembershipId)) {
+        if (membershipIds !== null && !membershipIds.includes(requestedMembershipId)) {
           res.status(403).json({
             success: false,
             message: "Outside your exit access scope.",
@@ -839,7 +839,7 @@ exitRouter.get(
     }
     if (hasExitView && !callerIsOps && exitCase.membershipId !== req.membershipId!) {
       const { membershipIds } = await membershipIdsForScope(req);
-      if (membershipIds && !membershipIds.includes(exitCase.membershipId)) {
+      if (membershipIds !== null && !membershipIds.includes(exitCase.membershipId)) {
         res.status(403).json({ success: false, message: "Access denied." });
         return;
       }

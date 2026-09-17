@@ -116,8 +116,8 @@ export default function OrgEmployeeOffboard({
 
   return (
     <SettingsFold
-      title="Exit & offboarding"
-      hint="Use Exit Management to initiate offboarding. Employment status becomes exited only when the exit case is Closed."
+      title="Offboarding"
+      hint="Initiate the employee offboarding process and complete the required details to proceed."
     >
       <div className="employee-offboard-fold">
         {activeExitCase ? (
