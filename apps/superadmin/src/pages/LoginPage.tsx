@@ -64,7 +64,7 @@ export default function LoginPage() {
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
-        title="Manage your HRMS platform"
+        title="Manage your Karya platform"
         subtitle={
           googleConfigured
             ? "Sign in with the Google account that has organization admin access."

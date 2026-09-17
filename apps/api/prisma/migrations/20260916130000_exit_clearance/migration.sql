@@ -23,7 +23,7 @@ CREATE TABLE `hrms_ce_exit_clearance_template_items` (
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
-    INDEX `hrms_ce_exit_clearance_template_items_templateId_displayOrder_idx`(`templateId`, `displayOrder`),
+    INDEX `hrms_ce_exit_clr_tpl_items_order_idx`(`templateId`, `displayOrder`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 

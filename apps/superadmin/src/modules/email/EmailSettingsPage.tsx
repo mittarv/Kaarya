@@ -86,38 +86,28 @@ export default function EmailSettingsPage() {
   const value = editing ? draft : smtp;
   const setField = (patch: Partial<SmtpForm>) => setDraft((current) => ({ ...current, ...patch }));
 
+  const intro = smtp.isEditable ? (
+    <div className="admin-email-intro">
+      <p>
+        Karya can send useful emails to you and your users from your own instance without talking to
+        the Internet.
+      </p>
+      <p>
+        Set it up below and please test your settings before you save them.{" "}
+        <span className="admin-inline-warn">Misconfigs can lead to email bounces and errors.</span>
+      </p>
+    </div>
+  ) : (
+    <p className="admin-email-intro-single">
+      Configured from environment variables. Those values take precedence and cannot be edited here.
+    </p>
+  );
+
   return (
-    <>
-      <AdminPageHeader
-        title="Email delivery"
-        description="SMTP used to send invitations and other organization email."
-        actions={
-          canEdit && !editing ? (
-            <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-          ) : canEdit && editing ? (
-            <>
-              <Button type="button" variant="ghost" onClick={onCancel}>
-                Cancel
-              </Button>
-              {dirty ? (
-                <Button type="submit" form="smtp-settings-form" className="admin-btn-primary">
-                  Save changes
-                </Button>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
+    <div className="email-settings">
+      <AdminPageHeader title="Email delivery" description={intro} />
 
       <div className="admin-page-body">
-        <p className="admin-inline-note">
-          {smtp.isEditable
-            ? "Stored in the organization database. Required for entity invitations."
-            : "Configured from environment variables. Those values take precedence and cannot be edited here."}
-        </p>
-
         <form id="smtp-settings-form" className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
@@ -181,7 +171,7 @@ export default function EmailSettingsPage() {
 
           <div className="admin-form-section">
             <h2>Authentication</h2>
-            <p className="admin-help">Optional, but recommended for most mail providers.</p>
+            {/* <p className="admin-help">Optional, but recommended for most mail providers.</p> */}
             <div className="admin-field-grid">
               <label className="admin-field">
                 <span>Username</span>
@@ -224,10 +214,7 @@ export default function EmailSettingsPage() {
         <form className="admin-card admin-form-card admin-test-card" onSubmit={onTest}>
           <div className="admin-form-section">
             <h2>Test SMTP</h2>
-            <p className="admin-help">
-              Send a test message to confirm delivery. Uses saved settings, or the values above if
-              you have unsaved changes.
-            </p>
+            <p className="admin-help">Send a test message to confirm delivery.</p>
             <label className="admin-field admin-test-field">
               <span>Recipient email</span>
               <div className="admin-test-row">
@@ -246,6 +233,6 @@ export default function EmailSettingsPage() {
           </div>
         </form>
       </div>
-    </>
+    </div>
   );
 }

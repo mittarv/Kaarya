@@ -80,7 +80,7 @@ export default function AuthenticationSettingsPage() {
     <div className="auth-settings">
       <AdminPageHeader
         title="Google OAuth"
-        description="Configure Google OAuth for organization admin and entity sign-in. Add both redirect URIs to the same Google Cloud client."
+        description="Configure Google OAuth for organization admin and entity sign-in."
         actions={
           <LearnMoreButton
             onClick={() => setGuideOpen(true)}

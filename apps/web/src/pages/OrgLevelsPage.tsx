@@ -323,7 +323,7 @@ export default function OrgLevelsPage({
                 <textarea
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Responsibilities or requirements for this level"
+                  placeholder="What this level represents, e.g. early-career individual contributors"
                   rows={3}
                 />
                 <span className="hint">

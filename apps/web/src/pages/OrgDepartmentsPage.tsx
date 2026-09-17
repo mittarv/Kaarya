@@ -7,7 +7,6 @@ import {
   Info,
   Network,
   Pencil,
-  Plus,
   Search,
   Trash2,
   X,
@@ -240,16 +239,6 @@ export default function OrgDepartmentsPage({
     departments!.length === 0 &&
     Boolean(search.trim() || statusFilter !== "all");
 
-  const openCreate = () => {
-    const next = emptyForm();
-    setModal("create");
-    setEditing(null);
-    setForm(next);
-    setBaseline(snapshot(next));
-    setFields({});
-    setConfirmClose(false);
-  };
-
   const openEdit = async (department: Department) => {
     try {
       const body = await api<{ success: true; data: Department }>(
@@ -423,8 +412,8 @@ export default function OrgDepartmentsPage({
       <div className="structure-callout">
         <Info size={16} strokeWidth={2.2} aria-hidden />
         <p>
-          Create departments for this entity as needed. Department head is optional and can be
-          assigned later when employees are available.
+          Departments are defined by your platform administrator and shared across entities. Assign
+          a department head and status here; names are managed in platform settings.
         </p>
       </div>
       <div className="structure-toolbar">
@@ -447,12 +436,6 @@ export default function OrgDepartmentsPage({
             { value: "inactive", label: "Inactive" },
           ]}
         />
-        {canManage ? (
-          <Button onClick={openCreate}>
-            <Plus size={16} strokeWidth={2.2} aria-hidden />
-            Create department
-          </Button>
-        ) : null}
       </div>
       {departments ? (
         <p className="structure-meta">
@@ -478,14 +461,11 @@ export default function OrgDepartmentsPage({
           <Network size={24} strokeWidth={1.6} aria-hidden />
           <div>
             <h3>No departments yet</h3>
-            <p>Create your first department to organize people and permissions.</p>
+            <p>
+              Your platform administrator has not added departments yet. Job titles and assignments
+              need departments before you can use them here.
+            </p>
           </div>
-          {canManage ? (
-            <Button onClick={openCreate}>
-              <Plus size={16} strokeWidth={2.2} aria-hidden />
-              Create department
-            </Button>
-          ) : null}
         </div>
       ) : null}
       {emptyFiltered ? <p className="empty-state">No departments found.</p> : null}
@@ -554,15 +534,17 @@ export default function OrgDepartmentsPage({
                               <Ban size={16} strokeWidth={2} />
                             )}
                           </button>
-                          <button
-                            type="button"
-                            className="structure-icon-btn is-danger"
-                            aria-label={`Delete ${row.name}`}
-                            title={`Delete ${row.name}`}
-                            onClick={() => openRemove(row)}
-                          >
-                            <Trash2 size={16} strokeWidth={2} />
-                          </button>
+                          {row.instanceManaged ? null : (
+                            <button
+                              type="button"
+                              className="structure-icon-btn is-danger"
+                              aria-label={`Delete ${row.name}`}
+                              title={`Delete ${row.name}`}
+                              onClick={() => openRemove(row)}
+                            >
+                              <Trash2 size={16} strokeWidth={2} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     ) : null}
@@ -632,6 +614,7 @@ export default function OrgDepartmentsPage({
                 <input
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  readOnly={Boolean(editing?.instanceManaged)}
                   required
                   aria-invalid={Boolean(fields.name)}
                 />

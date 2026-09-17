@@ -320,7 +320,7 @@ export default function CalendarSettingsPage() {
         description="Create holiday calendars by country and year, then attach them to entities."
         actions={
           <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-            Add a Calendar
+            Add holiday calendar
           </Button>
         }
       />
@@ -402,7 +402,7 @@ export default function CalendarSettingsPage() {
               </Button>
             ) : (
               <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-                Add a Calendar
+                Add holiday calendar
               </Button>
             )}
           </div>
@@ -584,8 +584,9 @@ export default function CalendarSettingsPage() {
 
       {calendarModal ? (
         <AdminModal
-          title={calendarModal === "create" ? "Add a Calendar" : "Edit calendar"}
-          subtitle="One calendar per country and year."
+          title={calendarModal === "create" ? "Add holiday calendar" : "Edit holiday calendar"}
+          subtitle="Each holiday calendar belongs to one country and one year."
+          size="lg"
           onClose={() => !saving && setCalendarModal(null)}
           footer={
             <>
@@ -603,31 +604,32 @@ export default function CalendarSettingsPage() {
             </>
           }
         >
-          <div className="calendar-form">
+          <div className="calendar-form calendar-form-modal">
             <label className="admin-field">
-              <span>Calendar name</span>
+              <span>Holiday calendar name</span>
               <input
                 value={calendarForm.name}
                 onChange={(event) =>
                   setCalendarForm((current) => ({ ...current, name: event.target.value }))
                 }
-                placeholder="e.g. India 2026"
+                placeholder="India public holidays 2026"
                 maxLength={120}
                 required
               />
             </label>
-            <div className="admin-field-grid">
-              <label className="admin-field is-required">
+            <div className="calendar-form-meta">
+              <label className="admin-field is-required calendar-form-country">
                 <span>Country</span>
                 <SearchableSelect
                   value={calendarForm.country}
                   onChange={(country) => patchCalendarForm({ country })}
                   options={countryOptions}
-                  placeholder="Select country"
-                  searchPlaceholder="Search countries"
+                  placeholder="Choose a country"
+                  searchPlaceholder="Type a country name"
+                  emptyMessage="No countries match your search."
                 />
               </label>
-              <label className="admin-field">
+              <label className="admin-field calendar-form-year">
                 <span>Year</span>
                 <select
                   value={calendarForm.year}
@@ -679,29 +681,33 @@ export default function CalendarSettingsPage() {
             </>
           }
         >
-          <div className="admin-field-grid">
-            <label className="admin-field">
-              <span>Holiday name</span>
-              <input
-                value={holidayForm.name}
-                onChange={(event) =>
-                  setHolidayForm((current) => ({ ...current, name: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="admin-field">
-              <span>Date</span>
-              <input
-                type="date"
-                value={holidayForm.date}
-                onChange={(event) =>
-                  setHolidayForm((current) => ({ ...current, date: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="admin-field">
+          <div className="holiday-form">
+            <div className="holiday-form-meta">
+              <label className="admin-field">
+                <span>Holiday name</span>
+                <input
+                  value={holidayForm.name}
+                  onChange={(event) =>
+                    setHolidayForm((current) => ({ ...current, name: event.target.value }))
+                  }
+                  placeholder="Republic Day"
+                  maxLength={120}
+                  required
+                />
+              </label>
+              <label className="admin-field holiday-form-date">
+                <span>Date</span>
+                <input
+                  type="date"
+                  value={holidayForm.date}
+                  onChange={(event) =>
+                    setHolidayForm((current) => ({ ...current, date: event.target.value }))
+                  }
+                  required
+                />
+              </label>
+            </div>
+            <label className="admin-field holiday-form-type">
               <span>Holiday type</span>
               <select
                 value={holidayForm.holidayType}
@@ -726,6 +732,7 @@ export default function CalendarSettingsPage() {
                 onChange={(event) =>
                   setHolidayForm((current) => ({ ...current, description: event.target.value }))
                 }
+                placeholder="Optional note for HR and employees"
                 rows={3}
               />
             </label>

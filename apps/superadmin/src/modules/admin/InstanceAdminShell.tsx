@@ -39,7 +39,6 @@ export default function InstanceAdminShell({ children }: Props) {
             <BrandMark size="sm" />
             <div className="instance-admin-brand-copy">
               <strong>Organization admin</strong>
-              <span>Karya HRMS</span>
             </div>
           </div>
           <button

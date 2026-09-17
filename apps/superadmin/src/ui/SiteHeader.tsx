@@ -17,7 +17,6 @@ export default function SiteHeader({ links = [], cta, badge }: Props) {
       <div className="site-header-bar">
         <a className="brand-lockup" href={import.meta.env.BASE_URL}>
           <BrandMark />
-          <span className="brand-product">HRMS</span>
         </a>
         {links.length ? (
           <nav className="site-links" aria-label="Primary">

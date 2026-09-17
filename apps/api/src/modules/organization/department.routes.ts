@@ -168,11 +168,35 @@ departmentRouter.get("/:departmentId", ...departmentRead, async (req: AuthedRequ
 
 type DepartmentRow = NonNullable<Awaited<ReturnType<typeof loadDepartment>>>;
 
+const INSTANCE_MANAGED_MESSAGE =
+  "Departments are defined by your platform administrator. You can update the head and status here.";
+
 const saveDepartment = async (
   req: AuthedRequest,
   res: Parameters<typeof notFound>[0],
   existing?: DepartmentRow,
 ) => {
+  if (!existing) {
+    res.status(403).json({
+      success: false,
+      code: "instance_managed",
+      message: "New departments are created in the platform Departments settings.",
+    });
+    return;
+  }
+
+  if (existing.instanceDepartmentId) {
+    const requestedName = typeof req.body?.name === "string" ? req.body.name.trim() : existing.name;
+    if (requestedName !== existing.name) {
+      res.status(403).json({
+        success: false,
+        code: "instance_managed",
+        message: INSTANCE_MANAGED_MESSAGE,
+      });
+      return;
+    }
+  }
+
   const parsed = validateDepartment(req.body ?? {});
   if (!parsed.values) {
     res.status(400).json({
@@ -218,8 +242,8 @@ const saveDepartment = async (
         ? await tx.department.update({
             where: { id: existing.id },
             data: {
-              name: parsed.values!.name,
-              nameKey: parsed.values!.nameKey,
+              name: existing.instanceDepartmentId ? existing.name : parsed.values!.name,
+              nameKey: existing.instanceDepartmentId ? existing.nameKey : parsed.values!.nameKey,
               headMembershipId: head.id,
               status: parsed.values!.status,
               updatedByUserId: req.user!.id,
@@ -346,6 +370,16 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
   const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
   if (!department) {
     notFound(res);
+    return;
+  }
+
+  if (department.instanceDepartmentId) {
+    res.status(403).json({
+      success: false,
+      code: "instance_managed",
+      message:
+        "This department is managed in the platform Departments settings and cannot be deleted here.",
+    });
     return;
   }
 

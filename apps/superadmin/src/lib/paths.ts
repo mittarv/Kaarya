@@ -26,6 +26,13 @@ export const godPath = (section = "") => {
   return `${base}/${section.replace(/^\/+/, "")}`;
 };
 
+/** Absolute URL for platform settings (opens in a new tab from modals). */
+export const platformSettingsUrl = (section: string) => {
+  const path = godPath(`platform/${section.replace(/^\/+/, "")}`);
+  if (typeof window === "undefined") return path;
+  return `${window.location.origin}${path}`;
+};
+
 export const orgPath = (slug: string, section = "") => {
   const path = section ? `/${slug}/${section.replace(/^\/+/, "")}` : `/${slug}`;
   const origin = webAppOrigin();

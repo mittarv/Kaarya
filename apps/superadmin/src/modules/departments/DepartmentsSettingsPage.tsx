@@ -1,69 +1,48 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
-import type { Department } from "../../lib/types";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 
+type InstanceDepartment = {
+  id: string;
+  name: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export default function DepartmentsSettingsPage() {
-  const { orgs, loading: orgsLoading, setNotice, setError } = usePlatform();
-  const activeOrgs = useMemo(
-    () =>
-      orgs
-        .filter((org) => org.status !== "SUSPENDED")
-        .toSorted((a, b) => a.name.localeCompare(b.name)),
-    [orgs],
-  );
-  const [organizationId, setOrganizationId] = useState("");
-  const [rows, setRows] = useState<Department[]>([]);
+  const { setNotice, setError } = usePlatform();
+  const [rows, setRows] = useState<InstanceDepartment[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
-  const [editing, setEditing] = useState<Department | null>(null);
+  const [editing, setEditing] = useState<InstanceDepartment | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!organizationId && activeOrgs[0]) {
-      setOrganizationId(activeOrgs[0].id);
-    }
-  }, [activeOrgs, organizationId]);
-
-  useEffect(() => {
-    if (!organizationId) {
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; data: InstanceDepartment[] }>(
+        "/api/platform/departments",
+      );
+      setRows(body.data);
+    } catch (err) {
       setRows([]);
-      return;
+      setError(err instanceof Error ? err.message : "Could not load departments.");
+    } finally {
+      setLoading(false);
     }
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const body = await api<{ success: true; data: Department[] }>(
-          `/api/platform/organizations/${organizationId}/departments`,
-        );
-        if (!cancelled) {
-          setRows(body.data);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRows([]);
-          setError(err instanceof Error ? err.message : "Could not load departments.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [organizationId, setError]);
+  }, [setError]);
 
-  const selectedOrg = activeOrgs.find((org) => org.id === organizationId) ?? null;
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) {
@@ -78,22 +57,22 @@ export default function DepartmentsSettingsPage() {
     setModal("create");
   };
 
-  const openEdit = (row: Department) => {
+  const openEdit = (row: InstanceDepartment) => {
     setEditing(row);
     setName(row.name);
     setModal("edit");
   };
 
   const save = async () => {
-    if (!organizationId || !name.trim() || saving) {
+    if (!name.trim() || saving) {
       return;
     }
     setSaving(true);
     setError("");
     try {
       if (modal === "edit" && editing) {
-        const body = await api<{ success: true; message: string; data: Department }>(
-          `/api/platform/organizations/${organizationId}/departments/${editing.id}`,
+        const body = await api<{ success: true; message: string; data: InstanceDepartment }>(
+          `/api/platform/departments/${editing.id}`,
           { method: "PATCH", body: JSON.stringify({ name: name.trim() }) },
         );
         setRows((current) =>
@@ -103,8 +82,8 @@ export default function DepartmentsSettingsPage() {
         );
         setNotice(body.message);
       } else {
-        const body = await api<{ success: true; message: string; data: Department }>(
-          `/api/platform/organizations/${organizationId}/departments`,
+        const body = await api<{ success: true; message: string; data: InstanceDepartment }>(
+          "/api/platform/departments",
           { method: "POST", body: JSON.stringify({ name: name.trim() }) },
         );
         setRows((current) =>
@@ -122,14 +101,14 @@ export default function DepartmentsSettingsPage() {
     }
   };
 
-  const remove = async (row: Department) => {
-    if (!organizationId || !window.confirm(`Delete department “${row.name}”?`)) {
+  const remove = async (row: InstanceDepartment) => {
+    if (!window.confirm(`Delete department “${row.name}” from all entities?`)) {
       return;
     }
     setError("");
     try {
       const body = await api<{ success: true; message: string }>(
-        `/api/platform/organizations/${organizationId}/departments/${row.id}`,
+        `/api/platform/departments/${row.id}`,
         { method: "DELETE" },
       );
       setRows((current) => current.filter((item) => item.id !== row.id));
@@ -143,14 +122,9 @@ export default function DepartmentsSettingsPage() {
     <>
       <AdminPageHeader
         title="Departments"
-        description="Create departments for each entity. Entity admins use them when assigning people and job titles."
+        description="Define departments once. They are provisioned on every entity automatically, including new ones you onboard."
         actions={
-          <Button
-            type="button"
-            className="admin-btn-primary"
-            disabled={!organizationId}
-            onClick={openCreate}
-          >
+          <Button type="button" className="admin-btn-primary" onClick={openCreate}>
             Add department
           </Button>
         }
@@ -158,60 +132,44 @@ export default function DepartmentsSettingsPage() {
 
       <div className="admin-page-body">
         <div className="admin-section-intro">
-          <h2>
-            Departments
-            {selectedOrg ? ` · ${selectedOrg.name}` : ""}
-            {" · "}
-            {loading || orgsLoading ? "…" : filtered.length}
-          </h2>
+          <h2>Departments · {loading ? "…" : filtered.length}</h2>
           <p>
-            Pick an entity, then add departments here — the same pattern as holiday calendars.
-            Entity workspaces only read these; they cannot create departments themselves.
+            Entity administrators assign people and job titles to these departments. They cannot
+            create or remove department names — only update heads and active status per entity.
           </p>
         </div>
 
-        <div className="calendar-toolbar">
-          <select
-            value={organizationId}
-            onChange={(event) => setOrganizationId(event.target.value)}
-            disabled={orgsLoading || activeOrgs.length === 0}
-            aria-label="Entity"
-          >
-            {activeOrgs.length === 0 ? (
-              <option value="">No entities yet</option>
-            ) : (
-              activeOrgs.map((org) => (
-                <option key={org.id} value={org.id}>
-                  {org.name}
-                </option>
-              ))
-            )}
-          </select>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search department name"
-            aria-label="Search departments"
-            disabled={!organizationId}
-          />
+        <div className="departments-toolbar departments-toolbar-single">
+          <label className="departments-toolbar-field departments-toolbar-search">
+            <span className="departments-toolbar-label">Search</span>
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Department name"
+              aria-label="Search departments"
+            />
+          </label>
         </div>
 
-        {orgsLoading || loading ? <p className="admin-loading">Loading departments…</p> : null}
+        {loading ? <p className="admin-loading">Loading departments…</p> : null}
 
-        {!orgsLoading && activeOrgs.length === 0 ? (
+        {!loading && filtered.length === 0 ? (
           <div className="admin-card admin-empty">
-            <h3>No entities yet</h3>
-            <p>Onboard an entity first, then create departments for it.</p>
-          </div>
-        ) : null}
-
-        {!loading && organizationId && filtered.length === 0 ? (
-          <div className="admin-card admin-empty">
-            <h3>No departments yet</h3>
-            <p>Add at least one department so entity admins can create job titles.</p>
-            <Button type="button" className="admin-btn-primary" onClick={openCreate}>
-              Add department
-            </Button>
+            <h3>{rows.length === 0 ? "No departments yet" : "No matching departments"}</h3>
+            <p>
+              {rows.length === 0
+                ? "Add departments here. Each one appears on every entity immediately."
+                : "Try a different search term."}
+            </p>
+            {rows.length === 0 ? (
+              <Button type="button" className="admin-btn-primary" onClick={openCreate}>
+                Add department
+              </Button>
+            ) : (
+              <Button type="button" variant="ghost" onClick={() => setSearch("")}>
+                Clear search
+              </Button>
+            )}
           </div>
         ) : null}
 
@@ -220,8 +178,7 @@ export default function DepartmentsSettingsPage() {
             <table className="calendar-table">
               <thead>
                 <tr>
-                  <th>Department name</th>
-                  <th>Entity</th>
+                  <th>Department</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -232,7 +189,6 @@ export default function DepartmentsSettingsPage() {
                   return (
                     <tr key={row.id}>
                       <td>{row.name}</td>
-                      <td>{selectedOrg?.name ?? "—"}</td>
                       <td>
                         <span className={`status-pill is-${status}`}>{status}</span>
                       </td>
@@ -256,6 +212,11 @@ export default function DepartmentsSettingsPage() {
       {modal ? (
         <AdminModal
           title={modal === "edit" ? "Edit department" : "Add department"}
+          subtitle={
+            modal === "create"
+              ? "This department will be added to every entity."
+              : "Changes apply to every entity."
+          }
           onClose={() => !saving && setModal(null)}
           footer={
             <>
@@ -278,24 +239,22 @@ export default function DepartmentsSettingsPage() {
             </>
           }
         >
-          <div className="admin-field-grid">
-            <label className="admin-field">
-              <span>Department name</span>
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="e.g. Engineering"
-                autoFocus
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void save();
-                  }
-                }}
-              />
-            </label>
-            {selectedOrg ? <p className="admin-inline-note">Entity: {selectedOrg.name}</p> : null}
-          </div>
+          <label className="admin-field">
+            <span>Department name</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. Engineering"
+              autoFocus
+              required
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void save();
+                }
+              }}
+            />
+          </label>
         </AdminModal>
       ) : null}
     </>

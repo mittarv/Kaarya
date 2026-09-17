@@ -506,6 +506,7 @@ export type DepartmentHead = {
 
 export type Department = {
   id: string;
+  instanceManaged?: boolean;
   name: string;
   code?: string | null;
   description?: string | null;

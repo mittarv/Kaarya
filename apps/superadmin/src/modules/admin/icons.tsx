@@ -63,17 +63,6 @@ export function IconCalendars(props: IconProps) {
   );
 }
 
-export function IconUam(props: IconProps) {
-  return (
-    <svg {...base} {...props}>
-      <circle cx="9" cy="8" r="3" />
-      <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-      <circle cx="17" cy="9" r="2.2" />
-      <path d="M21 20c0-2.4-1.6-4.4-3.8-5.1" />
-    </svg>
-  );
-}
-
 export function IconDepartments(props: IconProps) {
   return (
     <svg {...base} {...props}>
@@ -81,6 +70,17 @@ export function IconDepartments(props: IconProps) {
       <circle cx="9" cy="7" r="4" />
       <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+export function IconUam(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+      <circle cx="17" cy="9" r="2.2" />
+      <path d="M21 20c0-2.4-1.6-4.4-3.8-5.1" />
     </svg>
   );
 }
