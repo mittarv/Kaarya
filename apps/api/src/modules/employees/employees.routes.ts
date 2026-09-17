@@ -951,93 +951,11 @@ employeesRouter.post(
       return;
     }
 
-    const check = await loadOffboardCheck(prisma, req.organizationId!, membership.id);
-    if (!check) {
-      res.status(404).json({ success: false, message: "Person not found." });
-      return;
-    }
-
-    const blockers = check.blockers.filter((row) => row.id !== "already_offboarded");
-    if (blockers.length) {
-      res.status(409).json({
-        success: false,
-        code: "offboard_blocked",
-        message: "Resolve the required items before deactivating this employee.",
-        data: { blockers, canOffboard: false },
-      });
-      return;
-    }
-
-    if (membership.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) {
-      res.status(409).json({ success: false, message: "Employee is already deactivated." });
-      return;
-    }
-
-    const before = {
-      employmentStatus: membership.employmentStatus,
-      lastWorkingDay: membership.lastWorkingDay,
-      offboardNote: membership.offboardNote,
-    };
-    await prisma.membership.update({
-      where: { id: membership.id },
-      data: {
-        employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
-        lastWorkingDay: parsed.data.lastWorkingDay ? toDate(parsed.data.lastWorkingDay) : null,
-        offboardNote: parsed.data.note?.trim() || null,
-      },
-    });
-
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "EMPLOYEE_OFFBOARDED",
-      entityType: "membership",
-      entityId: membership.id,
-      feature: "employee_records",
-      description: `Offboarded ${actorDisplayName(membership.user) || "an employee"}.`,
-      changedFields: ["employmentStatus", "lastWorkingDay", "offboardNote"],
-      metadata: {
-        userId: membership.userId,
-        lastWorkingDay: parsed.data.lastWorkingDay ?? null,
-        note: parsed.data.note ?? null,
-      },
-      previousValues: {
-        employmentStatus: before.employmentStatus,
-        lastWorkingDay: before.lastWorkingDay
-          ? before.lastWorkingDay.toISOString().slice(0, 10)
-          : null,
-        offboardNote: before.offboardNote,
-      },
-      updatedValues: {
-        employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
-        lastWorkingDay: parsed.data.lastWorkingDay ?? null,
-        offboardNote: parsed.data.note?.trim() || null,
-      },
-    });
-
-    const [modules, departmentTools, policies, customFields] = await Promise.all([
-      prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
-      loadDepartmentTools(membership.departmentId),
-      loadFieldPolicies(req.organizationId!),
-      loadCustomFieldValues(membership.id),
-    ]);
-
-    res.json({
-      success: true,
-      message: "Employee deactivated.",
-      data: serializeMember(
-        {
-          ...membership,
-          employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
-          lastWorkingDay: parsed.data.lastWorkingDay ? toDate(parsed.data.lastWorkingDay) : null,
-          offboardNote: parsed.data.note?.trim() || null,
-        },
-        modules,
-        departmentTools,
-        { policies },
-        customFields,
-      ),
+    res.status(409).json({
+      success: false,
+      code: "offboard_use_exit_case",
+      message:
+        "Direct deactivation is disabled. Initiate offboarding from Exit Management and close the exit case to mark the employee as exited.",
     });
   },
 );

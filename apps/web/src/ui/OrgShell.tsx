@@ -72,6 +72,8 @@ const SHORT_NAMES: Record<string, string> = {
   my_space: "My Space",
   my_space_home: "My Space",
   my_profile: "Profile",
+  voluntary_exit: "Exit & Resignation",
+  exit_management: "Exit Management",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -89,6 +91,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   knowledge_base: BookOpen,
   team_attendance: Clock3,
   payroll_admin: Wallet,
+  voluntary_exit: LogOut,
+  exit_management: LogOut,
 };
 
 const ADMIN_IDS = new Set([
@@ -113,6 +117,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
+  if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
 };
 
