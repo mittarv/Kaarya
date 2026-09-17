@@ -7,6 +7,7 @@ import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
 import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import UamPage from "@/modules/uam/UamPage";
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="email" element={<PanelRoute panel="email" />} />
           <Route path="authentication" element={<PanelRoute panel="authentication" />} />
           <Route path="calendars" element={<PanelRoute panel="calendars" />} />
+          <Route path="departments" element={<PanelRoute panel="departments" />} />
           <Route path="organizations" element={<PanelRoute panel="organizations" />} />
           <Route path="uam" element={<PanelRoute panel="uam" />} />
         </Route>
@@ -125,7 +127,8 @@ export default function App() {
 function PanelRoute({
   panel,
 }: {
-  panel: "overview" | "email" | "authentication" | "calendars" | "organizations" | "uam";
+  panel:
+    "overview" | "email" | "authentication" | "calendars" | "departments" | "organizations" | "uam";
 }) {
   const user = readUser();
   const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
@@ -141,6 +144,7 @@ function PanelRoute({
   if (panel === "email") return <EmailSettingsPage />;
   if (panel === "authentication") return <AuthenticationSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;
+  if (panel === "departments") return <DepartmentsSettingsPage />;
   if (panel === "organizations") return <OrganizationsPage />;
   return <UamPage />;
 }

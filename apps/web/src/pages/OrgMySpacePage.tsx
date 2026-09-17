@@ -27,13 +27,13 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
-  people_directory: "People",
+  people_directory: "Employee Management",
   org_structure: "Structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
-  company_profile: "Company",
+  company_profile: "Entity",
   audit_trail: "Audit",
   org_settings: "Settings",
   admin_overview: "Overview",
@@ -176,6 +176,8 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <OrgSetupChecklist
           orgSlug={slug}
           progress={setup}
+          visibleSteps={setup.steps.filter((step) => !step.complete)}
+          onDismissStep={() => undefined}
           onMarkAccessReviewed={
             permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
           }

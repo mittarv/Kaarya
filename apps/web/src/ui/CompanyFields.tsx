@@ -24,6 +24,7 @@ type Props = {
   readOnly?: boolean;
   detailsExtra?: ReactNode;
   showFinancial?: boolean;
+  showContact?: boolean;
 };
 
 export default function CompanyFields({
@@ -34,6 +35,7 @@ export default function CompanyFields({
   readOnly = false,
   detailsExtra,
   showFinancial = false,
+  showContact = true,
 }: Props) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -199,33 +201,35 @@ export default function CompanyFields({
         </fieldset>
       </SettingsFold>
 
-      <SettingsFold title="Contact information" nested>
-        <fieldset className="company-block" disabled={readOnly}>
-          <legend className="sr-only">Contact information</legend>
-          <div className="grid-2">
-            <label>
-              Website
-              <input
-                value={value.website}
-                onChange={(e) => set({ website: e.target.value })}
-                placeholder="https://"
-                readOnly={readOnly}
-              />
-            </label>
-            <label>
-              Phone
-              <input
-                value={value.phone}
-                onChange={(e) => set({ phone: e.target.value })}
-                placeholder={phonePlaceholder}
-                inputMode="tel"
-                autoComplete="tel"
-                readOnly={readOnly}
-              />
-            </label>
-          </div>
-        </fieldset>
-      </SettingsFold>
+      {showContact ? (
+        <SettingsFold title="Contact information" nested>
+          <fieldset className="company-block" disabled={readOnly}>
+            <legend className="sr-only">Contact information</legend>
+            <div className="grid-2">
+              <label>
+                Website
+                <input
+                  value={value.website}
+                  onChange={(e) => set({ website: e.target.value })}
+                  placeholder="https://"
+                  readOnly={readOnly}
+                />
+              </label>
+              <label>
+                Phone
+                <input
+                  value={value.phone}
+                  onChange={(e) => set({ phone: e.target.value })}
+                  placeholder={phonePlaceholder}
+                  inputMode="tel"
+                  autoComplete="tel"
+                  readOnly={readOnly}
+                />
+              </label>
+            </div>
+          </fieldset>
+        </SettingsFold>
+      ) : null}
 
       <SettingsFold title="Location" nested>
         <fieldset className="company-block" disabled={readOnly}>

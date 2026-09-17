@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Building2,
   CheckCircle2,
   Layers3,
   Network,
@@ -385,7 +386,7 @@ export default function OrgHomePage() {
 }
 
 const STRUCTURE_TABS = [
-  { id: "departments", label: "Departments", icon: Network },
+  { id: "departments", label: "Departments", icon: Building2 },
   { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
   { id: "levels", label: "Levels", icon: Layers3 },
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
@@ -441,7 +442,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         </div>
         <div className="structure-hero-copy">
           <h1>Organization structure</h1>
-          <p>Departments and job titles used when assigning people in your organization.</p>
+          <p>Define the structure and employment details used to manage and onboard employees.</p>
         </div>
       </header>
 
@@ -609,7 +610,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     searchParams.get("roster") === "deactivated" ? "deactivated" : "active",
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
-  const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
   const loadAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -702,11 +702,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (!departmentId && optionsBody.data.departments[0]) {
         setDepartmentId(optionsBody.data.departments[0].id);
       }
-      const rolesInDept = optionsBody.data.designations.filter(
+      const rolesInDept = optionsBody.data.designations.find(
         (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
       );
-      if (!designationId && rolesInDept[0]) {
-        setDesignationId(rolesInDept[0].id);
+      if (!designationId && rolesInDept) {
+        setDesignationId(rolesInDept.id);
       }
       if (optionsBody.data.employeeTypes?.length) {
         const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
@@ -845,41 +845,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
-          <h1>People</h1>
-          <p className="lede">
-            {roster === "active"
-              ? `${activeTotal} active employee${activeTotal === 1 ? "" : "s"}`
-              : `${deactivatedTotal} deactivated employee${deactivatedTotal === 1 ? "" : "s"}`}
-            {roster === "active" && deactivatedTotal ? ` · ${deactivatedTotal} deactivated` : ""}
-            {pendingCount
-              ? ` · ${pendingCount} pending invite${pendingCount === 1 ? "" : "s"}`
-              : ""}
-          </p>
+          <h1>Employee Management</h1>
         </div>
         {canInvite && roster === "active" ? (
           <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-            Invite employee
+            Onboard Employee
           </Button>
         ) : null}
       </header>
-
-      {peopleIntroOpen ? (
-        <div className="struct-pane-intro">
-          <p>
-            Each person belongs to a <strong>department</strong> and a <strong>job title</strong>.
-            What they can open in HRMS comes from that title&apos;s access settings.
-          </p>
-          <button
-            type="button"
-            className="struct-pane-intro-dismiss"
-            aria-label="Dismiss"
-            onClick={() => setPeopleIntroOpen(false)}
-          >
-            <X size={14} strokeWidth={2.2} aria-hidden />
-          </button>
-        </div>
-      ) : null}
 
       {directoryScope && directoryScope !== "ORGANIZATION" ? (
         <div className="directory-scope-banner" role="status">
@@ -897,8 +871,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {canInvite && !hasDepartments && options ? (
         <div className="struct-empty-panel">
-          <h3>Create a department first</h3>
-          <p>People invites need a department. Add at least one under Structure → Departments.</p>
+          <h3>Job Title required</h3>
+          <p>
+            Job Title required — Add at least one Job Title under Organizational Structure → Job
+            Titles before onboarding or inviting employees.
+          </p>
           <Link to={orgPath(orgSlug, "structure")}>
             <Button type="button">Go to Structure</Button>
           </Link>
@@ -907,8 +884,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {canInvite && hasDepartments && !hasJobRoles && options ? (
         <div className="struct-empty-panel">
-          <h3>Create a job title first</h3>
-          <p>Invites need a job title to assign. Create a job title under Structure.</p>
+          <h3>Job Title required</h3>
+          <p>
+            Job Title required — Add at least one Job Title under Organizational Structure → Job
+            Titles before onboarding or inviting employees.
+          </p>
           <Link to={orgPath(orgSlug, "structure")}>
             <Button type="button">Go to Structure</Button>
           </Link>
@@ -928,7 +908,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               setStatusFilter("");
             }}
           >
-            Active{activeTotal ? ` (${activeTotal})` : ""}
+            Onboarded{activeTotal ? ` (${activeTotal})` : ""}
           </button>
           <button
             type="button"
@@ -941,7 +921,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               setStatusFilter("");
             }}
           >
-            Deactivated{deactivatedTotal ? ` (${deactivatedTotal})` : ""}
+            Offboarded{deactivatedTotal ? ` (${deactivatedTotal})` : ""}
           </button>
         </div>
         <div className="people-directory-toolbar">
@@ -1054,13 +1034,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               {roster === "deactivated"
                 ? "Offboarded employees appear here and are excluded from active headcount."
                 : canInvite && canOpenInvite
-                  ? "Use Invite employee to add your first team member."
+                  ? "Use Onboard Employee to add your first team member."
                   : "Complete setup steps, then invite your first employee."}
             </p>
             {roster === "active" && canInvite && canOpenInvite ? (
               <Button type="button" onClick={() => setInviteOpen(true)}>
                 <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                Invite employee
+                Onboard Employee
               </Button>
             ) : null}
           </div>
@@ -1274,7 +1254,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               ) : null}
               <div className="guide-modal-head">
                 <div>
-                  <h2 id="people-invite-title">Invite employee</h2>
+                  <h2 id="people-invite-title">Onboard Employee</h2>
                   <p className="hint">
                     They receive an email invite and complete personal details after joining.
                   </p>

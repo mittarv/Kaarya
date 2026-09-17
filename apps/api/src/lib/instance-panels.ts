@@ -4,6 +4,7 @@ export const INSTANCE_PANELS = [
   { id: "authentication", label: "Google OAuth" },
   { id: "organizations", label: "Entities" },
   { id: "calendars", label: "Calendar settings" },
+  { id: "departments", label: "Departments" },
   { id: "uam", label: "UAM" },
 ] as const;
 

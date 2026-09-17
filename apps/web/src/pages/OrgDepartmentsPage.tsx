@@ -423,9 +423,8 @@ export default function OrgDepartmentsPage({
       <div className="structure-callout">
         <Info size={16} strokeWidth={2.2} aria-hidden />
         <p>
-          <strong>Departments</strong> are organization-wide master data, independent of Company /
-          Entity. They are required before anyone can be invited. Leave{" "}
-          <strong>Department head</strong> empty until people exist — assign heads later.
+          Create departments for this entity as needed. Department head is optional and can be
+          assigned later when employees are available.
         </p>
       </div>
       <div className="structure-toolbar">

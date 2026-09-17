@@ -355,10 +355,19 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
     department.id,
   );
   if (dependencies.total > 0) {
+    const parts: string[] = [];
+    if (dependencies.employees > 0) {
+      parts.push(`${dependencies.employees} ${dependencies.employees === 1 ? "person" : "people"}`);
+    }
+    if (dependencies.jobRoles > 0) {
+      parts.push(`${dependencies.jobRoles} job title${dependencies.jobRoles === 1 ? "" : "s"}`);
+    }
     res.status(409).json({
       success: false,
       code: "department_in_use",
-      message: DEPARTMENT_MESSAGES.dependency,
+      message: parts.length
+        ? `This department is linked to ${parts.join(" and ")}. Reassign or remove those links before deleting.`
+        : DEPARTMENT_MESSAGES.dependency,
       dependencies,
     });
     return;

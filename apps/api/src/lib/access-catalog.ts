@@ -104,8 +104,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "people_directory",
     moduleId: "people_structure",
-    name: "People",
-    description: "View and onboard people.",
+    name: "Employee Management",
+    description: "View and onboard employees.",
     locked: false,
     route: "/app/people",
     productModuleId: "employees",
@@ -115,7 +115,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_structure",
     moduleId: "people_structure",
     name: "Structure",
-    description: "Departments and job titles.",
+    description:
+      "Define the structure and employment details used to manage and onboard employees.",
     locked: false,
     route: "/app/structure",
     productModuleId: "organization",
@@ -174,8 +175,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "company_profile",
     moduleId: "administration",
-    name: "Company",
-    description: "Legal entity and company profile.",
+    name: "Entity",
+    description: "Entity profile and addresses.",
     locked: false,
     route: "/app/company",
     productModuleId: "organization",

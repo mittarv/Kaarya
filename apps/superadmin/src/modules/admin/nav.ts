@@ -2,6 +2,7 @@ import type { ComponentType, SVGProps } from "react";
 import {
   IconAuthentication,
   IconCalendars,
+  IconDepartments,
   IconEmail,
   IconOrganizations,
   IconOverview,
@@ -9,7 +10,7 @@ import {
 } from "./icons";
 
 export type AdminSectionId =
-  "overview" | "email" | "authentication" | "organizations" | "calendars" | "uam";
+  "overview" | "email" | "authentication" | "organizations" | "calendars" | "departments" | "uam";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -54,6 +55,13 @@ export const adminNav: AdminNavItem[] = [
     label: "Calendar settings",
     description: "Holiday calendars by country and year.",
     Icon: IconCalendars,
+  },
+  {
+    id: "departments",
+    path: "departments",
+    label: "Departments",
+    description: "Departments for each entity.",
+    Icon: IconDepartments,
   },
   {
     id: "uam",
