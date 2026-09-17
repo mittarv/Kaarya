@@ -55,7 +55,7 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.complete).toBe(false);
   });
 
-  it("orders steps and finds the next incomplete item", () => {
+  it("orders independent reminders and finds the next incomplete item", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
@@ -66,10 +66,10 @@ describe("buildOrgSetupProgress", () => {
       nonAdminOnboarded: false,
     });
     expect(progress.completedCount).toBe(1);
-    expect(progress.nextStep?.id).toBe("departments");
+    expect(progress.nextStep?.id).toBe("job_titles");
     expect(progress.steps.map((step) => step.id)).toEqual([
       "entity_registered_office",
-      "departments",
+      "job_titles",
       "access_reviewed",
       "non_admin_member",
     ]);
@@ -80,27 +80,14 @@ describe("buildOrgSetupProgress", () => {
       onboardingComplete: true,
       entityComplete: true,
       entityMissingFields: [],
-      departmentCount: 0,
-      jobRoleCount: 0,
-      accessReviewed: false,
-      nonAdminOnboarded: false,
-    });
-    expect(progress.nextStep?.id).toBe("departments");
-    expect(progress.steps.every((step) => step.locked === false)).toBe(true);
-  });
-
-  it("changes the departments step title as structure is filled in", () => {
-    const afterDepartments = buildOrgSetupProgress({
-      onboardingComplete: true,
-      entityComplete: true,
-      entityMissingFields: [],
       departmentCount: 1,
       jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
-    expect(afterDepartments.nextStep?.id).toBe("departments");
-    expect(afterDepartments.nextStep?.title).toBe("Create job titles");
+    expect(progress.nextStep?.id).toBe("job_titles");
+    expect(progress.nextStep?.title).toBe("Create job titles");
+    expect(progress.steps.every((step) => step.locked === false)).toBe(true);
   });
 
   it("marks complete when all signals are satisfied", () => {

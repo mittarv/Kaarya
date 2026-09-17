@@ -558,8 +558,7 @@ export default function OrgCompanyPage({
     <section className="card company-page">
       <div className="god-section-head company-profile-head">
         <div>
-          <h2>Organization profile</h2>
-          <p className="hint">Parent entity name, contact, location, and entity addresses.</p>
+          <h2>Entity Profile</h2>
         </div>
         {canEdit && readOnly && form ? (
           <Button type="button" onClick={startEdit}>
@@ -569,15 +568,8 @@ export default function OrgCompanyPage({
       </div>
       {canEdit && entitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
-          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
-          <strong>Registered office</strong> section
-          {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
-            <>
-              {" "}
-              — choose a <strong>State</strong> from the dropdown for your country
-            </>
-          ) : null}
-          .
+          Address details incomplete — Complete the remaining address details to finish your Entity
+          setup.
         </div>
       ) : null}
       {loadFailed ? (
@@ -646,6 +638,7 @@ export default function OrgCompanyPage({
               onChange={setOrgForm}
               onError={showError}
               required={["legalName"]}
+              showContact={false}
               detailsExtra={
                 <label>
                   Parent company

@@ -4,6 +4,7 @@ import {
   getToken,
   homePath,
   loadMe,
+  logout,
   orgSlugFromUser,
   readUser,
   saveSession,
@@ -217,12 +218,37 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
     return <NotFoundPage homeTo={user && !user.isPlatformSuperadmin ? userOrgPath(user) : "/"} />;
   }
   if (decision === "login") {
+    // Shared browser storage: leaving /god for an entity means ending the instance session.
+    if (user?.isPlatformSuperadmin) {
+      return <PlatformSessionHandoffToOrgLogin orgSlug={orgSlug} />;
+    }
     return <LoginPage />;
   }
-  if (decision === "god") {
-    return <Navigate to={godPath("platform/overview")} replace />;
-  }
   return children;
+}
+
+/**
+ * Drop the instance-admin session, then show entity sign-in on this org URL.
+ * One account per browser — returning to /god requires signing in again.
+ */
+function PlatformSessionHandoffToOrgLogin({ orgSlug }: { orgSlug?: string }) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    logout();
+    setReady(true);
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
+        <p>Opening {orgSlug || "entity"} sign-in…</p>
+      </div>
+    );
+  }
+
+  return <LoginPage />;
 }
 
 function Guard({ children, onboard = false }: { children: ReactNode; onboard?: boolean }) {

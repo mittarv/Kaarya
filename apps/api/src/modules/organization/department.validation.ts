@@ -8,7 +8,7 @@ export const DEPARTMENT_MESSAGES = {
   statusInvalid: "Select Active or Inactive.",
   notFound: "Department not found.",
   dependency:
-    "This department cannot be removed because it is associated with employees or other organizational records. Please reassign or remove the associated records before deleting the department.",
+    "This department cannot be removed while people or job titles are still linked to it. Reassign those records first.",
   fieldsInvalid: "Please correct the highlighted fields.",
   serverError: "Something went wrong. Please try again.",
 } as const;

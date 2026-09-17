@@ -59,7 +59,7 @@ export const loadAccessStructureContext = async (
     {
       permission: "structure.view",
       label: "Structure · View",
-      reason: "Open departments and job titles under Structure (read-only).",
+      reason: "Open job titles, levels, and employee types under Structure (read-only).",
     },
   ];
 
@@ -67,7 +67,7 @@ export const loadAccessStructureContext = async (
     recommendations.push({
       permission: "structure.manage",
       label: "Structure · Edit",
-      reason: "Create or change departments and job titles under Structure.",
+      reason: "Create or change job titles, levels, and employee types under Structure.",
     });
   }
 

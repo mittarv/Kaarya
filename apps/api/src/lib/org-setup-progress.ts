@@ -4,7 +4,7 @@ import { syncPrimaryCompanyFromOrgProfile } from "../modules/organization/compan
 
 export const SETUP_STEP_IDS = [
   "entity_registered_office",
-  "departments",
+  "job_titles",
   "access_reviewed",
   "non_admin_member",
 ] as const;
@@ -91,26 +91,6 @@ export const evaluateEntitySetup = (input: {
 
 const hasOrgRegisteredOffice = (org: OrgAddressFields | null | undefined) =>
   Boolean(org?.country?.trim() && org?.addressLine1?.trim());
-
-const departmentStepCopy = (signals: { departmentCount: number; jobRoleCount: number }) => {
-  if (signals.departmentCount === 0) {
-    return {
-      title: "Create departments",
-      description:
-        "Add at least one department under Structure. This step can be completed at any time.",
-    };
-  }
-  if (signals.jobRoleCount === 0) {
-    return {
-      title: "Create job titles",
-      description: "Add at least one job title. Employee invites require a job title.",
-    };
-  }
-  return {
-    title: "Create departments and job titles",
-    description: "Add at least one department and a job title under Structure.",
-  };
-};
 
 const completedStepCount = (steps: Array<{ complete: boolean }>) =>
   steps.filter((step) => step.complete).length;
@@ -214,10 +194,14 @@ export const buildOrgSetupProgress = (signals: {
       missingFields: signals.entityComplete ? undefined : signals.entityMissingFields,
     },
     {
-      id: "departments",
+      id: "job_titles",
       order: 2,
-      ...departmentStepCopy(signals),
-      complete: signals.departmentCount > 0 && signals.jobRoleCount > 0,
+      title: signals.departmentCount === 0 ? "Add job titles" : "Create job titles",
+      description:
+        signals.departmentCount === 0
+          ? "Departments are created in the instance superadmin panel. Once they appear here, add job titles under Structure."
+          : "Add at least one job title under Structure. Invites require a job title.",
+      complete: signals.jobRoleCount > 0,
       href: "/app/structure",
     },
     {
@@ -225,7 +209,7 @@ export const buildOrgSetupProgress = (signals: {
       order: 3,
       title: "Review job title access",
       description:
-        "Configure View and Edit permissions for each job title. You can do this independently of other steps.",
+        "Configure View and Edit permissions for each job title. You can do this independently of other reminders.",
       complete: signals.accessReviewed,
       href: "/app/access",
     },
@@ -234,7 +218,7 @@ export const buildOrgSetupProgress = (signals: {
       order: 4,
       title: "Invite your first team member",
       description:
-        "Send an invite with a job title. Access is determined by that title. Departments and job titles are required to send the invite.",
+        "Send an invite with a job title. Access follows that title. Job titles are required before inviting.",
       complete: signals.nonAdminOnboarded,
       href: "/app/people",
     },

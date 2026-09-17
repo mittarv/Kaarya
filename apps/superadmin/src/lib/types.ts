@@ -180,6 +180,7 @@ export type Department = {
   name: string;
   code?: string | null;
   description?: string | null;
+  status?: string;
   companyId?: string;
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;

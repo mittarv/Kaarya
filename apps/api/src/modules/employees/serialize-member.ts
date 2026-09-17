@@ -17,12 +17,19 @@ export type SerializedEmployeeProfile = {
   emergencyContactName: string | null;
   emergencyContactPhone: string | null;
   emergencyContactRelation: string | null;
+  emergencyContactAddress: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;
   state: string | null;
   postalCode: string | null;
   country: string | null;
+  permanentAddressLine1: string | null;
+  permanentAddressLine2: string | null;
+  permanentCity: string | null;
+  permanentState: string | null;
+  permanentPostalCode: string | null;
+  permanentCountry: string | null;
   identityDocumentType: string | null;
   identityIssuingCountry: string | null;
   identityExpiresOn: string | null;
@@ -53,12 +60,19 @@ export type EmployeeProfileRow = {
   emergencyContactName: string | null;
   emergencyContactPhone: string | null;
   emergencyContactRelation: string | null;
+  emergencyContactAddress?: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;
   state: string | null;
   postalCode: string | null;
   country: string | null;
+  permanentAddressLine1?: string | null;
+  permanentAddressLine2?: string | null;
+  permanentCity?: string | null;
+  permanentState?: string | null;
+  permanentPostalCode?: string | null;
+  permanentCountry?: string | null;
   identityDocumentType?: string | null;
   identityIssuingCountry?: string | null;
   identityExpiresOn?: Date | null;
@@ -89,12 +103,19 @@ export const emptyProfile: SerializedEmployeeProfile = {
   emergencyContactName: null,
   emergencyContactPhone: null,
   emergencyContactRelation: null,
+  emergencyContactAddress: null,
   addressLine1: null,
   addressLine2: null,
   city: null,
   state: null,
   postalCode: null,
   country: null,
+  permanentAddressLine1: null,
+  permanentAddressLine2: null,
+  permanentCity: null,
+  permanentState: null,
+  permanentPostalCode: null,
+  permanentCountry: null,
   identityDocumentType: null,
   identityIssuingCountry: null,
   identityExpiresOn: null,
@@ -127,12 +148,19 @@ export const serializeEmployeeProfile = (
   emergencyContactName: profile?.emergencyContactName ?? null,
   emergencyContactPhone: profile?.emergencyContactPhone ?? null,
   emergencyContactRelation: profile?.emergencyContactRelation ?? null,
+  emergencyContactAddress: profile?.emergencyContactAddress ?? null,
   addressLine1: profile?.addressLine1 ?? null,
   addressLine2: profile?.addressLine2 ?? null,
   city: profile?.city ?? null,
   state: profile?.state ?? null,
   postalCode: profile?.postalCode ?? null,
   country: profile?.country ?? null,
+  permanentAddressLine1: profile?.permanentAddressLine1 ?? null,
+  permanentAddressLine2: profile?.permanentAddressLine2 ?? null,
+  permanentCity: profile?.permanentCity ?? null,
+  permanentState: profile?.permanentState ?? null,
+  permanentPostalCode: profile?.permanentPostalCode ?? null,
+  permanentCountry: profile?.permanentCountry ?? null,
   identityDocumentType: profile?.identityDocumentType ?? null,
   identityIssuingCountry: profile?.identityIssuingCountry ?? null,
   identityExpiresOn: fromDate(profile?.identityExpiresOn),
