@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Building2,
   CheckCircle2,
   Layers3,
   Network,
@@ -385,7 +386,7 @@ export default function OrgHomePage() {
 }
 
 const STRUCTURE_TABS = [
-  { id: "departments", label: "Departments", icon: Network },
+  { id: "departments", label: "Departments", icon: Building2 },
   { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
   { id: "levels", label: "Levels", icon: Layers3 },
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
@@ -441,7 +442,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         </div>
         <div className="structure-hero-copy">
           <h1>Organization structure</h1>
-          <p>Departments and job titles used when assigning people in your organization.</p>
+          <p>Define the structure and employment details used to manage and onboard employees.</p>
         </div>
       </header>
 

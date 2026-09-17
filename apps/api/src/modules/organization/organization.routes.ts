@@ -27,6 +27,7 @@ import {
 } from "../../middleware/auth.js";
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
+import { provisionInstanceDepartmentsForOrganization } from "../../lib/instance-departments.js";
 import { ensureDefaultCompany } from "./company.provision.js";
 import {
   holidayCalendarAttachmentInclude,
@@ -94,14 +95,17 @@ const exposeOrg = <
         status: string;
       };
     }>;
+    companies?: Array<{ parentCompanyName: string | null }>;
   },
 >(
   org: T,
   instanceGoogleConfigured = false,
 ) => {
-  const { googleClientSecret: _secret, holidayCalendars, ...rest } = org;
+  const { googleClientSecret: _secret, holidayCalendars, companies, ...rest } = org;
+  const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
   return {
     ...rest,
+    parentCompanyName,
     ...publicOrgAuth(org, instanceGoogleConfigured),
     ...(holidayCalendars
       ? { holidayCalendars: holidayCalendars.map(serializeAttachedHolidayCalendar) }
@@ -133,6 +137,11 @@ organizationRouter.get(
         invites: {
           where: { acceptedAt: null, kind: "ORG_ADMIN" },
           select: { email: true },
+        },
+        companies: {
+          orderBy: { createdAt: "asc" },
+          take: 1,
+          select: { parentCompanyName: true },
         },
         ...holidayCalendarAttachmentInclude,
       },
@@ -260,6 +269,7 @@ organizationRouter.post(
         name,
         createdByUserId: req.user!.id,
       });
+      await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
 
       if (holidayCalendarIds !== undefined) {
         const synced = await syncOrganizationHolidayCalendars(

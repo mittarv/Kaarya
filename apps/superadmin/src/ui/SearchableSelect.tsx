@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { IconSearch } from "../modules/admin/icons";
 
 export type SearchableSelectOption = { value: string; label: string };
 
@@ -8,6 +9,7 @@ type Props = {
   options: SearchableSelectOption[];
   placeholder?: string;
   searchPlaceholder?: string;
+  emptyMessage?: string;
   disabled?: boolean;
   id?: string;
 };
@@ -18,6 +20,7 @@ export default function SearchableSelect({
   options,
   placeholder = "Select",
   searchPlaceholder = "Search",
+  emptyMessage = "No matches",
   disabled = false,
   id,
 }: Props) {
@@ -25,6 +28,7 @@ export default function SearchableSelect({
   const fieldId = id || generatedId;
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -43,77 +47,100 @@ export default function SearchableSelect({
   }, [options, query]);
 
   useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
+    const onPointer = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        setQuery("");
+        inputRef.current?.blur();
+      }
     };
-    window.addEventListener("mousedown", onPointer);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
   const pick = (next: string) => {
     onChange(next);
     setOpen(false);
+    setQuery("");
   };
 
+  const inputValue = open ? query : (selected?.label ?? "");
+
   return (
-    <div className={`searchable-select${open ? " is-open" : ""}`} ref={rootRef}>
-      <button
-        type="button"
-        id={fieldId}
-        className="searchable-select-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        disabled={disabled}
-        onClick={() => {
-          if (!disabled) setOpen((current) => !current);
-        }}
-      >
-        <span className={selected?.value ? "" : "is-placeholder"}>
-          {selected?.label || placeholder}
-        </span>
-        <span className="searchable-select-chevron" aria-hidden>
-          <svg viewBox="0 0 24 24" width="16" height="16">
-            <path
-              d="M6 9l6 6 6-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
-      </button>
-      {open ? (
+    <div
+      className={`searchable-select searchable-select-combobox${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}
+      ref={rootRef}
+    >
+      <div className="searchable-select-control">
+        <IconSearch className="searchable-select-leading" aria-hidden />
+        <input
+          ref={inputRef}
+          id={fieldId}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          disabled={disabled}
+          placeholder={open ? searchPlaceholder : placeholder}
+          value={inputValue}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => {
+            if (disabled) return;
+            setOpen(true);
+            if (selected) {
+              setQuery("");
+            }
+          }}
+        />
+        {selected && !open ? (
+          <button
+            type="button"
+            className="searchable-select-clear"
+            aria-label="Clear country"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onChange("");
+              setQuery("");
+              inputRef.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        ) : null}
+      </div>
+
+      {open && !disabled ? (
         <div
-          className="searchable-select-menu"
+          className="searchable-select-panel"
           id={listId}
           role="listbox"
           aria-labelledby={fieldId}
         >
-          <input
-            className="searchable-select-search"
-            type="search"
-            value={query}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            onChange={(event) => setQuery(event.target.value)}
-            onMouseDown={(event) => event.stopPropagation()}
-            autoFocus
-          />
+          {query.trim() ? (
+            <p className="searchable-select-meta">
+              {visible.length
+                ? `${visible.length} ${visible.length === 1 ? "country" : "countries"}`
+                : emptyMessage}
+            </p>
+          ) : (
+            <p className="searchable-select-meta">Type to filter · {options.length} countries</p>
+          )}
           <ul>
             {visible.length ? (
               visible.map((option) => (
@@ -123,14 +150,16 @@ export default function SearchableSelect({
                     role="option"
                     aria-selected={option.value === value}
                     className={option.value === value ? "is-on" : ""}
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => pick(option.value)}
                   >
-                    {option.label}
+                    <span>{option.label}</span>
+                    {option.value ? <small>{option.value}</small> : null}
                   </button>
                 </li>
               ))
             ) : (
-              <li className="searchable-select-empty">No matches</li>
+              <li className="searchable-select-empty">{emptyMessage}</li>
             )}
           </ul>
         </div>

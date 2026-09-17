@@ -23,7 +23,28 @@ const canSeeSetup = (permissions: string[]) =>
     ["company.manage", "structure.manage", "roles.manage", "people.invite"].includes(permission),
   );
 
-const setupDismissKey = (orgId: string) => `hrms-overview-setup-dismissed:${orgId}`;
+const readDismissedReminders = (orgId: string): Set<string> => {
+  try {
+    const raw = localStorage.getItem(`hrms-overview-reminders:${orgId}`);
+    if (!raw) {
+      return new Set();
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id) => typeof id === "string"))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+};
+
+const writeDismissedReminders = (orgId: string, ids: Set<string>) => {
+  try {
+    localStorage.setItem(`hrms-overview-reminders:${orgId}`, JSON.stringify([...ids]));
+  } catch {
+    /* ignore quota / private mode */
+  }
+};
 
 const initialsFromName = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -55,16 +76,6 @@ const formatActivityTime = (iso: string) => {
   });
 };
 
-const integrationHref = (id: string, fallback?: string) => {
-  if (id === "google") {
-    return "company";
-  }
-  if (id === "smtp") {
-    return "settings";
-  }
-  return fallback?.replace(/^\/app\/?/, "") || "company";
-};
-
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
   const { showError, showSuccess } = useAppSnackbar();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
@@ -81,14 +92,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [accessReviewBusy, setAccessReviewBusy] = useState(false);
   const [setupOpen, setSetupOpen] = useState(true);
-  const [setupDismissed, setSetupDismissed] = useState(() => {
-    try {
-      return sessionStorage.getItem(setupDismissKey(workspace.organization.id)) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [dismissedReminders, setDismissedReminders] = useState(() =>
+    readDismissedReminders(workspace.organization.id),
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,7 +113,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       } else {
         setActivity([]);
       }
-      setUpdatedAt(new Date());
     } catch (err) {
       showError(err instanceof Error ? err.message : "Unable to load dashboard data.");
     } finally {
@@ -171,27 +176,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const cards = data?.cards;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
   const setupPending = seesSetup && !setupLoaded;
-  const showSetupCard = setupInProgress && !setupDismissed;
-  const roleLabel =
-    workspace.access?.roleDetail.name || (isOrgAdmin ? "Organization admin" : workspace.role);
-  const orgName = workspace.organization.name;
-
-  const statusLabel = useMemo(() => {
-    const integrations = cards?.integrations;
-    if (!integrations || integrations.available === false) {
-      return null;
-    }
-    if (integrations.actionRequired > 0) {
-      return "Action required";
-    }
-    if (integrations.disconnected > 0) {
-      return "Some integrations disconnected";
-    }
-    if (integrations.connected > 0) {
-      return "All systems operational";
-    }
-    return null;
-  }, [cards]);
+  const incompleteSteps = useMemo(
+    () => (setup?.steps || []).filter((step) => !step.complete),
+    [setup],
+  );
+  const visibleReminderSteps = useMemo(
+    () => incompleteSteps.filter((step) => !dismissedReminders.has(step.id)),
+    [incompleteSteps, dismissedReminders],
+  );
+  const showSetupCard = setupInProgress && visibleReminderSteps.length > 0;
 
   const visibleActivity = useMemo(() => {
     const needle = activityQuery.trim().toLowerCase();
@@ -218,13 +211,13 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     );
   }, [activity, activityQuery, cards]);
 
-  const dismissSetup = () => {
-    setSetupDismissed(true);
-    try {
-      sessionStorage.setItem(setupDismissKey(workspace.organization.id), "1");
-    } catch {
-      /* ignore */
-    }
+  const dismissReminder = (stepId: string) => {
+    setDismissedReminders((current) => {
+      const next = new Set(current);
+      next.add(stepId);
+      writeDismissedReminders(workspace.organization.id, next);
+      return next;
+    });
   };
 
   if (setupPending) {
@@ -246,8 +239,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     permissions.includes("roles.manage")
       ? { to: orgPath(slug, "access"), label: "Manage roles" }
       : null,
-    setupInProgress && setup?.nextStep
-      ? { to: orgRoute(setup.nextStep.href) || orgPath(slug, "overview"), label: "Continue setup" }
+    setupInProgress && visibleReminderSteps[0]
+      ? {
+          to: orgRoute(visibleReminderSteps[0].href) || orgPath(slug, "overview"),
+          label: "Continue setup",
+        }
       : permissions.includes("company.read") || permissions.includes("company.manage")
         ? { to: orgPath(slug, "company"), label: "Open company" }
         : null,
@@ -264,18 +260,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         <div className="overview-page-title-row">
           <div>
             <h1>Overview</h1>
-            <p className="lede">
-              {orgName} · {roleLabel}
-            </p>
           </div>
-          <p className="overview-page-meta">
-            {statusLabel ? `${statusLabel} · ` : null}
-            {updatedAt
-              ? `Updated ${updatedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
-              : loading
-                ? "Updating…"
-                : null}
-          </p>
         </div>
       </header>
 
@@ -284,43 +269,16 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           <div className="overview-setup-top">
             <div className="overview-setup-copy">
               <CheckCircle2 size={20} aria-hidden />
-              <h2>
-                Finish setting up your organization — {setup.completedCount}/{setup.totalCount} done
-              </h2>
+              <h2>Complete Entity setup</h2>
             </div>
             <button
               type="button"
               className="overview-icon-btn"
               aria-expanded={setupOpen}
-              aria-label={setupOpen ? "Collapse setup" : "Expand setup"}
+              aria-label={setupOpen ? "Collapse reminders" : "Expand reminders"}
               onClick={() => setSetupOpen((open) => !open)}
             >
               <ChevronDown size={16} />
-            </button>
-          </div>
-          <div
-            className="overview-setup-bar"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={setup.totalCount}
-            aria-valuenow={setup.completedCount}
-          >
-            <span
-              style={{
-                width: `${setup.totalCount ? (setup.completedCount / setup.totalCount) * 100 : 0}%`,
-              }}
-            />
-          </div>
-          <div className="overview-setup-foot">
-            <p>
-              {setup.nextStep
-                ? setup.totalCount - setup.completedCount === 1
-                  ? `One step left: ${setup.nextStep.title}`
-                  : `Next: ${setup.nextStep.title}`
-                : "Finish the remaining setup steps."}
-            </p>
-            <button type="button" className="overview-text-btn" onClick={dismissSetup}>
-              Dismiss
             </button>
           </div>
           <div className="overview-setup-body">
@@ -328,7 +286,8 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               <OrgSetupChecklist
                 orgSlug={slug}
                 progress={setup}
-                compact
+                visibleSteps={visibleReminderSteps}
+                onDismissStep={dismissReminder}
                 onMarkAccessReviewed={
                   permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
                 }
@@ -458,32 +417,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         </article>
 
         <div className="overview-side">
-          {cards?.integrations.available ? (
-            <article className="overview-panel">
-              <h2>Integrations</h2>
-              {cards.integrations.items.length ? (
-                <ul className="overview-integrations">
-                  {cards.integrations.items.map((item) => (
-                    <li key={item.id}>
-                      <Link to={orgPath(slug, integrationHref(item.id, item.href))}>
-                        {item.name}
-                      </Link>
-                      <span className={`overview-badge is-${item.status.toLowerCase()}`}>
-                        {item.status === "CONNECTED"
-                          ? "Connected"
-                          : item.status === "ACTION_REQUIRED"
-                            ? "Action required"
-                            : "Disconnected"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hint">No integrations configured.</p>
-              )}
-            </article>
-          ) : null}
-
           {quickActions.length ? (
             <article className="overview-panel">
               <h2>Quick actions</h2>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { platformSettingsUrl } from "../../lib/paths";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -74,20 +75,45 @@ export default function HolidayCalendarMultiSelect({
     onChange([id, ...selectedIds.filter((item) => item !== id)]);
   };
 
+  const hasCalendars = !loading && !loadError && mergedOptions.length > 0;
+  const calendarSettingsHref = platformSettingsUrl("calendars");
+
   return (
     <div className="org-calendar-picker">
       {hideLabel ? null : <p className="org-calendar-label">Holiday calendars</p>}
-      <p className="org-edit-section-hint">
-        Optional. If you attach more than one, the first selected calendar is the default.
-      </p>
+      {hasCalendars ? (
+        <p className="org-edit-section-hint">
+          Optional. Attach calendars used for leave and public holidays. The first selected calendar
+          is the default for this entity.
+        </p>
+      ) : null}
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
       {loadError ? (
         <p className="org-edit-note" role="alert">
-          {loadError}
+          Could not load calendars.{" "}
+          <a
+            className="admin-text-link"
+            href={calendarSettingsHref}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open Calendar settings
+          </a>
         </p>
       ) : null}
       {!loading && !loadError && mergedOptions.length === 0 ? (
-        <p className="org-edit-empty">No active calendars yet. Add one under Calendar settings.</p>
+        <p className="org-edit-empty">
+          No holiday calendars are available yet.{" "}
+          <a
+            className="admin-text-link"
+            href={calendarSettingsHref}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Create one in Calendar settings
+          </a>
+          , then attach it here when you manage this entity.
+        </p>
       ) : null}
       {!loading && mergedOptions.length > 0 ? (
         <div className="org-calendar-list">
@@ -109,13 +135,14 @@ export default function HolidayCalendarMultiSelect({
                       {inactive ? <em className="admin-badge is-neutral">Inactive</em> : null}
                     </strong>
                     <small>
+                      {calendar.country} · {calendar.year}
                       {inactive
-                        ? "Inactive — still attached until you remove it"
+                        ? " · Inactive (remove to detach)"
                         : isDefault
-                          ? "Default calendar for this entity"
+                          ? " · Default for this entity"
                           : checked
-                            ? "Attached to this entity"
-                            : "Available to attach"}
+                            ? " · Attached"
+                            : ""}
                     </small>
                   </span>
                 </label>

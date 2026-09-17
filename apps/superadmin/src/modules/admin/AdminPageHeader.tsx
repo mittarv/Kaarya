@@ -3,7 +3,7 @@ import AdminStatsStrip from "./AdminStatsStrip";
 
 type Props = {
   title: string;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
   showStats?: boolean;
 };
@@ -14,7 +14,13 @@ export default function AdminPageHeader({ title, description, actions, showStats
       <div className="admin-page-header-row">
         <div className="admin-page-header-copy">
           <h1>{title}</h1>
-          {description ? <p className="admin-page-lede">{description}</p> : null}
+          {description ? (
+            typeof description === "string" ? (
+              <p className="admin-page-lede">{description}</p>
+            ) : (
+              <div className="admin-page-lede">{description}</div>
+            )
+          ) : null}
         </div>
         {actions ? <div className="admin-page-actions">{actions}</div> : null}
       </div>

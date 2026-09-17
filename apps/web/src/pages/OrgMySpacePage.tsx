@@ -128,7 +128,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
 
   if (setupPending) {
-    return <LoadingMark label="Loading Karya…" fullPage showText />;
+    return <LoadingMark label="Loading Mitt Arv…" fullPage showText />;
   }
 
   return (
@@ -176,6 +176,8 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <OrgSetupChecklist
           orgSlug={slug}
           progress={setup}
+          visibleSteps={setup.steps.filter((step) => !step.complete)}
+          onDismissStep={() => undefined}
           onMarkAccessReviewed={
             permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
           }

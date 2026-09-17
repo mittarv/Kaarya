@@ -9365,6 +9365,17 @@ html[data-theme="dark"] .status-pill {
   overflow: hidden;
 }
 
+.setup-reminder-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.setup-reminders .setup-checklist-count {
+  display: none;
+}
+
 .overview-setup .setup-checklist {
   margin-top: 0.5rem;
   padding: 0;

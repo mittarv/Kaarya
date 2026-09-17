@@ -8,6 +8,7 @@ type HeadRecord = {
 type DepartmentRecord = {
   id: string;
   organizationId: string;
+  instanceDepartmentId?: string | null;
   name: string;
   code: string | null;
   description: string | null;
@@ -35,6 +36,7 @@ export const serializeHead = (head: HeadRecord | null | undefined) =>
 export const serializeDepartment = (department: DepartmentRecord) => ({
   id: department.id,
   organizationId: department.organizationId,
+  instanceManaged: Boolean(department.instanceDepartmentId),
   name: department.name,
   code: department.code,
   description: department.description,

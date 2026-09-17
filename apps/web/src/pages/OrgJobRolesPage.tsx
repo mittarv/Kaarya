@@ -34,8 +34,7 @@ export default function OrgJobRolesPage({
   onChanged,
 }: {
   permissions: string[];
-  onConfigureDepartments: () => void;
-  onConfigurePositions?: () => void;
+  onConfigureDepartments?: () => void;
   onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -263,8 +262,8 @@ export default function OrgJobRolesPage({
         <div className="structure-callout">
           <Info size={16} strokeWidth={2.2} aria-hidden />
           <p>
-            Job titles belong directly to a department. Access permissions configured for each job
-            title determine what employees holding that title can open and manage in HRMS.
+            Job Titles define an employee&apos;s role within a department and help manage their
+            access across the HRMS.
           </p>
           <button
             type="button"
@@ -315,7 +314,9 @@ export default function OrgJobRolesPage({
             Job titles belong to a department. Create at least one department first, then add titles
             here.
           </p>
-          <Button onClick={onConfigureDepartments}>Go to departments</Button>
+          {onConfigureDepartments ? (
+            <Button onClick={onConfigureDepartments}>Go to departments</Button>
+          ) : null}
         </div>
       )}
 

@@ -13,6 +13,7 @@ export type Organization = {
   onboardingComplete?: boolean;
   logoUrl?: string | null;
   legalName?: string | null;
+  parentCompanyName?: string | null;
   industry?: string | null;
   website?: string | null;
   phone?: string | null;
@@ -180,6 +181,7 @@ export type Department = {
   name: string;
   code?: string | null;
   description?: string | null;
+  status?: string;
   companyId?: string;
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;

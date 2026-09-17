@@ -39,7 +39,7 @@ export const emptySmtp = (): SmtpForm => ({
   username: "",
   password: "",
   fromEmail: "",
-  fromName: "Karya HRMS",
+  fromName: "Karya",
   passwordSet: false,
   isEditable: true,
 });
