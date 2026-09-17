@@ -12,9 +12,15 @@ describe("validateAccessConfig", () => {
     const result = validateAccessConfig(manager);
     expect(result.fields).toEqual({});
     expect(result.values?.modules).toEqual(["my_space", "operations"]);
-    expect(result.values?.features).toEqual(["my_space_home", "my_profile", "leave_management"]);
+    expect(result.values?.features).toEqual([
+      "my_space_home",
+      "my_profile",
+      "voluntary_exit",
+      "leave_management",
+    ]);
     expect(result.values?.permissions).toEqual([
       "space.view",
+      "exit.create_voluntary",
       "profile.edit",
       "leave.view",
       "leave.approve",

@@ -399,6 +399,10 @@ export type LeaveType = {
   annualAllowance: number;
   carryForward: boolean;
   maxCarryForward: number | null;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string | null;
+  effectiveOn: string | null;
   status: string;
 };
 
@@ -410,7 +414,36 @@ export type ShiftType = {
   endTime: string;
   workingDays: number[];
   breakMinutes: number;
+  lateMarkRule?: unknown;
+  overtimeRule?: unknown;
   status: string;
+};
+
+export type LeaveRequest = {
+  id: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: string | null;
+  endHalfDay: string | null;
+  dayCount: string;
+  status: string;
+  balanceAtSubmit: string;
+  reason: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  leaveType?: { id: string; name: string; code: string };
+  membership?: { id: string; employeeNumber: string | null; name: string | null };
+};
+
+export type LeaveBalance = {
+  leaveTypeId: string;
+  leaveTypeName: string;
+  leaveTypeCode: string;
+  balance: string;
+  annualAllowance?: number | null;
+  status?: string;
 };
 
 export type FieldSensitivityPolicy = {
@@ -441,6 +474,8 @@ export type EmployeeType = {
   code?: string | null;
   description?: string | null;
   isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type Level = SalaryGrade;
@@ -586,4 +621,164 @@ export type AdminOverview = {
           href: string;
         };
   };
+};
+
+export type ExitCaseStatus =
+  "draft" | "acknowledged" | "notice" | "clearance" | "settlement" | "closed";
+export type ExitType = "voluntary" | "offboarding";
+export type ExitFieldType =
+  "text" | "textarea" | "date" | "dropdown" | "file" | "checkbox" | "number";
+export type ExitFieldAppliesTo = "voluntary" | "offboarding" | "both";
+export type ExitFieldVisibility = "employee" | "operations" | "both";
+
+export type ExitFieldDefinition = {
+  id: string;
+  key: string;
+  label: string;
+  fieldType: ExitFieldType;
+  appliesTo: ExitFieldAppliesTo;
+  required: boolean;
+  options: string[] | null;
+  visibility: ExitFieldVisibility;
+  isLocked: boolean;
+  isActive: boolean;
+  displayOrder: number;
+  version: number;
+};
+
+export type ExitFieldValue = {
+  id: string;
+  fieldDefinitionId: string;
+  definition: ExitFieldDefinition;
+  valueText: string | null;
+  valueNumber: number | null;
+  valueDate: string | null;
+  valueBool: boolean | null;
+  documentId: string | null;
+  document?: {
+    id: string;
+    title: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+  } | null;
+};
+
+export type ExitClearanceItem = {
+  id: string;
+  title: string;
+  description?: string | null;
+  required: boolean;
+  status: "pending" | "done" | "waived";
+  actionNote?: string | null;
+  completedAt?: string | null;
+};
+
+export type ExitClearanceRun = {
+  id: string;
+  status: "open" | "completed";
+  items: ExitClearanceItem[];
+  completedAt?: string | null;
+};
+
+export type ExitClearanceTemplateItem = {
+  id?: string;
+  title: string;
+  description?: string | null;
+  required: boolean;
+  displayOrder: number;
+};
+
+export type ExitClearanceTemplate = {
+  id: string;
+  title: string;
+  description?: string | null;
+  items: ExitClearanceTemplateItem[];
+};
+
+export type ExitSettlementAmounts = {
+  severance?: number;
+  gratuity?: number;
+  pendingSalary?: number;
+  leaveEncashment?: number;
+  deductions?: number;
+  netPayable?: number;
+  currency?: string;
+};
+
+export type ExitSettlementCase = {
+  id: string;
+  status: "open" | "completed";
+  notes?: string | null;
+  amounts?: ExitSettlementAmounts | null;
+  completedAt?: string | null;
+};
+
+export type ExitCase = {
+  id: string;
+  organizationId: string;
+  membershipId: string;
+  exitType: ExitType;
+  status: ExitCaseStatus;
+  lastWorkingDay: string;
+  noticeApplicable: boolean;
+  noticeDays: number;
+  initiatedByMembershipId: string;
+  acknowledgedByMembershipId?: string | null;
+  acknowledgedAt?: string | null;
+  closedByMembershipId?: string | null;
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  membership?: {
+    id: string;
+    employeeNumber?: string | null;
+    employmentStatus: string;
+    department?: { id: string; name: string } | null;
+    designation?: { id: string; name: string } | null;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  initiatedBy?: {
+    id: string;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  acknowledgedBy?: {
+    id: string;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  closedBy?: {
+    id: string;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  fieldValues?: ExitFieldValue[];
+  clearanceRun?: ExitClearanceRun | null;
+  settlementCase?: ExitSettlementCase | null;
+};
+
+export type ExitNoticePolicyRule = {
+  employeeTypeId: string;
+  noticeDays: number;
+  employeeTypeName?: string;
+};
+
+export type ExitNoticePolicy = {
+  id?: string;
+  defaultNoticeDays: number;
+  rules: ExitNoticePolicyRule[];
 };

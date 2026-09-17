@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Pencil, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Level } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 
 type LevelForm = {
   name: string;
@@ -155,95 +156,103 @@ export default function OrgLevelsPage({
   }
 
   return (
-    <div className="org-stack">
-      <div className="struct-pane-head">
-        <div>
-          <p className="hint">
-            Define organizational seniority levels or salary grades (e.g. L1, Junior, Senior, Lead).
-          </p>
-        </div>
-        {canManage && (
+    <div className="structure-pane-stack">
+      <div className="structure-toolbar">
+        <label className="structure-search">
+          <Search size={16} strokeWidth={2} aria-hidden />
+          <span className="sr-only">Search levels</span>
+          <input
+            type="search"
+            placeholder="Search levels…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <Select
+          className="structure-status-filter"
+          value={statusFilter}
+          onChange={(next) => setStatusFilter((next as typeof statusFilter) || "all")}
+          options={[
+            { value: "active", label: "Active levels" },
+            { value: "inactive", label: "Inactive levels" },
+            { value: "all", label: "All levels" },
+          ]}
+        />
+        {canManage ? (
           <Button type="button" onClick={openCreate}>
             <Plus size={16} strokeWidth={2.2} aria-hidden />
             Add level
           </Button>
-        )}
-      </div>
-
-      <div className="people-directory-toolbar">
-        <input
-          type="search"
-          placeholder="Search levels…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-        >
-          <option value="active">Active levels</option>
-          <option value="inactive">Inactive levels</option>
-          <option value="all">All levels</option>
-        </select>
+        ) : null}
       </div>
 
       {filtered.length === 0 ? (
-        <div className="struct-empty-panel">
-          <h3>No levels found</h3>
-          <p>Create your first level to assign seniority or grades to employees.</p>
-          {canManage && (
+        <div className="structure-empty">
+          <div>
+            <h3>No levels found</h3>
+            <p>Create your first level to assign seniority or grades to employees.</p>
+          </div>
+          {canManage ? (
             <Button type="button" onClick={openCreate}>
               <Plus size={16} strokeWidth={2.2} aria-hidden />
               Add level
             </Button>
-          )}
+          ) : null}
         </div>
       ) : (
-        <div className="data-table-wrap">
-          <table className="data-table">
+        <div className="structure-table-wrap">
+          <table className="structure-table">
             <thead>
               <tr>
                 <th>Rank</th>
                 <th>Level</th>
                 <th>Code</th>
                 <th>Status</th>
-                <th>Actions</th>
+                {canManage ? <th className="is-actions">Actions</th> : null}
               </tr>
             </thead>
             <tbody>
               {filtered.map((level) => (
                 <tr key={level.id}>
-                  <td>{level.rank}</td>
+                  <td className="is-muted-cell">{level.rank}</td>
                   <td>
-                    <strong>{level.name}</strong>
+                    <span className="is-strong">{level.name}</span>
                     {level.description ? <div className="hint">{level.description}</div> : null}
                   </td>
-                  <td>{level.code}</td>
-                  <td>{level.status === "inactive" ? "Inactive" : "Active"}</td>
+                  <td className="is-muted-cell">{level.code}</td>
                   <td>
-                    {canManage ? (
-                      <div className="row-actions">
+                    <span
+                      className={`structure-status${level.status === "inactive" ? " is-inactive" : ""}`}
+                    >
+                      {level.status === "inactive" ? "INACTIVE" : "ACTIVE"}
+                    </span>
+                  </td>
+                  {canManage ? (
+                    <td className="is-actions">
+                      <div className="structure-row-actions">
                         <button
                           type="button"
-                          className="workspace-icon-btn"
-                          title="Edit level"
+                          className="structure-icon-btn"
+                          aria-label={`Edit ${level.name}`}
+                          title={`Edit ${level.name}`}
                           onClick={() => openEdit(level)}
                         >
-                          <Pencil size={15} />
+                          <Pencil size={16} strokeWidth={2} />
                         </button>
                         {level.status === "active" ? (
                           <button
                             type="button"
-                            className="workspace-icon-btn"
-                            title="Deactivate level"
+                            className="structure-icon-btn is-danger"
+                            aria-label={`Deactivate ${level.name}`}
+                            title={`Deactivate ${level.name}`}
                             onClick={() => setRemoving(level)}
                           >
-                            <Trash2 size={15} />
+                            <Trash2 size={16} strokeWidth={2} />
                           </button>
                         ) : null}
                       </div>
-                    ) : null}
-                  </td>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
@@ -344,7 +353,7 @@ export default function OrgLevelsPage({
               >
                 Cancel
               </Button>
-              <Button type="button" variant="primary" disabled={removeBusy} onClick={handleDelete}>
+              <Button type="button" disabled={removeBusy} onClick={() => void handleDelete()}>
                 {removeBusy ? "Deactivating…" : "Deactivate level"}
               </Button>
             </div>
