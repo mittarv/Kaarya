@@ -81,21 +81,13 @@ export default function AuthenticationSettingsPage() {
       <AdminPageHeader
         title="Google OAuth"
         description="Configure Google OAuth for organization admin and entity sign-in. Add both redirect URIs to the same Google Cloud client."
-        crumbs={[{ label: "Google OAuth" }]}
         actions={
-          <>
-            <LearnMoreButton
-              onClick={() => setGuideOpen(true)}
-              aria-label="How to set up Google OAuth"
-            >
-              Learn more
-            </LearnMoreButton>
-            {canEdit && !editing ? (
-              <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            ) : null}
-          </>
+          <LearnMoreButton
+            onClick={() => setGuideOpen(true)}
+            aria-label="How to set up Google OAuth"
+          >
+            Learn more
+          </LearnMoreButton>
         }
       />
 
@@ -104,6 +96,11 @@ export default function AuthenticationSettingsPage() {
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>Google OAuth</h2>
+              {canEdit && !editing ? (
+                <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              ) : null}
             </div>
 
             <div className="auth-oauth-fields">

@@ -5,7 +5,7 @@ import { decideOrgSlugRoute, isPlausibleOrgSlug } from "./org-slug-route";
 describe("isPlausibleOrgSlug", () => {
   it("accepts simple org slugs", () => {
     assert.equal(isPlausibleOrgSlug("test-01"), true);
-    assert.equal(isPlausibleOrgSlug("mittarv"), true);
+    assert.equal(isPlausibleOrgSlug("karya"), true);
   });
 
   it("rejects reserved-looking junk and invalid shapes", () => {

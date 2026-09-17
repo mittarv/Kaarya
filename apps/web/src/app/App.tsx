@@ -142,7 +142,7 @@ export default function App() {
     return (
       <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
         <TypingLoader decorative />
-        <p>Loading Mitt Arv…</p>
+        <p>Loading Karya…</p>
       </div>
     );
   }

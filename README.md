@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>MittArv HRMS</h1>
+  <h1>Karya HRMS</h1>
 
   <p>
     Open-source, self-hostable Human Resource Management System.

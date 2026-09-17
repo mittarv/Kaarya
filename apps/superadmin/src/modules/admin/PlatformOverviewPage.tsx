@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
-import { readUser } from "../../lib/auth";
 import AdminPageHeader from "./AdminPageHeader";
 import { usePlatform } from "./PlatformContext";
 import { IconWarning } from "./icons";
-import { initials } from "./utils";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -109,7 +107,6 @@ const linePath = (points: Array<{ x: number; y: number }>) =>
     .join(" ");
 
 export default function PlatformOverviewPage() {
-  const user = readUser();
   const { orgs, setError } = usePlatform();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,9 +130,6 @@ export default function PlatformOverviewPage() {
     void loadOverview();
   }, [loadOverview]);
 
-  const displayName = user
-    ? `${user.firstName} ${user.lastName}`.trim() || user.email
-    : overview?.greetingName || "Admin";
   const activeEntities = orgs.filter((org) => org.status === "ACTIVE").length;
   const pendingEntities = orgs.filter((org) => (org.invites?.length ?? 0) > 0).length;
   const warningAlerts = overview?.alerts.filter((alert) => alert.severity === "warning") ?? [];
@@ -145,7 +139,6 @@ export default function PlatformOverviewPage() {
     <div className="overview-page">
       <AdminPageHeader
         title="Overview"
-        crumbs={[{ label: "Overview" }]}
         actions={<p className="overview-updated">{relativeUpdated(latestAt)}</p>}
       />
 
@@ -153,20 +146,6 @@ export default function PlatformOverviewPage() {
         {warningAlerts.map((alert) => (
           <AlertBanner key={alert.id} alert={alert} />
         ))}
-
-        <article className="admin-card overview-panel">
-          <h2>Organization details</h2>
-          <div className="overview-admin">
-            <span className="overview-admin-avatar" aria-hidden="true">
-              {initials(displayName)}
-            </span>
-            <div>
-              <p className="overview-admin-name">{displayName}</p>
-              <p>Organization administrator</p>
-              <p>{user?.email}</p>
-            </div>
-          </div>
-        </article>
 
         <section className="overview-metrics" aria-busy={loading}>
           <article className="admin-card overview-metric-card">

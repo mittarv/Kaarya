@@ -7,7 +7,7 @@ describe("smtpFromEnvironment", () => {
     user: "",
     pass: "",
     fromEmail: "",
-    fromName: "MittArv HRMS",
+    fromName: "Karya HRMS",
   };
 
   it("uses env when SMTP_HOST is set even without credentials", () => {
@@ -17,7 +17,7 @@ describe("smtpFromEnvironment", () => {
       username: "",
       password: "",
       fromEmail: "",
-      fromName: "MittArv HRMS",
+      fromName: "Karya HRMS",
     });
   });
 
@@ -31,13 +31,13 @@ describe("smtpFromEnvironment", () => {
         ...base,
         host: undefined,
         port: 587,
-        user: "alerts@mittarv.com",
+        user: "alerts@karya.com",
         pass: "secret",
-        fromEmail: "alerts@mittarv.com",
+        fromEmail: "alerts@karya.com",
       }),
     ).toMatchObject({
       host: "smtp.gmail.com",
-      username: "alerts@mittarv.com",
+      username: "alerts@karya.com",
       password: "secret",
     });
   });

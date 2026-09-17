@@ -359,7 +359,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </main>
 
       <footer className="landing-foot">
-        <p>A Mitt Arv product</p>
+        <p>A Karya product</p>
         <p>AGPL-3.0-or-later</p>
       </footer>
     </div>
