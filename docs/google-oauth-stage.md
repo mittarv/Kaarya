@@ -62,7 +62,6 @@ Superadmin → Authentication database settings.
 Point `hrms-stage.mittarv.com` at the stage frontend (same host serves `/`, `/superadmin`, `/api`).
 Without DNS, Google can still be tested locally with the localhost redirect URIs above.
 
-
 ## Stage client (created)
 
 - Name: **HRMS Stage Central Web**
