@@ -50,7 +50,7 @@ export const DEFAULT_EXIT_FIELD_DEFINITIONS = [
     key: "reason_for_leaving",
     label: "Reason for Leaving",
     fieldType: "dropdown",
-    appliesTo: "both",
+    appliesTo: "voluntary",
     required: true,
     optionsJson: [
       "Better Opportunity",

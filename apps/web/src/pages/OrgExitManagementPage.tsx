@@ -984,10 +984,10 @@ export default function OrgExitManagementPage({
                     )}
                     {selectedCase.status === "acknowledged" && (
                       <>
-                        {selectedCase.noticeApplicable && (
+                        {selectedCase.noticeApplicable ? (
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="primary"
                             onClick={() =>
                               setAdvanceModal({
                                 targetStatus: "notice",
@@ -998,21 +998,22 @@ export default function OrgExitManagementPage({
                           >
                             Start Notice Period
                           </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            onClick={() =>
+                              setAdvanceModal({
+                                targetStatus: "clearance",
+                                title: "Advance to Clearance",
+                                description:
+                                  "Notice does not apply. This will clone the organization clearance checklist and assign tasks for handover.",
+                              })
+                            }
+                          >
+                            Proceed to Clearance
+                          </Button>
                         )}
-                        <Button
-                          type="button"
-                          variant="primary"
-                          onClick={() =>
-                            setAdvanceModal({
-                              targetStatus: "clearance",
-                              title: "Advance to Clearance",
-                              description:
-                                "This will clone the organization clearance checklist and assign tasks for handover.",
-                            })
-                          }
-                        >
-                          Proceed to Clearance
-                        </Button>
                       </>
                     )}
                     {selectedCase.status === "notice" && (

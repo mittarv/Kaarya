@@ -16,7 +16,8 @@ import { checkSettlementGating, getOrInitSettlementCase } from "./settlement.ser
 
 const ALLOWED_STAGE_TRANSITIONS: Record<ExitCaseStatus, ExitCaseStatus[]> = {
   draft: ["acknowledged"],
-  acknowledged: ["notice", "clearance"], // clearance allowed if noticeApplicable is false
+  // Clearance from acknowledged only when noticeApplicable is false (enforced in advanceCaseStage).
+  acknowledged: ["notice", "clearance"],
   notice: ["clearance"],
   clearance: ["settlement"],
   settlement: ["closed"],
@@ -609,6 +610,17 @@ export const advanceCaseStage = async (
   if (!allowed.includes(targetStatus)) {
     throw new Error(
       `Cannot advance from stage '${currentStatus}' to '${targetStatus}'. Allowed next: ${allowed.join(", ") || "none"}.`,
+    );
+  }
+
+  // Notice is required in the pipeline unless offboarding set noticeApplicable=false.
+  if (
+    currentStatus === "acknowledged" &&
+    targetStatus === "clearance" &&
+    currentCase.noticeApplicable
+  ) {
+    throw new Error(
+      "Notice period applies to this case. Advance to Notice before Clearance, or set notice as not applicable on offboarding.",
     );
   }
 

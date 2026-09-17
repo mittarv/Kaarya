@@ -11,7 +11,6 @@ export type ClearanceTemplateRecord = {
   organizationId: string;
   title: string;
   description: string | null;
-  departmentId: string | null;
   isActive: boolean;
   items: Array<{
     id: string;

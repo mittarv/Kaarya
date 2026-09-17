@@ -693,7 +693,6 @@ export type ExitClearanceTemplate = {
   id: string;
   title: string;
   description?: string | null;
-  departmentId?: string | null;
   items: ExitClearanceTemplateItem[];
 };
 
