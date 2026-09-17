@@ -15,7 +15,6 @@ describe("validateAccessConfig", () => {
     expect(result.values?.features).toEqual([
       "my_space_home",
       "my_profile",
-      "my_compensation",
       "voluntary_exit",
       "leave_management",
     ]);
@@ -23,7 +22,6 @@ describe("validateAccessConfig", () => {
       "space.view",
       "exit.create_voluntary",
       "profile.edit",
-      "compensation.self.view",
       "leave.view",
       "leave.approve",
     ]);
@@ -40,7 +38,6 @@ describe("validateAccessConfig", () => {
     expect(result.values?.modules).toContain("my_space");
     expect(result.values?.features).toContain("my_space_home");
     expect(result.values?.features).toContain("my_profile");
-    expect(result.values?.features).toContain("my_compensation");
     expect(result.values?.permissions).toContain("space.view");
     expect(result.values?.permissions).toContain("profile.edit");
   });
