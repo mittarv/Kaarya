@@ -12,7 +12,6 @@ export const serializeClearanceTemplate = (template: ClearanceTemplateRecord) =>
   organizationId: template.organizationId,
   title: template.title,
   description: template.description,
-  departmentId: template.departmentId,
   isActive: template.isActive,
   items: (template.items || [])
     .toSorted((a, b) => a.displayOrder - b.displayOrder)
