@@ -59,14 +59,14 @@ export const HRMS_MODULES: HrmsModule[] = [
   //   defaultEnabled: true,
   //   employeeDefault: true,
   // },
-  {
-    id: "payroll",
-    name: "Payroll",
-    description: "Salary config, runs, and payslips",
-    core: false,
-    defaultEnabled: true,
-    employeeDefault: false,
-  },
+  // {
+  //   id: "payroll",
+  //   name: "Payroll",
+  //   description: "Salary config, runs, and payslips",
+  //   core: false,
+  //   defaultEnabled: true,
+  //   employeeDefault: false,
+  // },
   // {
   //   id: "knowledge",
   //   name: "Policies & links",

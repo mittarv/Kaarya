@@ -51,15 +51,12 @@ const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
-const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
-const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 
 const KNOWN_SECTIONS = new Set([
   "home",
   "profile",
-  "compensation",
   "complete-profile",
   "overview",
   "access",
@@ -86,7 +83,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
-  payroll: "compensation.view",
+  payroll: "payroll.view",
   knowledge: "knowledge.view",
 };
 
@@ -185,11 +182,6 @@ export default function OrgHomePage() {
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
   const canOpenStructure =
     can(permissions, "structure.view") || can(permissions, "structure.manage");
-  const canOpenPayroll =
-    can(permissions, "compensation.view") ||
-    can(permissions, "compensation.assign") ||
-    can(permissions, "compensation.components.manage") ||
-    can(permissions, "compensation.templates.manage");
   if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
@@ -199,17 +191,7 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll" && !canOpenPayroll) {
-    return <Navigate to={navTo("")} replace />;
-  }
-  if (
-    section !== "company" &&
-    section !== "profile" &&
-    section !== "payroll" &&
-    section !== "compensation" &&
-    needed &&
-    !can(permissions, needed)
-  ) {
+  if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
     return <Navigate to={navTo("")} replace />;
   }
   if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
@@ -289,11 +271,6 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
-      {section === "compensation" ? (
-        <Suspense fallback={<LoadingMark label="Loading compensation" />}>
-          <OrgMyCompensationPage />
-        </Suspense>
-      ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
@@ -301,12 +278,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
-      {section === "payroll" ? (
-        <Suspense fallback={<LoadingMark label="Loading salary structure" />}>
-          <OrgSalaryStructurePage permissions={permissions} />
-        </Suspense>
-      ) : null}
-      {section === "attendance" || section === "knowledge" ? (
+      {section === "attendance" || section === "payroll" || section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
       {section === "company" ? (

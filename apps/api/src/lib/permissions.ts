@@ -88,10 +88,6 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "payroll.edit",
       "payroll.delete",
       "payroll.export",
-      "compensation.components.manage",
-      "compensation.templates.manage",
-      "compensation.assign",
-      "compensation.view",
     ],
   },
   {
