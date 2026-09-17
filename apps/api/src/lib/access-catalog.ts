@@ -709,7 +709,7 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home")
+      .filter((feature) => feature.id !== "my_space_home" && feature.id !== "exit_management")
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {

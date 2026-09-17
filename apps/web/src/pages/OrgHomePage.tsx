@@ -858,6 +858,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canRevealPhone = Boolean(
     people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
   );
+  const canManageExitCases = permissions.includes("exit.view");
 
   return (
     <div className="org-stack people-page">
@@ -879,6 +880,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
             Onboard Employee
           </Button>
+        ) : null}
+        {roster === "offboarding" && canManageExitCases ? (
+          <Link to={orgPath(orgSlug, "exit")}>
+            <Button type="button">Manage exit cases</Button>
+          </Link>
         ) : null}
       </header>
 
@@ -1082,6 +1088,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <UserPlus size={16} strokeWidth={2.2} aria-hidden />
                 Onboard Employee
               </Button>
+            ) : null}
+            {roster === "offboarding" && canManageExitCases ? (
+              <Link to={orgPath(orgSlug, "exit")}>
+                <Button type="button">Manage exit cases</Button>
+              </Link>
             ) : null}
           </div>
         ) : (
