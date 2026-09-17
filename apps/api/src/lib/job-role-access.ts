@@ -10,18 +10,8 @@ export { MEMBER_ROLE_SLUG } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
-/** Default access for a new job role. */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
-  "people.read",
-  "structure.view",
-  "leave.view",
-  "leave.create",
-  "leave.edit",
-  "knowledge.view",
-  "attendance.view",
-  "attendance.create",
-  "attendance.edit",
-];
+/** Default access for a new job role — People + Structure view only. */
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["people.read", "structure.view"];
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 

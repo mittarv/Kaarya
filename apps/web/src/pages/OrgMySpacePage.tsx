@@ -27,18 +27,16 @@ import LoadingMark from "../ui/LoadingMark";
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "Employee Management",
-  org_structure: "Organizational structure",
+  org_structure: "Structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
-  salary_structure: "Salary Structure",
-  company_profile: "Company",
+  company_profile: "Entity",
   audit_trail: "Audit",
   org_settings: "Settings",
   admin_overview: "Overview",
   my_profile: "Profile",
-  my_compensation: "Compensation",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -49,8 +47,6 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   knowledge_base: LayoutDashboard,
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
-  salary_structure: LayoutDashboard,
-  my_compensation: LayoutDashboard,
   company_profile: Building2,
   audit_trail: Fingerprint,
   org_settings: Settings,
@@ -154,7 +150,14 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </Callout>
       ) : null}
 
-      {setup && seesSetup ? <OrgSetupChecklist orgSlug={slug} progress={setup} /> : null}
+      {setup && seesSetup ? (
+        <OrgSetupChecklist
+          orgSlug={slug}
+          progress={setup}
+          visibleSteps={setup.steps.filter((step) => !step.complete)}
+          onDismissStep={() => undefined}
+        />
+      ) : null}
 
       {!setupInProgress && staff && workspace.stats ? (
         <section className="myspace-stats" aria-label="Organization snapshot">

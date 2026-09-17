@@ -190,6 +190,10 @@ export default function OrgLevelsPage({
         <div className="structure-empty">
           <div>
             <h3>No levels found</h3>
+            <p>
+              Create levels with a name, unique code (e.g. JNR, MID, SNR), and rank to define
+              hierarchy order.
+            </p>
           </div>
           {canManage ? (
             <Button type="button" onClick={openCreate}>
@@ -280,18 +284,23 @@ export default function OrgLevelsPage({
                 <input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Senior / L3"
+                  placeholder="Name of the employee level"
                   required
                 />
+                <span className="hint">Display name for this level in the organization.</span>
               </label>
               <label>
-                <FieldLabel required>Code / Grade</FieldLabel>
+                <FieldLabel required>Code</FieldLabel>
                 <input
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  placeholder="e.g. L3"
+                  placeholder="Code or grade assigned to this level"
                   required
                 />
+                <span className="hint">
+                  Unique within this organization. Use any code you prefer (L1, JNR, MID, SNR, LEAD,
+                  …).
+                </span>
               </label>
               <label>
                 <FieldLabel required>Rank</FieldLabel>
@@ -301,18 +310,25 @@ export default function OrgLevelsPage({
                   step="1"
                   value={form.rank}
                   onChange={(e) => setForm({ ...form, rank: e.target.value })}
-                  placeholder="e.g. 3"
+                  placeholder="Position of this level in the hierarchy"
                   required
                 />
+                <span className="hint">
+                  Controls order in the hierarchy (lower numbers appear first). Must be unique among
+                  active levels.
+                </span>
               </label>
               <label>
                 <FieldLabel>Description</FieldLabel>
                 <textarea
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Responsibilities or requirements for this level"
+                  placeholder="What this level represents, e.g. early-career individual contributors"
                   rows={3}
                 />
+                <span className="hint">
+                  Optional explanation of the level’s scope or expectations.
+                </span>
               </label>
             </fieldset>
             <div className="form-save-actions">

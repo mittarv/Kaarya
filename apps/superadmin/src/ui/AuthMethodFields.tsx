@@ -1,3 +1,5 @@
+import { platformSettingsUrl } from "../lib/paths";
+import { IconInfo } from "../modules/admin/icons";
 import Button from "./Button";
 
 export type AuthMethodValue = {
@@ -14,6 +16,7 @@ type Props = {
   redirectUri: string;
   onOpenGoogleGuide: () => void;
   secretHint?: string;
+  layout?: "default" | "stacked";
 };
 
 export default function AuthMethodFields({
@@ -24,54 +27,77 @@ export default function AuthMethodFields({
   redirectUri,
   onOpenGoogleGuide,
   secretHint = "Required if Google is on",
+  layout = "default",
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
   const useInstanceGoogle = Boolean(instanceGoogleConfigured);
   const googleDisabled = !useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured;
+  const authSettingsHref = platformSettingsUrl("authentication");
 
   return (
-    <fieldset className="mod-fieldset auth-method-fieldset">
-      <legend>How this entity signs in</legend>
-      <p className="hint">
-        Email one-time code sign-in is required. Entity administrators and employees receive a code
-        at their work email using this organization's SMTP.
+    <fieldset
+      className={`mod-fieldset auth-method-fieldset${layout === "stacked" ? " is-stacked" : ""}`}
+    >
+      <legend>Authentication</legend>
+      <p className="org-edit-section-hint">
+        People sign in with a one-time code sent to their work email. Google is optional when it is
+        configured for this organization.
       </p>
-      <label className="check is-locked">
-        <input type="checkbox" checked disabled readOnly />
-        <span>
-          <strong>Email one-time code</strong>
-          <small>
-            People sign in with a code sent to their work email. This method is required.
-          </small>
-        </span>
-      </label>
-      <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
-        <input
-          type="checkbox"
-          checked={value.googleLoginEnabled}
-          disabled={googleDisabled}
-          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
-        />
-        <span>
-          <strong>Google sign-in</strong>
-          <small>
-            {useInstanceGoogle
-              ? "Uses this organization's Google sign-in. Optional for this entity."
-              : googleDisabled
-                ? "Available after Google OAuth credentials are saved."
-                : "Optional. People can also sign in with Google when this is on."}
-          </small>
-        </span>
-      </label>
-      {!useInstanceGoogle && googleDisabled ? (
-        <p className="hint auth-instance-hint">
-          Set up Google OAuth for this organization before enabling Google for entities.
+      <div className="auth-method-options">
+        <label className="check is-locked">
+          <input type="checkbox" checked disabled readOnly />
+          <span>
+            <strong>Email one-time code</strong>
+            <small>Required. Delivered using organization SMTP.</small>
+          </span>
+        </label>
+        <div className={`auth-google-option${googleDisabled ? " is-disabled" : ""}`}>
+          <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
+            <input
+              type="checkbox"
+              checked={value.googleLoginEnabled}
+              disabled={googleDisabled}
+              onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
+            />
+            <span>
+              <strong>Google</strong>
+              <small>
+                {useInstanceGoogle
+                  ? "Optional. Uses organization-level Google credentials."
+                  : googleDisabled
+                    ? "Configure Google OAuth before enabling this for entities."
+                    : "Optional for this entity."}
+              </small>
+            </span>
+          </label>
+          {googleDisabled ? (
+            <span className="auth-info-tip">
+              <button
+                type="button"
+                className="auth-info-btn"
+                aria-label="Why is Google sign-in unavailable?"
+              >
+                <IconInfo width={16} height={16} />
+              </button>
+              <span className="auth-info-popover" role="tooltip">
+                Set up Google OAuth in Authentication settings, then return here to enable Google
+                for this entity.
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {googleDisabled ? (
+        <p className="auth-settings-link">
+          <a className="admin-text-link" href={authSettingsHref} target="_blank" rel="noreferrer">
+            Open Authentication settings
+          </a>
         </p>
       ) : null}
       {value.googleLoginEnabled && !useInstanceGoogle ? (
         <div className="auth-google-fields">
-          <p className="hint">
-            Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
+          <p className="org-edit-section-hint">
+            Add this redirect URI in Google Cloud: <code>{redirectUri}</code>
           </p>
           <button type="button" className="text-btn" onClick={onOpenGoogleGuide}>
             How to create Google credentials
@@ -99,9 +125,8 @@ export default function AuthMethodFields({
         </div>
       ) : null}
       {value.googleLoginEnabled && useInstanceGoogle ? (
-        <p className="hint auth-instance-ready">
-          Google credentials are managed at the organization level. This entity only needs the
-          toggle above.
+        <p className="org-edit-section-hint auth-instance-ready">
+          Google is managed at the organization level. This entity only needs the toggle above.
         </p>
       ) : null}
     </fieldset>

@@ -4501,6 +4501,10 @@ form .hero-actions,
 }
 
 .settings-fold {
+  overflow: visible;
+}
+
+.settings-fold:not(.is-open) {
   overflow: hidden;
 }
 
@@ -9380,6 +9384,17 @@ html[data-theme="dark"] .status-pill {
 
 .overview-setup-body-inner {
   overflow: hidden;
+}
+
+.setup-reminder-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.setup-reminders .setup-checklist-count {
+  display: none;
 }
 
 .overview-setup .setup-checklist {

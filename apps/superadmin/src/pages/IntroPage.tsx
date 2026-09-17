@@ -92,7 +92,6 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
         <div className="landing-header-inner">
           <a className="landing-brand" href={import.meta.env.BASE_URL} onClick={closeMenu}>
             <BrandMark size="sm" />
-            <span>HRMS</span>
           </a>
           <nav className="landing-nav" aria-label="Primary navigation">
             {NAV.map((item) => (
@@ -150,7 +149,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                 <span className="landing-status-dot" />
                 Instance ready · self-hosted
               </p>
-              <p className="landing-kicker">Open-source HRMS</p>
+              <p className="landing-kicker">Open-source Karya</p>
               <h1>HR infrastructure you actually own.</h1>
               <p className="landing-lede">
                 Self-hosted, modular, AGPL-3.0. Runs on your box, on your terms.
@@ -176,7 +175,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                   <span />
                   <span />
                   <span />
-                  <code>HRMS</code>
+                  <code>Karya</code>
                 </div>
                 <div className="landing-browser-body">
                   <div className="landing-browser-main">
@@ -359,7 +358,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </main>
 
       <footer className="landing-foot">
-        <p>A Mitt Arv product</p>
+        <p>A Karya product</p>
         <p>AGPL-3.0-or-later</p>
       </footer>
     </div>

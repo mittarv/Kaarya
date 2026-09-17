@@ -86,7 +86,7 @@ model SmtpSettings {
   username  String
   password  String
   fromEmail String
-  fromName  String   @default("MittArv HRMS")
+  fromName  String   @default("Karya HRMS")
   secure    Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
@@ -124,8 +124,10 @@ model User {
   organizationsCreated  Organization[] @relation("OrganizationCreator")
   companiesCreated      Company[]      @relation("CompanyCreator")
   companiesUpdated      Company[]      @relation("CompanyUpdater")
-  departmentsCreated    Department[]   @relation("DepartmentCreator")
-  departmentsUpdated    Department[]   @relation("DepartmentUpdater")
+  departmentsCreated         Department[]         @relation("DepartmentCreator")
+  departmentsUpdated         Department[]         @relation("DepartmentUpdater")
+  instanceDepartmentsCreated InstanceDepartment[] @relation("InstanceDepartmentCreator")
+  instanceDepartmentsUpdated InstanceDepartment[] @relation("InstanceDepartmentUpdater")
   jobRolesCreated       Designation[]  @relation("JobRoleCreator")
   jobRolesUpdated       Designation[]      @relation("JobRoleUpdater")
   jobRolesDeleted       Designation[]      @relation("JobRoleDeleter")
@@ -202,9 +204,6 @@ model Organization {
   invites      Invite[]
   departments  Department[]
   salaryGrades SalaryGrade[]
-  salaryComponents       SalaryComponent[]
-  salaryTemplates        SalaryTemplate[]
-  employeeCompensations  EmployeeCompensation[]
   designations Designation[]
   roles        OrgRole[]
   companies    Company[]
@@ -295,23 +294,22 @@ model Membership {
   moduleAccess               MembershipModule[]
   documents                  EmployeeDocument[]
   customFieldValues          EmployeeCustomFieldValue[]
-  compensations              EmployeeCompensation[]
   leaveRequests              LeaveRequest[]
   leaveLedgerRows            LeaveBalanceLedger[]
   attendanceRecords          AttendanceRecord[]
   attendanceRegularizations  AttendanceRegularizationRequest[]
   attendanceCorrections      AttendanceCorrectionHistory[]
   compOffCredits             CompOffCredit[]
-  approvedLeaves             LeaveRequest[]                    @relation("LeaveApprover")
-  cancelledLeaves            LeaveRequest[]                    @relation("LeaveCanceller")
+  approvedLeaves             LeaveRequest[]             @relation("LeaveApprover")
+  cancelledLeaves            LeaveRequest[]             @relation("LeaveCanceller")
   approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
-  clearanceRunsCompleted     ExitClearanceRun[]                @relation("ClearanceCompleter")
-  clearanceItemsActed        ExitClearanceItem[]               @relation("ClearanceItemActor")
-  settlementsCompleted       ExitSettlementCase[]              @relation("SettlementCompleter")
-  exitCasesAsEmployee        ExitCase[]                        @relation("EmployeeExitCases")
-  exitCasesInitiated         ExitCase[]                        @relation("ExitCaseInitiator")
-  exitCasesAcknowledged      ExitCase[]                        @relation("ExitCaseAcknowledger")
-  exitCasesClosed            ExitCase[]                        @relation("ExitCaseCloser")
+  clearanceRunsCompleted     ExitClearanceRun[] @relation("ClearanceCompleter")
+  clearanceItemsActed        ExitClearanceItem[] @relation("ClearanceItemActor")
+  settlementsCompleted       ExitSettlementCase[] @relation("SettlementCompleter")
+  exitCasesAsEmployee        ExitCase[] @relation("EmployeeExitCases")
+  exitCasesInitiated         ExitCase[] @relation("ExitCaseInitiator")
+  exitCasesAcknowledged      ExitCase[] @relation("ExitCaseAcknowledger")
+  exitCasesClosed            ExitCase[] @relation("ExitCaseCloser")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -342,10 +340,17 @@ model EmployeeProfile {
   state                    String?
   postalCode               String?
   country                  String?
+  permanentAddressLine1    String?
+  permanentAddressLine2    String?
+  permanentCity            String?
+  permanentState           String?
+  permanentPostalCode      String?
+  permanentCountry         String?
   identityDocumentType     String?
   identityIssuingCountry   String?
   identityExpiresOn        DateTime? @db.Date
   identityVerificationStatus String?
+  emergencyContactAddress  String?   @db.VarChar(500)
   bankAccountHolderName    String?
   bankName                 String?
   bankCode                 String?   @db.VarChar(64)
@@ -424,30 +429,50 @@ model LoginOtp {
   @@map("hrms_ce_login_otps")
 }
 
-model Department {
-  id               String   @id @default(uuid())
-  organizationId   String
-  name             String
-  nameKey          String
-  code             String?
-  description      String?
-  headMembershipId String?
-  status           String   @default("active")
-  createdByUserId  String?
-  updatedByUserId  String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+model InstanceDepartment {
+  id              String   @id @default(uuid())
+  name            String
+  nameKey         String   @unique
+  status          String   @default("active")
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  head         Membership?   @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
-  createdBy    User?         @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy    User?         @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
-  designations Designation[]
-  memberships  Membership[]
-  toolAccess   DepartmentModule[]
+  replicas  Department[]
+  createdBy User? @relation("InstanceDepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy User? @relation("InstanceDepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("hrms_ce_instance_departments")
+}
+
+model Department {
+  id                   String   @id @default(uuid())
+  organizationId       String
+  instanceDepartmentId String?
+  name                 String
+  nameKey              String
+  code                 String?
+  description          String?
+  headMembershipId     String?
+  status               String   @default("active")
+  createdByUserId      String?
+  updatedByUserId      String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceDepartment InstanceDepartment? @relation(fields: [instanceDepartmentId], references: [id], onDelete: Cascade)
+  head               Membership?         @relation("DepartmentHead", fields: [headMembershipId], references: [id], onDelete: Restrict)
+  createdBy          User?               @relation("DepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy          User?               @relation("DepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  designations       Designation[]
+  memberships        Membership[]
+  toolAccess         DepartmentModule[]
 
   @@unique([organizationId, nameKey])
   @@index([organizationId])
+  @@index([instanceDepartmentId])
   @@index([headMembershipId])
   @@map("hrms_ce_departments")
 }
@@ -496,139 +521,12 @@ model SalaryGrade {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships  Membership[]
-  salaryTemplates SalaryTemplate[]
 
   @@unique([organizationId, nameKey])
   @@unique([organizationId, codeKey])
   @@index([organizationId])
   @@index([organizationId, status, sortOrder])
   @@map("hrms_ce_salary_grades")
-}
-
-model SalaryComponent {
-  id                String   @id @default(uuid())
-  organizationId    String
-  name              String   @db.VarChar(120)
-  nameKey           String   @db.VarChar(120)
-  code              String?  @db.VarChar(64)
-  codeKey           String?  @db.VarChar(64)
-  componentType     String   @db.VarChar(32)
-  calculationMethod String   @db.VarChar(32)
-  defaultPercent    Decimal? @db.Decimal(9, 4)
-  defaultAmount     Decimal? @db.Decimal(18, 2)
-  taxable           Boolean  @default(true)
-  status            String   @default("active") @db.VarChar(16)
-  sortOrder         Int      @default(0)
-  description       String?  @db.VarChar(500)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  organization              Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  templateLines             SalaryTemplateLine[]       @relation("TemplateLineComponent")
-  templateLineReferences    SalaryTemplateLine[]       @relation("TemplateLineReference")
-  compensationLines         EmployeeCompensationLine[] @relation("CompensationLineComponent")
-  compensationLineReferences EmployeeCompensationLine[] @relation("CompensationLineReference")
-
-  @@unique([organizationId, nameKey])
-  @@index([organizationId, status, sortOrder])
-  @@index([organizationId, componentType])
-  @@map("hrms_ce_salary_components")
-}
-
-model SalaryTemplate {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String   @db.VarChar(120)
-  nameKey        String   @db.VarChar(120)
-  description    String?  @db.VarChar(500)
-  status         String   @default("draft") @db.VarChar(16)
-  currency       String   @db.Char(3)
-  salaryGradeId  String?
-  version        Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  salaryGrade   SalaryGrade?           @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
-  lines         SalaryTemplateLine[]
-  compensations EmployeeCompensation[]
-
-  @@unique([organizationId, nameKey])
-  @@index([organizationId, status])
-  @@map("hrms_ce_salary_templates")
-}
-
-model SalaryTemplateLine {
-  id                   String   @id @default(uuid())
-  templateId           String
-  componentId          String
-  calculationMethod    String   @db.VarChar(32)
-  percent              Decimal? @db.Decimal(9, 4)
-  amount               Decimal? @db.Decimal(18, 2)
-  referenceComponentId String?
-  sortOrder            Int      @default(0)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
-
-  template           SalaryTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  component          SalaryComponent @relation("TemplateLineComponent", fields: [componentId], references: [id], onDelete: Restrict)
-  referenceComponent SalaryComponent? @relation("TemplateLineReference", fields: [referenceComponentId], references: [id], onDelete: Restrict)
-
-  @@unique([templateId, componentId])
-  @@index([templateId, sortOrder])
-  @@map("hrms_ce_salary_template_lines")
-}
-
-model EmployeeCompensation {
-  id                   String    @id @default(uuid())
-  organizationId       String
-  membershipId         String
-  templateId           String
-  templateNameSnapshot String    @db.VarChar(120)
-  templateSnapshot     Json
-  annualCtc            Decimal   @db.Decimal(18, 2)
-  currency             String    @db.Char(3)
-  effectiveFrom        DateTime  @db.Date
-  effectiveTo          DateTime? @db.Date
-  status               String    @db.VarChar(16)
-  changeReason         String?   @db.VarChar(500)
-  createdByUserId      String
-  supersedesId         String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-
-  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership   Membership                 @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  template     SalaryTemplate             @relation(fields: [templateId], references: [id], onDelete: Restrict)
-  supersedes   EmployeeCompensation?      @relation("CompensationVersion", fields: [supersedesId], references: [id], onDelete: SetNull)
-  supersededBy EmployeeCompensation[]     @relation("CompensationVersion")
-  lines        EmployeeCompensationLine[]
-
-  @@index([organizationId, membershipId, effectiveFrom], map: "emp_comp_org_member_from_idx")
-  @@index([membershipId, status])
-  @@index([organizationId, status])
-  @@map("hrms_ce_employee_compensations")
-}
-
-model EmployeeCompensationLine {
-  id                    String   @id @default(uuid())
-  compensationId        String
-  componentId           String
-  componentNameSnapshot String   @db.VarChar(120)
-  componentType         String   @db.VarChar(32)
-  calculationMethod     String   @db.VarChar(32)
-  percent               Decimal? @db.Decimal(9, 4)
-  referenceComponentId  String?
-  annualAmount          Decimal  @db.Decimal(18, 2)
-  taxable               Boolean
-  sortOrder             Int      @default(0)
-
-  compensation       EmployeeCompensation @relation(fields: [compensationId], references: [id], onDelete: Cascade)
-  component          SalaryComponent      @relation("CompensationLineComponent", fields: [componentId], references: [id], onDelete: Restrict)
-  referenceComponent SalaryComponent?     @relation("CompensationLineReference", fields: [referenceComponentId], references: [id], onDelete: Restrict)
-
-  @@index([compensationId, sortOrder])
-  @@map("hrms_ce_employee_compensation_lines")
 }
 
 model Designation {
@@ -866,6 +764,7 @@ model LeaveType {
 
 model HolidayCalendar {
   id        String   @id @default(uuid())
+  name      String   @db.VarChar(120)
   year      Int
   country   String   @db.VarChar(2)
   status    String   @default("active")
@@ -1187,7 +1086,7 @@ model ExitClearanceTemplateItem {
 
   template ExitClearanceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
-  @@index([templateId, displayOrder])
+  @@index([templateId, displayOrder], map: "hrms_ce_exit_clr_tpl_items_order_idx")
   @@map("hrms_ce_exit_clearance_template_items")
 }
 

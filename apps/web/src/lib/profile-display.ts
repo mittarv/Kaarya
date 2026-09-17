@@ -14,7 +14,7 @@ export const GENDER_LABELS: Record<string, string> = {
 };
 
 export const IDENTITY_DOCUMENT_OPTIONS = [
-  { value: "", label: "Select" },
+  { value: "", label: "Select document type" },
   { value: "aadhaar", label: "Aadhaar" },
   { value: "passport", label: "Passport" },
   { value: "national_id", label: "National ID" },
@@ -22,6 +22,25 @@ export const IDENTITY_DOCUMENT_OPTIONS = [
   { value: "voter_id", label: "Voter ID" },
   { value: "other", label: "Other" },
 ];
+
+/** Whether identity expiry applies for a document type. */
+export const identityExpiryRule = (
+  documentType: string | null | undefined,
+): "none" | "required" | "optional" => {
+  switch ((documentType || "").trim()) {
+    case "aadhaar":
+    case "voter_id":
+      return "none";
+    case "driving_license":
+    case "passport":
+      return "required";
+    case "national_id":
+    case "other":
+      return "optional";
+    default:
+      return "optional";
+  }
+};
 
 export const BANK_ACCOUNT_TYPE_OPTIONS = [
   { value: "", label: "Select" },
@@ -32,7 +51,6 @@ export const BANK_ACCOUNT_TYPE_OPTIONS = [
 ];
 
 export const VERIFICATION_STATUS_OPTIONS = [
-  { value: "", label: "Select" },
   { value: "unverified", label: "Unverified" },
   { value: "pending", label: "Pending" },
   { value: "verified", label: "Verified" },

@@ -39,9 +39,7 @@ describe("validateSignup", () => {
     expect(validateSignup({ ...valid, organizationName: "Acme <script>" }).errors[0]?.message).toBe(
       SIGNUP_MESSAGES.orgInvalid,
     );
-    expect(validateSignup({ ...valid, organizationName: "MittArv & Co., Ltd." }).errors).toEqual(
-      [],
-    );
+    expect(validateSignup({ ...valid, organizationName: "Karya & Co., Ltd." }).errors).toEqual([]);
   });
 
   it("keeps other valid fields when one field fails", () => {

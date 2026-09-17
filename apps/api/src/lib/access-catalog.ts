@@ -102,16 +102,6 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     defaultScope: "SELF",
   },
   {
-    id: "my_compensation",
-    moduleId: "my_space",
-    name: "Compensation",
-    description: "View your current CTC and salary breakdown.",
-    locked: true,
-    route: "/app/compensation",
-    productModuleId: "payroll",
-    defaultScope: "SELF",
-  },
-  {
     id: "people_directory",
     moduleId: "people_structure",
     name: "Employee Management",
@@ -125,7 +115,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_structure",
     moduleId: "people_structure",
     name: "Structure",
-    description: "Departments and job titles.",
+    description:
+      "Define the structure and employment details used to manage and onboard employees.",
     locked: false,
     route: "/app/structure",
     productModuleId: "organization",
@@ -172,16 +163,6 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     defaultScope: "ORGANIZATION",
   },
   {
-    id: "salary_structure",
-    moduleId: "payroll",
-    name: "Salary Structure",
-    description: "Salary components, templates, and employee CTC assignment.",
-    locked: false,
-    route: "/app/payroll",
-    productModuleId: "payroll",
-    defaultScope: "ORGANIZATION",
-  },
-  {
     id: "admin_overview",
     moduleId: "administration",
     name: "Admin Overview",
@@ -194,8 +175,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "company_profile",
     moduleId: "administration",
-    name: "Company",
-    description: "Legal entity and company profile.",
+    name: "Entity",
+    description: "Entity profile and addresses.",
     locked: false,
     route: "/app/company",
     productModuleId: "organization",
@@ -317,13 +298,6 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     name: "Upload documents",
     action: "create",
     locked: false,
-  },
-  {
-    id: "compensation.self.view",
-    featureId: "my_compensation",
-    name: "View",
-    action: "view",
-    locked: true,
   },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
@@ -507,34 +481,6 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
-    id: "compensation.components.manage",
-    featureId: "salary_structure",
-    name: "Manage salary components",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "compensation.templates.manage",
-    featureId: "salary_structure",
-    name: "Manage salary templates",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "compensation.assign",
-    featureId: "salary_structure",
-    name: "Assign / revise compensation",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "compensation.view",
-    featureId: "salary_structure",
-    name: "View compensation data",
-    action: "view",
-    locked: false,
-  },
-  {
     id: "dashboard.view",
     featureId: "admin_overview",
     name: "View",
@@ -597,7 +543,6 @@ export const LOCKED_PERMISSION_IDS = ACCESS_PERMISSIONS.filter((row) => row.lock
 export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_space_home",
   "my_profile",
-  "my_compensation",
   "people_directory",
   "exit_management",
   "org_structure",
@@ -607,7 +552,6 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "audit_trail",
   "org_settings",
   "leave_management",
-  "salary_structure",
   "team_attendance",
 ]);
 

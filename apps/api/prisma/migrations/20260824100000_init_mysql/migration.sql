@@ -17,7 +17,7 @@ CREATE TABLE `hrms_ce_smtp_settings` (
     `username` VARCHAR(191) NOT NULL,
     `password` VARCHAR(191) NOT NULL,
     `fromEmail` VARCHAR(191) NOT NULL,
-    `fromName` VARCHAR(191) NOT NULL DEFAULT 'MittArv HRMS',
+    `fromName` VARCHAR(191) NOT NULL DEFAULT 'Karya HRMS',
     `secure` BOOLEAN NOT NULL DEFAULT false,
     `updatedAt` DATETIME(3) NOT NULL,
 

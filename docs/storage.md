@@ -62,21 +62,21 @@ Object keys mirror the local layout:
 - `orgs/{organizationId}/logo.{ext}`
 - `orgs/{organizationId}/companies/{companyId}/logo.{ext}`
 
-### Google Cloud Storage (MittArv production)
+### Google Cloud Storage (Karya production)
 
-1. Create a bucket, for example `mittarv-hrms-uploads`.
+1. Create a bucket, for example `karya-hrms-uploads`.
 2. In GCS → **Interoperability**, create **HMAC keys** for S3-compatible access.
 3. Grant the bucket public read access for logo objects, or front it with Cloud CDN.
 4. Configure:
 
 ```env
 STORAGE_DRIVER=s3
-S3_BUCKET=mittarv-hrms-uploads
+S3_BUCKET=karya-hrms-uploads
 S3_REGION=auto
 S3_ENDPOINT=https://storage.googleapis.com
 S3_ACCESS_KEY_ID=<gcs-hmac-access-key>
 S3_SECRET_ACCESS_KEY=<gcs-hmac-secret>
-S3_PUBLIC_URL_BASE=https://storage.googleapis.com/mittarv-hrms-uploads
+S3_PUBLIC_URL_BASE=https://storage.googleapis.com/karya-hrms-uploads
 S3_FORCE_PATH_STYLE=false
 ```
 

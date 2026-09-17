@@ -188,7 +188,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthScreen title="Sign in" subtitle="Welcome back to Mitt Arv HRMS.">
+    <AuthScreen title="Sign in" subtitle="Welcome back to Karya HRMS.">
       <form
         className="auth-screen-fields"
         onSubmit={

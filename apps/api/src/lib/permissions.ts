@@ -65,7 +65,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     slug: "org_admin",
     name: "Admin",
-    description: "Organization owner. Can configure access and every enabled module.",
+    description: "Entity owner with full access to manage permissions, users, and enabled modules.",
     isSystem: true,
     permissions: ALL_PERMISSIONS,
   },
@@ -88,10 +88,6 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "payroll.edit",
       "payroll.delete",
       "payroll.export",
-      "compensation.components.manage",
-      "compensation.templates.manage",
-      "compensation.assign",
-      "compensation.view",
     ],
   },
   {

@@ -19,7 +19,6 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
-import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
@@ -110,7 +109,6 @@ const withCatalog = (
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   await seedOrgRoles(prisma, organizationId);
-  await ensureOrgModules(prisma, organizationId);
   const [
     organization,
     modules,
@@ -1247,14 +1245,15 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
       return;
     }
     if (saved.conflicts.codeConflict) {
-      res
-        .status(409)
-        .json({ success: false, message: "A job level with this code already exists." });
+      res.status(409).json({
+        success: false,
+        message: "A job level with this code already exists in this organization.",
+      });
       return;
     }
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }
@@ -1315,13 +1314,16 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
     return;
   }
   if (conflicts.codeConflict) {
-    res.status(409).json({ success: false, message: "A job level with this code already exists." });
+    res.status(409).json({
+      success: false,
+      message: "A job level with this code already exists in this organization.",
+    });
     return;
   }
   if (conflicts.rankConflict) {
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }
@@ -1375,14 +1377,15 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
       return;
     }
     if (saved.conflicts.codeConflict) {
-      res
-        .status(409)
-        .json({ success: false, message: "A job level with this code already exists." });
+      res.status(409).json({
+        success: false,
+        message: "A job level with this code already exists in this organization.",
+      });
       return;
     }
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }

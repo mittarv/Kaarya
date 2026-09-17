@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Building2,
   CheckCircle2,
   Layers3,
   Network,
@@ -51,15 +52,12 @@ const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
-const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
-const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 
 const KNOWN_SECTIONS = new Set([
   "home",
   "profile",
-  "compensation",
   "complete-profile",
   "overview",
   "access",
@@ -86,7 +84,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
-  payroll: "compensation.view",
+  payroll: "payroll.view",
   knowledge: "knowledge.view",
 };
 
@@ -185,11 +183,6 @@ export default function OrgHomePage() {
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
   const canOpenStructure =
     can(permissions, "structure.view") || can(permissions, "structure.manage");
-  const canOpenPayroll =
-    can(permissions, "compensation.view") ||
-    can(permissions, "compensation.assign") ||
-    can(permissions, "compensation.components.manage") ||
-    can(permissions, "compensation.templates.manage");
   if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
@@ -199,17 +192,7 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll" && !canOpenPayroll) {
-    return <Navigate to={navTo("")} replace />;
-  }
-  if (
-    section !== "company" &&
-    section !== "profile" &&
-    section !== "payroll" &&
-    section !== "compensation" &&
-    needed &&
-    !can(permissions, needed)
-  ) {
+  if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
     return <Navigate to={navTo("")} replace />;
   }
   if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
@@ -289,11 +272,6 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
-      {section === "compensation" ? (
-        <Suspense fallback={<LoadingMark label="Loading compensation" />}>
-          <OrgMyCompensationPage />
-        </Suspense>
-      ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
@@ -301,12 +279,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
-      {section === "payroll" ? (
-        <Suspense fallback={<LoadingMark label="Loading salary structure" />}>
-          <OrgSalaryStructurePage permissions={permissions} />
-        </Suspense>
-      ) : null}
-      {section === "attendance" || section === "knowledge" ? (
+      {section === "attendance" || section === "payroll" || section === "knowledge" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
       {section === "company" ? (
@@ -413,7 +386,7 @@ export default function OrgHomePage() {
 }
 
 const STRUCTURE_TABS = [
-  { id: "departments", label: "Departments", icon: Network },
+  { id: "departments", label: "Departments", icon: Building2 },
   { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
   { id: "levels", label: "Levels", icon: Layers3 },
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
@@ -469,7 +442,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
         </div>
         <div className="structure-hero-copy">
           <h1>Organization structure</h1>
-          <p>Departments and job titles used when assigning people in your organization.</p>
+          <p>Define the structure and employment details used to manage and onboard employees.</p>
         </div>
       </header>
 
@@ -646,7 +619,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     parsePeopleRoster(searchParams.get("roster")),
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
-  const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
   const loadAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -739,11 +711,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (!departmentId && optionsBody.data.departments[0]) {
         setDepartmentId(optionsBody.data.departments[0].id);
       }
-      const rolesInDept = optionsBody.data.designations.filter(
+      const rolesInDept = optionsBody.data.designations.find(
         (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
       );
-      if (!designationId && rolesInDept[0]) {
-        setDesignationId(rolesInDept[0].id);
+      if (!designationId && rolesInDept) {
+        setDesignationId(rolesInDept.id);
       }
       if (optionsBody.data.employeeTypes?.length) {
         const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
@@ -900,27 +872,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         {canInvite && (roster === "onboarded" || roster === "onboarding") ? (
           <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-            Invite employee
+            Onboard Employee
           </Button>
         ) : null}
       </header>
-
-      {peopleIntroOpen ? (
-        <div className="struct-pane-intro">
-          <p>
-            Each person belongs to a <strong>department</strong> and a <strong>job title</strong>.
-            What they can open in HRMS comes from that title&apos;s access settings.
-          </p>
-          <button
-            type="button"
-            className="struct-pane-intro-dismiss"
-            aria-label="Dismiss"
-            onClick={() => setPeopleIntroOpen(false)}
-          >
-            <X size={14} strokeWidth={2.2} aria-hidden />
-          </button>
-        </div>
-      ) : null}
 
       {directoryScope && directoryScope !== "ORGANIZATION" ? (
         <div className="directory-scope-banner" role="status">
@@ -938,8 +893,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {canInvite && !hasDepartments && options ? (
         <div className="struct-empty-panel">
-          <h3>Create a department first</h3>
-          <p>People invites need a department. Add at least one under Structure → Departments.</p>
+          <h3>Job Title required</h3>
+          <p>
+            Job Title required — Add at least one Job Title under Organizational Structure → Job
+            Titles before onboarding or inviting employees.
+          </p>
           <Link to={orgPath(orgSlug, "structure")}>
             <Button type="button">Go to Structure</Button>
           </Link>
@@ -948,8 +906,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {canInvite && hasDepartments && !hasJobRoles && options ? (
         <div className="struct-empty-panel">
-          <h3>Create a job title first</h3>
-          <p>Invites need a job title to assign. Create a job title under Structure.</p>
+          <h3>Job Title required</h3>
+          <p>
+            Job Title required — Add at least one Job Title under Organizational Structure → Job
+            Titles before onboarding or inviting employees.
+          </p>
           <Link to={orgPath(orgSlug, "structure")}>
             <Button type="button">Go to Structure</Button>
           </Link>
@@ -1107,13 +1068,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   : roster === "offboarding"
                     ? "Resignation and company offboarding cases in progress appear here."
                     : canInvite && canOpenInvite
-                      ? "Use Invite employee to add your first team member."
+                      ? "Use Onboard Employee to add your first team member."
                       : "Complete setup steps, then invite your first employee."}
             </p>
             {roster !== "offboarded" && roster !== "offboarding" && canInvite && canOpenInvite ? (
               <Button type="button" onClick={() => setInviteOpen(true)}>
                 <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                Invite employee
+                Onboard Employee
               </Button>
             ) : null}
           </div>
@@ -1349,7 +1310,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               ) : null}
               <div className="guide-modal-head">
                 <div>
-                  <h2 id="people-invite-title">Invite employee</h2>
+                  <h2 id="people-invite-title">Onboard Employee</h2>
                   <p className="hint">
                     They receive an email invite and complete personal details after joining.
                   </p>

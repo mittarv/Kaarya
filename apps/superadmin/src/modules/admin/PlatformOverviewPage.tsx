@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
-import { readUser } from "../../lib/auth";
 import AdminPageHeader from "./AdminPageHeader";
 import { usePlatform } from "./PlatformContext";
 import { IconWarning } from "./icons";
-import { initials } from "./utils";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -32,14 +30,6 @@ type EntityActivity = {
   invitations: number;
 };
 
-type ActivityItem = {
-  id: string;
-  kind: "join" | "invite" | "entity" | "email";
-  name: string | null;
-  message: string;
-  at: string;
-};
-
 type PlatformOverview = {
   greetingName: string;
   smtpConfigured: boolean;
@@ -54,7 +44,6 @@ type PlatformOverview = {
     trend: TrendPoint[];
     entities: EntityActivity[];
   };
-  recentActivity: ActivityItem[];
 };
 
 const RANGE_LABELS: Record<OverviewRange, string> = {
@@ -64,36 +53,6 @@ const RANGE_LABELS: Record<OverviewRange, string> = {
 };
 
 const CHART = { w: 720, h: 240, top: 14, right: 18, bottom: 10, left: 6 };
-
-const startOfLocalDay = (value: Date) =>
-  new Date(value.getFullYear(), value.getMonth(), value.getDate());
-
-const formatActivityAt = (iso: string) => {
-  const date = new Date(iso);
-  const now = new Date();
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const dayDiff = Math.round(
-    (startOfLocalDay(now).getTime() - startOfLocalDay(date).getTime()) / 86_400_000,
-  );
-  if (dayDiff === 0) return `Today, ${time}`;
-  if (dayDiff === 1) return `Yesterday, ${time}`;
-  return date.toLocaleDateString("en-GB", {
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-};
-
-const relativeUpdated = (iso: string | null) => {
-  if (!iso) return "Last updated just now";
-  const delta = Date.now() - new Date(iso).getTime();
-  if (delta < 60_000) return "Last updated just now";
-  if (delta < 3_600_000) return `Last updated ${Math.max(1, Math.round(delta / 60_000))} min ago`;
-  if (delta < 86_400_000)
-    return `Last updated ${Math.max(1, Math.round(delta / 3_600_000))} hr ago`;
-  return `Last updated ${formatActivityAt(iso)}`;
-};
 
 const niceCeiling = (value: number) => {
   if (value <= 0) return 4;
@@ -108,8 +67,29 @@ const linePath = (points: Array<{ x: number; y: number }>) =>
     .map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
     .join(" ");
 
+const svgXFromClient = (svg: SVGSVGElement, clientX: number) => {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) {
+    return null;
+  }
+  const point = svg.createSVGPoint();
+  point.x = clientX;
+  point.y = 0;
+  return point.matrixTransform(matrix.inverse()).x;
+};
+
+const clientXFromSvgX = (svg: SVGSVGElement, svgX: number) => {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) {
+    return null;
+  }
+  const point = svg.createSVGPoint();
+  point.x = svgX;
+  point.y = 0;
+  return point.matrixTransform(matrix).x;
+};
+
 export default function PlatformOverviewPage() {
-  const user = readUser();
   const { orgs, setError } = usePlatform();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,40 +113,16 @@ export default function PlatformOverviewPage() {
     void loadOverview();
   }, [loadOverview]);
 
-  const displayName = user
-    ? `${user.firstName} ${user.lastName}`.trim() || user.email
-    : overview?.greetingName || "Admin";
-  const activeEntities = orgs.filter((org) => org.status === "ACTIVE").length;
-  const pendingEntities = orgs.filter((org) => (org.invites?.length ?? 0) > 0).length;
   const warningAlerts = overview?.alerts.filter((alert) => alert.severity === "warning") ?? [];
-  const latestAt = overview?.recentActivity[0]?.at ?? null;
 
   return (
     <div className="overview-page">
-      <AdminPageHeader
-        title="Overview"
-        crumbs={[{ label: "Overview" }]}
-        actions={<p className="overview-updated">{relativeUpdated(latestAt)}</p>}
-      />
+      <AdminPageHeader title="Overview" />
 
       <div className="admin-page-body overview-dash">
         {warningAlerts.map((alert) => (
           <AlertBanner key={alert.id} alert={alert} />
         ))}
-
-        <article className="admin-card overview-panel">
-          <h2>Organization details</h2>
-          <div className="overview-admin">
-            <span className="overview-admin-avatar" aria-hidden="true">
-              {initials(displayName)}
-            </span>
-            <div>
-              <p className="overview-admin-name">{displayName}</p>
-              <p>Organization administrator</p>
-              <p>{user?.email}</p>
-            </div>
-          </div>
-        </article>
 
         <section className="overview-metrics" aria-busy={loading}>
           <article className="admin-card overview-metric-card">
@@ -174,19 +130,11 @@ export default function PlatformOverviewPage() {
             <p className="overview-metric-value">
               {overview ? overview.stats.totalEntities : orgs.length}
             </p>
-            <p className="overview-metric-support">
-              {activeEntities} active · {pendingEntities} pending
-            </p>
           </article>
           <article className="admin-card overview-metric-card">
             <p className="overview-metric-label">Pending invites</p>
             <p className="overview-metric-value">
               {overview ? overview.stats.pendingInvites : "—"}
-            </p>
-            <p className="overview-metric-support">
-              {overview && overview.stats.invitesNeedingAttention > 0
-                ? `${overview.stats.invitesNeedingAttention} need attention`
-                : "Needs follow-up"}
             </p>
           </article>
         </section>
@@ -216,24 +164,6 @@ export default function PlatformOverviewPage() {
             entities={overview?.activity.entities ?? []}
             loading={loading && !overview}
           />
-        </article>
-
-        <article className="admin-card overview-panel">
-          <h2>Recent activity</h2>
-          {loading && !overview ? (
-            <p className="admin-loading">Loading activity…</p>
-          ) : overview && overview.recentActivity.length === 0 ? (
-            <p className="admin-help">No recent entity, employee, or invitation activity.</p>
-          ) : (
-            <ul className="overview-activity is-plain">
-              {(overview?.recentActivity ?? []).map((item) => (
-                <li key={item.id}>
-                  <p>{item.message}</p>
-                  <time dateTime={item.at}>{formatActivityAt(item.at)}</time>
-                </li>
-              ))}
-            </ul>
-          )}
         </article>
       </div>
     </div>
@@ -266,7 +196,7 @@ function ActivityChart({
   entities: EntityActivity[];
   loading: boolean;
 }) {
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [hover, setHover] = useState<{ index: number; tooltipLeftPx: number } | null>(null);
   const maxValue = useMemo(
     () =>
       niceCeiling(Math.max(0, ...trend.flatMap((point) => [point.employees, point.invitations]))),
@@ -287,6 +217,20 @@ function ActivityChart({
     y: yAt(point.invitations),
   }));
   const labelStep = Math.max(1, Math.ceil((trend.length - 1) / 4));
+  const axisLabelStyle = (index: number): CSSProperties => {
+    if (trend.length <= 1) {
+      return { left: "50%" };
+    }
+    const leftPct = (xAt(index) / CHART.w) * 100;
+    if (index === 0) {
+      return { left: `${leftPct}%`, transform: "none" };
+    }
+    if (index === trend.length - 1) {
+      return { left: `${leftPct}%`, transform: "translateX(-100%)" };
+    }
+    return { left: `${leftPct}%` };
+  };
+  const hoverIndex = hover?.index ?? null;
   const hovered = hoverIndex === null ? null : (trend[hoverIndex] ?? null);
 
   if (loading) {
@@ -316,99 +260,133 @@ function ActivityChart({
             <span key={`${tick}-${index}`}>{tick.toLocaleString()}</span>
           ))}
         </div>
-        <svg
-          viewBox={`0 0 ${CHART.w} ${CHART.h}`}
-          role="img"
-          aria-label="Employee and invitation volume over time"
-          onMouseLeave={() => setHoverIndex(null)}
-          onMouseMove={(event) => {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            const ratio = (event.clientX - bounds.left) / Math.max(bounds.width, 1);
-            const index = Math.round(ratio * Math.max(trend.length - 1, 0));
-            setHoverIndex(Math.min(Math.max(index, 0), trend.length - 1));
-          }}
-        >
-          <defs>
-            <linearGradient id="overview-emp-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--overview-line)" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="var(--overview-line)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {ticks.map((tick, index) => (
-            <line
-              key={`grid-${tick}-${index}`}
-              className="overview-chart-grid"
-              x1={CHART.left}
-              x2={CHART.w - CHART.right}
-              y1={yAt(tick)}
-              y2={yAt(tick)}
-            />
-          ))}
-          {areaPath ? <path d={areaPath} fill="url(#overview-emp-fill)" /> : null}
-          <path
-            d={linePath(invitePoints)}
-            fill="none"
-            stroke="var(--overview-line-muted)"
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d={linePath(employeePoints)}
-            fill="none"
-            stroke="var(--overview-line)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {hovered && hoverIndex !== null ? (
-            <line
-              x1={xAt(hoverIndex)}
-              x2={xAt(hoverIndex)}
-              y1={CHART.top}
-              y2={CHART.h - CHART.bottom}
-              stroke="var(--admin-border)"
-              strokeDasharray="4 4"
-            />
-          ) : null}
-          {lastEmployee ? (
-            <circle cx={lastEmployee.x} cy={lastEmployee.y} r="4" fill="var(--overview-line)" />
-          ) : null}
-          {lastInvite ? (
-            <circle cx={lastInvite.x} cy={lastInvite.y} r="3.5" fill="var(--overview-line-muted)" />
-          ) : null}
-          {hovered && hoverIndex !== null ? (
-            <>
-              <circle
-                cx={xAt(hoverIndex)}
-                cy={yAt(hovered.employees)}
-                r="4.5"
-                fill="var(--overview-line)"
+        <div className="overview-chart-svg-wrap">
+          <svg
+            viewBox={`0 0 ${CHART.w} ${CHART.h}`}
+            preserveAspectRatio="xMinYMid meet"
+            role="img"
+            aria-label="Employee and invitation volume over time"
+            className="overview-chart-svg"
+            onMouseLeave={() => setHover(null)}
+            onMouseMove={(event) => {
+              const svg = event.currentTarget;
+              const svgX = svgXFromClient(svg, event.clientX);
+              if (svgX === null) {
+                return;
+              }
+              const ratio = Math.min(Math.max((svgX - CHART.left) / plotW, 0), 1);
+              const index = Math.min(
+                Math.max(Math.round(ratio * Math.max(trend.length - 1, 0)), 0),
+                trend.length - 1,
+              );
+              const wrap = svg.parentElement;
+              const markerScreenX = clientXFromSvgX(svg, xAt(index));
+              if (!wrap || markerScreenX === null) {
+                return;
+              }
+              setHover({
+                index,
+                tooltipLeftPx: markerScreenX - wrap.getBoundingClientRect().left,
+              });
+            }}
+          >
+            <defs>
+              <linearGradient id="overview-emp-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--overview-line)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--overview-line)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {ticks.map((tick, index) => (
+              <line
+                key={`grid-${tick}-${index}`}
+                className="overview-chart-grid"
+                x1={CHART.left}
+                x2={CHART.w - CHART.right}
+                y1={yAt(tick)}
+                y2={yAt(tick)}
               />
-              <circle
-                cx={xAt(hoverIndex)}
-                cy={yAt(hovered.invitations)}
-                r="4"
-                fill="#fff"
-                stroke="var(--overview-line-muted)"
-                strokeWidth="2"
+            ))}
+            {areaPath ? <path d={areaPath} fill="url(#overview-emp-fill)" /> : null}
+            <path
+              d={linePath(invitePoints)}
+              fill="none"
+              stroke="var(--overview-line-muted)"
+              strokeWidth="2.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d={linePath(employeePoints)}
+              fill="none"
+              stroke="var(--overview-line)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {hovered && hoverIndex !== null ? (
+              <line
+                x1={xAt(hoverIndex)}
+                x2={xAt(hoverIndex)}
+                y1={CHART.top}
+                y2={CHART.h - CHART.bottom}
+                stroke="var(--admin-border)"
+                strokeDasharray="4 4"
               />
-            </>
+            ) : null}
+            {lastEmployee ? (
+              <circle cx={lastEmployee.x} cy={lastEmployee.y} r="4" fill="var(--overview-line)" />
+            ) : null}
+            {lastInvite ? (
+              <circle
+                cx={lastInvite.x}
+                cy={lastInvite.y}
+                r="3.5"
+                fill="var(--overview-line-muted)"
+              />
+            ) : null}
+            {hovered && hoverIndex !== null ? (
+              <>
+                <circle
+                  cx={xAt(hoverIndex)}
+                  cy={yAt(hovered.employees)}
+                  r="4.5"
+                  fill="var(--overview-line)"
+                />
+                <circle
+                  cx={xAt(hoverIndex)}
+                  cy={yAt(hovered.invitations)}
+                  r="4"
+                  fill="#fff"
+                  stroke="var(--overview-line-muted)"
+                  strokeWidth="2"
+                />
+              </>
+            ) : null}
+          </svg>
+          {hover && hovered ? (
+            <p
+              className="overview-chart-tooltip"
+              role="status"
+              style={{ left: `${hover.tooltipLeftPx}px` }}
+            >
+              <strong>{hovered.label}</strong>
+              <span>
+                {hovered.employees.toLocaleString()} employees ·{" "}
+                {hovered.invitations.toLocaleString()} invitations
+              </span>
+            </p>
           ) : null}
-        </svg>
-        {hovered ? (
-          <p className="overview-chart-tooltip" role="status">
-            {hovered.label}: {hovered.employees.toLocaleString()} employees ·{" "}
-            {hovered.invitations.toLocaleString()} invitations
-          </p>
-        ) : null}
+        </div>
         <div className="overview-chart-x">
           {trend
+            .map((point, index) => ({ point, index }))
             .filter(
-              (_, index) => index === 0 || index === trend.length - 1 || index % labelStep === 0,
+              ({ index }) => index === 0 || index === trend.length - 1 || index % labelStep === 0,
             )
-            .map((point) => (
-              <span key={point.date}>{point.label}</span>
+            .map(({ point, index }) => (
+              <span key={point.date} style={axisLabelStyle(index)}>
+                {point.label}
+              </span>
             ))}
         </div>
       </div>

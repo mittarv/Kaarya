@@ -1,55 +1,51 @@
 import { Link } from "react-router-dom";
-import type { OrgSetupProgress } from "../lib/types";
+import { X } from "lucide-react";
+import type { OrgSetupProgress, OrgSetupProgressStep } from "../lib/types";
 import { rewriteNavRoute } from "../lib/org-routes";
-import Callout from "../ui/Callout";
+import Callout from "./Callout";
 
 type Props = {
   orgSlug: string;
   progress: OrgSetupProgress;
-  compact?: boolean;
+  /** Incomplete steps after client-side dismiss filters. */
+  visibleSteps: OrgSetupProgressStep[];
+  onDismissStep: (stepId: string) => void;
 };
 
-export default function OrgSetupChecklist({ orgSlug, progress, compact = false }: Props) {
-  if (progress.complete || !progress.steps.length) {
+export default function OrgSetupChecklist({ orgSlug, visibleSteps, onDismissStep }: Props) {
+  if (!visibleSteps.length) {
     return null;
   }
 
   const route = (href: string) => rewriteNavRoute(orgSlug, href);
 
   return (
-    <section
-      className={`setup-checklist${compact ? " is-compact" : ""}`}
-      aria-label="Setup checklist"
-    >
-      <div className="setup-checklist-head">
-        <div>
-          <p className="eyebrow">Getting started</p>
-          <h2>{compact ? "Setup steps" : "Complete organization setup"}</h2>
-          {!compact ? (
-            <p className="hint">
-              Each step can be completed independently. Completed steps are removed from this list.
-            </p>
-          ) : null}
-        </div>
-        <p className="setup-checklist-count">
-          {progress.completedCount} / {progress.totalCount} done
-        </p>
-      </div>
-      <ol className="setup-checklist-steps">
-        {progress.steps.map((step) => {
+    <section className="setup-checklist setup-reminders" aria-label="Entity setup reminders">
+      <ul className="setup-checklist-steps">
+        {visibleSteps.map((step) => {
           const isEntity = step.id === "entity_registered_office";
           const entityMissing = isEntity && !step.complete && step.missingFields?.length;
 
           return (
             <li
               key={step.id}
-              className={`setup-checklist-step${step.complete ? " is-done" : ""}${progress.nextStep?.id === step.id ? " is-next" : ""}${entityMissing ? " is-entity-gap" : ""}`}
+              className={`setup-checklist-step${entityMissing ? " is-entity-gap" : ""}`}
             >
               <div className="setup-checklist-step-mark" aria-hidden>
-                {step.complete ? "✓" : step.order}
+                !
               </div>
               <div className="setup-checklist-step-copy">
-                <strong>{step.title}</strong>
+                <div className="setup-reminder-title-row">
+                  <strong>{step.title}</strong>
+                  <button
+                    type="button"
+                    className="overview-icon-btn"
+                    aria-label={`Dismiss ${step.title}`}
+                    onClick={() => onDismissStep(step.id)}
+                  >
+                    <X size={14} aria-hidden />
+                  </button>
+                </div>
                 {entityMissing ? (
                   <Callout
                     items={step.missingFields}
@@ -60,13 +56,13 @@ export default function OrgSetupChecklist({ orgSlug, progress, compact = false }
                   >
                     A few required entity fields are still empty.
                   </Callout>
-                ) : !step.complete ? (
+                ) : (
                   <p>{step.description}</p>
-                ) : null}
-                {!step.complete && !entityMissing ? (
+                )}
+                {!entityMissing ? (
                   <div className="setup-checklist-step-actions">
                     <Link className="text-btn" to={route(step.href)}>
-                      {progress.nextStep?.id === step.id ? "Continue" : "Open"}
+                      Open
                     </Link>
                   </div>
                 ) : null}
@@ -74,7 +70,7 @@ export default function OrgSetupChecklist({ orgSlug, progress, compact = false }
             </li>
           );
         })}
-      </ol>
+      </ul>
     </section>
   );
 }
