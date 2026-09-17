@@ -179,7 +179,6 @@ export default function UamPage() {
       <AdminPageHeader
         title="UAM"
         description="Add organization admins and choose which panels they can see."
-        crumbs={[{ label: "UAM" }]}
         actions={
           canManage ? (
             <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>

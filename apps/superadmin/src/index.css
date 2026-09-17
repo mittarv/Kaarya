@@ -2756,7 +2756,7 @@ body.is-instance-admin {
   display: grid;
   grid-template-columns: 1.125rem 1fr;
   gap: 0.625rem;
-  align-items: start;
+  align-items: center;
   padding: 0.625rem 0.5rem;
   border-radius: 0.375rem;
   text-decoration: none;
@@ -2777,7 +2777,6 @@ body.is-instance-admin {
 .instance-admin-nav-icon {
   width: 1.125rem;
   height: 1.125rem;
-  margin-top: 0.0625rem;
   color: #a1a1aa;
   flex-shrink: 0;
 }
@@ -2792,14 +2791,6 @@ body.is-instance-admin {
   font-weight: 500;
   line-height: 1.35;
   color: var(--admin-text);
-}
-
-.instance-admin-nav-copy small {
-  display: block;
-  margin-top: 0.125rem;
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: var(--admin-muted);
 }
 
 .instance-admin-signout span {
@@ -3024,31 +3015,6 @@ body.is-instance-admin {
   background: var(--admin-surface);
   border-bottom: 1px solid var(--admin-border);
   padding: 1rem 1.75rem 1.125rem;
-}
-
-.admin-breadcrumbs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  font-size: 0.875rem;
-  color: var(--admin-muted);
-  margin-bottom: 0.75rem;
-}
-
-.admin-breadcrumbs-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.admin-breadcrumbs-current {
-  color: var(--admin-text);
-}
-
-.admin-breadcrumbs-sep {
-  color: var(--admin-muted);
-  flex-shrink: 0;
 }
 
 .admin-page-header-row {
@@ -3359,39 +3325,6 @@ body.is-instance-admin {
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--admin-text);
-}
-
-.overview-admin {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.overview-admin-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 999px;
-  background: #f4f4f5;
-  color: var(--admin-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.overview-admin-name {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--admin-text);
-}
-
-.overview-admin p {
-  margin: 0.15rem 0 0;
-  font-size: 0.875rem;
-  color: var(--admin-muted);
 }
 
 .overview-structure-copy {
@@ -5277,10 +5210,6 @@ body.is-instance-admin {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .instance-admin-nav-copy small {
-    display: none;
-  }
-
   .instance-admin-user-copy span {
     display: none;
   }
@@ -5382,10 +5311,6 @@ body.is-instance-admin {
 @media (max-width: 639px) {
   .instance-admin-nav {
     grid-template-columns: 1fr;
-  }
-
-  .instance-admin-nav-copy small {
-    display: block;
   }
 
   .admin-stats-strip {

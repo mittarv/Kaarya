@@ -39,7 +39,7 @@ export default function InstanceAdminShell({ children }: Props) {
             <BrandMark size="sm" />
             <div className="instance-admin-brand-copy">
               <strong>Organization admin</strong>
-              <span>Mitt Arv HRMS</span>
+              <span>Karya HRMS</span>
             </div>
           </div>
           <button
@@ -67,7 +67,7 @@ export default function InstanceAdminShell({ children }: Props) {
         <nav className="instance-admin-nav" aria-label="Settings">
           {adminNav
             .filter((item) => user?.isInstanceOwner || user?.instancePanels?.includes(item.id))
-            .map(({ id, path, label, description, Icon }) => (
+            .map(({ id, path, label, Icon }) => (
               <NavLink
                 key={id}
                 to={path}
@@ -82,7 +82,6 @@ export default function InstanceAdminShell({ children }: Props) {
                 </span>
                 <span className="instance-admin-nav-copy">
                   <strong>{label}</strong>
-                  <small>{description}</small>
                 </span>
               </NavLink>
             ))}

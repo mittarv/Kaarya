@@ -306,7 +306,7 @@ instanceRouter.get(
         port: config?.port ?? 587,
         username: config?.username ?? "",
         fromEmail: config?.fromEmail ?? "",
-        fromName: config?.fromName ?? "MittArv HRMS",
+        fromName: config?.fromName ?? "Karya HRMS",
         passwordSet: Boolean(config?.password),
         storedInDatabase: Boolean(stored),
       },
@@ -352,7 +352,7 @@ instanceRouter.put(
         username: parsed.data.username.trim(),
         password,
         fromEmail: parsed.data.fromEmail.trim(),
-        fromName: parsed.data.fromName?.trim() || "MittArv HRMS",
+        fromName: parsed.data.fromName?.trim() || "Karya HRMS",
       },
       create: {
         id: 1,
@@ -361,7 +361,7 @@ instanceRouter.put(
         username: parsed.data.username.trim(),
         password,
         fromEmail: parsed.data.fromEmail.trim(),
-        fromName: parsed.data.fromName?.trim() || "MittArv HRMS",
+        fromName: parsed.data.fromName?.trim() || "Karya HRMS",
       },
     });
 

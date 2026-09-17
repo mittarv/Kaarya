@@ -128,7 +128,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
 
   if (setupPending) {
-    return <LoadingMark label="Loading Mitt Arv…" fullPage showText />;
+    return <LoadingMark label="Loading Karya…" fullPage showText />;
   }
 
   return (
