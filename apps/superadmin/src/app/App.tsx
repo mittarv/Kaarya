@@ -78,7 +78,7 @@ export default function App() {
             ) : setupDone ? (
               <LoginPage />
             ) : (
-              <SetupPage />
+              <SetupPage setupComplete={setupDone} />
             )
           }
         />
@@ -90,13 +90,21 @@ export default function App() {
             ) : setupDone ? (
               <Navigate to="/login" replace />
             ) : (
-              <SetupPage />
+              <SetupPage setupComplete={setupDone} />
             )
           }
         />
         <Route
           path="/login"
-          element={isSuperadmin ? <Navigate to={firstPanelPath()} replace /> : <LoginPage />}
+          element={
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <LoginPage />
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
         />
         <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
         <Route
