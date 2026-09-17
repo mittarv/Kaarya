@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -177,6 +178,7 @@ export default function OrgCompanyPage({
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
   const [countries, setCountries] = useState<CountryOption[]>(catalogFallback);
   const [entitySetupGap, setEntitySetupGap] = useState<string[] | null>(null);
+  const [showEntitySetupGap, setShowEntitySetupGap] = useState(true);
   const [editing, setEditing] = useState<CompanyEntity | null>(null);
   const [form, setForm] = useState<EntityForm | null>(null);
   const [readOnly, setReadOnly] = useState(false);
@@ -567,17 +569,27 @@ export default function OrgCompanyPage({
           </Button>
         ) : null}
       </div>
-      {canEdit && entitySetupGap ? (
+      {canEdit && entitySetupGap && showEntitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
-          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
-          <strong>Registered office</strong> section
-          {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
-            <>
-              {" "}
-              — choose a <strong>State</strong> from the dropdown for your country
-            </>
-          ) : null}
-          .
+          <span>
+            <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
+            <strong>Registered office</strong> section
+            {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
+              <>
+                {" "}
+                — choose a <strong>State</strong> from the dropdown for your country
+              </>
+            ) : null}
+            .
+          </span>
+          <button
+            type="button"
+            className="myspace-admin-note-close"
+            aria-label="Dismiss address setup reminder"
+            onClick={() => setShowEntitySetupGap(false)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden />
+          </button>
         </div>
       ) : null}
       {loadFailed ? (

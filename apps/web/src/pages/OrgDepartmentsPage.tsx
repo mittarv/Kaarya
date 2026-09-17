@@ -139,6 +139,7 @@ export default function OrgDepartmentsPage({
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [showDepartmentGuidance, setShowDepartmentGuidance] = useState(true);
   const searchRequestId = useRef(0);
   const searchBootstrapped = useRef(false);
 
@@ -420,14 +421,23 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
-      <div className="structure-callout">
-        <Info size={16} strokeWidth={2.2} aria-hidden />
-        <p>
-          <strong>Departments</strong> are organization-wide master data, independent of Company /
-          Entity. They are required before anyone can be invited. Leave{" "}
-          <strong>Department head</strong> empty until people exist — assign heads later.
-        </p>
-      </div>
+      {showDepartmentGuidance ? (
+        <div className="structure-callout">
+          <Info size={16} strokeWidth={2.2} aria-hidden />
+          <p>
+            Add departments as needed. Organization-level departments cannot be removed. Department
+            heads can be assigned later.
+          </p>
+          <button
+            type="button"
+            className="structure-icon-btn"
+            aria-label="Dismiss department guidance"
+            onClick={() => setShowDepartmentGuidance(false)}
+          >
+            <X size={16} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
       <div className="structure-toolbar">
         <label className="structure-search">
           <Search size={16} strokeWidth={2} aria-hidden />

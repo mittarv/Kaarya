@@ -6,7 +6,7 @@ type Tone = "warning" | "info" | "danger";
 
 type Props = {
   tone?: Tone;
-  title: string;
+  title?: string;
   children?: ReactNode;
   items?: string[];
   action?: { label: string; to?: string; href?: string };
@@ -43,7 +43,7 @@ export default function Callout({
         <Icon size={18} strokeWidth={2.2} />
       </span>
       <div className="app-callout-body">
-        <strong className="app-callout-title">{title}</strong>
+        {title ? <strong className="app-callout-title">{title}</strong> : null}
         {children ? <p className="app-callout-copy">{children}</p> : null}
         {items?.length ? (
           <ul className="app-callout-chips">

@@ -133,8 +133,8 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       <header className="app-hero">
         <h1>Audit Trail</h1>
         <p className="lede is-single-line">
-          Shared history of who changed what across the organization. Features write here through
-          one audit service — not their own private logs.
+          Track entity-wide changes through a centralized audit service, providing a shared history
+          of who changed what.
         </p>
       </header>
 
@@ -143,7 +143,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           <div className="section-head section-head-tight">
             <div className="section-head-copy">
               <h2>Retention</h2>
-              <p className="hint">Changing retention is itself audited.</p>
             </div>
           </div>
           <div className="audit-retention-field">
@@ -158,8 +157,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 }))}
               />
             </label>
-          </div>
-          <div className="form-save-actions">
             <Button type="button" onClick={() => void onSaveRetention()}>
               Save retention
             </Button>
@@ -171,7 +168,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         <div className="section-head">
           <div className="section-head-copy">
             <h2>Events</h2>
-            <p className="hint">Filter, search, open a row for before/after detail.</p>
           </div>
           <div className="section-head-actions">
             <Button type="button" onClick={() => void onSearch()}>

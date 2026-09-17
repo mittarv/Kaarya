@@ -59,8 +59,8 @@ type SidebarLink = {
 
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
-  people_directory: "People",
-  org_structure: "Structure",
+  people_directory: "Employee Management",
+  org_structure: "Organizational structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
@@ -75,7 +75,7 @@ const SHORT_NAMES: Record<string, string> = {
   my_profile: "Profile",
   my_compensation: "Compensation",
   voluntary_exit: "Exit & Resignation",
-  exit_management: "Exit Management",
+  exit_management: "Exit and Resignation",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {

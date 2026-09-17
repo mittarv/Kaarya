@@ -190,7 +190,6 @@ export default function OrgLevelsPage({
         <div className="structure-empty">
           <div>
             <h3>No levels found</h3>
-            <p>Create your first level to assign seniority or grades to employees.</p>
           </div>
           {canManage ? (
             <Button type="button" onClick={openCreate}>

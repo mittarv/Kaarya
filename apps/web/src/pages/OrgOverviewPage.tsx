@@ -66,7 +66,7 @@ const integrationHref = (id: string, fallback?: string) => {
 };
 
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
-  const { showError, showSuccess } = useAppSnackbar();
+  const { showError } = useAppSnackbar();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
@@ -79,7 +79,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [loading, setLoading] = useState(true);
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
-  const [accessReviewBusy, setAccessReviewBusy] = useState(false);
   const [setupOpen, setSetupOpen] = useState(true);
   const [setupDismissed, setSetupDismissed] = useState(() => {
     try {
@@ -147,26 +146,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       window.removeEventListener("focus", refresh);
     };
   }, [load, loadSetup]);
-
-  const markAccessReviewed = async () => {
-    if (!permissions.includes("roles.manage")) {
-      return;
-    }
-    setAccessReviewBusy(true);
-    try {
-      const body = await api<{ success: true; message: string; data: OrgSetupProgress }>(
-        "/api/org/setup-progress/access-reviewed",
-        { method: "POST" },
-      );
-      setSetup(body.data);
-      showSuccess(body.message);
-      void load();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save.");
-    } finally {
-      setAccessReviewBusy(false);
-    }
-  };
 
   const cards = data?.cards;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
@@ -325,15 +304,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           </div>
           <div className="overview-setup-body">
             <div className="overview-setup-body-inner">
-              <OrgSetupChecklist
-                orgSlug={slug}
-                progress={setup}
-                compact
-                onMarkAccessReviewed={
-                  permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
-                }
-                accessReviewBusy={accessReviewBusy}
-              />
+              <OrgSetupChecklist orgSlug={slug} progress={setup} compact />
             </div>
           </div>
         </section>

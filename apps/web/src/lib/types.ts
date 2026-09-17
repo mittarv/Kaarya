@@ -227,6 +227,7 @@ export type PersonSummary = {
   employmentType?: string | null;
   employmentStatus: string;
   reportsTo?: { userId: string; name: string } | null;
+  openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];
   revealRequiresReasonFields?: string[];
 };
@@ -256,6 +257,10 @@ export type PeopleDirectory = {
   roster?: string;
   activeTotal?: number;
   deactivatedTotal?: number;
+  onboardedTotal?: number;
+  onboardingTotal?: number;
+  offboardingTotal?: number;
+  offboardedTotal?: number;
   canRevealSensitive?: boolean;
 };
 

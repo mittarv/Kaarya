@@ -582,6 +582,15 @@ function PersonDirectoryCard({
   );
 }
 
+type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
+
+const parsePeopleRoster = (value: string | null): PeopleRoster => {
+  if (value === "deactivated" || value === "offboarded") return "offboarded";
+  if (value === "onboarding") return "onboarding";
+  if (value === "offboarding") return "offboarding";
+  return "onboarded";
+};
+
 function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -633,8 +642,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
-  const [roster, setRoster] = useState<"active" | "deactivated">(() =>
-    searchParams.get("roster") === "deactivated" ? "deactivated" : "active",
+  const [roster, setRoster] = useState<PeopleRoster>(() =>
+    parsePeopleRoster(searchParams.get("roster")),
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const [peopleIntroOpen, setPeopleIntroOpen] = useState(true);
@@ -654,7 +663,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (employmentTypeFilter) next.set("employmentType", employmentTypeFilter);
     if (sortBy !== "name") next.set("sortBy", sortBy);
     if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
-    if (roster !== "active") next.set("roster", roster);
+    if (roster !== "onboarded") next.set("roster", roster);
     if (page > 1) next.set("page", String(page));
     setSearchParams(next, { replace: true });
   }, [
@@ -842,6 +851,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         roleName: nextInvite.roleName,
       });
       setHighlightInviteId(nextInvite.id);
+      setRoster("onboarding");
+      setPage(1);
       showSuccess(body.message);
       setEmail("");
       setFirstName("");
@@ -860,10 +871,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
-  const memberCount = people?.pagination?.total ?? people?.members.length ?? 0;
-  const activeTotal = people?.activeTotal ?? memberCount;
-  const deactivatedTotal = people?.deactivatedTotal ?? 0;
-  const pendingCount = roster === "active" ? (people?.pendingInvites.length ?? 0) : 0;
+  const membersOnPage = people?.members.length ?? 0;
+  const onboardedTotal = people?.onboardedTotal ?? people?.activeTotal ?? 0;
+  const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites.length ?? 0;
+  const offboardingTotal = people?.offboardingTotal ?? 0;
+  const offboardedTotal = people?.offboardedTotal ?? people?.deactivatedTotal ?? 0;
+  const pendingCount = roster === "onboarding" ? (people?.pendingInvites.length ?? 0) : 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
   const canRevealPhone = Boolean(
     people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
@@ -873,18 +886,18 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
-          <h1>People</h1>
+          <h1>Employee Management</h1>
           <p className="lede">
-            {roster === "active"
-              ? `${activeTotal} active employee${activeTotal === 1 ? "" : "s"}`
-              : `${deactivatedTotal} deactivated employee${deactivatedTotal === 1 ? "" : "s"}`}
-            {roster === "active" && deactivatedTotal ? ` · ${deactivatedTotal} deactivated` : ""}
-            {pendingCount
-              ? ` · ${pendingCount} pending invite${pendingCount === 1 ? "" : "s"}`
-              : ""}
+            {roster === "onboarded"
+              ? `${onboardedTotal} onboarded employee${onboardedTotal === 1 ? "" : "s"}`
+              : roster === "onboarding"
+                ? `${onboardingTotal} onboarding in progress`
+                : roster === "offboarding"
+                  ? `${offboardingTotal} offboarding in progress`
+                  : `${offboardedTotal} offboarded employee${offboardedTotal === 1 ? "" : "s"}`}
           </p>
         </div>
-        {canInvite && roster === "active" ? (
+        {canInvite && (roster === "onboarded" || roster === "onboarding") ? (
           <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
             Invite employee
@@ -945,32 +958,30 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       <section className="card people-directory">
         <div className="people-roster-tabs" role="tablist" aria-label="Employee roster">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={roster === "active"}
-            className={`policy-tab${roster === "active" ? " is-active" : ""}`}
-            onClick={() => {
-              setPage(1);
-              setRoster("active");
-              setStatusFilter("");
-            }}
-          >
-            Active{activeTotal ? ` (${activeTotal})` : ""}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={roster === "deactivated"}
-            className={`policy-tab${roster === "deactivated" ? " is-active" : ""}`}
-            onClick={() => {
-              setPage(1);
-              setRoster("deactivated");
-              setStatusFilter("");
-            }}
-          >
-            Deactivated{deactivatedTotal ? ` (${deactivatedTotal})` : ""}
-          </button>
+          {(
+            [
+              { id: "onboarded", label: "Onboarded", count: onboardedTotal },
+              { id: "onboarding", label: "Onboarding in progress", count: onboardingTotal },
+              { id: "offboarding", label: "Offboarding in progress", count: offboardingTotal },
+              { id: "offboarded", label: "Offboarded", count: offboardedTotal },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={roster === tab.id}
+              className={`policy-tab${roster === tab.id ? " is-active" : ""}`}
+              onClick={() => {
+                setPage(1);
+                setRoster(tab.id);
+                setStatusFilter("");
+              }}
+            >
+              {tab.label}
+              {tab.count ? ` (${tab.count})` : ""}
+            </button>
+          ))}
         </div>
         <div className="people-directory-toolbar">
           <input
@@ -1037,7 +1048,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               { value: "desc", label: "Descending" },
             ]}
           />
-          {roster === "active" ? (
+          {roster === "onboarded" ? (
             <Select
               className="people-filter-control"
               value={statusFilter}
@@ -1045,7 +1056,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 setPage(1);
                 setStatusFilter(next);
               }}
-              placeholder="All statuses"
+              placeholder="Status"
               options={[
                 { value: "", label: "All statuses" },
                 { value: "active", label: "Active" },
@@ -1053,39 +1064,53 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               ]}
             />
           ) : null}
-          <Select
-            className="people-filter-control"
-            value={employmentTypeFilter}
-            onChange={(next) => {
-              setPage(1);
-              setEmploymentTypeFilter(next);
-            }}
-            placeholder="All employment types"
-            options={[
-              { value: "", label: "All employment types" },
-              ...(options?.employeeTypes?.map((t) => ({ value: t.name, label: t.name })) ?? [
-                { value: "User", label: "User" },
-                { value: "Full-time", label: "Full time" },
-                { value: "Part-time", label: "Part time" },
-                { value: "Intern", label: "Intern" },
-                { value: "Contract", label: "Contract" },
-              ]),
-            ]}
-          />
+          {roster !== "onboarding" ? (
+            <Select
+              className="people-filter-control"
+              value={employmentTypeFilter}
+              onChange={(next) => {
+                setPage(1);
+                setEmploymentTypeFilter(next);
+              }}
+              placeholder="Employment type"
+              options={[
+                { value: "", label: "All types" },
+                ...(options?.employeeTypes?.map((t) => ({ value: t.name, label: t.name })) ?? [
+                  { value: "User", label: "User" },
+                  { value: "Full-time", label: "Full time" },
+                  { value: "Part-time", label: "Part time" },
+                  { value: "Intern", label: "Intern" },
+                  { value: "Contract", label: "Contract" },
+                ]),
+              ]}
+            />
+          ) : null}
         </div>
         {loading ? (
           <LoadingMark label="Loading people" />
-        ) : !memberCount && !pendingCount ? (
+        ) : !membersOnPage && !pendingCount ? (
           <div className="struct-empty-panel">
-            <h3>{roster === "deactivated" ? "No deactivated employees" : "No employees yet"}</h3>
+            <h3>
+              {roster === "offboarded"
+                ? "No offboarded employees"
+                : roster === "onboarding"
+                  ? "No onboarding in progress"
+                  : roster === "offboarding"
+                    ? "No offboarding in progress"
+                    : "No employees yet"}
+            </h3>
             <p>
-              {roster === "deactivated"
+              {roster === "offboarded"
                 ? "Offboarded employees appear here and are excluded from active headcount."
-                : canInvite && canOpenInvite
-                  ? "Use Invite employee to add your first team member."
-                  : "Complete setup steps, then invite your first employee."}
+                : roster === "onboarding"
+                  ? "Pending invites stay here until the person accepts and joins."
+                  : roster === "offboarding"
+                    ? "Resignation and company offboarding cases in progress appear here."
+                    : canInvite && canOpenInvite
+                      ? "Use Invite employee to add your first team member."
+                      : "Complete setup steps, then invite your first employee."}
             </p>
-            {roster === "active" && canInvite && canOpenInvite ? (
+            {roster !== "offboarded" && roster !== "offboarding" && canInvite && canOpenInvite ? (
               <Button type="button" onClick={() => setInviteOpen(true)}>
                 <UserPlus size={16} strokeWidth={2.2} aria-hidden />
                 Invite employee
@@ -1094,11 +1119,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </div>
         ) : (
           <>
-            {memberCount ? (
+            {membersOnPage ? (
               <div className="people-group">
                 <div className="people-group-head">
-                  <h2>Employees</h2>
-                  <span className="people-group-count">{memberCount}</span>
+                  <h2>
+                    {roster === "offboarding"
+                      ? "Offboarding in progress"
+                      : roster === "offboarded"
+                        ? "Offboarded"
+                        : "Employees"}
+                  </h2>
+                  <span className="people-group-count">
+                    {people?.pagination?.total ?? membersOnPage}
+                  </span>
                 </div>
                 <div className="data-table-wrap">
                   <table className="data-table people-directory-table">
@@ -1111,6 +1144,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         <th>Department</th>
                         <th>Job title</th>
                         <th>Manager</th>
+                        {roster === "offboarding" ? <th>Exit</th> : null}
                         <th>Status</th>
                         <th />
                       </tr>
@@ -1167,9 +1201,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
                             {member.reportsTo?.name || "—"}
                           </td>
+                          {roster === "offboarding" ? (
+                            <td>
+                              {member.openExitCase?.exitType === "voluntary"
+                                ? "Resignation"
+                                : member.openExitCase?.exitType === "offboarding"
+                                  ? "Offboarding"
+                                  : "—"}
+                            </td>
+                          ) : null}
                           <td>
                             {member.employmentStatus === "exited" ? (
-                              <span className="status-pill is-attention">Deactivated</span>
+                              <span className="status-pill is-attention">Offboarded</span>
+                            ) : member.openExitCase ? (
+                              <span className="status-pill is-attention">
+                                {member.openExitCase.status.replace(/_/g, " ")}
+                              </span>
                             ) : (
                               member.employmentStatus.replace(/_/g, " ")
                             )}
@@ -1211,7 +1258,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             {pendingCount ? (
               <div className="people-group">
                 <div className="people-group-head">
-                  <h2>Pending invites</h2>
+                  <h2>Onboarding in progress</h2>
                   <span className="people-group-count">{pendingCount}</span>
                 </div>
                 <ul className="people-grid">

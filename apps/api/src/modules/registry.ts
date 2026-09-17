@@ -35,8 +35,8 @@ export const HRMS_MODULES: HrmsModule[] = [
   },
   {
     id: "employees",
-    name: "People",
-    description: "Directory and onboarding",
+    name: "Employee Management",
+    description: "Directory, onboarding, and exit",
     core: true,
     defaultEnabled: true,
     employeeDefault: true,

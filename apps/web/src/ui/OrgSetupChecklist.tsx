@@ -1,30 +1,20 @@
 import { Link } from "react-router-dom";
 import type { OrgSetupProgress } from "../lib/types";
 import { rewriteNavRoute } from "../lib/org-routes";
-import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 
 type Props = {
   orgSlug: string;
   progress: OrgSetupProgress;
   compact?: boolean;
-  onMarkAccessReviewed?: () => void;
-  accessReviewBusy?: boolean;
 };
 
-export default function OrgSetupChecklist({
-  orgSlug,
-  progress,
-  compact = false,
-  onMarkAccessReviewed,
-  accessReviewBusy,
-}: Props) {
+export default function OrgSetupChecklist({ orgSlug, progress, compact = false }: Props) {
   if (progress.complete || !progress.steps.length) {
     return null;
   }
 
   const route = (href: string) => rewriteNavRoute(orgSlug, href);
-  const accessStep = progress.steps.find((step) => step.id === "access_reviewed");
 
   return (
     <section
@@ -62,7 +52,6 @@ export default function OrgSetupChecklist({
                 <strong>{step.title}</strong>
                 {entityMissing ? (
                   <Callout
-                    title="Complete entity details"
                     items={step.missingFields}
                     action={{
                       label: "Enter them on Company",
@@ -71,7 +60,7 @@ export default function OrgSetupChecklist({
                   >
                     A few required entity fields are still empty.
                   </Callout>
-                ) : !compact && !step.complete ? (
+                ) : !step.complete ? (
                   <p>{step.description}</p>
                 ) : null}
                 {!step.complete && !entityMissing ? (
@@ -79,19 +68,6 @@ export default function OrgSetupChecklist({
                     <Link className="text-btn" to={route(step.href)}>
                       {progress.nextStep?.id === step.id ? "Continue" : "Open"}
                     </Link>
-                    {step.id === "access_reviewed" &&
-                    !step.complete &&
-                    onMarkAccessReviewed &&
-                    accessStep ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={accessReviewBusy}
-                        onClick={onMarkAccessReviewed}
-                      >
-                        {accessReviewBusy ? "Saving…" : "Looks good"}
-                      </Button>
-                    ) : null}
                   </div>
                 ) : null}
               </div>
