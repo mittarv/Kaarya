@@ -31,6 +31,8 @@ import leaveRouter from "./modules/leave/leave.routes.js";
 import orgHolidayCalendarsRouter from "./modules/organization/org-holiday-calendars.routes.js";
 import { exitRouter } from "./modules/exit/exit.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
+import payrollRouter from "./modules/payroll/payroll.routes.js";
+import meCompensationRouter from "./modules/payroll/me-compensation.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 
 export function createApp(): Express {
@@ -97,6 +99,8 @@ export function createApp(): Express {
   app.use("/api/org/exit", exitRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
+  app.use("/api/org/payroll", payrollRouter);
+  app.use("/api/org/me/compensation", meCompensationRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);
