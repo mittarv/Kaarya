@@ -3,7 +3,8 @@ import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
-import GuideModal from "../../ui/GuideModal";
+import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
+import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodFields";
 import {
   adminDisplayName,
   adminLine,
@@ -20,6 +21,9 @@ type Props = {
   orgs: OrgRow[];
   modules: HrmsModule[];
   actionBusy?: boolean;
+  instanceGoogleConfigured: boolean;
+  redirectUri: string;
+  instanceRedirectUri: string;
   onClose: () => void;
   onSaved: (message: string) => void;
   onError: (message: string) => void;
@@ -34,11 +38,20 @@ const calendarIdsFromOrg = (org: OrgRow) => {
   return [...defaults, ...rest];
 };
 
+const authFromOrg = (org: OrgRow): AuthMethodValue => ({
+  googleLoginEnabled: Boolean(org.googleLoginEnabled),
+  googleClientId: org.googleClientId ?? "",
+  googleClientSecret: "",
+});
+
 export default function EditOrganizationModal({
   org,
   orgs,
   modules,
   actionBusy = false,
+  instanceGoogleConfigured,
+  redirectUri,
+  instanceRedirectUri,
   onClose,
   onSaved,
   onError,
@@ -47,6 +60,9 @@ export default function EditOrganizationModal({
 }: Props) {
   const [name, setName] = useState(org.name);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
+  const [auth, setAuth] = useState(() => authFromOrg(org));
+  const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
+  const [guide, setGuide] = useState<"google" | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -84,6 +100,9 @@ export default function EditOrganizationModal({
   useEffect(() => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setAuth(authFromOrg(org));
+    setSavedAuth(authFromOrg(org));
+    setGuide(null);
     setEditingDetails(false);
     setEditingAdmin(false);
     setConfirmReplaceAdmin(false);
@@ -118,7 +137,11 @@ export default function EditOrganizationModal({
       })),
     [org.holidayCalendars],
   );
-  const isEditing = editingDetails || editingAdmin || calendarsChanged;
+  const authChanged =
+    auth.googleLoginEnabled !== savedAuth.googleLoginEnabled ||
+    auth.googleClientId !== savedAuth.googleClientId ||
+    Boolean(auth.googleClientSecret.trim());
+  const isEditing = editingDetails || editingAdmin || calendarsChanged || authChanged;
 
   const resetAdminForm = () => {
     setEditingAdmin(false);
@@ -137,6 +160,8 @@ export default function EditOrganizationModal({
   const onCloseEdit = () => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setAuth(authFromOrg(org));
+    setSavedAuth(authFromOrg(org));
     setEditingDetails(false);
     resetAdminForm();
   };
@@ -187,6 +212,27 @@ export default function EditOrganizationModal({
           },
         );
         notice = body.message;
+      }
+
+      if (authChanged) {
+        const payload: Record<string, unknown> = {
+          googleLoginEnabled: auth.googleLoginEnabled,
+        };
+        if (!instanceGoogleConfigured) {
+          if (auth.googleClientId.trim()) {
+            payload.googleClientId = auth.googleClientId.trim();
+          }
+          if (auth.googleClientSecret.trim()) {
+            payload.googleClientSecret = auth.googleClientSecret.trim();
+          }
+        }
+        const body = await api<{ success: true; message: string }>(
+          `/api/platform/organizations/${org.id}/auth`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        );
+        notice = notice ? `${notice} ${body.message}` : body.message;
+        setAuth({ ...auth, googleClientSecret: "" });
+        setSavedAuth({ ...auth, googleClientSecret: "" });
       }
 
       if (editingAdmin) {
@@ -333,6 +379,18 @@ export default function EditOrganizationModal({
               selectedIds={holidayCalendarIds}
               onChange={setHolidayCalendarIds}
               attachedOptions={attachedCalendarOptions}
+            />
+          </section>
+
+          <section className="org-edit-section">
+            <h3 className="org-edit-section-title">Sign-in</h3>
+            <AuthMethodFields
+              value={auth}
+              onChange={setAuth}
+              instanceGoogleConfigured={instanceGoogleConfigured}
+              googleConfigured={Boolean(org.googleConfigured)}
+              redirectUri={redirectUri}
+              onOpenGoogleGuide={() => setGuide("google")}
             />
           </section>
 
@@ -670,6 +728,11 @@ export default function EditOrganizationModal({
               {saving ? "Removing…" : "Remove administrator"}
             </Button>
           </div>
+        </GuideModal>
+      ) : null}
+      {guide === "google" ? (
+        <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
+          <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
     </>

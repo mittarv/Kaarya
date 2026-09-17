@@ -275,6 +275,9 @@ export default function OrganizationsPage() {
           orgs={orgs}
           modules={modules}
           actionBusy={actionBusy}
+          instanceGoogleConfigured={instanceGoogleConfigured}
+          redirectUri={redirectUri}
+          instanceRedirectUri={instanceRedirectUri}
           onClose={() => setEditing(null)}
           onPauseAccess={() => {
             setConfirmStop(editing);

@@ -88,8 +88,10 @@ export default function SetupPage() {
     }
   };
 
+  const setupLocked = Boolean(status?.ownerEmail && status?.googleConfigured);
   const ready = Boolean(status?.googleConfigured && (status.ownerEmail || ownerEmail));
-  const needsCredentials = status?.googleEditable !== false && !status?.googleConfigured;
+  const needsCredentials =
+    !setupLocked && status?.googleEditable !== false && !status?.googleConfigured;
 
   return (
     <>
@@ -147,46 +149,62 @@ export default function SetupPage() {
             </small>
           </label>
 
-          <form className="auth-screen-fields" onSubmit={onSaveGoogle}>
+          {setupLocked ? (
             <label>
               Organization superadmin email
               <input
                 type="email"
-                value={ownerEmail}
-                onChange={(event) => setOwnerEmail(event.target.value)}
-                required
+                value={status?.ownerEmail ?? ownerEmail}
+                readOnly
                 autoComplete="username"
-                placeholder="owner@example.com"
               />
-              <small>Only this Google account can claim the install.</small>
+              <small>
+                Google sign-in is saved. Continue with this Google account. Credentials cannot be
+                changed until setup is complete.
+              </small>
             </label>
-            {needsCredentials ? (
-              <>
-                <label>
-                  Google Client ID
-                  <input
-                    value={clientId}
-                    onChange={(event) => setClientId(event.target.value)}
-                    required
-                    autoComplete="off"
-                    placeholder="xxxxx.apps.googleusercontent.com"
-                  />
-                </label>
-                <label>
-                  Google Client Secret
-                  <PasswordInput
-                    value={clientSecret}
-                    onChange={(event) => setClientSecret(event.target.value)}
-                    required
-                    autoComplete="new-password"
-                  />
-                </label>
-              </>
-            ) : null}
-            <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save Google sign-in"}
-            </Button>
-          </form>
+          ) : (
+            <form className="auth-screen-fields" onSubmit={onSaveGoogle}>
+              <label>
+                Organization superadmin email
+                <input
+                  type="email"
+                  value={ownerEmail}
+                  onChange={(event) => setOwnerEmail(event.target.value)}
+                  required
+                  autoComplete="username"
+                  placeholder="owner@example.com"
+                />
+                <small>Only this Google account can claim the install.</small>
+              </label>
+              {needsCredentials ? (
+                <>
+                  <label>
+                    Google Client ID
+                    <input
+                      value={clientId}
+                      onChange={(event) => setClientId(event.target.value)}
+                      required
+                      autoComplete="off"
+                      placeholder="xxxxx.apps.googleusercontent.com"
+                    />
+                  </label>
+                  <label>
+                    Google Client Secret
+                    <PasswordInput
+                      value={clientSecret}
+                      onChange={(event) => setClientSecret(event.target.value)}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </label>
+                </>
+              ) : null}
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Save Google sign-in"}
+              </Button>
+            </form>
+          )}
 
           {ready ? (
             <GoogleButton onClick={() => void onGoogle()} busy={busy} />

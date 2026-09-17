@@ -10,7 +10,8 @@ import {
   getGoogleOAuthConfig,
   isInstanceGoogleFromEnvironment,
 } from "../../lib/google-oauth-config.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
+import { unauthenticatedGoogleBootstrapBlocked } from "./setup-google-bootstrap.js";
 
 const setupRouter = Router();
 
@@ -35,7 +36,7 @@ setupRouter.get("/status", async (_req, res) => {
       googleConfigured: Boolean(google),
       googleClientId: google?.clientId ?? "",
       googleSource: google?.source ?? null,
-      googleEditable: !fromEnvironment,
+      googleEditable: !fromEnvironment && !(state?.ownerEmail && google),
       ownerEmail: state?.ownerEmail ?? "",
       instanceRedirectUri: instanceGoogleRedirectUri(),
       organizationRedirectUri: organizationGoogleRedirectUri(),
@@ -45,13 +46,20 @@ setupRouter.get("/status", async (_req, res) => {
 
 setupRouter.post("/google", async (req, res) => {
   const existing = await prisma.setupState.findUnique({ where: { id: 1 } });
-  if (existing?.completed) {
-    res.status(409).json({
+  const google = await getGoogleOAuthConfig();
+  const blocked = unauthenticatedGoogleBootstrapBlocked({
+    completed: existing?.completed,
+    ownerEmail: existing?.ownerEmail,
+    googleConfigured: Boolean(google),
+  });
+  if (!blocked.ok) {
+    res.status(blocked.status).json({
       success: false,
-      message: "Setup is already complete.",
+      message: blocked.message,
     });
     return;
   }
+
   const parsed = googleBootstrapSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -63,12 +71,12 @@ setupRouter.post("/google", async (req, res) => {
     return;
   }
 
-  const ownerEmail = parsed.data.ownerEmail.toLowerCase().trim();
+  const ownerEmail = existing?.ownerEmail ?? parsed.data.ownerEmail.toLowerCase().trim();
   const fromEnvironment = isInstanceGoogleFromEnvironment();
-  if (!fromEnvironment) {
+  const storedGoogle = await prisma.googleOAuthSettings.findUnique({ where: { id: 1 } });
+  if (!fromEnvironment && !storedGoogle) {
     const clientId = parsed.data.clientId?.trim() ?? "";
     const clientSecret = parsed.data.clientSecret?.trim() ?? "";
-    const google = await getGoogleOAuthConfig();
     if (!google && (!clientId || !clientSecret)) {
       res.status(400).json({
         success: false,
@@ -77,31 +85,54 @@ setupRouter.post("/google", async (req, res) => {
       return;
     }
     if (clientId && clientSecret) {
-      await prisma.googleOAuthSettings.upsert({
-        where: { id: 1 },
-        update: {
-          clientId,
-          clientSecret: encryptSecret(clientSecret),
-        },
-        create: {
-          id: 1,
-          clientId,
-          clientSecret: encryptSecret(clientSecret),
-        },
-      });
-    } else if (clientId && google) {
-      await prisma.googleOAuthSettings.update({
-        where: { id: 1 },
-        data: { clientId },
-      });
+      try {
+        await prisma.googleOAuthSettings.create({
+          data: {
+            id: 1,
+            clientId,
+            clientSecret: encryptSecret(clientSecret),
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+          throw error;
+        }
+      }
     }
   }
 
-  await prisma.setupState.upsert({
-    where: { id: 1 },
-    update: { ownerEmail },
-    create: { id: 1, completed: false, ownerEmail },
-  });
+  if (!existing?.ownerEmail) {
+    let claimedCount = 0;
+    if (existing) {
+      const claimed = await prisma.setupState.updateMany({
+        where: { id: 1, ownerEmail: null, completed: false },
+        data: { ownerEmail },
+      });
+      claimedCount = claimed.count;
+    } else {
+      try {
+        await prisma.setupState.create({
+          data: { id: 1, completed: false, ownerEmail },
+        });
+        claimedCount = 1;
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+          throw error;
+        }
+      }
+    }
+    if (claimedCount === 0) {
+      const latest = await prisma.setupState.findUnique({ where: { id: 1 } });
+      if (latest?.ownerEmail && latest.ownerEmail !== ownerEmail) {
+        res.status(409).json({
+          success: false,
+          message:
+            "Google sign-in is already saved. Continue with the named Google account to create the organization superadmin.",
+        });
+        return;
+      }
+    }
+  }
 
   const saved = await getGoogleOAuthConfig();
   res.json({
