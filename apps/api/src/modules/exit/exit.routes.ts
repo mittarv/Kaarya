@@ -2,7 +2,12 @@ import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAnyPermission, requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAnyPermission,
+  requireAuth,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import {
   calculateNoticePreview,
   getOrSeedNoticePolicy,
@@ -18,6 +23,9 @@ import {
 } from "./clearance.service.js";
 import { parseUpdateClearanceTemplate, parseUpdateClearanceItem } from "./clearance.validation.js";
 import { serializeClearanceTemplate, serializeClearanceRun } from "./serialize-clearance.js";
+import { getOrInitSettlementCase, updateSettlementCase } from "./settlement.service.js";
+import { parseUpdateSettlement } from "./settlement.validation.js";
+import { serializeSettlementCase } from "./serialize-settlement.js";
 
 export const exitRouter = Router();
 
@@ -324,5 +332,66 @@ exitRouter.patch(
         message: err instanceof Error ? err.message : "Could not update clearance item.",
       });
     }
+  }),
+);
+
+/**
+ * GET /api/org/exit/cases/:id/settlement
+ * Get settlement record and amounts for an exit case.
+ */
+exitRouter.get(
+  "/cases/:id/settlement",
+  requireAuth,
+  requireAnyPermission("exit.view", "exit.manage_pipeline"),
+  runAsync(async (req, res) => {
+    const settlement = await getOrInitSettlementCase(String(req.params.id));
+    res.json({ success: true, data: serializeSettlementCase(settlement) });
+  }),
+);
+
+/**
+ * PUT /api/org/exit/cases/:id/settlement
+ * Update settlement notes, amounts breakdown, documentId, or mark completed.
+ */
+exitRouter.put(
+  "/cases/:id/settlement",
+  requireAuth,
+  requirePermission("exit.manage_pipeline"),
+  runAsync(async (req, res) => {
+    const parsed = parseUpdateSettlement(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const updated = await updateSettlementCase(
+      String(req.params.id),
+      parsed.data,
+      req.membershipId!,
+    );
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user?.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "exit_settlement",
+      entityId: updated.id,
+      module: "operations",
+      feature: "exit_management",
+      description: `Updated settlement for exit case (status: ${updated.status})`,
+      updatedValues: {
+        status: updated.status,
+        amounts: updated.amountsJson,
+        notes: updated.notes,
+        documentId: updated.documentId,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: `Settlement record updated (status: ${updated.status}).`,
+      data: serializeSettlementCase(updated),
+    });
   }),
 );
