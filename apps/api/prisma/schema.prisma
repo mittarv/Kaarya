@@ -191,6 +191,9 @@ model Organization {
   compOffCredits                 CompOffCredit[]
   holidayCalendars               OrganizationHolidayCalendar[]
   exitNoticePolicy               ExitNoticePolicy?
+  exitClearanceTemplates         ExitClearanceTemplate[]
+  exitCases                      ExitCase[]
+  exitFieldDefinitions           ExitFieldDefinition[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -268,6 +271,13 @@ model Membership {
   approvedLeaves             LeaveRequest[]             @relation("LeaveApprover")
   cancelledLeaves            LeaveRequest[]             @relation("LeaveCanceller")
   approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
+  clearanceRunsCompleted     ExitClearanceRun[] @relation("ClearanceCompleter")
+  clearanceItemsActed        ExitClearanceItem[] @relation("ClearanceItemActor")
+  settlementsCompleted       ExitSettlementCase[] @relation("SettlementCompleter")
+  exitCasesAsEmployee        ExitCase[] @relation("EmployeeExitCases")
+  exitCasesInitiated         ExitCase[] @relation("ExitCaseInitiator")
+  exitCasesAcknowledged      ExitCase[] @relation("ExitCaseAcknowledger")
+  exitCasesClosed            ExitCase[] @relation("ExitCaseCloser")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -656,6 +666,8 @@ model EmployeeDocument {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   uploadedBy   User?        @relation("EmployeeDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  settlementCases ExitSettlementCase[]
+  exitFieldValues ExitFieldValue[]
 
   @@index([organizationId, membershipId])
   @@map("hrms_ce_employee_documents")
@@ -987,4 +999,173 @@ model ExitNoticePolicy {
   @@index([organizationId, status])
   @@map("hrms_ce_exit_notice_policies")
 }
+
+model ExitClearanceTemplate {
+  id             String   @id @default(uuid())
+  organizationId String
+  title          String
+  description    String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        ExitClearanceTemplateItem[]
+
+  @@index([organizationId, isActive])
+  @@map("hrms_ce_exit_clearance_templates")
+}
+
+model ExitClearanceTemplateItem {
+  id           String   @id @default(uuid())
+  templateId   String
+  title        String
+  description  String?
+  required     Boolean  @default(true)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  template ExitClearanceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, displayOrder])
+  @@map("hrms_ce_exit_clearance_template_items")
+}
+
+model ExitClearanceRun {
+  id                      String    @id @default(uuid())
+  exitCaseId              String    @unique
+  status                  String    @default("pending")
+  completedAt             DateTime?
+  completedByMembershipId String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  exitCase    ExitCase?           @relation(fields: [exitCaseId], references: [id], onDelete: Cascade)
+  completedBy Membership?         @relation("ClearanceCompleter", fields: [completedByMembershipId], references: [id], onDelete: SetNull)
+  items       ExitClearanceItem[]
+
+  @@index([status])
+  @@map("hrms_ce_exit_clearance_runs")
+}
+
+model ExitClearanceItem {
+  id                String   @id @default(uuid())
+  runId             String
+  title             String
+  description       String?
+  required          Boolean  @default(true)
+  status            String   @default("pending")
+  actorMembershipId String?
+  actionNote        String?  @db.VarChar(500)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  run   ExitClearanceRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  actor Membership?      @relation("ClearanceItemActor", fields: [actorMembershipId], references: [id], onDelete: SetNull)
+
+  @@index([runId, status])
+  @@map("hrms_ce_exit_clearance_items")
+}
+
+model ExitSettlementCase {
+  id                      String    @id @default(uuid())
+  exitCaseId              String    @unique
+  status                  String    @default("open")
+  notes                   String?   @db.Text
+  amountsJson             Json?
+  completedAt             DateTime?
+  completedByMembershipId String?
+  documentId              String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  exitCase    ExitCase?         @relation(fields: [exitCaseId], references: [id], onDelete: Cascade)
+  completedBy Membership?       @relation("SettlementCompleter", fields: [completedByMembershipId], references: [id], onDelete: SetNull)
+  document    EmployeeDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("hrms_ce_exit_settlements")
+}
+
+model ExitCase {
+  id                         String    @id @default(uuid())
+  organizationId             String
+  membershipId               String
+  exitType                   String
+  status                     String    @default("draft")
+  lastWorkingDay             DateTime? @db.Date
+  noticeApplicable           Boolean   @default(true)
+  noticeDays                 Int?
+  initiatedByMembershipId    String
+  acknowledgedByMembershipId  String?
+  acknowledgedAt             DateTime?
+  closedByMembershipId       String?
+  closedAt                   DateTime?
+  fieldConfigVersion         Int       @default(1)
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership          @relation("EmployeeExitCases", fields: [membershipId], references: [id], onDelete: Cascade)
+  initiatedBy    Membership          @relation("ExitCaseInitiator", fields: [initiatedByMembershipId], references: [id], onDelete: Restrict)
+  acknowledgedBy Membership?         @relation("ExitCaseAcknowledger", fields: [acknowledgedByMembershipId], references: [id], onDelete: SetNull)
+  closedBy       Membership?         @relation("ExitCaseCloser", fields: [closedByMembershipId], references: [id], onDelete: SetNull)
+  fieldValues    ExitFieldValue[]
+  clearanceRun   ExitClearanceRun?
+  settlementCase ExitSettlementCase?
+
+  @@index([organizationId, status])
+  @@index([organizationId, membershipId])
+  @@map("hrms_ce_exit_cases")
+}
+
+model ExitFieldDefinition {
+  id             String   @id @default(uuid())
+  organizationId String
+  key            String
+  label          String
+  fieldType      String
+  appliesTo      String   @default("both")
+  required       Boolean  @default(false)
+  optionsJson    Json?
+  visibility     String   @default("operations")
+  isLocked       Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  displayOrder   Int      @default(0)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  values       ExitFieldValue[]
+
+  @@unique([organizationId, key])
+  @@index([organizationId, appliesTo, isActive])
+  @@map("hrms_ce_exit_field_definitions")
+}
+
+model ExitFieldValue {
+  id                String    @id @default(uuid())
+  exitCaseId        String
+  fieldDefinitionId String
+  valueText         String?   @db.Text
+  valueNumber       Decimal?  @db.Decimal(12, 2)
+  valueDate         DateTime? @db.Date
+  valueBool         Boolean?
+  documentId        String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  exitCase   ExitCase            @relation(fields: [exitCaseId], references: [id], onDelete: Cascade)
+  definition ExitFieldDefinition @relation(fields: [fieldDefinitionId], references: [id], onDelete: Cascade)
+  document   EmployeeDocument?   @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@unique([exitCaseId, fieldDefinitionId])
+  @@index([fieldDefinitionId])
+  @@map("hrms_ce_exit_field_values")
+}
+
+
+
 
