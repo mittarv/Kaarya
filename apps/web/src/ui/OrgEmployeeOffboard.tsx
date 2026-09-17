@@ -147,7 +147,7 @@ export default function OrgEmployeeOffboard({
               className="btn btn-ghost"
               style={{ marginTop: "0.25rem", display: "inline-flex", fontSize: "0.8rem" }}
             >
-              View in Exit Management &rarr;
+              View in Exit and Resignation &rarr;
             </Link>
           </div>
         ) : (
@@ -179,7 +179,7 @@ export default function OrgEmployeeOffboard({
               </div>
             ) : (
               <p className="hint">
-                Open Exit Management to start company offboarding for this person.
+                Open Exit and Resignation to start company offboarding for this person.
               </p>
             )}
           </>

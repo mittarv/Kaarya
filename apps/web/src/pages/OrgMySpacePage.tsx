@@ -23,7 +23,6 @@ import type { MeAccess, OrgSetupProgress, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
-import { useAppSnackbar } from "../lib/app-snackbar";
 
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
@@ -57,7 +56,6 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
 
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
-  const { showError, showSuccess } = useAppSnackbar();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
@@ -66,7 +64,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
-  const [accessReviewBusy, setAccessReviewBusy] = useState(false);
   const [adminNoteOpen, setAdminNoteOpen] = useState(true);
 
   const loadSetup = useCallback(async () => {
@@ -93,25 +90,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
     window.addEventListener(ORG_DATA_EVENT, refresh);
     return () => window.removeEventListener(ORG_DATA_EVENT, refresh);
   }, [loadSetup]);
-
-  const markAccessReviewed = async () => {
-    if (!permissions.includes("roles.manage")) {
-      return;
-    }
-    setAccessReviewBusy(true);
-    try {
-      const body = await api<{ success: true; message: string; data: OrgSetupProgress }>(
-        "/api/org/setup-progress/access-reviewed",
-        { method: "POST" },
-      );
-      setSetup(body.data);
-      showSuccess(body.message);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save.");
-    } finally {
-      setAccessReviewBusy(false);
-    }
-  };
 
   const shortcuts =
     access?.navigation.flatMap((item) =>
@@ -178,10 +156,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           progress={setup}
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
-          onMarkAccessReviewed={
-            permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
-          }
-          accessReviewBusy={accessReviewBusy}
         />
       ) : null}
 

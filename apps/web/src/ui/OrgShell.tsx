@@ -73,7 +73,7 @@ const SHORT_NAMES: Record<string, string> = {
   my_space_home: "My Space",
   my_profile: "Profile",
   voluntary_exit: "Exit & Resignation",
-  exit_management: "Exit Management",
+  exit_management: "Exit and Resignation",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {

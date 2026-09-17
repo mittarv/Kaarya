@@ -14,7 +14,14 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
-import { directoryOrderBy, isDirectorySortField } from "../../lib/people-directory-query.js";
+import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
+import {
+  directoryOrderBy,
+  directoryPageBounds,
+  isDirectorySortField,
+  parseDirectoryRoster,
+  rosterMembershipFilter,
+} from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -27,6 +34,8 @@ import {
   activeEmploymentFilter,
   DEACTIVATED_EMPLOYMENT_STATUS,
   loadOffboardCheck,
+  noOpenExitCaseFilter,
+  openExitCaseFilter,
 } from "../../lib/employee-offboard.js";
 import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
 import {
@@ -287,14 +296,12 @@ employeesRouter.get(
     const sortByRaw = typeof req.query.sortBy === "string" ? req.query.sortBy.trim() : "name";
     const sortBy = isDirectorySortField(sortByRaw) ? sortByRaw : "name";
     const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
-    const roster =
-      typeof req.query.roster === "string" && req.query.roster.trim() === "deactivated"
-        ? "deactivated"
-        : "active";
-    const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
-    const perPage = Math.min(
-      100,
-      Math.max(1, Number.parseInt(String(req.query.perPage ?? "20"), 10) || 20),
+    const roster = parseDirectoryRoster(
+      typeof req.query.roster === "string" ? req.query.roster.trim() : undefined,
+    );
+    const { page, perPage, skip, take } = directoryPageBounds(
+      Number.parseInt(String(req.query.page ?? "1"), 10),
+      Number.parseInt(String(req.query.perPage ?? "20"), 10),
     );
 
     const viewer = await loadDirectoryViewer(req);
@@ -314,14 +321,8 @@ employeesRouter.get(
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
     if (designationId) where.designationId = designationId;
-    if (employmentStatus) {
-      where.employmentStatus = employmentStatus;
-    } else if (roster === "deactivated") {
-      where.employmentStatus = DEACTIVATED_EMPLOYMENT_STATUS;
-    } else {
-      where.employmentStatus = { not: DEACTIVATED_EMPLOYMENT_STATUS };
-    }
-    if (employmentType) where.employmentType = employmentType;
+    Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
+    if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
     if (search) {
       const searchFilters: Prisma.MembershipWhereInput[] = [
         { employeeNumber: { contains: search } },
@@ -340,24 +341,57 @@ employeesRouter.get(
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
 
     const orderBy = directoryOrderBy(sortBy, sortOrder);
+    const canSeePending =
+      directoryScope === "ORGANIZATION" || (req.permissions || []).includes("people.invite");
+    const listMembers = roster !== "onboarding";
+    const listOnboarding = roster === "onboarding" && canSeePending;
 
-    const [total, members, pending, policies, activeTotal, deactivatedTotal] = await Promise.all([
-      prisma.membership.count({ where }),
-      prisma.membership.findMany({
-        where,
-        include: {
-          user: true,
-          department: true,
-          designation: true,
-          reportsTo: { include: { user: true } },
-        },
-        orderBy,
-        skip: (page - 1) * perPage,
-        take: perPage,
-      }),
-      prisma.invite.findMany({
+    const [
+      total,
+      members,
+      invitePage,
+      pendingInviteTotal,
+      policies,
+      activeTotal,
+      deactivatedTotal,
+      onboardedTotal,
+      offboardingTotal,
+    ] = await Promise.all([
+      listMembers ? prisma.membership.count({ where }) : Promise.resolve(0),
+      listMembers
+        ? prisma.membership.findMany({
+            where,
+            include: {
+              user: true,
+              department: true,
+              designation: true,
+              reportsTo: { include: { user: true } },
+              exitCasesAsEmployee: {
+                where: { status: { not: "closed" } },
+                select: { id: true, exitType: true, status: true },
+                orderBy: { createdAt: "desc" },
+                take: 1,
+              },
+            },
+            orderBy,
+            skip,
+            take,
+          })
+        : Promise.resolve([]),
+      listOnboarding
+        ? loadPendingInvitePage({
+            organizationId: req.organizationId!,
+            search,
+            departmentId,
+            designationId,
+            sortBy,
+            sortOrder,
+            skip,
+            take,
+          })
+        : Promise.resolve({ total: 0, invites: [] }),
+      prisma.invite.count({
         where: { organizationId: req.organizationId, acceptedAt: null, kind: "EMPLOYEE" },
-        orderBy: { createdAt: "desc" },
       }),
       loadFieldPolicies(req.organizationId!),
       prisma.membership.count({
@@ -366,14 +400,49 @@ employeesRouter.get(
       prisma.membership.count({
         where: { ...countBase, employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS },
       }),
+      prisma.membership.count({
+        where: { ...countBase, ...activeEmploymentFilter(), ...noOpenExitCaseFilter() },
+      }),
+      prisma.membership.count({
+        where: { ...countBase, ...activeEmploymentFilter(), ...openExitCaseFilter() },
+      }),
     ]);
-    const canSeePending =
-      directoryScope === "ORGANIZATION" || (req.permissions || []).includes("people.invite");
+    const departmentIds = [
+      ...new Set(
+        invitePage.invites
+          .map((invite) => parseDraft(invite.draft).departmentId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const departments = departmentIds.length
+      ? await prisma.department.findMany({
+          where: { id: { in: departmentIds }, organizationId: req.organizationId },
+          select: { id: true, name: true },
+        })
+      : [];
+    const departmentNames = new Map(departments.map((row) => [row.id, row.name]));
+    const pendingInvites = invitePage.invites.map((invite) => {
+      const draft = parseDraft(invite.draft);
+      return {
+        id: invite.id,
+        email: invite.email,
+        firstName: draft.firstName || null,
+        lastName: draft.lastName || null,
+        roleSlug: invite.roleSlug,
+        roleName: roleLabel(invite.roleSlug),
+        employeeNumber: draft.employeeNumber || null,
+        department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        expiresAt: invite.expiresAt,
+      };
+    });
+    const listTotal = roster === "onboarding" ? invitePage.total : total;
 
     res.json({
       success: true,
       data: {
         members: members.map((membership) => {
+          const openExit =
+            "exitCasesAsEmployee" in membership ? membership.exitCasesAsEmployee[0] : null;
           const row = {
             id: membership.user.id,
             membershipId: membership.id,
@@ -398,6 +467,9 @@ employeesRouter.get(
                     .join(" "),
                 }
               : null,
+            openExitCase: openExit
+              ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
+              : null,
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
@@ -405,39 +477,20 @@ employeesRouter.get(
             .map((policy) => policy.key);
           return { ...row, maskedFields, revealRequiresReasonFields };
         }),
-        pendingInvites: canSeePending
-          ? await Promise.all(
-              pending.map(async (invite) => {
-                const draft = parseDraft(invite.draft);
-                const department = draft.departmentId
-                  ? await prisma.department.findFirst({
-                      where: { id: draft.departmentId, organizationId: req.organizationId },
-                      select: { name: true },
-                    })
-                  : null;
-                return {
-                  id: invite.id,
-                  email: invite.email,
-                  firstName: draft.firstName || null,
-                  lastName: draft.lastName || null,
-                  roleSlug: invite.roleSlug,
-                  roleName: roleLabel(invite.roleSlug),
-                  employeeNumber: draft.employeeNumber || null,
-                  department: department?.name ?? null,
-                  expiresAt: invite.expiresAt,
-                };
-              }),
-            )
-          : [],
+        pendingInvites,
         pagination: {
           page,
           perPage,
-          total,
-          totalPages: Math.max(1, Math.ceil(total / perPage)),
+          total: listTotal,
+          totalPages: Math.max(1, Math.ceil(listTotal / perPage)),
         },
         roster,
         activeTotal,
         deactivatedTotal,
+        onboardedTotal,
+        onboardingTotal: canSeePending ? pendingInviteTotal : 0,
+        offboardingTotal,
+        offboardedTotal: deactivatedTotal,
         directoryScope,
         canRevealSensitive,
       },

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 export type SelectOption = { value: string; label: string };
@@ -32,7 +32,9 @@ export default function Select({
   const fieldId = id || generatedId;
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
+  const [alignEnd, setAlignEnd] = useState(false);
   const [query, setQuery] = useState("");
 
   const selected = useMemo(
@@ -53,6 +55,19 @@ export default function Select({
   useEffect(() => {
     if (!open) setQuery("");
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setAlignEnd(false);
+      return;
+    }
+    const root = rootRef.current;
+    const menu = menuRef.current;
+    if (!root || !menu) return;
+    const trigger = root.getBoundingClientRect();
+    const menuBox = menu.getBoundingClientRect();
+    setAlignEnd(trigger.left + menuBox.width > window.innerWidth - 8);
+  }, [open, visible.length, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +94,7 @@ export default function Select({
 
   return (
     <div
-      className={`custom-select${open ? " is-open" : ""}${compact ? " is-compact" : ""}`}
+      className={`custom-select${open ? " is-open" : ""}${alignEnd ? " is-align-end" : ""}${compact ? " is-compact" : ""}`}
       ref={rootRef}
     >
       <input
@@ -112,7 +127,13 @@ export default function Select({
         </span>
       </button>
       {open ? (
-        <ul className="custom-select-menu" role="listbox" id={listId} aria-labelledby={fieldId}>
+        <ul
+          ref={menuRef}
+          className="custom-select-menu"
+          role="listbox"
+          id={listId}
+          aria-labelledby={fieldId}
+        >
           {searchable ? (
             <li>
               <input

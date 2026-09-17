@@ -2,8 +2,7 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import type { OrgSetupProgress, OrgSetupProgressStep } from "../lib/types";
 import { rewriteNavRoute } from "../lib/org-routes";
-import Button from "../ui/Button";
-import Callout from "../ui/Callout";
+import Callout from "./Callout";
 
 type Props = {
   orgSlug: string;
@@ -11,24 +10,14 @@ type Props = {
   /** Incomplete steps after client-side dismiss filters. */
   visibleSteps: OrgSetupProgressStep[];
   onDismissStep: (stepId: string) => void;
-  onMarkAccessReviewed?: () => void;
-  accessReviewBusy?: boolean;
 };
 
-export default function OrgSetupChecklist({
-  orgSlug,
-  progress,
-  visibleSteps,
-  onDismissStep,
-  onMarkAccessReviewed,
-  accessReviewBusy,
-}: Props) {
+export default function OrgSetupChecklist({ orgSlug, visibleSteps, onDismissStep }: Props) {
   if (!visibleSteps.length) {
     return null;
   }
 
   const route = (href: string) => rewriteNavRoute(orgSlug, href);
-  const accessStep = progress.steps.find((step) => step.id === "access_reviewed");
 
   return (
     <section className="setup-checklist setup-reminders" aria-label="Entity setup reminders">
@@ -59,7 +48,6 @@ export default function OrgSetupChecklist({
                 </div>
                 {entityMissing ? (
                   <Callout
-                    title="Complete entity details"
                     items={step.missingFields}
                     action={{
                       label: "Enter them on Company",
@@ -76,16 +64,6 @@ export default function OrgSetupChecklist({
                     <Link className="text-btn" to={route(step.href)}>
                       Open
                     </Link>
-                    {step.id === "access_reviewed" && onMarkAccessReviewed && accessStep ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={accessReviewBusy}
-                        onClick={onMarkAccessReviewed}
-                      >
-                        {accessReviewBusy ? "Saving…" : "Looks good"}
-                      </Button>
-                    ) : null}
                   </div>
                 ) : null}
               </div>
