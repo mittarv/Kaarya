@@ -3546,7 +3546,6 @@ body.is-instance-admin {
   width: 100%;
   height: auto;
   aspect-ratio: 720 / 240;
-  max-height: 14rem;
   color: var(--admin-border);
   cursor: crosshair;
 }
@@ -3590,19 +3589,22 @@ body.is-instance-admin {
 }
 
 .overview-chart-x {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
+  position: relative;
   margin-top: 0.65rem;
+  height: 1.25rem;
   font-size: 0.75rem;
   color: var(--admin-muted);
 }
 
 .overview-chart-x span {
+  position: absolute;
+  top: 0;
   min-width: 0;
+  max-width: 5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .overview-entity-breakdown {

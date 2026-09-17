@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import AdminPageHeader from "./AdminPageHeader";
@@ -217,6 +217,19 @@ function ActivityChart({
     y: yAt(point.invitations),
   }));
   const labelStep = Math.max(1, Math.ceil((trend.length - 1) / 4));
+  const axisLabelStyle = (index: number): CSSProperties => {
+    if (trend.length <= 1) {
+      return { left: "50%" };
+    }
+    const leftPct = (xAt(index) / CHART.w) * 100;
+    if (index === 0) {
+      return { left: `${leftPct}%`, transform: "none" };
+    }
+    if (index === trend.length - 1) {
+      return { left: `${leftPct}%`, transform: "translateX(-100%)" };
+    }
+    return { left: `${leftPct}%` };
+  };
   const hoverIndex = hover?.index ?? null;
   const hovered = hoverIndex === null ? null : (trend[hoverIndex] ?? null);
 
@@ -366,11 +379,15 @@ function ActivityChart({
         </div>
         <div className="overview-chart-x">
           {trend
+            .map((point, index) => ({ point, index }))
             .filter(
-              (_, index) => index === 0 || index === trend.length - 1 || index % labelStep === 0,
+              ({ index }) =>
+                index === 0 || index === trend.length - 1 || index % labelStep === 0,
             )
-            .map((point) => (
-              <span key={point.date}>{point.label}</span>
+            .map(({ point, index }) => (
+              <span key={point.date} style={axisLabelStyle(index)}>
+                {point.label}
+              </span>
             ))}
         </div>
       </div>
