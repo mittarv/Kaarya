@@ -245,7 +245,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           label: "Continue setup",
         }
       : permissions.includes("company.read") || permissions.includes("company.manage")
-        ? { to: orgPath(slug, "company"), label: "Open company" }
+        ? { to: orgPath(slug, "company"), label: "Open entity" }
         : null,
   ].filter((row): row is { to: string; label: string } => Boolean(row));
 

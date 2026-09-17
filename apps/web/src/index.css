@@ -4501,6 +4501,10 @@ form .hero-actions,
 }
 
 .settings-fold {
+  overflow: visible;
+}
+
+.settings-fold:not(.is-open) {
   overflow: hidden;
 }
 

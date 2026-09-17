@@ -340,10 +340,17 @@ model EmployeeProfile {
   state                    String?
   postalCode               String?
   country                  String?
+  permanentAddressLine1    String?
+  permanentAddressLine2    String?
+  permanentCity            String?
+  permanentState           String?
+  permanentPostalCode      String?
+  permanentCountry         String?
   identityDocumentType     String?
   identityIssuingCountry   String?
   identityExpiresOn        DateTime? @db.Date
   identityVerificationStatus String?
+  emergencyContactAddress  String?   @db.VarChar(500)
   bankAccountHolderName    String?
   bankName                 String?
   bankCode                 String?   @db.VarChar(64)

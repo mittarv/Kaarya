@@ -381,8 +381,7 @@ function ActivityChart({
           {trend
             .map((point, index) => ({ point, index }))
             .filter(
-              ({ index }) =>
-                index === 0 || index === trend.length - 1 || index % labelStep === 0,
+              ({ index }) => index === 0 || index === trend.length - 1 || index % labelStep === 0,
             )
             .map(({ point, index }) => (
               <span key={point.date} style={axisLabelStyle(index)}>

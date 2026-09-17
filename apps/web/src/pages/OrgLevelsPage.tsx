@@ -284,7 +284,7 @@ export default function OrgLevelsPage({
                 <input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Human-readable name, e.g. Entry Level"
+                  placeholder="Name of the employee level"
                   required
                 />
                 <span className="hint">Display name for this level in the organization.</span>
@@ -294,7 +294,7 @@ export default function OrgLevelsPage({
                 <input
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  placeholder="System-friendly identifier, e.g. L1 or JNR"
+                  placeholder="Code or grade assigned to this level"
                   required
                 />
                 <span className="hint">
@@ -310,7 +310,7 @@ export default function OrgLevelsPage({
                   step="1"
                   value={form.rank}
                   onChange={(e) => setForm({ ...form, rank: e.target.value })}
-                  placeholder="Hierarchy order, e.g. 1"
+                  placeholder="Position of this level in the hierarchy"
                   required
                 />
                 <span className="hint">
