@@ -61,7 +61,9 @@ pnpm dev
 | API          | http://localhost:4000                                            |
 | Mail catcher | http://localhost:8025                                            |
 
-Open **/superadmin** first. Sign up with Google; that account becomes the organization superadmin. Then add an entity. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.
+Open **/superadmin** first. Sign up with Google; that account becomes the organization superadmin.
+
+Google sign-in uses a **central redirect origin** on stage (`https://hrms-stage.mittarv.com`). See [docs/google-oauth-stage.md](docs/google-oauth-stage.md). Entity users use **email OTP** unless Google is enabled for that entity. Then add an entity. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.
 
 If a port is already taken, the dev servers fail immediately instead of drifting onto another app’s port:
 

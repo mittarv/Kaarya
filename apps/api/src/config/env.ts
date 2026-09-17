@@ -18,6 +18,8 @@ const envSchema = z.object({
   WEB_APP_URL: z.url().default("http://localhost:3000"),
   SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/superadmin"),
   APP_URL: z.string().optional(),
+  /** Public origin Google redirects to (central auth host). Overrides app URLs for OAuth only. */
+  GOOGLE_OAUTH_PUBLIC_URL: z.string().optional(),
 
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -76,6 +78,7 @@ export const env = {
   nodeEnv: data.NODE_ENV,
   port: data.PORT,
   appUrl: data.APP_URL || data.WEB_APP_URL,
+  googleOauthPublicUrl: data.GOOGLE_OAUTH_PUBLIC_URL?.replace(/\/$/, "") || "",
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
   storage,

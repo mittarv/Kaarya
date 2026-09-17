@@ -39,11 +39,19 @@ export const decryptSecret = (value: string) => {
   );
 };
 
-export const organizationGoogleRedirectUri = () =>
-  `${env.appUrl.replace(/\/$/, "")}/login/google/callback`;
+export const organizationGoogleRedirectUri = () => {
+  const base = env.googleOauthPublicUrl || env.appUrl.replace(/\/$/, "");
+  return `${base}/login/google/callback`;
+};
 
-export const instanceGoogleRedirectUri = () =>
-  `${env.SUPERADMIN_APP_URL.replace(/\/$/, "")}/login/google/callback`;
+export const instanceGoogleRedirectUri = () => {
+  const base = env.googleOauthPublicUrl || env.SUPERADMIN_APP_URL.replace(/\/$/, "");
+  // When using a central public host, superadmin callback lives under /superadmin.
+  if (env.googleOauthPublicUrl) {
+    return `${base}/superadmin/login/google/callback`;
+  }
+  return `${base}/login/google/callback`;
+};
 
 export const googleRedirectUri = (audience: "org" | "instance" = "org") =>
   audience === "instance" ? instanceGoogleRedirectUri() : organizationGoogleRedirectUri();
