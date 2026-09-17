@@ -631,8 +631,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (debouncedSearch) next.set("search", debouncedSearch);
     if (departmentFilter) next.set("departmentId", departmentFilter);
     if (designationFilter) next.set("designationId", designationFilter);
-    if (statusFilter) next.set("employmentStatus", statusFilter);
-    if (employmentTypeFilter) next.set("employmentType", employmentTypeFilter);
+    if (statusFilter && roster === "onboarded") next.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter && roster !== "onboarding") {
+      next.set("employmentType", employmentTypeFilter);
+    }
     if (sortBy !== "name") next.set("sortBy", sortBy);
     if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
     if (roster !== "onboarded") next.set("roster", roster);
@@ -668,8 +670,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (departmentFilter) params.set("departmentId", departmentFilter);
     if (designationFilter) params.set("designationId", designationFilter);
-    if (statusFilter) params.set("employmentStatus", statusFilter);
-    if (employmentTypeFilter) params.set("employmentType", employmentTypeFilter);
+    if (statusFilter && roster === "onboarded") params.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter && roster !== "onboarding") {
+      params.set("employmentType", employmentTypeFilter);
+    }
     params.set("sortBy", sortBy);
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
@@ -848,8 +852,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites.length ?? 0;
   const offboardingTotal = people?.offboardingTotal ?? 0;
   const offboardedTotal = people?.offboardedTotal ?? people?.deactivatedTotal ?? 0;
-  const pendingCount = roster === "onboarding" ? (people?.pendingInvites.length ?? 0) : 0;
+  const resultTotal = people?.pagination?.total ?? 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
+  const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
   const canRevealPhone = Boolean(
     people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
   );
@@ -937,6 +942,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 setPage(1);
                 setRoster(tab.id);
                 setStatusFilter("");
+                if (tab.id === "onboarding") setEmploymentTypeFilter("");
               }}
             >
               {tab.label}
@@ -1049,7 +1055,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
         {loading ? (
           <LoadingMark label="Loading people" />
-        ) : !membersOnPage && !pendingCount ? (
+        ) : isEmpty ? (
           <div className="struct-empty-panel">
             <h3>
               {roster === "offboarded"
@@ -1192,35 +1198,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     </tbody>
                   </table>
                 </div>
-                {totalPages > 1 ? (
-                  <div className="people-pagination">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={page <= 1}
-                      onClick={() => setPage((current) => Math.max(1, current - 1))}
-                    >
-                      Previous
-                    </Button>
-                    <span>Page {page}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={page >= totalPages}
-                      onClick={() => setPage((current) => current + 1)}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                ) : null}
               </div>
             ) : null}
 
-            {pendingCount ? (
+            {roster === "onboarding" && resultTotal > 0 ? (
               <div className="people-group">
                 <div className="people-group-head">
                   <h2>Onboarding in progress</h2>
-                  <span className="people-group-count">{pendingCount}</span>
+                  <span className="people-group-count">{resultTotal}</span>
                 </div>
                 <ul className="people-grid">
                   {people!.pendingInvites.map((invite) => (
@@ -1239,6 +1224,27 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   ))}
                 </ul>
+              </div>
+            ) : null}
+            {totalPages > 1 ? (
+              <div className="people-pagination">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  Previous
+                </Button>
+                <span>Page {page}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  Next
+                </Button>
               </div>
             ) : null}
           </>

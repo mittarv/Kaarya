@@ -5770,8 +5770,13 @@ form .hero-actions,
 .people-directory-toolbar .custom-select-menu {
   min-width: 100%;
   width: max-content;
-  max-width: min(22rem, calc(100vw - 2rem));
+  max-width: min(22rem, calc(100vw - 1rem));
   right: auto;
+}
+
+.people-directory-toolbar .custom-select.is-align-end .custom-select-menu {
+  left: auto;
+  right: 0;
 }
 
 .people-directory-toolbar .custom-select-menu button {
@@ -9821,14 +9826,11 @@ a.overview-metric-card:hover {
   position: absolute;
   z-index: 30;
   left: 0;
-  right: auto;
+  right: 0;
   top: calc(100% + 0.3rem);
   margin: 0;
   padding: 0.3rem;
   list-style: none;
-  min-width: 100%;
-  width: max-content;
-  max-width: min(22rem, calc(100vw - 2rem));
   max-height: 16rem;
   overflow: auto;
   border: 1px solid var(--line);
@@ -9874,7 +9876,6 @@ a.overview-metric-card:hover {
   border-radius: 0.7rem;
   cursor: pointer;
   color: var(--text);
-  white-space: nowrap;
 }
 
 .custom-select-menu button.is-on {

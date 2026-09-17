@@ -14,10 +14,13 @@ import {
   loadDirectoryViewer,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
+import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
 import {
   directoryOrderBy,
+  directoryPageBounds,
   isDirectorySortField,
   parseDirectoryRoster,
+  rosterMembershipFilter,
 } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
@@ -296,10 +299,9 @@ employeesRouter.get(
     const roster = parseDirectoryRoster(
       typeof req.query.roster === "string" ? req.query.roster.trim() : undefined,
     );
-    const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
-    const perPage = Math.min(
-      100,
-      Math.max(1, Number.parseInt(String(req.query.perPage ?? "20"), 10) || 20),
+    const { page, perPage, skip, take } = directoryPageBounds(
+      Number.parseInt(String(req.query.page ?? "1"), 10),
+      Number.parseInt(String(req.query.perPage ?? "20"), 10),
     );
 
     const viewer = await loadDirectoryViewer(req);
@@ -319,16 +321,8 @@ employeesRouter.get(
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
     if (departmentId) where.departmentId = departmentId;
     if (designationId) where.designationId = designationId;
-    if (employmentStatus) {
-      where.employmentStatus = employmentStatus;
-    } else if (roster === "offboarded") {
-      where.employmentStatus = DEACTIVATED_EMPLOYMENT_STATUS;
-    } else if (roster === "offboarding") {
-      Object.assign(where, activeEmploymentFilter(), openExitCaseFilter());
-    } else if (roster !== "onboarding") {
-      Object.assign(where, activeEmploymentFilter(), noOpenExitCaseFilter());
-    }
-    if (employmentType) where.employmentType = employmentType;
+    Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
+    if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
     if (search) {
       const searchFilters: Prisma.MembershipWhereInput[] = [
         { employeeNumber: { contains: search } },
@@ -347,17 +341,15 @@ employeesRouter.get(
       : { organizationId: req.organizationId!, ...orgAdminExclusion };
 
     const orderBy = directoryOrderBy(sortBy, sortOrder);
+    const canSeePending =
+      directoryScope === "ORGANIZATION" || (req.permissions || []).includes("people.invite");
     const listMembers = roster !== "onboarding";
-    const pendingWhere: Prisma.InviteWhereInput = {
-      organizationId: req.organizationId,
-      acceptedAt: null,
-      kind: "EMPLOYEE",
-    };
+    const listOnboarding = roster === "onboarding" && canSeePending;
 
     const [
       total,
       members,
-      pending,
+      invitePage,
       pendingInviteTotal,
       policies,
       activeTotal,
@@ -382,14 +374,22 @@ employeesRouter.get(
               },
             },
             orderBy,
-            skip: (page - 1) * perPage,
-            take: perPage,
+            skip,
+            take,
           })
         : Promise.resolve([]),
-      prisma.invite.findMany({
-        where: pendingWhere,
-        orderBy: { createdAt: "desc" },
-      }),
+      listOnboarding
+        ? loadPendingInvitePage({
+            organizationId: req.organizationId!,
+            search,
+            departmentId,
+            designationId,
+            sortBy,
+            sortOrder,
+            skip,
+            take,
+          })
+        : Promise.resolve({ total: 0, invites: [] }),
       prisma.invite.count({
         where: { organizationId: req.organizationId, acceptedAt: null, kind: "EMPLOYEE" },
       }),
@@ -407,44 +407,35 @@ employeesRouter.get(
         where: { ...countBase, ...activeEmploymentFilter(), ...openExitCaseFilter() },
       }),
     ]);
-    const canSeePending =
-      directoryScope === "ORGANIZATION" || (req.permissions || []).includes("people.invite");
-    const pendingInvites = canSeePending
-      ? (
-          await Promise.all(
-            pending.map(async (invite) => {
-              const draft = parseDraft(invite.draft);
-              const department = draft.departmentId
-                ? await prisma.department.findFirst({
-                    where: { id: draft.departmentId, organizationId: req.organizationId },
-                    select: { name: true },
-                  })
-                : null;
-              return {
-                id: invite.id,
-                email: invite.email,
-                firstName: draft.firstName || null,
-                lastName: draft.lastName || null,
-                roleSlug: invite.roleSlug,
-                roleName: roleLabel(invite.roleSlug),
-                employeeNumber: draft.employeeNumber || null,
-                department: department?.name ?? null,
-                expiresAt: invite.expiresAt,
-              };
-            }),
-          )
-        ).filter((invite) => {
-          if (!search || roster !== "onboarding") return true;
-          const term = search.toLowerCase();
-          return (
-            invite.email.toLowerCase().includes(term) ||
-            (invite.firstName || "").toLowerCase().includes(term) ||
-            (invite.lastName || "").toLowerCase().includes(term) ||
-            (invite.employeeNumber || "").toLowerCase().includes(term)
-          );
+    const departmentIds = [
+      ...new Set(
+        invitePage.invites
+          .map((invite) => parseDraft(invite.draft).departmentId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const departments = departmentIds.length
+      ? await prisma.department.findMany({
+          where: { id: { in: departmentIds }, organizationId: req.organizationId },
+          select: { id: true, name: true },
         })
       : [];
-    const listTotal = roster === "onboarding" ? pendingInvites.length : total;
+    const departmentNames = new Map(departments.map((row) => [row.id, row.name]));
+    const pendingInvites = invitePage.invites.map((invite) => {
+      const draft = parseDraft(invite.draft);
+      return {
+        id: invite.id,
+        email: invite.email,
+        firstName: draft.firstName || null,
+        lastName: draft.lastName || null,
+        roleSlug: invite.roleSlug,
+        roleName: roleLabel(invite.roleSlug),
+        employeeNumber: draft.employeeNumber || null,
+        department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        expiresAt: invite.expiresAt,
+      };
+    });
+    const listTotal = roster === "onboarding" ? invitePage.total : total;
 
     res.json({
       success: true,
