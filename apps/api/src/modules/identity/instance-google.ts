@@ -5,6 +5,7 @@ import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { exchangeGoogleCode, googleAuthorizeUrl, type GoogleProfile } from "./google.js";
+import { resolveFirstRunGoogleClaim } from "./instance-google-claim.js";
 import { serializeUser } from "./serialize-user.js";
 
 const staffInclude = {
@@ -18,6 +19,10 @@ const staffInclude = {
 export const instanceGoogleStartUrl = async () => {
   const creds = await getGoogleOAuthConfig();
   if (!creds) {
+    return null;
+  }
+  const setup = await prisma.setupState.findUnique({ where: { id: 1 } });
+  if (!setup?.completed && !setup?.ownerEmail) {
     return null;
   }
   const state = signGoogleState({ audience: "instance" });
@@ -78,7 +83,7 @@ export const completeInstanceGoogle = async (code: string) => {
     };
   }
 
-  const userId = await prisma.$transaction(async (tx) => {
+  const claimed = await prisma.$transaction(async (tx) => {
     const setup = await tx.setupState.findUnique({ where: { id: 1 } });
     const account = await tx.user.findUnique({
       where: { email: profile.email },
@@ -86,28 +91,25 @@ export const completeInstanceGoogle = async (code: string) => {
     });
 
     if (!setup?.completed) {
-      const created =
-        account ??
-        (await tx.user.create({
-          data: {
-            email: profile.email,
-            passwordHash: null,
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            avatarUrl: profile.picture,
-            emailVerified: true,
-            isPlatformSuperadmin: true,
-            colorScheme: buildColorScheme(DEFAULT_ORG_COLORS),
-          },
-        }));
-      await tx.user.update({
-        where: { id: created.id },
+      const decision = resolveFirstRunGoogleClaim({
+        ownerEmail: setup?.ownerEmail,
+        googleEmail: profile.email,
+        existingAccount: Boolean(account),
+      });
+      if (!decision.ok) {
+        return { ok: false as const, status: decision.status, message: decision.message };
+      }
+
+      const created = await tx.user.create({
         data: {
+          email: profile.email,
+          passwordHash: null,
           firstName: profile.firstName,
           lastName: profile.lastName,
-          avatarUrl: profile.picture ?? created.avatarUrl,
+          avatarUrl: profile.picture,
           emailVerified: true,
           isPlatformSuperadmin: true,
+          colorScheme: buildColorScheme(DEFAULT_ORG_COLORS),
         },
       });
       await ensureOwnerStaff(tx, created.id);
@@ -116,11 +118,15 @@ export const completeInstanceGoogle = async (code: string) => {
         update: { completed: true, completedAt: new Date() },
         create: { id: 1, completed: true, completedAt: new Date() },
       });
-      return created.id;
+      return { ok: true as const, userId: created.id };
     }
 
     if (!account || (!account.isPlatformSuperadmin && !account.instanceStaff)) {
-      return null;
+      return {
+        ok: false as const,
+        status: 403 as const,
+        message: "This Google account is not allowed to manage this organization.",
+      };
     }
 
     await tx.user.update({
@@ -136,17 +142,14 @@ export const completeInstanceGoogle = async (code: string) => {
     if (!account.instanceStaff) {
       await ensureOwnerStaff(tx, account.id);
     }
-    return account.id;
+    return { ok: true as const, userId: account.id };
   });
 
-  if (!userId) {
-    return {
-      status: 403 as const,
-      message: "This Google account is not allowed to manage this organization.",
-    };
+  if (!claimed.ok) {
+    return { status: claimed.status, message: claimed.message };
   }
 
-  return { status: 200 as const, data: await issueSession(userId) };
+  return { status: 200 as const, data: await issueSession(claimed.userId) };
 };
 
 export const placeholderNameFromEmail = (email: string) => {

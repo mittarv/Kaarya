@@ -27,15 +27,10 @@ export default function AuthMethodFields({
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
   const useInstanceGoogle = Boolean(instanceGoogleConfigured);
-  void googleConfigured;
-  void redirectUri;
-  void onOpenGoogleGuide;
-  void secretHint;
-  void set;
+  const googleDisabled = !useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured;
 
   return (
     <fieldset className="mod-fieldset auth-method-fieldset">
-      {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
         Email one-time code sign-in is required. Entity administrators and employees receive a code
@@ -50,29 +45,27 @@ export default function AuthMethodFields({
           </small>
         </span>
       </label>
-      <label className="check is-disabled">
+      <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
         <input
           type="checkbox"
-          checked={false}
-          disabled
-          // Google sign-in is grayed out until it is enabled for entities.
-          // checked={value.googleLoginEnabled}
-          // disabled={!useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured}
-          // onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
+          checked={value.googleLoginEnabled}
+          disabled={googleDisabled}
+          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
         />
         <span>
           <strong>Google sign-in</strong>
           <small>
             {useInstanceGoogle
-              ? "Uses this organization's Google sign-in."
-              : "Google sign-in is not configured for this organization yet."}
+              ? "Uses this organization's Google sign-in. Optional for this entity."
+              : googleDisabled
+                ? "Available after Google OAuth credentials are saved."
+                : "Optional. People can also sign in with Google when this is on."}
           </small>
         </span>
       </label>
-      {/*
-      {!useInstanceGoogle && !googleConfigured ? (
+      {!useInstanceGoogle && googleDisabled ? (
         <p className="hint auth-instance-hint">
-          Set up Google sign-in on this organization before enabling Google for entities.
+          Set up Google OAuth for this organization before enabling Google for entities.
         </p>
       ) : null}
       {value.googleLoginEnabled && !useInstanceGoogle ? (
@@ -111,7 +104,6 @@ export default function AuthMethodFields({
           toggle above.
         </p>
       ) : null}
-      */}
     </fieldset>
   );
 }

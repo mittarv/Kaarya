@@ -17,12 +17,10 @@ import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
-import LandingPage from "@/pages/LandingPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
-import SignupPage from "@/pages/SignupPage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -150,10 +148,7 @@ export default function App() {
   }
 
   const sessionUser = readUser();
-  const firstRunPath =
-    window.location.pathname === "/" ||
-    window.location.pathname === "/login" ||
-    window.location.pathname === "/signup";
+  const firstRunPath = window.location.pathname === "/" || window.location.pathname === "/login";
   if (!setupDone && !sessionUser && firstRunPath) {
     window.location.replace("/superadmin/");
     return (
@@ -170,11 +165,10 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<RootRoute />} />
-            <Route path="/landingpage" element={<LandingPage />} />
             <Route path="/superadmin/*" element={<SuperadminHandoff />} />
             <Route path="/god/*" element={<GodRedirect />} />
             <Route path="/god-mode/*" element={<GodRedirect />} />
-            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/signup" element={<Navigate to="/login" replace />} />
             <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<Navigate to="/login" replace />} />

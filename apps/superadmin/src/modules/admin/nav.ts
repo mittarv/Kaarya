@@ -41,7 +41,7 @@ export const adminNav: AdminNavItem[] = [
     id: "authentication",
     path: "authentication",
     label: "Google OAuth",
-    description: "Google OAuth for entity sign-in.",
+    description: "Google OAuth for organization admin and entity sign-in.",
     breadcrumb: "Google OAuth",
     Icon: IconAuthentication,
   },

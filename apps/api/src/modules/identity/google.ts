@@ -1,5 +1,6 @@
 import { env } from "../../config/env.js";
 import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
+import { googleEmailIsVerified } from "./google-verified.js";
 
 export type GoogleProfile = {
   email: string;
@@ -44,6 +45,7 @@ export const exchangeGoogleCode = async (
   });
   const profile = (await profileRes.json()) as {
     email?: string;
+    email_verified?: boolean | string;
     given_name?: string;
     family_name?: string;
     name?: string;
@@ -51,6 +53,9 @@ export const exchangeGoogleCode = async (
   };
   if (!profileRes.ok || !profile.email) {
     throw new Error("Google did not return an email address.");
+  }
+  if (!googleEmailIsVerified(profile.email_verified)) {
+    throw new Error("Google has not verified that email address.");
   }
 
   const names = (profile.name || "").split(/\s+/);

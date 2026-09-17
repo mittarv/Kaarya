@@ -16,17 +16,20 @@ type SetupStatus = {
   googleConfigured?: boolean;
   googleClientId?: string;
   googleEditable?: boolean;
+  ownerEmail?: string;
   instanceRedirectUri?: string;
+  organizationRedirectUri?: string;
 };
 
 export default function SetupPage() {
   const navigate = useNavigate();
   const { snackbar, showError, showSuccess } = useSnackbar();
   const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const loadStatus = async () => {
     const body = await fetch("/api/setup/status").then((res) => res.json());
@@ -37,6 +40,7 @@ export default function SetupPage() {
     }
     setStatus(data);
     setClientId(data.googleClientId ?? "");
+    setOwnerEmail(data.ownerEmail ?? "");
   };
 
   useEffect(() => {
@@ -47,14 +51,13 @@ export default function SetupPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first load only
   }, []);
 
-  const copyRedirect = async () => {
-    const uri = status?.instanceRedirectUri;
+  const copyRedirect = async (uri: string | undefined, label: string) => {
     if (!uri) return;
     try {
       await navigator.clipboard.writeText(uri);
-      setCopied(true);
-      showSuccess("Redirect URI copied.");
-      window.setTimeout(() => setCopied(false), 1600);
+      setCopied(label);
+      showSuccess(`${label} copied.`);
+      window.setTimeout(() => setCopied(null), 1600);
     } catch {
       showError("Could not copy the redirect URI.");
     }
@@ -65,7 +68,7 @@ export default function SetupPage() {
     try {
       await api("/api/setup/google", {
         method: "POST",
-        body: JSON.stringify({ clientId, clientSecret }),
+        body: JSON.stringify({ ownerEmail, clientId, clientSecret }),
       });
       setClientSecret("");
       await loadStatus();
@@ -85,71 +88,111 @@ export default function SetupPage() {
     }
   };
 
-  const ready = Boolean(status?.googleConfigured);
+  const ready = Boolean(status?.googleConfigured && (status.ownerEmail || ownerEmail));
+  const needsCredentials = status?.googleEditable !== false && !status?.googleConfigured;
 
   return (
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Create the Organization Superadmin"
-        subtitle="The first Google account that signs in owns this install. No email and password."
+        subtitle="Save Google OAuth, name the owner email, then continue with that Google account. No email and password."
         productLabel="Organization Admin"
-        headerHint="Want the product overview?"
-        headerHref="/landingpage"
-        headerLabel="Open landing page"
       >
         <div className="auth-screen-fields">
           <label>
-            Redirect URI
+            Organization admin redirect URI
             <span className="auth-field-control">
               <input
                 readOnly
                 value={status?.instanceRedirectUri ?? ""}
                 className="auth-field-mono"
-                aria-label="Google sign-in redirect URI"
+                aria-label="Organization admin Google redirect URI"
               />
             </span>
             <small>
-              Add this exact URI to your Google Cloud OAuth client.{" "}
-              <button type="button" className="text-btn" onClick={() => void copyRedirect()}>
-                {copied ? "Copied" : "Copy"}
+              /superadmin/login/google/callback{" "}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() =>
+                  void copyRedirect(status?.instanceRedirectUri, "Organization admin redirect URI")
+                }
+              >
+                {copied === "Organization admin redirect URI" ? "Copied" : "Copy"}
+              </button>
+            </small>
+          </label>
+          <label>
+            Entity redirect URI
+            <span className="auth-field-control">
+              <input
+                readOnly
+                value={status?.organizationRedirectUri ?? ""}
+                className="auth-field-mono"
+                aria-label="Entity Google redirect URI"
+              />
+            </span>
+            <small>
+              /login/google/callback{" "}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() =>
+                  void copyRedirect(status?.organizationRedirectUri, "Entity redirect URI")
+                }
+              >
+                {copied === "Entity redirect URI" ? "Copied" : "Copy"}
               </button>
             </small>
           </label>
 
-          {status?.googleEditable !== false && !ready ? (
-            <form className="auth-screen-fields" onSubmit={onSaveGoogle}>
-              <label>
-                Google Client ID
-                <input
-                  value={clientId}
-                  onChange={(event) => setClientId(event.target.value)}
-                  required
-                  autoComplete="off"
-                  placeholder="xxxxx.apps.googleusercontent.com"
-                />
-              </label>
-              <label>
-                Google Client Secret
-                <PasswordInput
-                  value={clientSecret}
-                  onChange={(event) => setClientSecret(event.target.value)}
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
-              <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save Google sign-in"}
-              </Button>
-            </form>
-          ) : null}
+          <form className="auth-screen-fields" onSubmit={onSaveGoogle}>
+            <label>
+              Organization superadmin email
+              <input
+                type="email"
+                value={ownerEmail}
+                onChange={(event) => setOwnerEmail(event.target.value)}
+                required
+                autoComplete="username"
+                placeholder="owner@example.com"
+              />
+              <small>Only this Google account can claim the install.</small>
+            </label>
+            {needsCredentials ? (
+              <>
+                <label>
+                  Google Client ID
+                  <input
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    required
+                    autoComplete="off"
+                    placeholder="xxxxx.apps.googleusercontent.com"
+                  />
+                </label>
+                <label>
+                  Google Client Secret
+                  <PasswordInput
+                    value={clientSecret}
+                    onChange={(event) => setClientSecret(event.target.value)}
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+              </>
+            ) : null}
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save Google sign-in"}
+            </Button>
+          </form>
 
           {ready ? (
             <GoogleButton onClick={() => void onGoogle()} busy={busy} />
           ) : (
             <p className="hint">
-              Save Google credentials, then continue with Google. That Gmail becomes the
-              organization superadmin.
+              Save Google credentials and the owner email, then continue with that Google account.
             </p>
           )}
         </div>

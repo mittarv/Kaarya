@@ -114,11 +114,11 @@ Put MinIO behind your reverse proxy if logos should be served on the same host.
 
 Same-origin routing in production:
 
-| Path                               | Target                       |
-| ---------------------------------- | ---------------------------- |
-| `/api`                             | HRMS API                     |
-| `/uploads`                         | HRMS API (local driver only) |
-| `/`, `/superadmin`, `/landingpage` | HRMS frontend                |
+| Path               | Target                       |
+| ------------------ | ---------------------------- |
+| `/api`             | HRMS API                     |
+| `/uploads`         | HRMS API (local driver only) |
+| `/`, `/superadmin` | HRMS frontend                |
 
 When `STORAGE_DRIVER=s3`, logo URLs point at the bucket/CDN and `/uploads` is not used.
 

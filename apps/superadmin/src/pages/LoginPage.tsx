@@ -19,7 +19,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const { snackbar, showError } = useSnackbar();
   const [busy, setBusy] = useState(false);
-  const [googleConfigured, setGoogleConfigured] = useState(true);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -37,7 +37,7 @@ export default function LoginPage() {
         }
         setGoogleConfigured(Boolean(body.data.googleConfigured));
       })
-      .catch(() => setGoogleConfigured(true));
+      .catch(() => setGoogleConfigured(false));
   }, [navigate]);
 
   const onGoogle = async () => {
@@ -71,9 +71,6 @@ export default function LoginPage() {
             : "Google sign-in is not set yet. Use the existing organization superadmin password."
         }
         productLabel="Organization Admin"
-        headerHint="Looking for the product page?"
-        headerHref="/landingpage"
-        headerLabel="Open landing page"
       >
         {googleConfigured ? (
           <GoogleButton onClick={() => void onGoogle()} busy={busy} />

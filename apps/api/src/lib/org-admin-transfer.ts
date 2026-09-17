@@ -95,6 +95,31 @@ export const addExistingAdmin = async (
   });
 };
 
+export const removeOrgAdmin = async (
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+) => {
+  const membership = await tx.membership.findFirst({
+    where: { organizationId, userId, roleSlug: "org_admin" },
+    include: { user: { select: adminUserSelect } },
+  });
+  if (!membership) {
+    return { error: "That person is not an administrator for this entity." };
+  }
+  const remaining = await tx.membership.count({
+    where: { organizationId, roleSlug: "org_admin", userId: { not: userId } },
+  });
+  if (remaining === 0) {
+    return { error: "Keep at least one administrator for this entity." };
+  }
+  await tx.membership.update({
+    where: { id: membership.id },
+    data: { roleSlug: MEMBER_ROLE_SLUG },
+  });
+  return { removed: membership };
+};
+
 export const inviteDedicatedAdmin = async (
   tx: Prisma.TransactionClient,
   input: { organizationId: string; email: string; invitedById: string; addAdmin?: boolean },

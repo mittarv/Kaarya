@@ -18,11 +18,12 @@ const snapshot = (value: GoogleForm) =>
 const MASKED_SECRET = "••••••••••••••••";
 
 export default function AuthenticationSettingsPage() {
-  const { google, setGoogle, redirectUri, setNotice, setError, reloadGoogle } = usePlatform();
+  const { google, setGoogle, redirectUri, instanceRedirectUri, setNotice, setError, reloadGoogle } =
+    usePlatform();
   const [guideOpen, setGuideOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(google);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const canEdit = google.isEditable !== false;
 
   useEffect(() => {
@@ -59,12 +60,12 @@ export default function AuthenticationSettingsPage() {
     setEditing(false);
   };
 
-  const copyRedirectUri = async () => {
+  const copyRedirectUri = async (uri: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(redirectUri);
-      setCopied(true);
-      setNotice("Redirect URI copied.");
-      window.setTimeout(() => setCopied(false), 1600);
+      await navigator.clipboard.writeText(uri);
+      setCopied(label);
+      setNotice(`${label} copied.`);
+      window.setTimeout(() => setCopied(null), 1600);
     } catch {
       setError("Could not copy the redirect URI.");
     }
@@ -79,7 +80,7 @@ export default function AuthenticationSettingsPage() {
     <div className="auth-settings">
       <AdminPageHeader
         title="Google OAuth"
-        description="Configure Google OAuth for entity sign-in."
+        description="Configure Google OAuth for organization admin and entity sign-in. Add both redirect URIs to the same Google Cloud client."
         crumbs={[{ label: "Google OAuth" }]}
         actions={
           <>
@@ -108,17 +109,60 @@ export default function AuthenticationSettingsPage() {
             <div className="auth-oauth-fields">
               <label className="admin-field">
                 <span>
-                  Redirect URI
+                  Organization admin redirect URI
                   <span className="admin-info-tip">
                     <button
                       type="button"
                       className="admin-info-tip-btn"
-                      aria-label="Redirect URI help"
+                      aria-label="Organization admin redirect URI help"
                     >
                       <IconInfo width={14} height={14} />
                     </button>
                     <span className="admin-info-tip-bubble" role="tooltip">
-                      Add the redirect URI exactly as shown to your Google Cloud OAuth client.
+                      Used by /superadmin Google sign-in. Add it to the same Google Cloud OAuth
+                      client as the entity URI.
+                    </span>
+                  </span>
+                </span>
+                <div className="auth-field-control">
+                  <input
+                    id="instance-redirect-uri"
+                    readOnly
+                    value={instanceRedirectUri}
+                    className="auth-field-mono"
+                    aria-label="Organization admin redirect URI"
+                  />
+                  <button
+                    type="button"
+                    className="auth-field-icon-btn"
+                    aria-label={
+                      copied === "Organization admin redirect URI"
+                        ? "Redirect URI copied"
+                        : "Copy organization admin redirect URI"
+                    }
+                    onClick={() =>
+                      void copyRedirectUri(instanceRedirectUri, "Organization admin redirect URI")
+                    }
+                  >
+                    <IconCopy width={16} height={16} />
+                  </button>
+                </div>
+              </label>
+
+              <label className="admin-field">
+                <span>
+                  Entity redirect URI
+                  <span className="admin-info-tip">
+                    <button
+                      type="button"
+                      className="admin-info-tip-btn"
+                      aria-label="Entity redirect URI help"
+                    >
+                      <IconInfo width={14} height={14} />
+                    </button>
+                    <span className="admin-info-tip-bubble" role="tooltip">
+                      Used by entity Google sign-in. Add both URIs to the same Google Cloud OAuth
+                      client.
                     </span>
                   </span>
                 </span>
@@ -128,13 +172,17 @@ export default function AuthenticationSettingsPage() {
                     readOnly
                     value={redirectUri}
                     className="auth-field-mono"
-                    aria-label="Redirect URI"
+                    aria-label="Entity redirect URI"
                   />
                   <button
                     type="button"
                     className="auth-field-icon-btn"
-                    aria-label={copied ? "Redirect URI copied" : "Copy redirect URI"}
-                    onClick={() => void copyRedirectUri()}
+                    aria-label={
+                      copied === "Entity redirect URI"
+                        ? "Redirect URI copied"
+                        : "Copy entity redirect URI"
+                    }
+                    onClick={() => void copyRedirectUri(redirectUri, "Entity redirect URI")}
                   >
                     <IconCopy width={16} height={16} />
                   </button>
@@ -207,7 +255,7 @@ export default function AuthenticationSettingsPage() {
 
       {guideOpen ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuideOpen(false)}>
-          <GoogleGuide redirectUri={redirectUri} />
+          <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
     </div>

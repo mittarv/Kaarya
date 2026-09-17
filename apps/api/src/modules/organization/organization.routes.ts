@@ -14,6 +14,7 @@ import {
   assignExistingAdmin,
   inviteDedicatedAdmin,
   listOrgAdmins,
+  removeOrgAdmin,
   writeAdminTransferAudit,
 } from "../../lib/org-admin-transfer.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
@@ -25,7 +26,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
-import { sendMail } from "../notifications/mailer.js";
+import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { ensureDefaultCompany } from "./company.provision.js";
 import {
   holidayCalendarAttachmentInclude,
@@ -70,6 +71,7 @@ const updateAdminSchema = z.object({
   email: z.string().email().optional(),
   userId: z.string().min(1).optional(),
   addAdmin: z.boolean().optional(),
+  removeAdminUserId: z.string().min(1).optional(),
   applyToAllEntities: z.boolean().optional(),
   confirmReplaceAdmin: z.boolean().optional(),
   confirmEntityCount: z.number().int().positive().optional(),
@@ -157,6 +159,12 @@ organizationRouter.post(
         success: false,
         message: parsed.error.issues[0]?.message ?? "Invalid entity.",
       });
+      return;
+    }
+
+    const smtpError = await missingSmtpMessage();
+    if (smtpError) {
+      res.status(503).json({ success: false, message: smtpError });
       return;
     }
 
@@ -546,6 +554,37 @@ organizationRouter.patch(
       return;
     }
 
+    if (parsed.data.removeAdminUserId) {
+      const removed = await prisma.$transaction(async (tx) => {
+        const result = await removeOrgAdmin(tx, existing.id, parsed.data.removeAdminUserId!);
+        if ("error" in result) {
+          return result;
+        }
+        await writeAdminTransferAudit(tx, {
+          organizationId: existing.id,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user),
+          previousAdmins: [result.removed],
+          applyToAll: false,
+          affectedOrganizationIds: [existing.id],
+          description: "Removed an organization administrator",
+        });
+        return result;
+      });
+      if ("error" in removed) {
+        res.status(400).json({ success: false, message: removed.error });
+        return;
+      }
+      const name =
+        `${removed.removed.user.firstName} ${removed.removed.user.lastName}`.trim() ||
+        removed.removed.user.email;
+      res.json({
+        success: true,
+        message: `${name} is no longer an administrator of ${existing.name}.`,
+      });
+      return;
+    }
+
     const applyToAll = Boolean(parsed.data.applyToAllEntities);
     const targetIds = applyToAll
       ? (await prisma.organization.findMany({ select: { id: true } })).map((row) => row.id)
@@ -744,6 +783,11 @@ organizationRouter.patch(
     }
 
     if (parsed.data.addAdmin) {
+      const smtpError = await missingSmtpMessage();
+      if (smtpError) {
+        res.status(503).json({ success: false, message: smtpError });
+        return;
+      }
       const token = await prisma.$transaction(async (tx) => {
         const inviteToken = await inviteDedicatedAdmin(tx, {
           organizationId: existing.id,
@@ -788,6 +832,12 @@ organizationRouter.patch(
     });
     if (confirmError) {
       res.status(400).json({ success: false, message: confirmError });
+      return;
+    }
+
+    const smtpError = await missingSmtpMessage();
+    if (smtpError) {
+      res.status(503).json({ success: false, message: smtpError });
       return;
     }
 

@@ -48,9 +48,12 @@ const panelCountLabel = (count: number, all = false) => {
   return `${count} of ${panelChoices.length} panels`;
 };
 
+const firstMemberId = (list: StaffRow[]) => list.find((row) => !row.isOwner)?.id ?? null;
+
 export default function UamPage() {
   const { setNotice, setError } = usePlatform();
   const current = readUser();
+  const canManage = Boolean(current?.isInstanceOwner);
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -64,6 +67,8 @@ export default function UamPage() {
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const members = useMemo(() => rows.filter((row) => !row.isOwner), [rows]);
+
   const reload = useCallback(async () => {
     const body = await api<{ success: true; data: StaffRow[] }>("/api/platform/staff");
     setRows(body.data);
@@ -73,7 +78,12 @@ export default function UamPage() {
   useEffect(() => {
     void reload()
       .then((data) => {
-        setSelectedId((currentId) => currentId ?? data[0]?.id ?? null);
+        setSelectedId((currentId) => {
+          if (currentId && data.some((row) => row.id === currentId && !row.isOwner)) {
+            return currentId;
+          }
+          return firstMemberId(data);
+        });
       })
       .catch((error: unknown) => {
         setError(error instanceof Error ? error.message : "Could not load UAM.");
@@ -81,17 +91,17 @@ export default function UamPage() {
       .finally(() => setLoading(false));
   }, [reload, setError]);
 
-  const selected = rows.find((row) => row.id === selectedId) ?? null;
+  const selected = members.find((row) => row.id === selectedId) ?? null;
   const needle = search.trim().toLowerCase();
   const visible = useMemo(
     () =>
-      rows.filter((row) => {
+      members.filter((row) => {
         if (!needle) return true;
         return [displayName(row), row.user.email].some((value) =>
           value.toLowerCase().includes(needle),
         );
       }),
-    [needle, rows],
+    [needle, members],
   );
 
   useEffect(() => {
@@ -128,7 +138,7 @@ export default function UamPage() {
     setPanels(["overview"]);
     setNotice("Member added. They can sign in at /superadmin with Google.");
     const data = await reload();
-    const created = data.find((row) => row.user.email === addedEmail);
+    const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
     if (created) setSelectedId(created.id);
   }, setError);
 
@@ -158,7 +168,7 @@ export default function UamPage() {
       const removedId = confirmRemove.id;
       setConfirmRemove(null);
       const data = await reload();
-      setSelectedId((currentId) => (currentId === removedId ? (data[0]?.id ?? null) : currentId));
+      setSelectedId((currentId) => (currentId === removedId ? firstMemberId(data) : currentId));
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not remove that member.");
     }
@@ -171,10 +181,12 @@ export default function UamPage() {
         description="Add organization admins and choose which panels they can see."
         crumbs={[{ label: "UAM" }]}
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>
-            <IconUserPlus width={15} height={15} />
-            Add member
-          </Button>
+          canManage ? (
+            <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>
+              <IconUserPlus width={15} height={15} />
+              Add member
+            </Button>
+          ) : null
         }
       />
 
@@ -183,7 +195,9 @@ export default function UamPage() {
           <aside className="uam-pane">
             <div className="uam-pane-tools">
               <p className="uam-pane-count">
-                {loading ? "Members" : `${rows.length} ${rows.length === 1 ? "member" : "members"}`}
+                {loading
+                  ? "Members"
+                  : `${members.length} ${members.length === 1 ? "member" : "members"}`}
               </p>
               <label className="uam-search">
                 <IconSearch width={16} height={16} />
@@ -201,41 +215,33 @@ export default function UamPage() {
               {!loading && visible.length === 0 ? (
                 <p className="uam-empty">{needle ? "No matching members." : "No members yet."}</p>
               ) : null}
-              {visible.map((row) => {
-                const isYou = row.user.id === current?.id;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected?.id === row.id}
-                    className={`uam-member${selected?.id === row.id ? " is-active" : ""}`}
-                    onClick={() => selectMember(row)}
-                  >
-                    <span className="uam-avatar" aria-hidden="true">
-                      {initials(displayName(row))}
+              {visible.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected?.id === row.id}
+                  className={`uam-member${selected?.id === row.id ? " is-active" : ""}`}
+                  onClick={() => selectMember(row)}
+                >
+                  <span className="uam-avatar" aria-hidden="true">
+                    {initials(displayName(row))}
+                  </span>
+                  <span className="uam-member-copy">
+                    <strong>
+                      <span>{displayName(row)}</span>
+                    </strong>
+                    <small>{row.user.email}</small>
+                  </span>
+                  <span className="uam-member-meta">
+                    <span className="uam-member-panels">
+                      {row.user.instancePanels.length === 1
+                        ? "1 panel"
+                        : `${row.user.instancePanels.length} panels`}
                     </span>
-                    <span className="uam-member-copy">
-                      <strong>
-                        <span>{displayName(row)}</span>
-                        {isYou ? <em>You</em> : null}
-                      </strong>
-                      <small>{row.user.email}</small>
-                    </span>
-                    <span className="uam-member-meta">
-                      {row.isOwner ? (
-                        <span className="admin-badge is-success">Superadmin</span>
-                      ) : (
-                        <span className="uam-member-panels">
-                          {row.user.instancePanels.length === 1
-                            ? "1 panel"
-                            : `${row.user.instancePanels.length} panels`}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
+                  </span>
+                </button>
+              ))}
             </div>
           </aside>
 
@@ -254,9 +260,6 @@ export default function UamPage() {
                       ) : (
                         <span className="admin-badge is-neutral">Member</span>
                       )}
-                      {selected.user.id === current?.id ? (
-                        <span className="admin-badge is-neutral">You</span>
-                      ) : null}
                     </div>
                     <p className="uam-detail-email">{selected.user.email}</p>
                     <p className="uam-detail-lede">
@@ -279,11 +282,11 @@ export default function UamPage() {
                   <PanelPicker
                     value={selected.isOwner ? panelChoices.map((item) => item.id) : editPanels}
                     onChange={setEditPanels}
-                    disabled={selected.isOwner}
+                    disabled={selected.isOwner || !canManage}
                   />
                 </div>
 
-                {selected.isOwner ? null : (
+                {selected.isOwner || !canManage ? null : (
                   <div className="uam-detail-foot">
                     {selected.user.id === current?.id ? null : (
                       <Button
@@ -321,8 +324,12 @@ export default function UamPage() {
               </>
             ) : (
               <div className="uam-detail-empty">
-                <h2>Select a member</h2>
-                <p>Pick someone on the left to review or change the panels they can open.</p>
+                <h2>{members.length ? "Select a member" : "No members yet"}</h2>
+                <p>
+                  {members.length
+                    ? "Pick someone on the left to review or change the panels they can open."
+                    : "The Superadmin already has every panel, so that account is not listed. Add a member to grant limited access."}
+                </p>
               </div>
             )}
           </section>

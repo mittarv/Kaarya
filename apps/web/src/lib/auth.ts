@@ -49,12 +49,6 @@ export const logout = () => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
-export const registerRequest = (email: string, organizationName: string) =>
-  api<AuthResponse>("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ email, organizationName }),
-  });
-
 export type AuthMethods = {
   role: "instance" | "member";
   otp: boolean;

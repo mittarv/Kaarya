@@ -5,6 +5,7 @@ import { INSTANCE_PANELS, parseInstancePanels } from "../../lib/instance-panels.
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
+  requireInstanceOwner,
   requireInstancePanel,
   requireSuperadmin,
   type AuthedRequest,
@@ -14,6 +15,7 @@ import { serializeUser } from "../identity/serialize-user.js";
 
 const staffRouter = Router();
 const uamGuards = [requireAuth, requireSuperadmin, requireInstancePanel("uam")] as const;
+const uamWriteGuards = [requireAuth, requireSuperadmin, requireInstanceOwner] as const;
 
 const serializeStaff = (row: {
   id: string;
@@ -70,7 +72,7 @@ staffRouter.get("/", ...uamGuards, async (_req, res) => {
   res.json({ success: true, data: rows.map(serializeStaff) });
 });
 
-staffRouter.post("/", ...uamGuards, async (req: AuthedRequest, res) => {
+staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       email: z.string().email(),
@@ -156,7 +158,7 @@ staffRouter.post("/", ...uamGuards, async (req: AuthedRequest, res) => {
   }
 });
 
-staffRouter.patch("/:id", ...uamGuards, async (req, res) => {
+staffRouter.patch("/:id", ...uamWriteGuards, async (req, res) => {
   const panels = parseInstancePanels(req.body?.panels);
   if (!panels) {
     res.status(400).json({ success: false, message: "Choose at least one valid panel." });
@@ -192,7 +194,7 @@ staffRouter.patch("/:id", ...uamGuards, async (req, res) => {
   res.json({ success: true, message: "Panel access updated.", data: serializeStaff(updated) });
 });
 
-staffRouter.delete("/:id", ...uamGuards, async (req: AuthedRequest, res) => {
+staffRouter.delete("/:id", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   const staff = await prisma.instanceStaff.findUnique({ where: { id: String(req.params.id) } });
   if (!staff) {
     res.status(404).json({ success: false, message: "Member not found." });

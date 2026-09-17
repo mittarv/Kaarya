@@ -18,8 +18,6 @@ One public URL for the whole instance (Plane-style paths):
 | `/superadmin`       | Instance superadmin (`apps/superadmin`) | First-run Google signup, then platform settings |
 | `/{orgSlug}`        | Organization app (`apps/web`)           | Org **admin** (CEO), HR, and employees          |
 | `/`                 | Organization app                        | Sign in to a workspace                          |
-| `/signup`           | Organization app                        | Create a new organization admin account         |
-| `/landingpage`      | Organization app                        | Public product landing                          |
 | `/god`, `/god-mode` | Redirects to `/superadmin`              | Legacy instance admin paths                     |
 | `/api`, `/uploads`  | API (`apps/api`)                        | Shared HTTP API (same origin)                   |
 

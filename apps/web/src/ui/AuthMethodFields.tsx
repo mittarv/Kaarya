@@ -10,6 +10,7 @@ type Props = {
   value: AuthMethodValue;
   onChange: (next: AuthMethodValue) => void;
   googleConfigured?: boolean;
+  instanceGoogleConfigured?: boolean;
   redirectUri: string;
   onOpenGoogleGuide: () => void;
   secretHint?: string;
@@ -19,20 +20,17 @@ export default function AuthMethodFields({
   value,
   onChange,
   googleConfigured,
+  instanceGoogleConfigured,
   redirectUri,
   onOpenGoogleGuide,
   secretHint = "Required if Google is on",
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
-  void googleConfigured;
-  void redirectUri;
-  void onOpenGoogleGuide;
-  void secretHint;
-  void set;
+  const useInstanceGoogle = Boolean(instanceGoogleConfigured);
+  const googleDisabled = !useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured;
 
   return (
     <fieldset className="mod-fieldset">
-      {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
         Email one-time code sign-in is required. Entity administrators and employees receive a code
@@ -47,20 +45,54 @@ export default function AuthMethodFields({
           </small>
         </span>
       </label>
-      <label className="check is-disabled">
-        <input type="checkbox" checked={false} disabled />
+      <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
+        <input
+          type="checkbox"
+          checked={value.googleLoginEnabled}
+          disabled={googleDisabled}
+          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
+        />
         <span>
           <strong>Google sign-in</strong>
-          <small>Requires a Google OAuth Client ID and Secret.</small>
+          <small>
+            {useInstanceGoogle
+              ? "Uses organization Google OAuth. Optional for this entity."
+              : googleDisabled
+                ? "Requires Google OAuth credentials."
+                : "Requires a Google OAuth Client ID and Secret."}
+          </small>
         </span>
       </label>
-      {/*
-      {value.googleLoginEnabled ? (
+      {value.googleLoginEnabled && !useInstanceGoogle ? (
         <div className="auth-google-fields">
-          ...
+          <p className="hint">
+            Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
+          </p>
+          <button type="button" className="text-btn" onClick={onOpenGoogleGuide}>
+            How to create Google credentials
+          </button>
+          <label>
+            Google Client ID
+            <input
+              value={value.googleClientId}
+              onChange={(event) => set({ googleClientId: event.target.value })}
+              required
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            Google Client Secret <em>{googleConfigured ? "(leave blank to keep current)" : ""}</em>
+            <input
+              type="password"
+              value={value.googleClientSecret}
+              onChange={(event) => set({ googleClientSecret: event.target.value })}
+              required={!googleConfigured}
+              autoComplete="new-password"
+              placeholder={googleConfigured ? "Unchanged" : secretHint}
+            />
+          </label>
         </div>
       ) : null}
-      */}
     </fieldset>
   );
 }

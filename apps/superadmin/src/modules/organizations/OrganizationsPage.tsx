@@ -15,14 +15,16 @@ import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
 import { orgPath } from "../../lib/paths";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function OrganizationsPage() {
   const {
     orgs,
     modules,
     redirectUri,
+    instanceRedirectUri,
     instanceGoogleConfigured,
+    smtp,
     loading,
     reloadOrgs,
     setNotice,
@@ -33,6 +35,16 @@ export default function OrganizationsPage() {
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const smtpReady = Boolean(smtp.passwordSet);
+  const smtpBlock =
+    "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+
+  useEffect(() => {
+    setEditing((current) => {
+      if (!current) return current;
+      return orgs.find((row) => row.id === current.id) ?? current;
+    });
+  }, [orgs]);
 
   const onStopOrg = async () => {
     if (!confirmStop) return;
@@ -96,9 +108,14 @@ export default function OrganizationsPage() {
     <>
       <AdminPageHeader
         title="Entities"
-        description="View and manage every entity on this organization. Each entity is a separate workspace with its own people, settings, and administrator."
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={() => setOnboardOpen(true)}>
+          <Button
+            type="button"
+            className="admin-btn-primary"
+            disabled={!smtpReady}
+            title={!smtpReady ? smtpBlock : undefined}
+            onClick={() => setOnboardOpen(true)}
+          >
             {/* Onboard organization */}
             Onboard entity
           </Button>
@@ -107,14 +124,12 @@ export default function OrganizationsPage() {
       />
 
       <div className="admin-page-body">
-        <div className="admin-section-intro">
-          {/* <h2>All organizations · {orgs.length}</h2> */}
-          <h2>All entities · {orgs.length}</h2>
-          <p>
-            Open an entity to review details, change the administrator, pause access, or delete it.
+        {!smtpReady ? (
+          <p className="admin-inline-note">
+            Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes
+            need mail.
           </p>
-        </div>
-
+        ) : null}
         {loading ? <p className="admin-loading">Loading entities…</p> : null}
 
         {!loading && orgs.length === 0 ? (
@@ -125,6 +140,8 @@ export default function OrganizationsPage() {
             <Button
               type="button"
               className="admin-btn-primary"
+              disabled={!smtpReady}
+              title={!smtpReady ? smtpBlock : undefined}
               onClick={() => setOnboardOpen(true)}
             >
               {/* Onboard organization */}
@@ -240,6 +257,7 @@ export default function OrganizationsPage() {
         <OnboardOrgModal
           modules={modules}
           redirectUri={redirectUri}
+          instanceRedirectUri={instanceRedirectUri}
           instanceGoogleConfigured={instanceGoogleConfigured}
           existingAdmins={uniqueEntityAdmins(orgs)}
           onClose={() => setOnboardOpen(false)}

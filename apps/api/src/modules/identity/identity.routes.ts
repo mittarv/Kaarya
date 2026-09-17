@@ -12,13 +12,11 @@ import {
   readGoogleState,
   signGoogleState,
 } from "../../lib/crypto.js";
-import { SIGNUP_MESSAGES } from "./register.validation.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { completeInstanceGoogle, instanceGoogleStartUrl } from "./instance-google.js";
-import { registerAdmin } from "./register.js";
 import {
   LOGIN_OTP_MAX_ATTEMPTS,
   LOGIN_OTP_RESEND_MS,
@@ -38,12 +36,6 @@ import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
 
 const identityRouter = Router();
-
-const registerLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: SIGNUP_MESSAGES.rateLimited,
-});
 
 const otpRequestLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -218,22 +210,13 @@ const completeEntitySession = async (userId: string) => {
   return { status: 200 as const, data: signInPayload(user) };
 };
 
-identityRouter.post("/register", registerLimiter, async (req, res, next) => {
-  try {
-    const result = await registerAdmin(req.body);
-    if ("status" in result) {
-      res.status(result.status).json({
-        success: false,
-        code: result.code,
-        message: result.message,
-        field: result.field,
-      });
-      return;
-    }
-    res.status(201).json({ success: true, data: result });
-  } catch (error) {
-    next(error);
-  }
+identityRouter.post("/register", (_req, res) => {
+  res.status(410).json({
+    success: false,
+    code: "signup_closed",
+    message:
+      "Self-serve signup is closed. Ask the organization superadmin to onboard the entity and send an invite.",
+  });
 });
 
 identityRouter.get("/google/redirect-uri", (_req, res) => {
@@ -468,14 +451,20 @@ identityRouter.post("/otp/verify", otpVerifyLimiter, async (req, res) => {
 
     const attempts = otp.attemptCount + 1;
     const match = loginOtpMatches(email, code, otp.codeHash);
-    await tx.loginOtp.update({
-      where: { id: otp.id },
+    const consume = match || attempts >= LOGIN_OTP_MAX_ATTEMPTS;
+    const updated = await tx.loginOtp.updateMany({
+      where: {
+        id: otp.id,
+        consumedAt: null,
+        expiresAt: { gt: now },
+        attemptCount: otp.attemptCount,
+      },
       data: {
         attemptCount: attempts,
-        consumedAt: match || attempts >= LOGIN_OTP_MAX_ATTEMPTS ? now : null,
+        consumedAt: consume ? now : null,
       },
     });
-    return match;
+    return match && updated.count === 1;
   });
 
   if (!verified) {

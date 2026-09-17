@@ -15,8 +15,9 @@ import { prisma } from "../../lib/prisma.js";
 const setupRouter = Router();
 
 const googleBootstrapSchema = z.object({
-  clientId: z.string().min(1),
-  clientSecret: z.string().min(1),
+  ownerEmail: z.string().email(),
+  clientId: z.string().optional(),
+  clientSecret: z.string().optional(),
 });
 
 setupRouter.get("/status", async (_req, res) => {
@@ -35,6 +36,7 @@ setupRouter.get("/status", async (_req, res) => {
       googleClientId: google?.clientId ?? "",
       googleSource: google?.source ?? null,
       googleEditable: !fromEnvironment,
+      ownerEmail: state?.ownerEmail ?? "",
       instanceRedirectUri: instanceGoogleRedirectUri(),
       organizationRedirectUri: organizationGoogleRedirectUri(),
     },
@@ -50,42 +52,68 @@ setupRouter.post("/google", async (req, res) => {
     });
     return;
   }
-  if (isInstanceGoogleFromEnvironment()) {
-    res.status(409).json({
-      success: false,
-      message: "Google sign-in is configured from environment and cannot be edited here.",
-    });
-    return;
-  }
   const parsed = googleBootstrapSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Google Client ID and Secret are required.",
+      message:
+        parsed.error.issues[0]?.message ??
+        "Google Client ID, Secret, and owner email are required.",
     });
     return;
   }
 
-  const saved = await prisma.googleOAuthSettings.upsert({
+  const ownerEmail = parsed.data.ownerEmail.toLowerCase().trim();
+  const fromEnvironment = isInstanceGoogleFromEnvironment();
+  if (!fromEnvironment) {
+    const clientId = parsed.data.clientId?.trim() ?? "";
+    const clientSecret = parsed.data.clientSecret?.trim() ?? "";
+    const google = await getGoogleOAuthConfig();
+    if (!google && (!clientId || !clientSecret)) {
+      res.status(400).json({
+        success: false,
+        message: "Google Client ID and Secret are required.",
+      });
+      return;
+    }
+    if (clientId && clientSecret) {
+      await prisma.googleOAuthSettings.upsert({
+        where: { id: 1 },
+        update: {
+          clientId,
+          clientSecret: encryptSecret(clientSecret),
+        },
+        create: {
+          id: 1,
+          clientId,
+          clientSecret: encryptSecret(clientSecret),
+        },
+      });
+    } else if (clientId && google) {
+      await prisma.googleOAuthSettings.update({
+        where: { id: 1 },
+        data: { clientId },
+      });
+    }
+  }
+
+  await prisma.setupState.upsert({
     where: { id: 1 },
-    update: {
-      clientId: parsed.data.clientId.trim(),
-      clientSecret: encryptSecret(parsed.data.clientSecret.trim()),
-    },
-    create: {
-      id: 1,
-      clientId: parsed.data.clientId.trim(),
-      clientSecret: encryptSecret(parsed.data.clientSecret.trim()),
-    },
+    update: { ownerEmail },
+    create: { id: 1, completed: false, ownerEmail },
   });
 
+  const saved = await getGoogleOAuthConfig();
   res.json({
     success: true,
-    message: "Google sign-in is ready. Continue with Google to create the organization superadmin.",
+    message:
+      "Google sign-in is ready. Continue with the named Google account to create the organization superadmin.",
     data: {
-      configured: true,
-      googleClientId: saved.clientId,
+      configured: Boolean(saved),
+      googleClientId: saved?.clientId ?? "",
+      ownerEmail,
       instanceRedirectUri: instanceGoogleRedirectUri(),
+      organizationRedirectUri: organizationGoogleRedirectUri(),
     },
   });
 });

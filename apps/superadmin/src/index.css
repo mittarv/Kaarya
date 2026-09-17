@@ -4106,6 +4106,13 @@ body.is-instance-admin {
   gap: 0.25rem;
 }
 
+.org-edit-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .org-edit-admin-summary {
   margin: 0;
   font-size: 0.8125rem;
