@@ -169,10 +169,15 @@ router.patch(
           updatedByUserId: req.user!.id,
         },
       });
+      const statusChanged = row.status !== existing.status;
       await syncReplicasForInstanceDepartment(
         tx,
         row.id,
-        { name: row.name, nameKey: row.nameKey, status: row.status },
+        {
+          name: row.name,
+          nameKey: row.nameKey,
+          ...(statusChanged ? { status: row.status } : {}),
+        },
         req.user!.id,
       );
       return row;

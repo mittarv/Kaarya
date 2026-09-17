@@ -309,13 +309,14 @@ export default function OrgJobRolesPage({
 
       {options && options.departments.length === 0 && (
         <div className="structure-empty">
-          <h3>Add departments first</h3>
+          <h3>No departments yet</h3>
           <p>
-            Job titles belong to a department. Create at least one department first, then add titles
-            here.
+            Job titles belong to a department. Your platform administrator has not added departments
+            yet — ask them to create departments in platform settings, then return here to add
+            titles.
           </p>
           {onConfigureDepartments ? (
-            <Button onClick={onConfigureDepartments}>Go to departments</Button>
+            <Button onClick={onConfigureDepartments}>View departments</Button>
           ) : null}
         </div>
       )}

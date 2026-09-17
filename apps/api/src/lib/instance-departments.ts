@@ -41,7 +41,7 @@ export const provisionInstanceDepartmentsForOrganization = async (
 export const syncReplicasForInstanceDepartment = async (
   tx: Prisma.TransactionClient,
   instanceDepartmentId: string,
-  data: { name: string; nameKey: string; status: string },
+  data: { name: string; nameKey: string; status?: string },
   actorUserId?: string | null,
 ) => {
   await tx.department.updateMany({
@@ -49,7 +49,7 @@ export const syncReplicasForInstanceDepartment = async (
     data: {
       name: data.name,
       nameKey: data.nameKey,
-      status: data.status,
+      ...(data.status !== undefined ? { status: data.status } : {}),
       updatedByUserId: actorUserId ?? null,
     },
   });

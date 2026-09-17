@@ -85,6 +85,7 @@ export default function EditOrganizationModal({
     email: admin?.email ?? "",
   });
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
+  const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
     id: string;
     email: string;
@@ -101,6 +102,7 @@ export default function EditOrganizationModal({
     setEditingDetails(false);
     setEditingAdmin(false);
     setConfirmReplaceAdmin(false);
+    setAdminAssignment("replace");
     setAdminPick(adminPickFromOrg());
     setAdminForm({
       firstName: org.memberships?.[0]?.user?.firstName ?? "",
@@ -117,6 +119,22 @@ export default function EditOrganizationModal({
     Boolean(adminPick.userId) &&
     currentAdminIds.has(adminPick.userId);
   const replacingAdmin =
+    editingAdmin &&
+    Boolean(admin) &&
+    adminAssignment === "replace" &&
+    (adminPick.mode === "invite" ||
+      (adminPick.mode === "existing" &&
+        Boolean(adminPick.userId) &&
+        !currentAdminIds.has(adminPick.userId)));
+  const addingAdmin =
+    editingAdmin &&
+    Boolean(admin) &&
+    adminAssignment === "add" &&
+    (adminPick.mode === "invite" ||
+      (adminPick.mode === "existing" &&
+        Boolean(adminPick.userId) &&
+        !currentAdminIds.has(adminPick.userId)));
+  const choosingOtherAdmin =
     editingAdmin &&
     Boolean(admin) &&
     (adminPick.mode === "invite" ||
@@ -147,6 +165,7 @@ export default function EditOrganizationModal({
   const resetAdminForm = () => {
     setEditingAdmin(false);
     setConfirmReplaceAdmin(false);
+    setAdminAssignment("replace");
     setAdminPick(adminPickFromOrg());
     setAdminForm({
       firstName: org.memberships?.[0]?.user?.firstName ?? "",
@@ -264,6 +283,9 @@ export default function EditOrganizationModal({
         const payload: Record<string, unknown> = {};
         if (replacingAdmin) {
           payload.confirmReplaceAdmin = true;
+        }
+        if (addingAdmin) {
+          payload.addAdmin = true;
         }
         if (adminPick.mode === "existing") {
           if (!adminPick.userId) {
@@ -461,14 +483,45 @@ export default function EditOrganizationModal({
                   onChange={(next) => {
                     setAdminPick(next);
                     setConfirmReplaceAdmin(false);
+                    setAdminAssignment("replace");
                     syncAdminFormFromPick(next);
                   }}
                   hint={
                     admin
-                      ? "Search for an administrator who already manages another entity, or enter a work email to invite someone new. Selecting a different person replaces the current administrator."
+                      ? "Search for someone who already manages another entity, or enter a work email to invite. You can replace the current administrator or add another one."
                       : null
                   }
                 />
+
+                {choosingOtherAdmin ? (
+                  <fieldset className="admin-choice-group">
+                    <legend className="sr-only">Administrator assignment</legend>
+                    <label className="admin-check">
+                      <input
+                        type="radio"
+                        name="admin-assignment"
+                        checked={adminAssignment === "replace"}
+                        onChange={() => {
+                          setAdminAssignment("replace");
+                          setConfirmReplaceAdmin(false);
+                        }}
+                      />
+                      <span>Replace the current administrator</span>
+                    </label>
+                    <label className="admin-check">
+                      <input
+                        type="radio"
+                        name="admin-assignment"
+                        checked={adminAssignment === "add"}
+                        onChange={() => {
+                          setAdminAssignment("add");
+                          setConfirmReplaceAdmin(false);
+                        }}
+                      />
+                      <span>Add as another administrator (keep the current one)</span>
+                    </label>
+                  </fieldset>
+                ) : null}
 
                 {editingCurrentAdmin ? (
                   <>
@@ -529,6 +582,13 @@ export default function EditOrganizationModal({
                       </span>
                     </label>
                   </div>
+                ) : null}
+
+                {addingAdmin ? (
+                  <p className="org-edit-note">
+                    The current administrator keeps organization-admin access. The selected person
+                    is added as an additional administrator for this entity only.
+                  </p>
                 ) : null}
               </div>
             )}
