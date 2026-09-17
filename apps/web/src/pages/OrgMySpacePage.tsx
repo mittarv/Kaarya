@@ -19,10 +19,12 @@ import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { MeAccess, OrgSetupProgress, Workspace } from "../lib/types";
+import type { MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
+import Button from "../ui/Button";
+import Select from "../ui/Select";
 
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
@@ -54,17 +56,30 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   my_profile: UserRound,
 };
 
-export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
+export default function OrgMySpacePage({
+  workspace,
+  onEmploymentChange,
+}: {
+  workspace: Workspace;
+  onEmploymentChange?: () => void;
+}) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
+  const isEmployed = workspace.isEmployed !== false;
+  const operatorOnly = isOrgAdmin && !isEmployed;
   // Setup alerts belong on Admin Overview only — never on employee My Space.
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [adminNoteOpen, setAdminNoteOpen] = useState(true);
+  const [options, setOptions] = useState<PeopleOptions | null>(null);
+  const [departmentId, setDepartmentId] = useState("");
+  const [designationId, setDesignationId] = useState("");
+  const [onboarding, setOnboarding] = useState(false);
+  const [onboardError, setOnboardError] = useState<string | null>(null);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -91,6 +106,26 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
     return () => window.removeEventListener(ORG_DATA_EVENT, refresh);
   }, [loadSetup]);
 
+  useEffect(() => {
+    if (!operatorOnly) return;
+    let cancelled = false;
+    void api<{ success: true; data: PeopleOptions }>("/api/org/employees/options")
+      .then((body) => {
+        if (cancelled) return;
+        setOptions(body.data);
+        const firstDept = body.data.departments[0]?.id || "";
+        setDepartmentId(firstDept);
+        const firstRole = body.data.designations.find((row) => row.departmentId === firstDept);
+        setDesignationId(firstRole?.id || "");
+      })
+      .catch(() => {
+        if (!cancelled) setOptions(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [operatorOnly]);
+
   const shortcuts =
     access?.navigation.flatMap((item) =>
       item.id === "my_space"
@@ -104,6 +139,33 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   );
   const setupPending = seesSetup && !setupLoaded;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
+  const rolesForDepartment = (options?.designations || []).filter(
+    (row) => !departmentId || row.departmentId === departmentId,
+  );
+
+  const onboardAsEmployee = async () => {
+    if (!designationId) {
+      setOnboardError("Select a job title to join the employee roster.");
+      return;
+    }
+    setOnboarding(true);
+    setOnboardError(null);
+    try {
+      await api("/api/org/me/employment", {
+        method: "POST",
+        body: JSON.stringify({
+          departmentId: departmentId || null,
+          designationId,
+        }),
+      });
+      onEmploymentChange?.();
+      window.dispatchEvent(new Event(ORG_DATA_EVENT));
+    } catch (err) {
+      setOnboardError(err instanceof Error ? err.message : "Could not complete onboarding.");
+    } finally {
+      setOnboarding(false);
+    }
+  };
 
   if (setupPending) {
     return <LoadingMark label="Loading Mitt Arv…" fullPage showText />;
@@ -113,11 +175,23 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
     <div className="myspace">
       <header className="myspace-head">
         <div>
-          <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
+          <h1>
+            {setupInProgress
+              ? "Getting started"
+              : operatorOnly
+                ? "Organization admin"
+                : "Welcome back"}
+          </h1>
+          {operatorOnly ? (
+            <p className="hint">
+              You can run this entity with full admin access. You are not on the employee roster
+              until you onboard as an employee.
+            </p>
+          ) : null}
         </div>
       </header>
 
-      {isOrgAdmin && adminNoteOpen ? (
+      {isOrgAdmin && isEmployed && adminNoteOpen ? (
         <p className="myspace-admin-note">
           <Info size={18} strokeWidth={2.2} aria-hidden />
           <span>
@@ -138,7 +212,62 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </p>
       ) : null}
 
-      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
+      {operatorOnly ? (
+        <section className="myspace-onboard" aria-label="Employee onboarding">
+          <Callout title="Onboard as an employee" tone="info" dismissible={false}>
+            Keep your admin access, and join the people directory so personal HR features (profile,
+            resignation, and self-service) become available.
+          </Callout>
+          {options && (options.departments.length || options.designations.length) ? (
+            <div className="myspace-onboard-form">
+              <label>
+                <span>Department</span>
+                <Select
+                  value={departmentId}
+                  onChange={(value) => {
+                    setDepartmentId(value);
+                    const nextRole = (options.designations || []).find(
+                      (row) => row.departmentId === value,
+                    );
+                    setDesignationId(nextRole?.id || "");
+                  }}
+                  options={[
+                    { value: "", label: "Select department" },
+                    ...options.departments.map((row) => ({ value: row.id, label: row.name })),
+                  ]}
+                />
+              </label>
+              <label>
+                <span>Job title</span>
+                <Select
+                  value={designationId}
+                  onChange={setDesignationId}
+                  options={[
+                    { value: "", label: "Select job title" },
+                    ...rolesForDepartment.map((row) => ({ value: row.id, label: row.name })),
+                  ]}
+                />
+              </label>
+              {onboardError ? <p className="field-error">{onboardError}</p> : null}
+              <Button type="button" onClick={() => void onboardAsEmployee()} disabled={onboarding}>
+                {onboarding ? "Onboarding…" : "Onboard as employee"}
+              </Button>
+            </div>
+          ) : (
+            <p className="hint">
+              Add a department and job title under{" "}
+              <Link className="text-btn" to={rewriteNavRoute(slug, "/app/structure")}>
+                Structure
+              </Link>{" "}
+              first, then return here to join the roster.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      {!operatorOnly &&
+      workspace.personalProfileComplete === false &&
+      workspace.missingProfileFields?.length ? (
         <Callout
           title="Complete your profile"
           action={{
@@ -195,7 +324,11 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <section className="myspace-access">
           <div className="myspace-access-head">
             <h2>Quick access</h2>
-            <p>Shortcuts from your system access role — not job titles.</p>
+            <p>
+              {operatorOnly
+                ? "Admin and operations shortcuts. Personal employee tools appear after you onboard."
+                : "Shortcuts from your system access role — not job titles."}
+            </p>
           </div>
           {shortcuts.length ? (
             <ul className="myspace-grid">

@@ -4,7 +4,11 @@ import {
   noOpenExitCaseFilter,
   openExitCaseFilter,
 } from "./employee-offboard.js";
+import { nonEmployeeOperatorExclusion } from "./membership-employment.js";
 import type { Prisma } from "./prisma.js";
+
+/** Exclude operator-only org admins from employee roster queries. */
+export const orgAdminExclusion = nonEmployeeOperatorExclusion;
 
 /** Allowed `sortBy` query values for `GET /api/org/employees`. */
 export const DIRECTORY_SORT_FIELDS = ["name", "employeeNumber", "department", "joinedOn"] as const;

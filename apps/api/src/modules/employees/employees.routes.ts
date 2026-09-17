@@ -19,6 +19,7 @@ import {
   directoryOrderBy,
   directoryPageBounds,
   isDirectorySortField,
+  orgAdminExclusion,
   parseDirectoryRoster,
   rosterMembershipFilter,
 } from "../../lib/people-directory-query.js";
@@ -314,11 +315,11 @@ employeesRouter.get(
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
     const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
-    const orgAdminExclusion: Prisma.MembershipWhereInput = {};
+    const operatorExclusion = orgAdminExclusion();
 
     const where: Prisma.MembershipWhereInput = scopeFilter
-      ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
-      : { organizationId: req.organizationId!, ...orgAdminExclusion };
+      ? { organizationId: req.organizationId!, ...scopeFilter, ...operatorExclusion }
+      : { organizationId: req.organizationId!, ...operatorExclusion };
     if (departmentId) where.departmentId = departmentId;
     if (designationId) where.designationId = designationId;
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
@@ -337,8 +338,8 @@ employeesRouter.get(
     }
 
     const countBase: Prisma.MembershipWhereInput = scopeFilter
-      ? { organizationId: req.organizationId!, ...scopeFilter, ...orgAdminExclusion }
-      : { organizationId: req.organizationId!, ...orgAdminExclusion };
+      ? { organizationId: req.organizationId!, ...scopeFilter, ...operatorExclusion }
+      : { organizationId: req.organizationId!, ...operatorExclusion };
 
     const orderBy = directoryOrderBy(sortBy, sortOrder);
     const canSeePending =
@@ -453,6 +454,7 @@ employeesRouter.get(
             avatarUrl: membership.user.avatarUrl,
             roleSlug: membership.roleSlug,
             roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+            isEmployed: membership.isEmployed,
             employeeNumber: membership.employeeNumber,
             department: membership.department?.name ?? null,
             departmentId: membership.departmentId,
@@ -1320,14 +1322,6 @@ employeesRouter.patch(
       nextRole = resolved;
     }
 
-    let employeeNumber =
-      parsed.data.employeeNumber === undefined
-        ? membership.employeeNumber
-        : parsed.data.employeeNumber;
-    if (!employeeNumber) {
-      employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
-    }
-
     const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
@@ -1340,6 +1334,22 @@ employeesRouter.patch(
         message: "Select a job role so access can be applied.",
       });
       return;
+    }
+
+    let employeeNumber =
+      parsed.data.employeeNumber === undefined
+        ? membership.employeeNumber
+        : parsed.data.employeeNumber;
+    const nextIsEmployed =
+      nextRole !== "org_admin" ||
+      membership.isEmployed ||
+      Boolean(structure.designationId);
+    if (nextIsEmployed) {
+      if (!employeeNumber) {
+        employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+      }
+    } else {
+      employeeNumber = null;
     }
 
     const nextReportsToMembershipId =
@@ -1399,6 +1409,7 @@ employeesRouter.patch(
           where: { id: membership.id },
           data: {
             roleSlug: nextRole,
+            isEmployed: nextIsEmployed,
             employeeNumber,
             departmentId: structure.departmentId,
             designationId: structure.designationId,
@@ -1407,7 +1418,12 @@ employeesRouter.patch(
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
-            joinedOn: parsed.data.joinedOn === undefined ? undefined : toDate(parsed.data.joinedOn),
+            joinedOn:
+              parsed.data.joinedOn === undefined
+                ? nextIsEmployed && !membership.joinedOn
+                  ? new Date()
+                  : undefined
+                : toDate(parsed.data.joinedOn),
             confirmedOn:
               parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
             workLocation:

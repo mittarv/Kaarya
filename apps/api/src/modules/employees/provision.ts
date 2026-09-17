@@ -112,21 +112,6 @@ export const provisionMembership = async (
     },
   });
 
-  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
-  if (employeeNumber) {
-    const clash = await db.membership.findFirst({
-      where: {
-        organizationId: input.organizationId,
-        employeeNumber,
-        ...(existing ? { id: { not: existing.id } } : {}),
-      },
-    });
-    if (clash) employeeNumber = null;
-  }
-  if (!employeeNumber) {
-    employeeNumber = await nextEmployeeNumber(db, input.organizationId);
-  }
-
   const structure = await resolveOrgStructureIds(db, input.organizationId, {
     departmentId: draft.departmentId,
     designationId: draft.designationId,
@@ -143,18 +128,51 @@ export const provisionMembership = async (
     throw badRequest("Select a job role so access can be applied.");
   }
 
+  // Org admins operate the entity; they join the employee roster only when onboarded
+  // (or when promoting someone who was already employed).
+  const isEmployed =
+    input.roleSlug !== "org_admin" ||
+    Boolean(existing?.isEmployed) ||
+    Boolean(designationId && (draft.employeeNumber || draft.joinedOn || draft.employmentType));
+
+  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
+  if (isEmployed) {
+    if (employeeNumber) {
+      const clash = await db.membership.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          employeeNumber,
+          ...(existing ? { id: { not: existing.id } } : {}),
+        },
+      });
+      if (clash) employeeNumber = null;
+    }
+    if (!employeeNumber) {
+      employeeNumber = await nextEmployeeNumber(db, input.organizationId);
+    }
+  } else {
+    employeeNumber = null;
+  }
+
+  const joinedOn = isEmployed
+    ? draft.joinedOn
+      ? toDate(draft.joinedOn)
+      : existing?.joinedOn || new Date()
+    : null;
+
   const membership = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
+          isEmployed,
           employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
           employmentStatus: draft.employmentStatus || existing.employmentStatus || "active",
-          joinedOn: draft.joinedOn ? toDate(draft.joinedOn) : existing.joinedOn,
+          joinedOn,
           workLocation: draft.workLocation ?? existing.workLocation,
         },
       })
@@ -163,13 +181,14 @@ export const provisionMembership = async (
           userId: input.userId,
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
+          isEmployed,
           employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType || null,
           employmentStatus: draft.employmentStatus || "active",
-          joinedOn: toDate(draft.joinedOn) || new Date(),
+          joinedOn,
           workLocation: draft.workLocation || null,
         },
       });

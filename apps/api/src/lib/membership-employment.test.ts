@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterEmployeeFacingNavigation,
+  isOperatorOnlyAdmin,
+  nonEmployeeOperatorExclusion,
+} from "./membership-employment.js";
+
+describe("membership employment", () => {
+  it("treats org admins without employment as operators", () => {
+    expect(isOperatorOnlyAdmin({ roleSlug: "org_admin", isEmployed: false })).toBe(true);
+    expect(isOperatorOnlyAdmin({ roleSlug: "org_admin", isEmployed: true })).toBe(false);
+    expect(isOperatorOnlyAdmin({ roleSlug: "member", isEmployed: false })).toBe(false);
+  });
+
+  it("excludes operator-only admins from roster filters", () => {
+    expect(nonEmployeeOperatorExclusion()).toEqual({
+      NOT: { roleSlug: "org_admin", isEmployed: false },
+    });
+  });
+
+  it("hides employee self-service nav until employed", () => {
+    const navigation = [
+      {
+        id: "my_space",
+        children: [
+          { id: "my_profile", name: "Profile", to: "/app/profile" },
+          { id: "voluntary_exit", name: "Exit", to: "/app/exit" },
+        ],
+      },
+      {
+        id: "administration",
+        children: [{ id: "admin_overview", name: "Overview", to: "/app/overview" }],
+      },
+    ];
+    const filtered = filterEmployeeFacingNavigation(navigation, false);
+    expect(filtered[0]?.children).toEqual([]);
+    expect(filtered[1]?.children).toHaveLength(1);
+    expect(filterEmployeeFacingNavigation(navigation, true)).toEqual(navigation);
+  });
+});

@@ -261,16 +261,27 @@ export default function OrgHomePage() {
       userRole={workspace.access?.roleDetail.name || workspace.role}
       mySpace={mySpace}
       orgBase={navTo("")}
-      profilePath={navTo("profile")}
+      profilePath={workspace.isEmployed === false ? undefined : navTo("profile")}
       onNavigate={allowNav}
     >
-      {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
-      {section === "profile" ? (
-        <OrgProfilePage
-          roleName={workspace.access?.roleDetail.name || workspace.role}
-          onUserNameChange={setDisplayName}
-          onDirtyChange={setProfileDirty}
+      {section === "home" ? (
+        <OrgMySpacePage
+          workspace={workspace}
+          onEmploymentChange={() => {
+            void loadWorkspace().catch(() => undefined);
+          }}
         />
+      ) : null}
+      {section === "profile" ? (
+        workspace.isEmployed === false ? (
+          <Navigate to={navTo("")} replace />
+        ) : (
+          <OrgProfilePage
+            roleName={workspace.access?.roleDetail.name || workspace.role}
+            onUserNameChange={setDisplayName}
+            onDirtyChange={setProfileDirty}
+          />
+        )
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}

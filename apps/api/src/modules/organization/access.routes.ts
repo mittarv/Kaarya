@@ -4,6 +4,7 @@ import {
   serializeAccessCatalog,
   trimAccessConfigToCatalog,
 } from "../../lib/access-catalog.js";
+import { filterEmployeeFacingNavigation } from "../../lib/membership-employment.js";
 import { loadAccessStructureContext } from "../../lib/access-structure-context.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -242,6 +243,7 @@ export const currentAccess = async (req: AuthedRequest) => {
         })
       : null;
   const permissions = [...new Set(["space.view", ...permissionIds])];
+  const isEmployed = membership ? membership.isEmployed !== false : true;
   return serializeMeAccess({
     role: {
       id: role?.id || membership?.designation?.id || membership?.roleSlug || "member",
@@ -255,7 +257,7 @@ export const currentAccess = async (req: AuthedRequest) => {
       ? grants
       : permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
     enabledProductModuleIds: enabled,
-    navigation: buildNavigation(permissions, enabled),
+    navigation: filterEmployeeFacingNavigation(buildNavigation(permissions, enabled), isEmployed),
   });
 };
 

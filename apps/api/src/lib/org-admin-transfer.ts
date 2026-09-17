@@ -2,7 +2,7 @@ import { Prisma } from "./prisma.js";
 import { createInviteToken, hashInviteToken } from "./crypto.js";
 import { writeAuditLog } from "./audit.js";
 import { MEMBER_ROLE_SLUG } from "./permissions.js";
-import { provisionMembership } from "../modules/employees/provision.js";
+import { provisionMembership, nextEmployeeNumber } from "../modules/employees/provision.js";
 
 export const adminUserSelect = {
   id: true,
@@ -61,7 +61,7 @@ export const demoteOtherOrgAdmins = async (
   if (previous.length) {
     await tx.membership.updateMany({
       where: { id: { in: previous.map((row) => row.id) } },
-      data: { roleSlug: MEMBER_ROLE_SLUG },
+      data: { roleSlug: MEMBER_ROLE_SLUG, isEmployed: true },
     });
   }
   return previous;
@@ -115,9 +115,18 @@ export const removeOrgAdmin = async (
   }
   await tx.membership.update({
     where: { id: membership.id },
-    data: { roleSlug: MEMBER_ROLE_SLUG },
+    data: { roleSlug: MEMBER_ROLE_SLUG, isEmployed: true },
   });
-  return { removed: membership };
+  if (!membership.employeeNumber) {
+    const employeeNumber = await nextEmployeeNumber(tx, organizationId);
+    await tx.membership.update({
+      where: { id: membership.id },
+      data: {
+        employeeNumber,
+        joinedOn: membership.joinedOn || new Date(),
+      },
+    });
+  }  return { removed: membership };
 };
 
 export const inviteDedicatedAdmin = async (
