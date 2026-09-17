@@ -8,12 +8,7 @@ type Props = {
   showStats?: boolean;
 };
 
-export default function AdminPageHeader({
-  title,
-  description,
-  actions,
-  showStats = false,
-}: Props) {
+export default function AdminPageHeader({ title, description, actions, showStats = false }: Props) {
   return (
     <header className="admin-page-header">
       <div className="admin-page-header-row">

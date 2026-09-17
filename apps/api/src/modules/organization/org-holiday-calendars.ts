@@ -23,6 +23,7 @@ type AttachmentRow = {
   isDefault: boolean;
   calendar: {
     id: string;
+    name: string;
     year: number;
     country: string;
     status: string;
@@ -43,7 +44,7 @@ export const serializeAttachedHolidayCalendar = (
 ): AttachedHolidayCalendarDto => {
   const dto: AttachedHolidayCalendarDto = {
     id: row.calendar.id,
-    name: holidayCalendarDisplayName(row.calendar.country, row.calendar.year),
+    name: holidayCalendarDisplayName(row.calendar.country, row.calendar.year, row.calendar.name),
     year: row.calendar.year,
     country: row.calendar.country,
     status: row.calendar.status,
@@ -67,6 +68,7 @@ export const holidayCalendarAttachmentInclude = {
       calendar: {
         select: {
           id: true,
+          name: true,
           year: true,
           country: true,
           status: true,

@@ -97,7 +97,11 @@ export default function AuthenticationSettingsPage() {
             <div className="admin-form-section-head">
               <h2>Google OAuth</h2>
               {canEdit && !editing ? (
-                <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
+                <Button
+                  type="button"
+                  className="admin-btn-primary"
+                  onClick={() => setEditing(true)}
+                >
                   Edit
                 </Button>
               ) : null}

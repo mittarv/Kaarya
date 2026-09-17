@@ -88,6 +88,7 @@ const exposeOrg = <
       isDefault: boolean;
       calendar: {
         id: string;
+        name: string;
         year: number;
         country: string;
         status: string;

@@ -89,6 +89,7 @@ router.get(
         ...(search
           ? {
               OR: [
+                { name: { contains: search } },
                 { country: { contains: search } },
                 ...(parseYear(search) !== null ? [{ year: parseYear(search)! }] : []),
               ],
@@ -123,6 +124,7 @@ router.post(
     try {
       const row = await prisma.holidayCalendar.create({
         data: {
+          name: parsed.data.name,
           year: parsed.data.year,
           country: parsed.data.country,
           status: parsed.data.status,
@@ -200,6 +202,7 @@ router.put(
       const row = await prisma.holidayCalendar.update({
         where: { id: existing.id },
         data: {
+          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
           ...(parsed.data.year !== undefined ? { year: parsed.data.year } : {}),
           ...(parsed.data.country !== undefined ? { country: parsed.data.country } : {}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
