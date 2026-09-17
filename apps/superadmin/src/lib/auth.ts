@@ -53,6 +53,7 @@ export const loginRequest = (email: string, password: string) =>
 
 export type AuthMethods = {
   role: "instance" | "member";
+  otp: boolean;
   password: boolean;
   google: boolean;
   organizationId?: string;
@@ -83,12 +84,26 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
+export const startInstanceGoogleLogin = async () => {
+  const body = await api<{ success: true; data: { url: string } }>(
+    "/api/auth/google/instance/start",
+  );
+  return body.data.url;
+};
+
+export const completeInstanceGoogleLogin = (code: string, state: string) =>
+  api<AuthResponse>("/api/auth/google/instance", {
+    method: "POST",
+    body: JSON.stringify({ code, state }),
+  });
+
 export const orgSlugFromUser = (user: User | null | undefined) =>
   user?.memberships?.[0]?.organization.slug ?? "";
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform/overview";
+    const first = user.instancePanels?.[0] || "overview";
+    return first === "uam" ? "/platform/uam" : `/platform/${first}`;
   }
   const slug = orgSlugFromUser(user);
   const membership = user.memberships?.[0];

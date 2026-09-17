@@ -1,6 +1,12 @@
 import type { NextFunction, Request, Response } from "express";
 import { verifyAuthToken } from "../lib/jwt.js";
 import type { Permission } from "../lib/permissions.js";
+import {
+  ALL_INSTANCE_PANELS,
+  hasInstancePanel,
+  panelsForStaff,
+  type InstancePanelId,
+} from "../lib/instance-panels.js";
 import { prisma } from "../lib/prisma.js";
 import { organizationStatusMessage } from "../lib/org-status.js";
 import { permissionsForRole } from "../modules/employees/provision.js";
@@ -12,6 +18,8 @@ export type AuthedRequest = Request & {
     firstName: string;
     lastName: string;
     isPlatformSuperadmin: boolean;
+    isInstanceOwner: boolean;
+    instancePanels: InstancePanelId[];
     colorScheme: unknown;
   };
   organizationId?: string;
@@ -40,12 +48,27 @@ export const requireAuth = async (req: AuthedRequest, res: Response, next: NextF
       return;
     }
 
+    const staff = user.isPlatformSuperadmin
+      ? await prisma.instanceStaff.findUnique({
+          where: { userId: user.id },
+          include: { panels: true },
+        })
+      : null;
+    const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
+    const instancePanels = staff
+      ? panelsForStaff(staff)
+      : user.isPlatformSuperadmin
+        ? [...ALL_INSTANCE_PANELS]
+        : [];
+
     req.user = {
       id: user.id,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
       isPlatformSuperadmin: user.isPlatformSuperadmin,
+      isInstanceOwner,
+      instancePanels,
       colorScheme: user.colorScheme,
     };
     next();
@@ -61,6 +84,30 @@ export const requireSuperadmin = (req: AuthedRequest, res: Response, next: NextF
   }
   next();
 };
+
+export const requireInstanceOwner = (req: AuthedRequest, res: Response, next: NextFunction) => {
+  if (!req.user?.isInstanceOwner) {
+    res.status(403).json({
+      success: false,
+      message: "Only the organization superadmin can manage platform staff.",
+    });
+    return;
+  }
+  next();
+};
+
+export const requireInstancePanel =
+  (panel: InstancePanelId) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.user?.isPlatformSuperadmin) {
+      res.status(403).json({ success: false, message: "Superadmin access required." });
+      return;
+    }
+    if (!hasInstancePanel(req.user, panel)) {
+      res.status(403).json({ success: false, message: "You do not have access to this panel." });
+      return;
+    }
+    next();
+  };
 
 const isOnboardingRoute = (req: Request) => {
   const path = req.originalUrl.split("?")[0] || "";

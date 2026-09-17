@@ -16,6 +16,13 @@ if (!user) {
   process.exit(1);
 }
 
+if (!user.isPlatformSuperadmin) {
+  console.error(
+    "Entity accounts sign in with a one-time code. This script is for Organization Superadmin only.",
+  );
+  process.exit(1);
+}
+
 await prisma.user.update({
   where: { id: user.id },
   data: { passwordHash: await hashPassword(plain) },

@@ -14,6 +14,7 @@ import eventsRouter from "./modules/identity/events.routes.js";
 import identityRouter from "./modules/identity/identity.routes.js";
 import inviteRouter from "./modules/identity/invite.routes.js";
 import instanceRouter from "./modules/instance/instance.routes.js";
+import staffRouter from "./modules/instance/staff.routes.js";
 import accessRouter from "./modules/organization/access.routes.js";
 import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
@@ -38,9 +39,22 @@ export function createApp(): Express {
 
   app.disable("x-powered-by");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  const corsOrigins = new Set(
+    [env.WEB_APP_URL, env.SUPERADMIN_APP_URL].map((value) => {
+      try {
+        return new URL(value).origin;
+      } catch {
+        return value;
+      }
+    }),
+  );
+  if (env.nodeEnv !== "production") {
+    corsOrigins.add("http://localhost:3001");
+    corsOrigins.add("http://127.0.0.1:3001");
+  }
   app.use(
     cors({
-      origin: [...new Set([env.WEB_APP_URL, env.SUPERADMIN_APP_URL])],
+      origin: [...corsOrigins],
       credentials: true,
     }),
   );
@@ -65,6 +79,7 @@ export function createApp(): Express {
   app.use("/api/auth", identityRouter);
   app.use("/api/events", eventsRouter);
   app.use("/api/invites", inviteRouter);
+  app.use("/api/platform/staff", staffRouter);
   app.use("/api/platform", instanceRouter);
   app.use("/api/platform/organizations", organizationRouter);
   app.use("/api/platform/holiday-calendars", holidayCalendarRouter);

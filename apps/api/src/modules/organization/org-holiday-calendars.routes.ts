@@ -31,7 +31,6 @@ router.get(
         calendar: {
           select: {
             id: true,
-            name: true,
             year: true,
             country: true,
             status: true,

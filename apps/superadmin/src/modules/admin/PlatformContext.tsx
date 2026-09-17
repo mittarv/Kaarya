@@ -15,6 +15,7 @@ type PlatformContextValue = {
   orgs: OrgRow[];
   modules: HrmsModule[];
   redirectUri: string;
+  instanceRedirectUri: string;
   instanceGoogleConfigured: boolean;
   smtp: SmtpForm;
   setSmtp: React.Dispatch<React.SetStateAction<SmtpForm>>;
@@ -36,6 +37,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [modules, setModules] = useState<HrmsModule[]>([]);
   const [redirectUri, setRedirectUri] = useState("http://localhost:3000/login/google/callback");
+  const [instanceRedirectUri, setInstanceRedirectUri] = useState(
+    "http://localhost:3000/superadmin/login/google/callback",
+  );
   const [instanceGoogleConfigured, setInstanceGoogleConfigured] = useState(false);
   const [smtp, setSmtp] = useState<SmtpForm>(emptySmtp());
   const [google, setGoogle] = useState<GoogleForm>(emptyGoogle());
@@ -68,58 +72,63 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const reloadGoogle = useCallback(async () => {
     const body = await api<{
       success: true;
-      data: { clientId: string; secretSet: boolean; configured: boolean };
+      data: {
+        clientId: string;
+        secretSet: boolean;
+        configured: boolean;
+        isEditable?: boolean;
+        instanceRedirectUri?: string;
+        organizationRedirectUri?: string;
+      };
     }>("/api/platform/google");
     setGoogle({
       clientId: body.data.clientId,
       clientSecret: "",
       secretSet: body.data.secretSet,
+      isEditable: body.data.isEditable !== false,
     });
     setInstanceGoogleConfigured(body.data.configured);
+    if (body.data.organizationRedirectUri) {
+      setRedirectUri(body.data.organizationRedirectUri);
+    }
+    if (body.data.instanceRedirectUri) {
+      setInstanceRedirectUri(body.data.instanceRedirectUri);
+    }
   }, []);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       setErrorState("");
-      try {
-        await reloadOrgs();
-        const [moduleBody, smtpBody, googleBody] = await Promise.all([
-          api<{ success: true; data: HrmsModule[] }>("/api/catalog/modules"),
-          api<{
-            success: true;
-            data: Omit<SmtpForm, "password"> & { port: number; isEditable?: boolean };
-          }>("/api/platform/smtp"),
-          api<{
-            success: true;
-            data: { clientId: string; secretSet: boolean; configured: boolean };
-          }>("/api/platform/google"),
-        ]);
-        setModules(moduleBody.data);
-        setSmtp({
-          host: smtpBody.data.host,
-          port: String(smtpBody.data.port),
-          username: smtpBody.data.username,
-          password: "",
-          fromEmail: smtpBody.data.fromEmail,
-          fromName: smtpBody.data.fromName,
-          passwordSet: smtpBody.data.passwordSet,
-          isEditable: smtpBody.data.isEditable !== false,
-        });
-        setGoogle({
-          clientId: googleBody.data.clientId,
-          clientSecret: "",
-          secretSet: googleBody.data.secretSet,
-        });
-        setInstanceGoogleConfigured(googleBody.data.configured);
-      } catch {
-        setErrorState("Could not load organization settings.");
-      } finally {
-        setLoading(false);
-      }
+      const tasks: Array<Promise<void>> = [
+        api<{ success: true; data: HrmsModule[] }>("/api/catalog/modules")
+          .then((body) => setModules(body.data))
+          .catch(() => undefined),
+        reloadOrgs().catch(() => undefined),
+        api<{
+          success: true;
+          data: Omit<SmtpForm, "password"> & { port: number; isEditable?: boolean };
+        }>("/api/platform/smtp")
+          .then((smtpBody) => {
+            setSmtp({
+              host: smtpBody.data.host,
+              port: String(smtpBody.data.port),
+              username: smtpBody.data.username,
+              password: "",
+              fromEmail: smtpBody.data.fromEmail,
+              fromName: smtpBody.data.fromName,
+              passwordSet: smtpBody.data.passwordSet,
+              isEditable: smtpBody.data.isEditable !== false,
+            });
+          })
+          .catch(() => undefined),
+        reloadGoogle().catch(() => undefined),
+      ];
+      await Promise.all(tasks);
+      setLoading(false);
     };
     void load();
-  }, [reloadOrgs]);
+  }, [reloadOrgs, reloadGoogle]);
 
   const pendingInvites = useMemo(
     () => orgs.reduce((count, org) => count + (org.invites?.length ?? 0), 0),
@@ -131,6 +140,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       orgs,
       modules,
       redirectUri,
+      instanceRedirectUri,
       instanceGoogleConfigured,
       smtp,
       setSmtp,
@@ -149,6 +159,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       orgs,
       modules,
       redirectUri,
+      instanceRedirectUri,
       instanceGoogleConfigured,
       smtp,
       google,

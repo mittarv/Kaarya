@@ -29,6 +29,8 @@ export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 export const SENSITIVE_AUDIT_KEYS = new Set([
   "password",
   "passwordhash",
+  "otp",
+  "codehash",
   "token",
   "accesstoken",
   "refreshtoken",
@@ -50,7 +52,8 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "esicnumber",
 ]);
 
-const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;
+const SENSITIVE_KEY_PATTERN =
+  /password|secret|token|authorization|apikey|cookie|jwt|databaseurl|\botp\b/i;
 
 const normalizeAuditKey = (key: string) => key.trim().toLowerCase().replaceAll("_", "");
 

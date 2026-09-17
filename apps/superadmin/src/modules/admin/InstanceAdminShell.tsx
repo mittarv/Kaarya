@@ -65,23 +65,27 @@ export default function InstanceAdminShell({ children }: Props) {
         </div>
 
         <nav className="instance-admin-nav" aria-label="Settings">
-          {adminNav.map(({ id, path, label, description, Icon }) => (
-            <NavLink
-              key={id}
-              to={path}
-              end={id === "overview"}
-              title={label}
-              className={({ isActive }) => `instance-admin-nav-item${isActive ? " is-active" : ""}`}
-            >
-              <span className="instance-admin-nav-icon">
-                <Icon />
-              </span>
-              <span className="instance-admin-nav-copy">
-                <strong>{label}</strong>
-                <small>{description}</small>
-              </span>
-            </NavLink>
-          ))}
+          {adminNav
+            .filter((item) => user?.isInstanceOwner || user?.instancePanels?.includes(item.id))
+            .map(({ id, path, label, description, Icon }) => (
+              <NavLink
+                key={id}
+                to={path}
+                end={id === "overview"}
+                title={label}
+                className={({ isActive }) =>
+                  `instance-admin-nav-item${isActive ? " is-active" : ""}`
+                }
+              >
+                <span className="instance-admin-nav-icon">
+                  <Icon />
+                </span>
+                <span className="instance-admin-nav-copy">
+                  <strong>{label}</strong>
+                  <small>{description}</small>
+                </span>
+              </NavLink>
+            ))}
         </nav>
 
         <div className="instance-admin-sidebar-foot">
@@ -99,7 +103,7 @@ export default function InstanceAdminShell({ children }: Props) {
             className="instance-admin-signout"
             onClick={() => {
               logout();
-              navigate("/login");
+              navigate("/");
             }}
           >
             <IconSignOut />

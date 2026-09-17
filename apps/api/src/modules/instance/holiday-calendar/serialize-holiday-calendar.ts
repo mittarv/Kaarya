@@ -1,4 +1,8 @@
+import { countryByCode } from "../../../lib/countries.js";
 import { HOLIDAY_TYPE_LABELS, type HolidayType } from "./holiday-calendar.constants.js";
+
+export const holidayCalendarDisplayName = (country: string, year: number) =>
+  `${countryByCode(country)?.name ?? country} ${year}`;
 
 const toDateOnly = (value: Date): string => value.toISOString().slice(0, 10);
 
@@ -15,7 +19,6 @@ type HolidayRecord = {
 
 type HolidayCalendarRecord = {
   id: string;
-  name: string;
   year: number;
   country: string;
   status: string;
@@ -72,7 +75,7 @@ export const serializeHolidayCalendar = (
   const holidayCount = row._count?.holidays ?? row.holidays?.length ?? 0;
   const dto: HolidayCalendarDto = {
     id: row.id,
-    name: row.name,
+    name: holidayCalendarDisplayName(row.country, row.year),
     year: row.year,
     country: row.country,
     status: row.status,

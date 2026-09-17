@@ -49,20 +49,9 @@ export const logout = () => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
-export const loginRequest = (email: string, password: string) =>
-  api<AuthResponse>("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-
-export const registerRequest = (email: string, password: string, organizationName: string) =>
-  api<AuthResponse>("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ email, password, organizationName }),
-  });
-
 export type AuthMethods = {
   role: "instance" | "member";
+  otp: boolean;
   password: boolean;
   google: boolean;
   organizationId?: string;
@@ -76,21 +65,20 @@ export const lookupAuthMethods = (email: string) =>
     body: JSON.stringify({ email }),
   });
 
-export const requestPasswordReset = (email: string) =>
-  api<{ success: true; message: string }>("/api/auth/password-reset/request", {
+export const requestLoginOtp = (email: string) =>
+  api<{
+    success: true;
+    message: string;
+    data: { email: string; expiresAt: string; resendAt: string };
+  }>("/api/auth/otp/request", {
     method: "POST",
     body: JSON.stringify({ email }),
   });
 
-export const loadPasswordReset = (token: string) =>
-  api<{ success: true; data: { email: string; expiresAt: string } }>(
-    `/api/auth/password-reset/${token}`,
-  );
-
-export const completePasswordReset = (token: string, password: string) =>
-  api<{ success: true; message: string }>(`/api/auth/password-reset/${token}`, {
+export const verifyLoginOtp = (email: string, code: string) =>
+  api<AuthResponse>("/api/auth/otp/verify", {
     method: "POST",
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ email, code }),
   });
 
 export const startGoogleLogin = async (organizationId: string, inviteToken?: string) => {
@@ -111,7 +99,7 @@ export const completeGoogleLogin = (code: string, state: string) =>
   });
 
 export const homePath = (user: User) => {
-  if (user.isPlatformSuperadmin) {
+  if (user.isPlatformSuperadmin && !user.memberships?.length) {
     return godPath("platform/overview");
   }
   const membership = user.memberships?.[0];

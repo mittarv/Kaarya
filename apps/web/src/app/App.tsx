@@ -15,15 +15,12 @@ import { AppSnackbarProvider } from "@/lib/app-snackbar";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
-import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import OrgOnboardPage from "@/pages/OrgOnboardPage";
-import ResetPasswordPage from "@/pages/ResetPasswordPage";
-import SignupPage from "@/pages/SignupPage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -48,11 +45,11 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
-function GodModeHandoff() {
+function SuperadminHandoff() {
   const [stuck, setStuck] = useState(false);
 
   useEffect(() => {
-    const key = "hrms-god-handoff-at";
+    const key = "hrms-superadmin-handoff-at";
     const last = Number(sessionStorage.getItem(key) || 0);
     if (Date.now() - last < 2500) {
       setStuck(true);
@@ -77,7 +74,18 @@ function GodModeHandoff() {
   return (
     <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
       <TypingLoader decorative />
-      <p>Opening instance admin…</p>
+      <p>Opening organization admin…</p>
+    </div>
+  );
+}
+
+function GodRedirect() {
+  const path = window.location.pathname.replace(/^\/god(-mode)?/, "/superadmin") || "/superadmin";
+  window.location.replace(`${path}${window.location.search}${window.location.hash}`);
+  return (
+    <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+      <TypingLoader decorative />
+      <p>Opening organization admin…</p>
     </div>
   );
 }
@@ -87,7 +95,7 @@ function RootRoute() {
   if (!user) {
     return <LoginPage />;
   }
-  if (user.isPlatformSuperadmin) {
+  if (user.isPlatformSuperadmin && !user.memberships?.length) {
     return <Navigate to={godPath("platform/overview")} replace />;
   }
   return <Navigate to={homePath(user)} replace />;
@@ -95,6 +103,7 @@ function RootRoute() {
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [setupDone, setSetupDone] = useState(true);
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
@@ -103,6 +112,12 @@ export default function App() {
     window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
+        const status = await fetch("/api/setup/status")
+          .then((res) => res.json())
+          .catch(() => null);
+        if (status?.data) {
+          setSetupDone(Boolean(status.data.completed));
+        }
         const token = getToken();
         if (token) {
           const me = await loadMe();
@@ -132,23 +147,33 @@ export default function App() {
     );
   }
 
+  const sessionUser = readUser();
+  const firstRunPath = window.location.pathname === "/" || window.location.pathname === "/login";
+  if (!setupDone && !sessionUser && firstRunPath) {
+    window.location.replace("/superadmin/");
+    return (
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
+        <p>Opening organization setup…</p>
+      </div>
+    );
+  }
+
   return (
     <AppErrorBoundary>
       <AppSnackbarProvider>
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<RootRoute />} />
-            <Route path="/god/*" element={<GodModeHandoff />} />
-            <Route path="/god-mode/*" element={<GodModeHandoff />} />
-            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/superadmin/*" element={<SuperadminHandoff />} />
+            <Route path="/god/*" element={<GodRedirect />} />
+            <Route path="/god-mode/*" element={<GodRedirect />} />
+            <Route path="/signup" element={<Navigate to="/login" replace />} />
             <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-            <Route
-              path={GOD_MODE_LOGIN_PATH}
-              element={<Navigate to={godPath("login")} replace />}
-            />
+            <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+            <Route path="/reset-password/:token" element={<Navigate to="/login" replace />} />
+            <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath()} replace />} />
             <Route path="/invite/:token" element={<InvitePage />} />
             <Route
               path="/:orgSlug/onboard"
@@ -205,10 +230,10 @@ function Guard({ children, onboard = false }: { children: ReactNode; onboard?: b
   if (!user) {
     return <Navigate to="/" replace />;
   }
-  if (user.isPlatformSuperadmin) {
+  const slug = orgSlugFromUser(user);
+  if (user.isPlatformSuperadmin && !slug) {
     return <Navigate to={godPath("platform/overview")} replace />;
   }
-  const slug = orgSlugFromUser(user);
   if (!slug) {
     return <Navigate to="/" replace />;
   }

@@ -336,7 +336,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
           <h2>Your instance, your architecture.</h2>
           <p>
             {isSuperadmin
-              ? "Manage entities, email, and authentication for this organization."
+              ? "Manage entities, email, and calendars for this organization."
               : setupDone
                 ? "There is no hosted trial — you sign in to your own instance."
                 : "Create the Organization Superadmin next. Email, password, then SMTP."}

@@ -661,11 +661,11 @@ export default function OrgAccessPage({
         <p className="access-breadcrumb">
           <span>Admin</span>
           <ChevronRight size={16} aria-hidden />
-          <span>User access</span>
+          <span>User access Management</span>
         </p>
         <div className="access-page-title-row">
           <div>
-            <h1>User access</h1>
+            <h1>User access Management</h1>
             <p className="lede">Manage roles and permissions across your organization</p>
           </div>
           <p className="access-page-meta">

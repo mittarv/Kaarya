@@ -13,18 +13,17 @@ This is the **monorepo**. The API, organization app, and instance superadmin app
 
 One public URL for the whole instance (Plane-style paths):
 
-| Path               | App                                     | Who                                         |
-| ------------------ | --------------------------------------- | ------------------------------------------- |
-| `/god`             | Instance superadmin (`apps/superadmin`) | First-run setup, SMTP, create organizations |
-| `/{orgSlug}`       | Organization app (`apps/web`)           | Org **admin** (CEO), HR, and employees      |
-| `/`                | Organization app                        | Sign in to a workspace                      |
-| `/signup`          | Organization app                        | Create a new organization admin account     |
-| `/god-mode`        | Redirects to `/god/login`               | Instance superadmin sign-in                 |
-| `/api`, `/uploads` | API (`apps/api`)                        | Shared HTTP API (same origin)               |
+| Path                | App                                     | Who                                             |
+| ------------------- | --------------------------------------- | ----------------------------------------------- |
+| `/superadmin`       | Instance superadmin (`apps/superadmin`) | First-run Google signup, then platform settings |
+| `/{orgSlug}`        | Organization app (`apps/web`)           | Org **admin** (CEO), HR, and employees          |
+| `/`                 | Organization app                        | Sign in to a workspace                          |
+| `/god`, `/god-mode` | Redirects to `/superadmin`              | Legacy instance admin paths                     |
+| `/api`, `/uploads`  | API (`apps/api`)                        | Shared HTTP API (same origin)                   |
 
 **Superadmin** is the person who ran this install. **Admin** is the organization owner inside a customer workspace. Those are different roles — that is why the instance app is not called admin.
 
-In local dev, `pnpm dev` runs both frontends; the organization app on port 3000 proxies `/god` to the superadmin dev server on 3001 so paths match production.
+In local dev, `pnpm dev` runs both frontends; the organization app on port 3000 proxies `/superadmin` to the superadmin dev server on 3001 so paths match production.
 
 ## Layout
 
@@ -55,14 +54,14 @@ pnpm db:migrate
 pnpm dev
 ```
 
-| Service      | URL                                                       |
-| ------------ | --------------------------------------------------------- |
-| Organization | http://localhost:3000                                     |
-| Superadmin   | http://localhost:3000/god (proxied from port 3001 in dev) |
-| API          | http://localhost:4000                                     |
-| Mail catcher | http://localhost:8025                                     |
+| Service      | URL                                                              |
+| ------------ | ---------------------------------------------------------------- |
+| Organization | http://localhost:3000                                            |
+| Superadmin   | http://localhost:3000/superadmin (proxied from port 3001 in dev) |
+| API          | http://localhost:4000                                            |
+| Mail catcher | http://localhost:8025                                            |
 
-Open **/god** first. Create the instance superadmin, then add an organization. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.
+Open **/superadmin** first. Sign up with Google; that account becomes the organization superadmin. Then add an entity. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.
 
 If a port is already taken, the dev servers fail immediately instead of drifting onto another app’s port:
 
@@ -74,7 +73,7 @@ WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev
 
 ## Docker images
 
-Build from the repository root. The frontend image serves the organization app at `/` and instance superadmin at `/god` on one host. Put `/api` and `/uploads` on the same host in your reverse proxy.
+Build from the repository root. The frontend image serves the organization app at `/` and instance superadmin at `/superadmin` on one host. Put `/api` and `/uploads` on the same host in your reverse proxy.
 
 ```bash
 docker build -f docker/api.Dockerfile --target api -t hrms-api .
@@ -82,7 +81,7 @@ docker build -f docker/api.Dockerfile --target migrate -t hrms-api-migrate .
 docker build -f docker/frontend.Dockerfile -t hrms-frontend .
 ```
 
-The API needs `DATABASE_URL`, `JWT_SECRET`, `WEB_APP_URL`, and `SUPERADMIN_APP_URL` at runtime. Use the same origin for both app URLs, e.g. `WEB_APP_URL=https://hrms.example.com` and `SUPERADMIN_APP_URL=https://hrms.example.com/god`.
+The API needs `DATABASE_URL`, `JWT_SECRET`, `WEB_APP_URL`, and `SUPERADMIN_APP_URL` at runtime. Use the same origin for both app URLs, e.g. `WEB_APP_URL=https://hrms.example.com` and `SUPERADMIN_APP_URL=https://hrms.example.com/superadmin`.
 
 **Logo storage:** defaults to local disk under `/app/uploads` (mount a volume in Docker/Kubernetes). For production object storage — Google Cloud Storage, AWS S3, MinIO, and other S3-compatible providers — set `STORAGE_DRIVER=s3` and the `S3_*` variables. See [`docs/storage.md`](docs/storage.md). With local storage, run one API replica unless the upload volume supports multi-node attach.
 

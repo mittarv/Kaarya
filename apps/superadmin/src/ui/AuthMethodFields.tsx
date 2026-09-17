@@ -1,8 +1,6 @@
-import { useEffect } from "react";
 import Button from "./Button";
 
 export type AuthMethodValue = {
-  passwordLoginEnabled: boolean;
   googleLoginEnabled: boolean;
   googleClientId: string;
   googleClientSecret: string;
@@ -29,66 +27,45 @@ export default function AuthMethodFields({
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
   const useInstanceGoogle = Boolean(instanceGoogleConfigured);
-  void googleConfigured;
-  void redirectUri;
-  void onOpenGoogleGuide;
-  void secretHint;
-
-  useEffect(() => {
-    if (value.passwordLoginEnabled && !value.googleLoginEnabled) return;
-    set({ passwordLoginEnabled: true, googleLoginEnabled: false });
-    // Email/password is mandatory; Google stays off until it is enabled for entities.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-assert when the two flags change
-  }, [value.passwordLoginEnabled, value.googleLoginEnabled]);
+  const googleDisabled = !useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured;
 
   return (
     <fieldset className="mod-fieldset auth-method-fieldset">
-      {/* <legend>How this org signs in</legend> */}
       <legend>How this entity signs in</legend>
       <p className="hint">
-        Email and password sign-in is required. Entity administrators and employees use this method.
+        Email one-time code sign-in is required. Entity administrators and employees receive a code
+        at their work email using this organization's SMTP.
       </p>
       <label className="check is-locked">
-        <input
-          type="checkbox"
-          checked
-          disabled
-          // Email and password is mandatory — keep the original toggle commented.
-          // checked={value.passwordLoginEnabled}
-          // onChange={(event) => set({ passwordLoginEnabled: event.target.checked })}
-          readOnly
-        />
+        <input type="checkbox" checked disabled readOnly />
         <span>
-          <strong>Email and password</strong>
-          <small>People set a password from their invitation. This method is required.</small>
+          <strong>Email one-time code</strong>
+          <small>
+            People sign in with a code sent to their work email. This method is required.
+          </small>
         </span>
       </label>
-      <label className="check is-disabled">
+      <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
         <input
           type="checkbox"
-          checked={false}
-          disabled
-          // Google sign-in is grayed out until it is enabled for entities.
-          // checked={value.googleLoginEnabled}
-          // disabled={!useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured}
-          // onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
+          checked={value.googleLoginEnabled}
+          disabled={googleDisabled}
+          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
         />
         <span>
           <strong>Google sign-in</strong>
           <small>
             {useInstanceGoogle
-              ? "Uses the organization Google OAuth client configured in Authentication."
-              : "Requires organization Google OAuth in Authentication settings first."}
+              ? "Uses this organization's Google sign-in. Optional for this entity."
+              : googleDisabled
+                ? "Available after Google OAuth credentials are saved."
+                : "Optional. People can also sign in with Google when this is on."}
           </small>
         </span>
       </label>
-      {/*
-      {!useInstanceGoogle && !googleConfigured ? (
+      {!useInstanceGoogle && googleDisabled ? (
         <p className="hint auth-instance-hint">
-          <Link to="../authentication" className="admin-text-link">
-            Set up Google OAuth
-          </Link>{" "}
-          on this organization before enabling Google for entities.
+          Set up Google OAuth for this organization before enabling Google for entities.
         </p>
       ) : null}
       {value.googleLoginEnabled && !useInstanceGoogle ? (
@@ -97,7 +74,7 @@ export default function AuthMethodFields({
             Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
           </p>
           <button type="button" className="text-btn" onClick={onOpenGoogleGuide}>
-            How to create Google OAuth credentials
+            How to create Google credentials
           </button>
           <label>
             Google Client ID
@@ -127,7 +104,6 @@ export default function AuthMethodFields({
           toggle above.
         </p>
       ) : null}
-      */}
     </fieldset>
   );
 }

@@ -36,7 +36,7 @@ import {
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
-import { sendMail } from "../notifications/mailer.js";
+import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
@@ -526,6 +526,12 @@ employeesRouter.post(
       return;
     }
 
+    const smtpError = await missingSmtpMessage();
+    if (smtpError) {
+      res.status(503).json({ success: false, message: smtpError });
+      return;
+    }
+
     const allowed = assignableRoleSlugs(req.permissions || []);
     void allowed;
     const roleSlug = DEFAULT_ACCESS_ROLE_SLUG;
@@ -1001,7 +1007,7 @@ employeesRouter.post(
       entityType: "membership",
       entityId: membership.id,
       feature: "employee_records",
-      description: "Employee returned to the active roster.",
+      description: `Returned ${actorDisplayName(membership.user) || "an employee"} to the active roster.`,
       changedFields: ["employmentStatus", "lastWorkingDay", "offboardNote"],
       previousValues: {
         employmentStatus: before.employmentStatus,
@@ -1438,7 +1444,7 @@ employeesRouter.patch(
           entityId: membership.id,
           module: "operations",
           feature: "employee_records",
-          description: "Employee record updated",
+          description: "Updated the employee record.",
           ...snapshotDiff(before, after),
         });
       });

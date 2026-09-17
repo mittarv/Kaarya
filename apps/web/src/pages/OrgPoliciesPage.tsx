@@ -134,7 +134,9 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   useEffect(() => {
     setLoading(true);
     void load()
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load policies."))
+      .catch((err) =>
+        showError(err instanceof Error ? err.message : "Could not load leave types and shifts."),
+      )
       .finally(() => setLoading(false));
   }, [showError]);
 
@@ -343,15 +345,15 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           <CalendarClock size={20} strokeWidth={2} />
         </div>
         <div className="policies-hero-copy">
-          <h1>Attendance &amp; leave policies</h1>
+          <h1>Leave types, holidays, and shifts</h1>
           <p>
-            Leave types and shift types used when people request time off and record attendance.
-            Holiday calendars are attached to this entity from superadmin → Entities → Manage.
+            Configure leave types for time off, holiday calendars for this entity, and shift types
+            used for attendance.
           </p>
         </div>
       </header>
 
-      <div className="policies-tabs" role="tablist" aria-label="Policy sections">
+      <div className="policies-tabs" role="tablist" aria-label="Leave types, holidays, and shifts">
         {TABS.map((item) => {
           const Icon = item.icon;
           return (

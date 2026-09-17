@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
-import GuideModal, { SmtpGuide } from "../../ui/GuideModal";
-import LearnMoreButton from "../../ui/LearnMoreButton";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
@@ -20,7 +18,6 @@ const snapshot = (value: SmtpForm) =>
 
 export default function EmailSettingsPage() {
   const { smtp, setSmtp, setNotice, setError } = usePlatform();
-  const [guideOpen, setGuideOpen] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testing, setTesting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -93,12 +90,24 @@ export default function EmailSettingsPage() {
     <>
       <AdminPageHeader
         title="Email delivery"
-        description="Mitt Arv sends invitations, welcome messages, and notifications through this SMTP account."
-        showStats
+        description="SMTP used to send invitations and other organization email."
         actions={
-          <LearnMoreButton onClick={() => setGuideOpen(true)} aria-label="How to set up SMTP">
-            Learn more
-          </LearnMoreButton>
+          canEdit && !editing ? (
+            <Button type="button" className="admin-btn-primary" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          ) : canEdit && editing ? (
+            <>
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                Cancel
+              </Button>
+              {dirty ? (
+                <Button type="submit" form="smtp-settings-form" className="admin-btn-primary">
+                  Save changes
+                </Button>
+              ) : null}
+            </>
+          ) : null
         }
       />
 
@@ -109,7 +118,7 @@ export default function EmailSettingsPage() {
             : "Configured from environment variables. Those values take precedence and cannot be edited here."}
         </p>
 
-        <form className="admin-card admin-form-card" onSubmit={onSave}>
+        <form id="smtp-settings-form" className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
               <h2>SMTP server</h2>
@@ -237,12 +246,6 @@ export default function EmailSettingsPage() {
           </div>
         </form>
       </div>
-
-      {guideOpen ? (
-        <GuideModal title="How to set up SMTP" onClose={() => setGuideOpen(false)}>
-          <SmtpGuide />
-        </GuideModal>
-      ) : null}
     </>
   );
 }

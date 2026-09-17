@@ -11,9 +11,10 @@ const SEARCH_PAGES = [
   { terms: ["overview", "general", "home"], to: "/platform/overview" },
   { terms: ["email", "smtp", "mail"], to: "/platform/email" },
   {
-    terms: ["authentication", "oauth", "google", "sign in", "login methods"],
+    terms: ["google", "oauth", "authentication", "auth"],
     to: "/platform/authentication",
   },
+  { terms: ["calendar", "holiday", "holidays"], to: "/platform/calendars" },
   {
     terms: ["entities", "entity", "organizations", "organisation"],
     to: "/platform/organizations",
@@ -76,7 +77,7 @@ export default function NotFoundPage({ homeTo = "/", homeLabel = "Go home" }: Pr
           </button>
         </form>
         {miss ? (
-          <p className="not-found-miss">No matching page. Try Overview, Email, or Entities.</p>
+          <p className="not-found-miss">No matching page. Try Overview, Email, or Google OAuth.</p>
         ) : null}
         <div className="not-found-actions">
           <button type="button" className="not-found-back" onClick={() => window.history.back()}>

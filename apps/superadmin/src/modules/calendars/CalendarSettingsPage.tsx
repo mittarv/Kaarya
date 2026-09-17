@@ -46,6 +46,16 @@ const yearOptions = () => {
   return years;
 };
 
+const formYearOptions = (includeYear?: string) => {
+  const now = new Date().getFullYear();
+  const years = new Set<string>();
+  for (let year = now + 2; year >= now - 5; year -= 1) {
+    years.add(String(year));
+  }
+  if (includeYear && /^\d{4}$/.test(includeYear)) years.add(includeYear);
+  return [...years].toSorted((a, b) => Number(b) - Number(a));
+};
+
 export default function CalendarSettingsPage() {
   const { setNotice, setError } = usePlatform();
   const [countries, setCountries] = useState<CountryOption[]>([]);
@@ -59,7 +69,6 @@ export default function CalendarSettingsPage() {
   const [calendarModal, setCalendarModal] = useState<"create" | "edit" | null>(null);
   const [editingCalendar, setEditingCalendar] = useState<HolidayCalendar | null>(null);
   const [calendarForm, setCalendarForm] = useState({
-    name: "",
     year: currentYear(),
     country: "",
     status: "active" as "active" | "inactive",
@@ -79,6 +88,13 @@ export default function CalendarSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
+  const calendarLabel = (row: { country: string; year: number }) =>
+    `${countryLabel(row.country)} ${row.year}`;
+
+  const filtersActive = Boolean(
+    search.trim() || statusFilter !== "all" || yearFilter || countryFilter,
+  );
+  const showFilters = !loading && (calendars.length > 0 || filtersActive);
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
@@ -110,6 +126,17 @@ export default function CalendarSettingsPage() {
       .finally(() => setLoading(false));
   }, [query]);
 
+  const openCreateCalendar = () => {
+    setEditingCalendar(null);
+    setCalendarForm({
+      year: currentYear(),
+      country: "",
+      status: "active",
+    });
+    setConfirmCountryChange(false);
+    setCalendarModal("create");
+  };
+
   const openDetail = async (id: string) => {
     setDetailLoading(true);
     try {
@@ -126,19 +153,18 @@ export default function CalendarSettingsPage() {
   };
 
   const saveCalendar = async () => {
-    if (!calendarForm.name.trim() || !calendarForm.country.trim()) {
-      setError("Name and country are required.");
+    if (!calendarForm.country.trim()) {
+      setError("Country is required.");
       return;
     }
     const year = Number.parseInt(calendarForm.year, 10);
     if (!year) {
-      setError("Enter a valid year.");
+      setError("Select a valid year.");
       return;
     }
     setSaving(true);
     try {
       const payload = {
-        name: calendarForm.name.trim(),
         year,
         country: calendarForm.country.trim().toUpperCase(),
         status: calendarForm.status,
@@ -194,7 +220,7 @@ export default function CalendarSettingsPage() {
         : "";
     if (
       !window.confirm(
-        `Delete holiday calendar "${row.name}"? All holidays in this calendar will be removed.${entityNote}`,
+        `Delete the ${calendarLabel(row)} holiday calendar? All holidays in this calendar will be removed.${entityNote}`,
       )
     ) {
       return;
@@ -268,23 +294,9 @@ export default function CalendarSettingsPage() {
     <>
       <AdminPageHeader
         title="Calendar settings"
-        description="Configure organization holiday calendars by country and year."
+        description="Create holiday calendars by country and year, then attach them to entities."
         actions={
-          <Button
-            type="button"
-            className="admin-btn-primary"
-            onClick={() => {
-              setEditingCalendar(null);
-              setCalendarForm({
-                name: "",
-                year: currentYear(),
-                country: "",
-                status: "active",
-              });
-              setConfirmCountryChange(false);
-              setCalendarModal("create");
-            }}
-          >
+          <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
             Add calendar
           </Button>
         }
@@ -294,75 +306,82 @@ export default function CalendarSettingsPage() {
         <div className="admin-section-intro">
           <h2>Holiday calendars · {loading ? "…" : calendars.length}</h2>
           <p>
-            One calendar per country and year. Attach calendars to entities from Entities → Manage
-            (or when onboarding).
+            Each country and year can have one calendar. Attach it to entities when you onboard
+            them, or later from Entities → Manage.
           </p>
         </div>
 
-        <div className="calendar-toolbar">
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name or country"
-            aria-label="Search calendars"
-          />
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Status filter"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-          <select
-            value={yearFilter}
-            onChange={(event) => setYearFilter(event.target.value)}
-            aria-label="Year filter"
-          >
-            {yearOptions().map((row) => (
-              <option key={row.value || "all"} value={row.value}>
-                {row.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={countryFilter}
-            onChange={(event) => setCountryFilter(event.target.value)}
-            aria-label="Country filter"
-          >
-            <option value="">All countries</option>
-            {countries.map((row) => (
-              <option key={row.code} value={row.code}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {showFilters ? (
+          <div className="calendar-toolbar">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search country"
+              aria-label="Search calendars"
+            />
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Status filter"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            <select
+              value={yearFilter}
+              onChange={(event) => setYearFilter(event.target.value)}
+              aria-label="Year filter"
+            >
+              {yearOptions().map((row) => (
+                <option key={row.value || "all"} value={row.value}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={countryFilter}
+              onChange={(event) => setCountryFilter(event.target.value)}
+              aria-label="Country filter"
+            >
+              <option value="">All countries</option>
+              {countries.map((row) => (
+                <option key={row.code} value={row.code}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         {loading ? <p className="admin-loading">Loading holiday calendars…</p> : null}
 
         {!loading && calendars.length === 0 ? (
           <div className="admin-card admin-empty">
-            <h3>No holiday calendars yet</h3>
-            <p>Add a calendar for a country and year to start configuring holidays.</p>
-            <Button
-              type="button"
-              className="admin-btn-primary"
-              onClick={() => {
-                setEditingCalendar(null);
-                setCalendarForm({
-                  name: "",
-                  year: currentYear(),
-                  country: "",
-                  status: "active",
-                });
-                setConfirmCountryChange(false);
-                setCalendarModal("create");
-              }}
-            >
-              Add calendar
-            </Button>
+            <h3>{filtersActive ? "No matching calendars" : "No holiday calendars yet"}</h3>
+            <p>
+              {filtersActive
+                ? "Try a different country, year, or status, or clear the filters."
+                : "Add a calendar for a country and year, then attach it to entities."}
+            </p>
+            {filtersActive ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                  setYearFilter("");
+                  setCountryFilter("");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
+                Add calendar
+              </Button>
+            )}
           </div>
         ) : null}
 
@@ -371,7 +390,6 @@ export default function CalendarSettingsPage() {
             <table className="calendar-table">
               <thead>
                 <tr>
-                  <th>Calendar Name</th>
                   <th>Country</th>
                   <th>Year</th>
                   <th>Status</th>
@@ -383,7 +401,6 @@ export default function CalendarSettingsPage() {
               <tbody>
                 {calendars.map((row) => (
                   <tr key={row.id}>
-                    <td>{row.name}</td>
                     <td>{countryLabel(row.country)}</td>
                     <td>{row.year}</td>
                     <td>
@@ -405,7 +422,6 @@ export default function CalendarSettingsPage() {
                         onClick={() => {
                           setEditingCalendar(row);
                           setCalendarForm({
-                            name: row.name,
                             year: String(row.year),
                             country: row.country,
                             status: row.status === "inactive" ? "inactive" : "active",
@@ -437,102 +453,114 @@ export default function CalendarSettingsPage() {
             </table>
           </div>
         ) : null}
-
-        {detail || detailLoading ? (
-          <div className="admin-card calendar-detail-card">
-            {detailLoading || !detail ? (
-              <p className="admin-loading">Loading calendar…</p>
-            ) : (
-              <>
-                <div className="admin-page-header-row">
-                  <div>
-                    <h2>{detail.name}</h2>
-                    <p className="admin-inline-note">
-                      {countryLabel(detail.country)} · {detail.year} · {detail.status}
-                    </p>
-                  </div>
-                  <div className="admin-page-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setEditingHoliday(null);
-                        setHolidayForm({
-                          name: "",
-                          date: `${detail.year}-01-01`,
-                          holidayType: "public",
-                          description: "",
-                        });
-                        setHolidayModal("create");
-                      }}
-                    >
-                      Add holiday
-                    </Button>
-                    <Button type="button" variant="ghost" onClick={() => setDetail(null)}>
-                      Close
-                    </Button>
-                  </div>
-                </div>
-                {(detail.holidays ?? []).length === 0 ? (
-                  <p className="admin-inline-note">No holidays in this calendar yet.</p>
-                ) : (
-                  <table className="calendar-table">
-                    <thead>
-                      <tr>
-                        <th>Holiday</th>
-                        <th>Date</th>
-                        <th>Type</th>
-                        <th>Description</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(detail.holidays ?? []).map((holiday) => (
-                        <tr key={holiday.id}>
-                          <td>{holiday.name}</td>
-                          <td>{holiday.date}</td>
-                          <td>{holiday.holidayTypeLabel || holiday.holidayType}</td>
-                          <td>{holiday.description || "—"}</td>
-                          <td className="calendar-table-actions">
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => {
-                                setEditingHoliday(holiday);
-                                setHolidayForm({
-                                  name: holiday.name,
-                                  date: holiday.date,
-                                  holidayType: holiday.holidayType,
-                                  description: holiday.description || "",
-                                });
-                                setHolidayModal("edit");
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => void removeHoliday(holiday)}
-                            >
-                              Remove
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </>
-            )}
-          </div>
-        ) : null}
       </div>
+
+      {detail || detailLoading ? (
+        <AdminModal
+          title={detail ? calendarLabel(detail) : "Holiday calendar"}
+          subtitle={detail ? detail.status : undefined}
+          size="xl"
+          onClose={() => {
+            if (saving) return;
+            setHolidayModal(null);
+            setEditingHoliday(null);
+            setDetail(null);
+            setDetailLoading(false);
+          }}
+          footer={
+            <>
+              {detail ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setEditingHoliday(null);
+                    setHolidayForm({
+                      name: "",
+                      date: `${detail.year}-01-01`,
+                      holidayType: "public",
+                      description: "",
+                    });
+                    setHolidayModal("create");
+                  }}
+                >
+                  Add holiday
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                className="admin-btn-primary"
+                onClick={() => {
+                  setHolidayModal(null);
+                  setEditingHoliday(null);
+                  setDetail(null);
+                  setDetailLoading(false);
+                }}
+              >
+                Close
+              </Button>
+            </>
+          }
+        >
+          {detailLoading || !detail ? (
+            <p className="admin-loading">Loading calendar…</p>
+          ) : (detail.holidays ?? []).length === 0 ? (
+            <p className="admin-inline-note">No holidays in this calendar yet.</p>
+          ) : (
+            <table className="calendar-table">
+              <thead>
+                <tr>
+                  <th>Holiday</th>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Description</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(detail.holidays ?? []).map((holiday) => (
+                  <tr key={holiday.id}>
+                    <td>{holiday.name}</td>
+                    <td>{holiday.date}</td>
+                    <td>{holiday.holidayTypeLabel || holiday.holidayType}</td>
+                    <td>{holiday.description || "—"}</td>
+                    <td className="calendar-table-actions">
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          setEditingHoliday(holiday);
+                          setHolidayForm({
+                            name: holiday.name,
+                            date: holiday.date,
+                            holidayType: holiday.holidayType,
+                            description: holiday.description || "",
+                          });
+                          setHolidayModal("edit");
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => void removeHoliday(holiday)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </AdminModal>
+      ) : null}
 
       {calendarModal ? (
         <AdminModal
           title={calendarModal === "create" ? "Add holiday calendar" : "Edit holiday calendar"}
-          subtitle="Scoped uniquely by country and year for this organization."
+          subtitle="One calendar per country and year."
           onClose={() => !saving && setCalendarModal(null)}
           footer={
             <>
@@ -552,29 +580,6 @@ export default function CalendarSettingsPage() {
         >
           <div className="admin-field-grid">
             <label className="admin-field">
-              <span>Calendar name</span>
-              <input
-                value={calendarForm.name}
-                onChange={(event) =>
-                  setCalendarForm((current) => ({ ...current, name: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="admin-field">
-              <span>Year</span>
-              <input
-                type="number"
-                min={2000}
-                max={2100}
-                value={calendarForm.year}
-                onChange={(event) =>
-                  setCalendarForm((current) => ({ ...current, year: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="admin-field">
               <span>Country</span>
               <select
                 value={calendarForm.country}
@@ -587,6 +592,22 @@ export default function CalendarSettingsPage() {
                 {countries.map((row) => (
                   <option key={row.code} value={row.code}>
                     {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="admin-field">
+              <span>Year</span>
+              <select
+                value={calendarForm.year}
+                onChange={(event) =>
+                  setCalendarForm((current) => ({ ...current, year: event.target.value }))
+                }
+                required
+              >
+                {formYearOptions(calendarForm.year).map((year) => (
+                  <option key={year} value={year}>
+                    {year}
                   </option>
                 ))}
               </select>
@@ -625,7 +646,7 @@ export default function CalendarSettingsPage() {
       {holidayModal && detail ? (
         <AdminModal
           title={holidayModal === "create" ? "Add holiday" : "Edit holiday"}
-          subtitle={`${detail.name} · ${detail.year}`}
+          subtitle={calendarLabel(detail)}
           onClose={() => !saving && setHolidayModal(null)}
           footer={
             <>

@@ -11,7 +11,6 @@ export const isHolidayType = (value: string): value is HolidayType =>
   (HOLIDAY_TYPES as readonly string[]).includes(value);
 
 export const HOLIDAY_CALENDAR_MESSAGES = {
-  nameRequired: "Calendar name is required.",
   yearRequired: "Year is required.",
   yearInvalid: "Enter a year between 2000 and 2100.",
   countryRequired: "Country is required.",

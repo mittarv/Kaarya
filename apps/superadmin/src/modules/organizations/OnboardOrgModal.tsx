@@ -9,7 +9,6 @@ import { adminDisplayName, type EntityAdmin } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 const emptyAuth = (): AuthMethodValue => ({
-  passwordLoginEnabled: true,
   googleLoginEnabled: false,
   googleClientId: "",
   googleClientSecret: "",
@@ -18,6 +17,7 @@ const emptyAuth = (): AuthMethodValue => ({
 type Props = {
   modules: HrmsModule[];
   redirectUri: string;
+  instanceRedirectUri: string;
   instanceGoogleConfigured: boolean;
   existingAdmins: EntityAdmin[];
   onClose: () => void;
@@ -28,6 +28,7 @@ type Props = {
 export default function OnboardOrgModal({
   modules,
   redirectUri,
+  instanceRedirectUri,
   instanceGoogleConfigured,
   existingAdmins,
   onClose,
@@ -72,8 +73,9 @@ export default function OnboardOrgModal({
           sharedAdminUserId: sharedAdmin?.id,
           moduleIds: form.moduleIds,
           holidayCalendarIds: form.holidayCalendarIds,
-          passwordLoginEnabled: true,
-          googleLoginEnabled: false,
+          googleLoginEnabled: form.auth.googleLoginEnabled,
+          googleClientId: form.auth.googleClientId || undefined,
+          googleClientSecret: form.auth.googleClientSecret || undefined,
         }),
       });
       onCreated(body.message);
@@ -198,7 +200,7 @@ export default function OnboardOrgModal({
       </GuideModal>
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
-          <GoogleGuide redirectUri={redirectUri} />
+          <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
     </>

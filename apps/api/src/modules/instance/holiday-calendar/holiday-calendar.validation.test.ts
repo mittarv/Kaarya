@@ -13,14 +13,12 @@ describe("holiday-calendar.validation", () => {
   describe("parseCalendarCreate", () => {
     it("accepts a valid calendar and normalizes country", () => {
       const result = parseCalendarCreate({
-        name: "  India 2026  ",
         year: 2026,
         country: "in",
         status: "active",
       });
       expect(result.errors).toEqual({});
       expect(result.data).toEqual({
-        name: "India 2026",
         year: 2026,
         country: "IN",
         status: "active",
@@ -29,14 +27,13 @@ describe("holiday-calendar.validation", () => {
 
     it("rejects missing fields and unsupported country", () => {
       const missing = parseCalendarCreate({});
-      expect(missing.errors.name).toBe(HOLIDAY_CALENDAR_MESSAGES.nameRequired);
       expect(missing.errors.status).toBe(HOLIDAY_CALENDAR_MESSAGES.statusInvalid);
-      expect(parseCalendarCreate({ name: "A", year: 1999, country: "IN" }).errors.year).toBe(
+      expect(parseCalendarCreate({ year: 1999, country: "IN", status: "active" }).errors.year).toBe(
         HOLIDAY_CALENDAR_MESSAGES.yearInvalid,
       );
-      expect(parseCalendarCreate({ name: "A", year: 2026, country: "ZZ" }).errors.country).toBe(
-        HOLIDAY_CALENDAR_MESSAGES.countryInvalid,
-      );
+      expect(
+        parseCalendarCreate({ year: 2026, country: "ZZ", status: "active" }).errors.country,
+      ).toBe(HOLIDAY_CALENDAR_MESSAGES.countryInvalid);
     });
   });
 

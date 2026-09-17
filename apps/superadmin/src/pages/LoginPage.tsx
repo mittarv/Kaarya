@@ -1,93 +1,105 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { acceptSession, loginRequest, orgSlugFromUser } from "../lib/auth";
+import { useNavigate } from "react-router-dom";
+import { acceptSession, loginRequest, startInstanceGoogleLogin } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
-import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import { useSnackbar } from "../lib/useSnackbar";
 import AuthScreen from "../ui/AuthScreen";
+import { GoogleButton } from "../ui/AuthMethodFields";
 import Button from "../ui/Button";
 import PasswordInput from "../ui/PasswordInput";
 import Snackbar from "../ui/Snackbar";
 
+type SetupStatus = {
+  completed?: boolean;
+  googleConfigured?: boolean;
+};
+
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { snackbar, showError } = useSnackbar();
-  const [email, setEmail] = useState(() => searchParams.get("email")?.trim() ?? "");
+  const [busy, setBusy] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
 
   useEffect(() => {
     resetInstanceTheme();
   }, []);
 
   useEffect(() => {
-    const fromQuery = searchParams.get("email")?.trim();
-    if (fromQuery) setEmail(fromQuery);
-  }, [searchParams]);
+    void fetch("/api/setup/status")
+      .then((res) => res.json())
+      .then((body: { data?: SetupStatus }) => {
+        if (!body.data?.completed) {
+          navigate("/", { replace: true });
+          return;
+        }
+        setGoogleConfigured(Boolean(body.data.googleConfigured));
+      })
+      .catch(() => setGoogleConfigured(false));
+  }, [navigate]);
 
-  const reportError = (message: string) => {
-    setAuthError(message);
-    showError(message);
+  const onGoogle = async () => {
+    setBusy(true);
+    try {
+      window.location.assign(await startInstanceGoogleLogin());
+    } catch (error) {
+      setBusy(false);
+      showError(error instanceof Error ? error.message : "Could not start Google sign-in.");
+    }
   };
 
   const onPassword = submitHandler(async () => {
-    const result = await loginRequest(email, password);
-    if (!result.data.user.isPlatformSuperadmin) {
-      const slug = orgSlugFromUser(result.data.user);
-      window.location.href = slug ? orgPath(slug) : "/";
-      return;
+    setBusy(true);
+    try {
+      const body = await loginRequest(email, password);
+      navigate(acceptSession(body.data.token, body.data.user), { replace: true });
+    } finally {
+      setBusy(false);
     }
-    navigate(acceptSession(result.data.token, result.data.user));
-  }, reportError);
+  }, showError);
 
   return (
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Manage your HRMS platform"
-        subtitle="Sign in with your organization administrator account."
+        subtitle={
+          googleConfigured
+            ? "Sign in with the Google account that has organization admin access."
+            : "Google sign-in is not set yet. Use the existing organization superadmin password."
+        }
         productLabel="Organization Admin"
       >
-        <form className="auth-screen-fields" onSubmit={onPassword}>
-          <label>
-            Email
-            <input
-              id="instance-login-email"
-              name="instance-login-email"
-              type="email"
-              placeholder="name@company.com"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setAuthError("");
-              }}
-              required
-              autoComplete="section-instance username"
-            />
-          </label>
-          <label>
-            Password
-            <PasswordInput
-              id="instance-login-password"
-              name="instance-login-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setAuthError("");
-              }}
-              required
-              autoComplete="section-instance current-password"
-            />
-            {authError ? (
-              <span className="field-error" role="alert">
-                {authError}
-              </span>
-            ) : null}
-          </label>
-          <Button type="submit">Continue</Button>
-        </form>
+        {googleConfigured ? (
+          <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+        ) : (
+          <form className="auth-screen-fields" onSubmit={onPassword}>
+            <label>
+              Email
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                autoComplete="username"
+              />
+            </label>
+            <label>
+              Password
+              <PasswordInput
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                autoComplete="current-password"
+              />
+            </label>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        )}
       </AuthScreen>
     </>
   );

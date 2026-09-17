@@ -10,7 +10,7 @@ export default function GeneralSettingsPage() {
     <>
       <AdminPageHeader
         title="Overview"
-        description="Overview of this HRMS organization. Organization administrators always sign in with email and password."
+        description="Overview of this HRMS organization. Organization administrators sign in with Google."
         showStats
       />
 

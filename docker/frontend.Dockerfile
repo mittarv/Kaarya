@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root.
-# Single-host frontend (organization app + instance superadmin under /god):
+# Single-host frontend (organization app + instance superadmin under /superadmin):
 #   docker build -f docker/frontend.Dockerfile -t hrms-frontend .
 #
 # /api and /uploads are same-origin — put them on the same host in your reverse proxy.
@@ -21,9 +21,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm --filter @hrms/web build \
   && pnpm --filter @hrms/superadmin build \
-  && mkdir -p /out/god \
+  && mkdir -p /out/superadmin \
   && cp -R apps/web/dist/. /out/ \
-  && cp -R apps/superadmin/dist/. /out/god/
+  && cp -R apps/superadmin/dist/. /out/superadmin/
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY docker/nginx/spa.conf /etc/nginx/conf.d/default.conf

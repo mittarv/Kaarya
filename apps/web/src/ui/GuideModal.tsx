@@ -71,15 +71,22 @@ export function SmtpGuide() {
       <li>
         <h3>Save it on this instance</h3>
         <p>
-          Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from Instance Admin — it is not stuck in a .env file.
+          Organization Superadmin signs in with Google at /superadmin. SMTP lives in the database so
+          you can change it later from Organization Admin — it is not stuck in a .env file.
         </p>
       </li>
     </ol>
   );
 }
 
-export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
+export function GoogleGuide({
+  redirectUri,
+  redirectUris,
+}: {
+  redirectUri?: string;
+  redirectUris?: string[];
+}) {
+  const uris = redirectUris?.length ? redirectUris : redirectUri ? [redirectUri] : [];
   return (
     <ol className="guide-steps">
       <li>
@@ -90,23 +97,27 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
         </p>
       </li>
       <li>
-        <h3>Add this authorized redirect URI</h3>
-        <p>Paste it exactly. Google will refuse sign-in if it does not match.</p>
-        <code className="guide-copy">{redirectUri}</code>
+        <h3>Add these authorized redirect URIs</h3>
+        <p>Paste both exactly. Google will refuse sign-in if either does not match.</p>
+        {uris.map((uri) => (
+          <code key={uri} className="guide-copy">
+            {uri}
+          </code>
+        ))}
       </li>
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both here. They are stored encrypted on this instance. Org admins and employees then
-          see Google on the login screen. Instance admin never uses Google — only email and
-          password.
+          Paste both here. They are stored encrypted. Entity admins and employees then see Google on
+          the login screen when the entity turns it on. Organization Superadmin and UAM members sign
+          in with Google at /superadmin.
         </p>
       </li>
       <li>
         <h3>You can add this later</h3>
         <p>
-          Start with email and password only, then turn Google on from the organization card. If you
-          choose Google only, the login screen shows only Continue with Google.
+          Start with email one-time codes, then turn Google on from the organization card. Instance
+          login uses these credentials as soon as they are saved.
         </p>
       </li>
     </ol>
