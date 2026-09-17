@@ -176,6 +176,8 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         <OrgSetupChecklist
           orgSlug={slug}
           progress={setup}
+          visibleSteps={setup.steps.filter((step) => !step.complete)}
+          onDismissStep={() => undefined}
           onMarkAccessReviewed={
             permissions.includes("roles.manage") ? () => void markAccessReviewed() : undefined
           }

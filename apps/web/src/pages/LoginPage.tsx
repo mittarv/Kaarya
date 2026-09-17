@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -33,8 +33,13 @@ const handoffToGodSession = (token: string, user: Parameters<typeof acceptSessio
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { orgSlug: orgSlugParam } = useParams();
   const [searchParams] = useSearchParams();
   const orgFromQuery = searchParams.get("org")?.trim() ?? "";
+  const orgSlugFromUrl =
+    orgSlugParam && isPlausibleOrgSlug(orgSlugParam) && !isReservedOrgSlug(orgSlugParam)
+      ? orgSlugParam
+      : "";
   const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,6 +49,14 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+
+  const finishEntityLogin = (token: string, user: Parameters<typeof acceptSession>[1]) => {
+    if (user.isPlatformSuperadmin) {
+      handoffToGodSession(token, user);
+      return;
+    }
+    navigate(acceptSession(token, user));
+  };
 
   const reportError = useCallback(
     (message: string) => {
@@ -106,20 +119,12 @@ export default function LoginPage() {
 
   const onPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
-    if (result.data.user.isPlatformSuperadmin) {
-      handoffToGodSession(result.data.token, result.data.user);
-      return;
-    }
-    navigate(acceptSession(result.data.token, result.data.user));
+    finishEntityLogin(result.data.token, result.data.user);
   }, reportError);
 
   const onDirectPassword = submitHandler(async () => {
     const result = await loginRequest(email, password);
-    if (result.data.user.isPlatformSuperadmin) {
-      handoffToGodSession(result.data.token, result.data.user);
-      return;
-    }
-    navigate(acceptSession(result.data.token, result.data.user));
+    finishEntityLogin(result.data.token, result.data.user);
   }, reportError);
 
   const onGoogle = async () => {
@@ -168,7 +173,14 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthScreen title="Sign in" subtitle="Welcome back to Mitt Arv HRMS.">
+    <AuthScreen
+      title="Sign in"
+      subtitle={
+        orgSlugFromUrl
+          ? "Sign in with an entity account. Organization admin was signed out in this browser."
+          : "Welcome back to Mitt Arv HRMS."
+      }
+    >
       <form
         className="auth-screen-fields"
         onSubmit={

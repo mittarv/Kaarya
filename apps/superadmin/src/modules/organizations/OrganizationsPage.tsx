@@ -169,7 +169,7 @@ export default function OrganizationsPage() {
                             href={orgPath(org.slug || org.subdomain)}
                             target="_blank"
                             rel="noreferrer"
-                            title={`Open ${org.name}`}
+                            title={`Open ${org.name} (signs out of organization admin in this browser)`}
                             aria-label={`Open ${org.name}`}
                           >
                             <IconArrowUpRight width={14} height={14} />

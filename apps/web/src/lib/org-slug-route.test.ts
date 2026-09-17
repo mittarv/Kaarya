@@ -56,4 +56,16 @@ describe("decideOrgSlugRoute", () => {
       "allow",
     );
   });
+
+  it("sends platform superadmins to entity login instead of bouncing back to /god", () => {
+    assert.equal(
+      decideOrgSlugRoute({
+        orgSlug: "test-mitarv",
+        isAuthenticated: true,
+        isPlatformSuperadmin: true,
+        userSlug: null,
+      }),
+      "login",
+    );
+  });
 });

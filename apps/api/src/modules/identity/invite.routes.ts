@@ -171,7 +171,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
           applyToAll: false,
           affectedOrganizationIds: [invite.organizationId],
           description:
-            "Accepted organization administrator invitation and replaced previous administrators",
+            "Accepted the entity administrator invitation and became the sole administrator",
         });
       } else {
         await tx.invite.update({

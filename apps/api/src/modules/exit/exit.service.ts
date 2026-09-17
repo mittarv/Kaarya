@@ -191,6 +191,14 @@ export const listExitCases = async (
     callerMembershipId?: string;
   },
 ): Promise<ExitCaseRecord[]> => {
+  if (
+    !filters.mine &&
+    filters.membershipIds !== null &&
+    (!Array.isArray(filters.membershipIds) || filters.membershipIds.length === 0)
+  ) {
+    return [];
+  }
+
   const where: Prisma.ExitCaseWhereInput = {
     organizationId,
     ...(filters.status ? { status: filters.status } : {}),
@@ -199,9 +207,7 @@ export const listExitCases = async (
       ? { membershipId: filters.callerMembershipId }
       : filters.membershipIds === null
         ? {}
-        : Array.isArray(filters.membershipIds)
-          ? { membershipId: { in: filters.membershipIds } }
-          : {}),
+        : { membershipId: { in: filters.membershipIds! } }),
   };
 
   const rows = await prisma.exitCase.findMany({

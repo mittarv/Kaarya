@@ -1245,14 +1245,15 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
       return;
     }
     if (saved.conflicts.codeConflict) {
-      res
-        .status(409)
-        .json({ success: false, message: "A job level with this code already exists." });
+      res.status(409).json({
+        success: false,
+        message: "A job level with this code already exists in this organization.",
+      });
       return;
     }
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }
@@ -1313,13 +1314,16 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
     return;
   }
   if (conflicts.codeConflict) {
-    res.status(409).json({ success: false, message: "A job level with this code already exists." });
+    res.status(409).json({
+      success: false,
+      message: "A job level with this code already exists in this organization.",
+    });
     return;
   }
   if (conflicts.rankConflict) {
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }
@@ -1373,14 +1377,15 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
       return;
     }
     if (saved.conflicts.codeConflict) {
-      res
-        .status(409)
-        .json({ success: false, message: "A job level with this code already exists." });
+      res.status(409).json({
+        success: false,
+        message: "A job level with this code already exists in this organization.",
+      });
       return;
     }
     res.status(409).json({
       success: false,
-      message: "An active job level with this rank already exists.",
+      message: "An active job level with this rank already exists. Rank controls hierarchy order.",
     });
     return;
   }

@@ -2,13 +2,14 @@ import type { ComponentType, SVGProps } from "react";
 import {
   IconAuthentication,
   IconCalendars,
+  IconDepartments,
   IconEmail,
   IconOrganizations,
   IconOverview,
 } from "./icons";
 
 export type AdminSectionId =
-  "overview" | "email" | "authentication" | "calendars" | "organizations";
+  "overview" | "email" | "authentication" | "calendars" | "departments" | "organizations";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -32,7 +33,6 @@ export const adminNav: AdminNavItem[] = [
     id: "email",
     path: "email",
     label: "Email",
-    // description: "Configure instance SMTP controls.",
     description: "Configure organization SMTP settings.",
     breadcrumb: "Email",
     Icon: IconEmail,
@@ -41,7 +41,6 @@ export const adminNav: AdminNavItem[] = [
     id: "authentication",
     path: "authentication",
     label: "Authentication",
-    // description: "Google OAuth for organization sign-in.",
     description: "Google OAuth for entity sign-in.",
     breadcrumb: "Authentication",
     Icon: IconAuthentication,
@@ -55,13 +54,18 @@ export const adminNav: AdminNavItem[] = [
     Icon: IconCalendars,
   },
   {
+    id: "departments",
+    path: "departments",
+    label: "Departments",
+    description: "Departments for each entity.",
+    breadcrumb: "Departments",
+    Icon: IconDepartments,
+  },
+  {
     id: "organizations",
     path: "organizations",
-    // label: "Organizations",
     label: "Entities",
-    // description: "Manage tenants on this instance.",
     description: "Manage entities on this organization.",
-    // breadcrumb: "Organizations",
     breadcrumb: "Entities",
     Icon: IconOrganizations,
   },

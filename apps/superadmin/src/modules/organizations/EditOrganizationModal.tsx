@@ -13,6 +13,7 @@ import {
   type OrgRow,
 } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
+import EntityDepartmentsPanel from "./EntityDepartmentsPanel";
 
 type Props = {
   org: OrgRow;
@@ -307,6 +308,8 @@ export default function EditOrganizationModal({
             attachedOptions={attachedCalendarOptions}
           />
         </section>
+
+        <EntityDepartmentsPanel organizationId={org.id} onError={onError} onSaved={onSaved} />
 
         <section className="org-edit-section">
           <div className="org-edit-section-head">

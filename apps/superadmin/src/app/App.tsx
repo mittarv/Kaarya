@@ -7,6 +7,7 @@ import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
 import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import IntroPage from "@/pages/IntroPage";
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="email" element={<EmailSettingsPage />} />
           <Route path="authentication" element={<AuthenticationSettingsPage />} />
           <Route path="calendars" element={<CalendarSettingsPage />} />
+          <Route path="departments" element={<DepartmentsSettingsPage />} />
           <Route path="organizations" element={<OrganizationsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage homeTo="/" />} />

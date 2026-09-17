@@ -4,13 +4,17 @@ import { isReservedOrgSlug } from "./paths";
 export const isPlausibleOrgSlug = (slug: string) =>
   /^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug.trim()) && slug.trim().length <= 64;
 
-export type OrgSlugRouteDecision = "allow" | "not_found" | "login" | "god";
+export type OrgSlugRouteDecision = "allow" | "not_found" | "login";
 
 /**
  * Decide how App should treat /:orgSlug/* before rendering the workspace shell.
  * Reserved / implausible slugs and wrong-org URLs show the branded 404 instead of
  * falling through to a silent home redirect. Anonymous visitors stay on the org
  * URL and see the sign-in screen in place.
+ *
+ * Platform superadmins also get "login" here: the entity arrow from /god shares
+ * the browser session, so we must drop the instance session and let them sign in
+ * as an entity user (one account per browser).
  */
 export const decideOrgSlugRoute = (input: {
   orgSlug: string | undefined;
@@ -23,7 +27,7 @@ export const decideOrgSlugRoute = (input: {
     return "not_found";
   }
   if (input.isPlatformSuperadmin) {
-    return "god";
+    return "login";
   }
   if (!input.isAuthenticated) {
     return "login";

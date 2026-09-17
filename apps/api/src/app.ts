@@ -19,6 +19,7 @@ import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
 import dashboardRouter from "./modules/organization/dashboard.routes.js";
 import departmentRouter from "./modules/organization/department.routes.js";
+import platformDepartmentRouter from "./modules/organization/platform-department.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
@@ -67,6 +68,7 @@ export function createApp(): Express {
   app.use("/api/invites", inviteRouter);
   app.use("/api/platform", instanceRouter);
   app.use("/api/platform/organizations", organizationRouter);
+  app.use("/api/platform/organizations/:organizationId/departments", platformDepartmentRouter);
   app.use("/api/platform/holiday-calendars", holidayCalendarRouter);
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
