@@ -12,6 +12,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export type FieldErrors = Record<string, string>;
 
 export type CalendarInput = {
+  name: string;
   year: number;
   country: string;
   status: "active" | "inactive";
@@ -28,6 +29,12 @@ const asRecord = (body: unknown): Record<string, unknown> =>
   body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
 
 const trimString = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+const parseCalendarName = (value: unknown): string | null => {
+  const name = trimString(value);
+  if (!name || name.length > 120) return null;
+  return name;
+};
 
 export const parseYear = (value: unknown): number | null => {
   if (typeof value === "number" && Number.isInteger(value)) return value;
@@ -63,12 +70,18 @@ export const parseCalendarCreate = (
 ): { data?: CalendarInput; errors: FieldErrors } => {
   const raw = asRecord(body);
   const errors: FieldErrors = {};
+  const name = parseCalendarName(raw.name);
   const year = parseYear(raw.year);
   const country = normalizeCountry(raw.country);
-  const status = parseStatus(raw.status);
+  const status = parseStatus(raw.status, "active");
+  const currentYear = new Date().getFullYear();
+
+  if (!trimString(raw.name)) errors.name = HOLIDAY_CALENDAR_MESSAGES.nameRequired;
+  else if (!name) errors.name = "Use 120 characters or fewer.";
 
   if (year === null) errors.year = HOLIDAY_CALENDAR_MESSAGES.yearRequired;
   else if (year < 2000 || year > 2100) errors.year = HOLIDAY_CALENDAR_MESSAGES.yearInvalid;
+  else if (year < currentYear) errors.year = HOLIDAY_CALENDAR_MESSAGES.yearNotCurrentOrFuture;
 
   if (!country) errors.country = HOLIDAY_CALENDAR_MESSAGES.countryRequired;
   else if (!ISO2.test(country) || !isSupportedCountry(country)) {
@@ -79,7 +92,7 @@ export const parseCalendarCreate = (
 
   if (Object.keys(errors).length) return { errors };
   return {
-    data: { year: year!, country, status: status! },
+    data: { name: name!, year: year!, country, status: status! },
     errors: {},
   };
 };
@@ -90,6 +103,15 @@ export const parseCalendarUpdate = (
   const raw = asRecord(body);
   const errors: FieldErrors = {};
   const data: Partial<CalendarInput> & { confirmCountryChange?: boolean } = {};
+
+  if ("name" in raw) {
+    if (!trimString(raw.name)) errors.name = HOLIDAY_CALENDAR_MESSAGES.nameRequired;
+    else {
+      const name = parseCalendarName(raw.name);
+      if (!name) errors.name = "Use 120 characters or fewer.";
+      else data.name = name;
+    }
+  }
 
   if ("year" in raw) {
     const year = parseYear(raw.year);

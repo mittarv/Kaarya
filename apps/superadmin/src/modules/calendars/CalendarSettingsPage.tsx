@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
+import SearchableSelect from "../../ui/SearchableSelect";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 
@@ -40,7 +41,7 @@ const currentYear = () => String(new Date().getFullYear());
 const yearOptions = () => {
   const now = new Date().getFullYear();
   const years: Array<{ value: string; label: string }> = [{ value: "", label: "All years" }];
-  for (let year = now + 1; year >= now - 5; year -= 1) {
+  for (let year = now + 5; year >= now; year -= 1) {
     years.push({ value: String(year), label: String(year) });
   }
   return years;
@@ -49,7 +50,7 @@ const yearOptions = () => {
 const formYearOptions = (includeYear?: string) => {
   const now = new Date().getFullYear();
   const years = new Set<string>();
-  for (let year = now + 2; year >= now - 5; year -= 1) {
+  for (let year = now; year <= now + 5; year += 1) {
     years.add(String(year));
   }
   if (includeYear && /^\d{4}$/.test(includeYear)) years.add(includeYear);
@@ -69,9 +70,9 @@ export default function CalendarSettingsPage() {
   const [calendarModal, setCalendarModal] = useState<"create" | "edit" | null>(null);
   const [editingCalendar, setEditingCalendar] = useState<HolidayCalendar | null>(null);
   const [calendarForm, setCalendarForm] = useState({
+    name: "",
     year: currentYear(),
     country: "",
-    status: "active" as "active" | "inactive",
   });
   const [confirmCountryChange, setConfirmCountryChange] = useState(false);
 
@@ -88,8 +89,26 @@ export default function CalendarSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
-  const calendarLabel = (row: { country: string; year: number }) =>
-    `${countryLabel(row.country)} ${row.year}`;
+  const suggestedCalendarName = (country: string, year: string) =>
+    country && year ? `${countryLabel(country)} ${year}` : "";
+  const calendarLabel = (row: { name?: string; country: string; year: number }) =>
+    row.name?.trim() || `${countryLabel(row.country)} ${row.year}`;
+  const countryOptions = useMemo(
+    () => countries.map((row) => ({ value: row.code, label: row.name })),
+    [countries],
+  );
+
+  const patchCalendarForm = (patch: Partial<typeof calendarForm>) => {
+    setCalendarForm((current) => {
+      const next = { ...current, ...patch };
+      const previousSuggested = suggestedCalendarName(current.country, current.year);
+      const nextSuggested = suggestedCalendarName(next.country, next.year);
+      if (!current.name.trim() || current.name.trim() === previousSuggested) {
+        next.name = nextSuggested;
+      }
+      return next;
+    });
+  };
 
   const filtersActive = Boolean(
     search.trim() || statusFilter !== "all" || yearFilter || countryFilter,
@@ -129,9 +148,9 @@ export default function CalendarSettingsPage() {
   const openCreateCalendar = () => {
     setEditingCalendar(null);
     setCalendarForm({
+      name: "",
       year: currentYear(),
       country: "",
-      status: "active",
     });
     setConfirmCountryChange(false);
     setCalendarModal("create");
@@ -153,6 +172,10 @@ export default function CalendarSettingsPage() {
   };
 
   const saveCalendar = async () => {
+    if (!calendarForm.name.trim()) {
+      setError("Calendar name is required.");
+      return;
+    }
     if (!calendarForm.country.trim()) {
       setError("Country is required.");
       return;
@@ -165,9 +188,9 @@ export default function CalendarSettingsPage() {
     setSaving(true);
     try {
       const payload = {
+        name: calendarForm.name.trim(),
         year,
         country: calendarForm.country.trim().toUpperCase(),
-        status: calendarForm.status,
         ...(calendarModal === "edit" &&
         editingCalendar &&
         calendarForm.country.trim().toUpperCase() !== editingCalendar.country
@@ -297,7 +320,7 @@ export default function CalendarSettingsPage() {
         description="Create holiday calendars by country and year, then attach them to entities."
         actions={
           <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-            Add calendar
+            Add a Calendar
           </Button>
         }
       />
@@ -316,7 +339,7 @@ export default function CalendarSettingsPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search country"
+              placeholder="Search name or country"
               aria-label="Search calendars"
             />
             <select
@@ -379,7 +402,7 @@ export default function CalendarSettingsPage() {
               </Button>
             ) : (
               <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-                Add calendar
+                Add a Calendar
               </Button>
             )}
           </div>
@@ -390,6 +413,7 @@ export default function CalendarSettingsPage() {
             <table className="calendar-table">
               <thead>
                 <tr>
+                  <th>Name</th>
                   <th>Country</th>
                   <th>Year</th>
                   <th>Status</th>
@@ -401,6 +425,7 @@ export default function CalendarSettingsPage() {
               <tbody>
                 {calendars.map((row) => (
                   <tr key={row.id}>
+                    <td>{calendarLabel(row)}</td>
                     <td>{countryLabel(row.country)}</td>
                     <td>{row.year}</td>
                     <td>
@@ -422,9 +447,9 @@ export default function CalendarSettingsPage() {
                         onClick={() => {
                           setEditingCalendar(row);
                           setCalendarForm({
+                            name: row.name,
                             year: String(row.year),
                             country: row.country,
-                            status: row.status === "inactive" ? "inactive" : "active",
                           });
                           setConfirmCountryChange(false);
                           setCalendarModal("edit");
@@ -559,7 +584,7 @@ export default function CalendarSettingsPage() {
 
       {calendarModal ? (
         <AdminModal
-          title={calendarModal === "create" ? "Add holiday calendar" : "Edit holiday calendar"}
+          title={calendarModal === "create" ? "Add a Calendar" : "Edit calendar"}
           subtitle="One calendar per country and year."
           onClose={() => !saving && setCalendarModal(null)}
           footer={
@@ -578,68 +603,58 @@ export default function CalendarSettingsPage() {
             </>
           }
         >
-          <div className="admin-field-grid">
+          <div className="calendar-form">
             <label className="admin-field">
-              <span>Country</span>
-              <select
-                value={calendarForm.country}
+              <span>Calendar name</span>
+              <input
+                value={calendarForm.name}
                 onChange={(event) =>
-                  setCalendarForm((current) => ({ ...current, country: event.target.value }))
+                  setCalendarForm((current) => ({ ...current, name: event.target.value }))
                 }
+                placeholder="e.g. India 2026"
+                maxLength={120}
                 required
-              >
-                <option value="">Select country</option>
-                {countries.map((row) => (
-                  <option key={row.code} value={row.code}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label className="admin-field">
-              <span>Year</span>
-              <select
-                value={calendarForm.year}
-                onChange={(event) =>
-                  setCalendarForm((current) => ({ ...current, year: event.target.value }))
-                }
-                required
-              >
-                {formYearOptions(calendarForm.year).map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="admin-field">
-              <span>Status</span>
-              <select
-                value={calendarForm.status}
-                onChange={(event) =>
-                  setCalendarForm((current) => ({
-                    ...current,
-                    status: event.target.value === "inactive" ? "inactive" : "active",
-                  }))
-                }
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
-            </label>
+            <div className="admin-field-grid">
+              <label className="admin-field is-required">
+                <span>Country</span>
+                <SearchableSelect
+                  value={calendarForm.country}
+                  onChange={(country) => patchCalendarForm({ country })}
+                  options={countryOptions}
+                  placeholder="Select country"
+                  searchPlaceholder="Search countries"
+                />
+              </label>
+              <label className="admin-field">
+                <span>Year</span>
+                <select
+                  value={calendarForm.year}
+                  onChange={(event) => patchCalendarForm({ year: event.target.value })}
+                  required
+                >
+                  {formYearOptions(calendarForm.year).map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {countryChanging ? (
+              <label className="admin-field calendar-confirm-row">
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={confirmCountryChange}
+                    onChange={(event) => setConfirmCountryChange(event.target.checked)}
+                  />{" "}
+                  Confirm country change (this calendar already has holidays)
+                </span>
+              </label>
+            ) : null}
           </div>
-          {countryChanging ? (
-            <label className="admin-field calendar-confirm-row">
-              <span>
-                <input
-                  type="checkbox"
-                  checked={confirmCountryChange}
-                  onChange={(event) => setConfirmCountryChange(event.target.checked)}
-                />{" "}
-                Confirm country change (this calendar already has holidays)
-              </span>
-            </label>
-          ) : null}
         </AdminModal>
       ) : null}
 

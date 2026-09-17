@@ -12,27 +12,43 @@ import {
 describe("holiday-calendar.validation", () => {
   describe("parseCalendarCreate", () => {
     it("accepts a valid calendar and normalizes country", () => {
+      const year = new Date().getFullYear();
       const result = parseCalendarCreate({
-        year: 2026,
+        name: "India FY",
+        year,
         country: "in",
-        status: "active",
       });
       expect(result.errors).toEqual({});
       expect(result.data).toEqual({
-        year: 2026,
+        name: "India FY",
+        year,
         country: "IN",
         status: "active",
       });
     });
 
-    it("rejects missing fields and unsupported country", () => {
+    it("rejects missing fields, past years, and unsupported country", () => {
       const missing = parseCalendarCreate({});
-      expect(missing.errors.status).toBe(HOLIDAY_CALENDAR_MESSAGES.statusInvalid);
-      expect(parseCalendarCreate({ year: 1999, country: "IN", status: "active" }).errors.year).toBe(
+      expect(missing.errors.name).toBe(HOLIDAY_CALENDAR_MESSAGES.nameRequired);
+      expect(missing.errors.year).toBe(HOLIDAY_CALENDAR_MESSAGES.yearRequired);
+      expect(missing.errors.country).toBe(HOLIDAY_CALENDAR_MESSAGES.countryRequired);
+      expect(missing.errors.status).toBeUndefined();
+      expect(parseCalendarCreate({ name: "India", year: 1999, country: "IN" }).errors.year).toBe(
         HOLIDAY_CALENDAR_MESSAGES.yearInvalid,
       );
       expect(
-        parseCalendarCreate({ year: 2026, country: "ZZ", status: "active" }).errors.country,
+        parseCalendarCreate({
+          name: "India",
+          year: new Date().getFullYear() - 1,
+          country: "IN",
+        }).errors.year,
+      ).toBe(HOLIDAY_CALENDAR_MESSAGES.yearNotCurrentOrFuture);
+      expect(
+        parseCalendarCreate({
+          name: "Unknown",
+          year: new Date().getFullYear(),
+          country: "ZZ",
+        }).errors.country,
       ).toBe(HOLIDAY_CALENDAR_MESSAGES.countryInvalid);
     });
   });

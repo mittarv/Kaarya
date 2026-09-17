@@ -89,10 +89,6 @@ export default function OnboardOrgModal({
     <>
       <GuideModal title="Onboard an entity" onClose={onClose} confirmLabel={null} size="xl">
         <form className="admin-modal-form" onSubmit={onSubmit}>
-          <p className="admin-help">
-            Create a new entity and assign an administrator. One administrator can manage every
-            entity, or each entity can have its own administrator.
-          </p>
           <label className="admin-field">
             <span>Entity name</span>
             <input

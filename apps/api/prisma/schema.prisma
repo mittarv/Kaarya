@@ -735,6 +735,7 @@ model LeaveType {
 
 model HolidayCalendar {
   id        String   @id @default(uuid())
+  name      String   @db.VarChar(120)
   year      Int
   country   String   @db.VarChar(2)
   status    String   @default("active")
