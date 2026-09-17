@@ -246,7 +246,9 @@ identityRouter.post("/methods", async (req, res) => {
       success: true,
       data: {
         role: "instance",
-        password: Boolean(user.passwordHash) && !google,
+        // Password remains available while Google login UI is paused.
+        // password: Boolean(user.passwordHash) && !google,
+        password: Boolean(user.passwordHash),
         otp: false,
         google,
       },
@@ -313,13 +315,14 @@ identityRouter.post("/login", async (req, res) => {
     return;
   }
 
-  if (user && isInstanceAccount(user) && (await isInstanceGoogleConfigured())) {
-    res.status(403).json({
-      success: false,
-      message: "Organization administrators sign in with Google at /superadmin.",
-    });
-    return;
-  }
+  // Google-only instance login paused; keep email+password as the active path.
+  // if (user && isInstanceAccount(user) && (await isInstanceGoogleConfigured())) {
+  //   res.status(403).json({
+  //     success: false,
+  //     message: "Organization administrators sign in with Google at /superadmin.",
+  //   });
+  //   return;
+  // }
 
   if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
     res.status(401).json({ success: false, message: "Invalid email or password." });

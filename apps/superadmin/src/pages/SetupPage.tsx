@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { startInstanceGoogleLogin } from "../lib/auth";
+// Google claim UI paused; keep helpers available for later.
+// import { startInstanceGoogleLogin } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { useSnackbar } from "../lib/useSnackbar";
 import AuthScreen from "../ui/AuthScreen";
-import { GoogleButton } from "../ui/AuthMethodFields";
+// import { GoogleButton } from "../ui/AuthMethodFields";
 import Button from "../ui/Button";
 import PasswordInput from "../ui/PasswordInput";
 import Snackbar from "../ui/Snackbar";
@@ -78,18 +79,18 @@ export default function SetupPage() {
     }
   }, showError);
 
-  const onGoogle = async () => {
-    setBusy(true);
-    try {
-      window.location.assign(await startInstanceGoogleLogin());
-    } catch (error) {
-      setBusy(false);
-      showError(error instanceof Error ? error.message : "Could not start Google sign-in.");
-    }
-  };
+  // const onGoogle = async () => {
+  //   setBusy(true);
+  //   try {
+  //     window.location.assign(await startInstanceGoogleLogin());
+  //   } catch (error) {
+  //     setBusy(false);
+  //     showError(error instanceof Error ? error.message : "Could not start Google sign-in.");
+  //   }
+  // };
 
   const setupLocked = Boolean(status?.ownerEmail && status?.googleConfigured);
-  const ready = Boolean(status?.googleConfigured && (status.ownerEmail || ownerEmail));
+  // const ready = Boolean(status?.googleConfigured && (status.ownerEmail || ownerEmail));
   const needsCredentials =
     !setupLocked && status?.googleEditable !== false && !status?.googleConfigured;
 
@@ -98,7 +99,9 @@ export default function SetupPage() {
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Create the Organization Superadmin"
-        subtitle="Save Google OAuth, name the owner email, then continue with that Google account. No email and password."
+        // Google-primary first-run continue UI paused; password login remains the active path.
+        subtitle="Save Google OAuth credentials if needed. Sign in with email and password at /login."
+        // subtitle="Save Google OAuth, name the owner email, then continue with that Google account. No email and password."
         productLabel="Organization Admin"
       >
         <div className="auth-screen-fields">
@@ -159,8 +162,8 @@ export default function SetupPage() {
                 autoComplete="username"
               />
               <small>
-                Google sign-in is saved. Continue with this Google account. Credentials cannot be
-                changed until setup is complete.
+                Google sign-in is saved. Credentials cannot be changed until setup is complete. Sign
+                in with email and password at /login.
               </small>
             </label>
           ) : (
@@ -175,7 +178,7 @@ export default function SetupPage() {
                   autoComplete="username"
                   placeholder="owner@example.com"
                 />
-                <small>Only this Google account can claim the install.</small>
+                <small>Owner email for this install.</small>
               </label>
               {needsCredentials ? (
                 <>
@@ -206,13 +209,15 @@ export default function SetupPage() {
             </form>
           )}
 
-          {ready ? (
+          {/* Google continue button paused — password login at /login is the active path. */}
+          {/* {ready ? (
             <GoogleButton onClick={() => void onGoogle()} busy={busy} />
           ) : (
             <p className="hint">
               Save Google credentials and the owner email, then continue with that Google account.
             </p>
-          )}
+          )} */}
+          <p className="hint">After setup, sign in with email and password at /login.</p>
         </div>
       </AuthScreen>
     </>
