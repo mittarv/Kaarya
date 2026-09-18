@@ -208,6 +208,7 @@ export default function DepartmentsSettingsPage() {
                   <IconSearch width={16} height={16} aria-hidden />
                   <span className="sr-only">Search departments</span>
                   <input
+                    type="search"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search by name"
