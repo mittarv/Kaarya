@@ -333,7 +333,6 @@ export default function CalendarSettingsPage() {
     <>
       <AdminPageHeader
         title="Calendar settings"
-        description="Create holiday calendars by country and year, then attach them to entities."
         actions={
           <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
             Add holiday calendar
@@ -344,10 +343,7 @@ export default function CalendarSettingsPage() {
       <div className="admin-page-body">
         <div className="admin-section-intro">
           <h2>Holiday calendars · {loading ? "…" : calendars.length}</h2>
-          <p>
-            Each country and year can have one calendar. Attach it to entities when you onboard
-            them, or later from Entities → Manage.
-          </p>
+          <p>Create holiday calendars by country and year.</p>
         </div>
 
         {showFilters ? (

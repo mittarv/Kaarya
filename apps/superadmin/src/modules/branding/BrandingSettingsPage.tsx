@@ -91,10 +91,7 @@ export default function BrandingSettingsPage() {
 
   return (
     <div className="branding-settings">
-      <AdminPageHeader
-        title="Branding"
-        description="Configure the organization name and palette for the superadmin console and every entity workspace."
-      />
+      <AdminPageHeader title="Branding" />
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>
@@ -117,7 +114,7 @@ export default function BrandingSettingsPage() {
           <div className="admin-form-section">
             <h2>Brand colors</h2>
             <p className="admin-help">
-              Changes apply platform-wide, including all entity workspaces.
+              Changes apply organization-wide, including all entity workspaces.
             </p>
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}

@@ -172,7 +172,7 @@ export default function PlatformOverviewPage() {
           <div className="overview-panel-head">
             <div>
               <h2>Organization activity</h2>
-              <p>Employee headcount over time, one line per entity</p>
+              <p>Employee headcount over time.</p>
             </div>
             <label className="overview-range">
               <span className="sr-only">Time range</span>

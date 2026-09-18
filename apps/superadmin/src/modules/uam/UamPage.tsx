@@ -187,7 +187,6 @@ export default function UamPage() {
     <div className="uam-page">
       <AdminPageHeader
         title="UAM"
-        description="Add organization admins and choose which panels they can see."
         actions={
           canManage ? (
             <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>
@@ -333,11 +332,6 @@ export default function UamPage() {
             ) : (
               <div className="uam-detail-empty">
                 <h2>{members.length ? "Select a member" : "No members yet"}</h2>
-                <p>
-                  {members.length
-                    ? "Pick someone on the left to review or change the panels they can open."
-                    : "The Superadmin already has every panel, so that account is not listed. Add a member to grant limited access."}
-                </p>
               </div>
             )}
           </section>

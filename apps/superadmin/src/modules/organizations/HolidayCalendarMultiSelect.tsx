@@ -112,7 +112,6 @@ export default function HolidayCalendarMultiSelect({
           >
             Create one in Calendar settings
           </a>
-          , then attach it here when you manage this entity.
         </p>
       ) : null}
       {!loading && mergedOptions.length > 0 ? (
