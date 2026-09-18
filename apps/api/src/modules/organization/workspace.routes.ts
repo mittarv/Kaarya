@@ -43,6 +43,11 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import {
+  employedMembershipFilter,
+  markMembershipEmployed,
+} from "../../lib/membership-employment.js";
+import { resolveOrgStructureIds } from "../../lib/org-structure.js";
+import {
   memberInclude,
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
@@ -58,6 +63,25 @@ const selfDocumentsManage = [
 ] as const;
 const grants = (req: AuthedRequest, permission: Permission) =>
   (req.permissions || []).includes(permission);
+
+const rejectUnlessEmployed = async (
+  req: AuthedRequest,
+  res: { status: (code: number) => { json: (body: unknown) => void } },
+) => {
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    select: { isEmployed: true },
+  });
+  if (!membership?.isEmployed) {
+    res.status(403).json({
+      success: false,
+      message: "Onboard as an employee before using personal HR features.",
+    });
+    return false;
+  }
+  return true;
+};
+
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
@@ -124,7 +148,9 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     prisma.department.count({ where: { organizationId } }),
     prisma.salaryGrade.count({ where: { organizationId } }),
     prisma.designation.count({ where: { organizationId } }),
-    prisma.membership.count({ where: { organizationId } }),
+    prisma.membership.count({
+      where: { organizationId, ...employedMembershipFilter() },
+    }),
     req.membershipId
       ? prisma.membership.findUnique({
           where: { id: req.membershipId },
@@ -144,6 +170,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
+  const isEmployed = membership ? membership.isEmployed !== false : true;
   const profileComplete =
     req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
   const personalProfileFields = membership
@@ -158,17 +185,19 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
         emergencyContactPhone: membership.profile?.emergencyContactPhone,
       }
     : null;
-  const personalProfileComplete = personalProfileFields
-    ? isEmployeeProfileComplete(personalProfileFields)
-    : true;
-  const missingProfileFields = personalProfileComplete
-    ? []
-    : missingEmployeeProfileFieldLabels(personalProfileFields!);
+  const personalProfileComplete =
+    !isEmployed ||
+    (personalProfileFields ? isEmployeeProfileComplete(personalProfileFields) : true);
+  const missingProfileFields =
+    !isEmployed || personalProfileComplete
+      ? []
+      : missingEmployeeProfileFieldLabels(personalProfileFields!);
   const safeOrg = publicOrg(organization);
   res.json({
     success: true,
     data: {
       role: req.membershipRole,
+      isEmployed,
       permissions: req.permissions || [],
       organization: {
         ...safeOrg,
@@ -193,6 +222,94 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
 workspaceRouter.get("/me/access", ...member, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: await currentAccess(req) });
+});
+
+const employmentOnboardSchema = z.object({
+  departmentId: z.string().trim().min(1).nullable().optional(),
+  designationId: z.string().trim().min(1),
+  salaryGradeId: z.string().trim().min(1).nullable().optional(),
+  employmentType: z.string().trim().min(1).max(64).nullable().optional(),
+  joinedOn: z.string().trim().min(1).nullable().optional(),
+  workLocation: z.string().trim().max(191).nullable().optional(),
+  employeeNumber: z.string().trim().min(1).max(64).nullable().optional(),
+});
+
+workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res) => {
+  const parsed = employmentOnboardSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: "Select a job title to onboard as an employee.",
+    });
+    return;
+  }
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+  });
+  if (!membership || membership.organizationId !== req.organizationId) {
+    res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+  if (membership.isEmployed) {
+    res.status(409).json({ success: false, message: "You are already onboarded as an employee." });
+    return;
+  }
+  const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
+  if (!structure.ok) {
+    res.status(400).json({ success: false, message: structure.message });
+    return;
+  }
+  if (!structure.designationId) {
+    res.status(400).json({
+      success: false,
+      message: "Select a job title to onboard as an employee.",
+    });
+    return;
+  }
+  const toDate = (value: string | null | undefined) =>
+    value ? new Date(`${value}T00:00:00.000Z`) : null;
+  try {
+    const updated = await markMembershipEmployed(prisma, membership, {
+      departmentId: structure.departmentId,
+      designationId: structure.designationId,
+      salaryGradeId: structure.salaryGradeId,
+      employmentType: parsed.data.employmentType ?? null,
+      joinedOn: toDate(parsed.data.joinedOn),
+      workLocation: parsed.data.workLocation ?? null,
+      employeeNumber: parsed.data.employeeNumber ?? null,
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "membership",
+      entityId: membership.id,
+      module: "people_structure",
+      feature: "people_directory",
+      description: "Onboarded as an employee while retaining organization admin access.",
+      changedFields: ["isEmployed", "employeeNumber", "designationId"],
+      previousValues: { isEmployed: false },
+      updatedValues: {
+        isEmployed: true,
+        employeeNumber: updated.employeeNumber,
+        designationId: updated.designationId,
+      },
+    });
+    res.json({
+      success: true,
+      message: "You are now onboarded as an employee.",
+      data: {
+        isEmployed: true,
+        employeeNumber: updated.employeeNumber,
+        designationId: updated.designationId,
+        departmentId: updated.departmentId,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Could not complete employee onboarding.";
+    res.status(400).json({ success: false, message });
+  }
 });
 
 const loadDepartmentTools = async (departmentId: string | null | undefined) => {
@@ -322,12 +439,13 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     success: true,
     data: {
       ...record,
+      isEmployed: membership.isEmployed !== false,
       profile: {
         ...record.profile,
         phone: membership.user.phone,
       },
       profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
-      missingFields,
+      missingFields: membership.isEmployed === false ? [] : missingFields,
       maskedFields,
       canRevealSensitive: true,
       documents: documents.map(serializeEmployeeDocument),
@@ -407,6 +525,9 @@ const employeeSelfProfileSchema = z
   });
 
 workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedRequest, res) => {
+  if (!(await rejectUnlessEmployed(req, res))) {
+    return;
+  }
   const parsed = employeeSelfProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -686,6 +807,9 @@ workspaceRouter.post(
   ...selfDocumentsManage,
   parseDocumentUpload,
   async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const upload = req.documentUpload;
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a document file." });
@@ -795,6 +919,9 @@ workspaceRouter.delete(
   "/me/profile/documents/:documentId",
   ...selfDocumentsManage,
   async (req: AuthedRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const row = await ownDocument(req, String(req.params.documentId));
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
@@ -839,6 +966,9 @@ workspaceRouter.post(
   ...member,
   parseLogoUpload,
   async (req: AuthedRequest & LogoUploadRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const upload = req.logoUpload;
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a photo." });
@@ -866,6 +996,9 @@ workspaceRouter.post(
 );
 
 workspaceRouter.delete("/me/profile/avatar", ...member, async (req: AuthedRequest, res) => {
+  if (!(await rejectUnlessEmployed(req, res))) {
+    return;
+  }
   await prisma.user.update({
     where: { id: req.user!.id },
     data: { avatarUrl: null },

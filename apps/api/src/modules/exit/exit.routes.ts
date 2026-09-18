@@ -721,6 +721,18 @@ exitRouter.post(
       return;
     }
 
+    const membership = await prisma.membership.findUnique({
+      where: { id: req.membershipId! },
+      select: { isEmployed: true },
+    });
+    if (!membership?.isEmployed) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before submitting a resignation.",
+      });
+      return;
+    }
+
     try {
       const created = await createVoluntaryCase(
         req.organizationId!,

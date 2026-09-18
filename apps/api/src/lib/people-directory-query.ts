@@ -4,7 +4,11 @@ import {
   noOpenExitCaseFilter,
   openExitCaseFilter,
 } from "./employee-offboard.js";
+import { employedMembershipFilter } from "./membership-employment.js";
 import type { Prisma } from "./prisma.js";
+
+/** Only employed memberships appear on the people roster and in employee counts. */
+export const orgAdminExclusion = employedMembershipFilter;
 
 /** Allowed `sortBy` query values for `GET /api/org/employees`. */
 export const DIRECTORY_SORT_FIELDS = ["name", "employeeNumber", "department", "joinedOn"] as const;

@@ -60,7 +60,7 @@ type SidebarLink = {
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "Employee Management",
-  org_structure: "Structure",
+  org_structure: "Organizational structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
@@ -159,7 +159,7 @@ export default function OrgShell({
   nav = [],
   mySpace,
   orgBase = "",
-  profilePath = "/profile",
+  profilePath,
   onNavigate,
   children,
 }: Props) {
@@ -418,17 +418,19 @@ export default function OrgShell({
                 ) : null}
               </button>
               <div className="workspace-account-menu" role="menu" aria-label="Account">
-                <NavLink
-                  to={profilePath}
-                  role="menuitem"
-                  onClick={(event) => {
-                    if (onNavigate && !onNavigate(profilePath)) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  Profile
-                </NavLink>
+                {profilePath ? (
+                  <NavLink
+                    to={profilePath}
+                    role="menuitem"
+                    onClick={(event) => {
+                      if (onNavigate && !onNavigate(profilePath)) {
+                        event.preventDefault();
+                      }
+                    }}
+                  >
+                    Profile
+                  </NavLink>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
