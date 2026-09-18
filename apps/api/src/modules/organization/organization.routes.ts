@@ -28,6 +28,7 @@ import {
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { provisionInstanceDepartmentsForOrganization } from "../../lib/instance-departments.js";
+import { purgeOrganization } from "../../lib/purge-organization.js";
 import { ensureDefaultCompany } from "./company.provision.js";
 import {
   holidayCalendarAttachmentInclude,
@@ -211,7 +212,7 @@ organizationRouter.post(
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const adminEmail = parsed.data.adminEmail.toLowerCase().trim();
     const sharedUserId = parsed.data.sharedAdminUserId;
-    const existingAdmin =
+    const sharedAdmin =
       parsed.data.adminMode === "shared"
         ? sharedUserId
           ? await prisma.user.findUnique({
@@ -222,12 +223,9 @@ organizationRouter.post(
               where: { email: adminEmail },
               select: adminUserSelect,
             })
-        : await prisma.user.findUnique({
-            where: { email: adminEmail },
-            select: adminUserSelect,
-          });
+        : null;
 
-    if (parsed.data.adminMode === "shared" && !existingAdmin) {
+    if (parsed.data.adminMode === "shared" && !sharedAdmin) {
       res.status(400).json({
         success: false,
         message:
@@ -237,78 +235,82 @@ organizationRouter.post(
     }
 
     const holidayCalendarIds = parsed.data.holidayCalendarIds;
-    const created = await prisma.$transaction(async (tx) => {
-      const organization = await tx.organization.create({
-        data: {
-          name,
-          slug: subdomain,
-          subdomain,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-          googleLoginEnabled,
-          googleClientId:
-            googleLoginEnabled && !instanceGoogleConfigured
-              ? parsed.data.googleClientId?.trim() || null
-              : null,
-          googleClientSecret:
-            googleLoginEnabled && !instanceGoogleConfigured && parsed.data.googleClientSecret
-              ? encryptSecret(parsed.data.googleClientSecret.trim())
-              : null,
-          modules: {
-            create: modules.map((module) => ({
-              moduleId: module.id,
-              enabled: true,
-              employeeAccess: module.employeeDefault,
-            })),
+    const created = await prisma.$transaction(
+      async (tx) => {
+        const organization = await tx.organization.create({
+          data: {
+            name,
+            slug: subdomain,
+            subdomain,
+            colorScheme: colorScheme as Prisma.InputJsonValue,
+            googleLoginEnabled,
+            googleClientId:
+              googleLoginEnabled && !instanceGoogleConfigured
+                ? parsed.data.googleClientId?.trim() || null
+                : null,
+            googleClientSecret:
+              googleLoginEnabled && !instanceGoogleConfigured && parsed.data.googleClientSecret
+                ? encryptSecret(parsed.data.googleClientSecret.trim())
+                : null,
+            modules: {
+              create: modules.map((module) => ({
+                moduleId: module.id,
+                enabled: true,
+                employeeAccess: module.employeeDefault,
+              })),
+            },
           },
-        },
-      });
+        });
 
-      await seedOrgRoles(tx, organization.id);
-      await ensureDefaultCompany(tx, {
-        organizationId: organization.id,
-        name,
-        createdByUserId: req.user!.id,
-      });
-      await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
+        await seedOrgRoles(tx, organization.id);
+        await ensureDefaultCompany(tx, {
+          organizationId: organization.id,
+          name,
+          createdByUserId: req.user!.id,
+        });
+        await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
 
-      if (holidayCalendarIds !== undefined) {
-        const synced = await syncOrganizationHolidayCalendars(
-          tx,
-          organization.id,
-          holidayCalendarIds,
-        );
-        if (!synced.ok) {
-          throw Object.assign(new Error(synced.message), {
-            status: 400,
-            code: "invalid_holiday_calendars",
-          });
+        if (holidayCalendarIds !== undefined) {
+          const synced = await syncOrganizationHolidayCalendars(
+            tx,
+            organization.id,
+            holidayCalendarIds,
+          );
+          if (!synced.ok) {
+            throw Object.assign(new Error(synced.message), {
+              status: 400,
+              code: "invalid_holiday_calendars",
+            });
+          }
         }
-      }
 
-      if (existingAdmin) {
-        await assignExistingAdmin(tx, organization.id, existingAdmin.id);
+        if (sharedAdmin) {
+          await assignExistingAdmin(tx, organization.id, sharedAdmin.id);
+          const withCalendars = await tx.organization.findUniqueOrThrow({
+            where: { id: organization.id },
+            include: holidayCalendarAttachmentInclude,
+          });
+          return {
+            organization: withCalendars,
+            token: null as string | null,
+            assignedAdmin: sharedAdmin,
+          };
+        }
+
+        // Invite mode always sends an invite — even when the email already has an account.
+        const token = await inviteDedicatedAdmin(tx, {
+          organizationId: organization.id,
+          email: adminEmail,
+          invitedById: req.user!.id,
+        });
         const withCalendars = await tx.organization.findUniqueOrThrow({
           where: { id: organization.id },
           include: holidayCalendarAttachmentInclude,
         });
-        return {
-          organization: withCalendars,
-          token: null as string | null,
-          assignedAdmin: existingAdmin,
-        };
-      }
-
-      const token = await inviteDedicatedAdmin(tx, {
-        organizationId: organization.id,
-        email: adminEmail,
-        invitedById: req.user!.id,
-      });
-      const withCalendars = await tx.organization.findUniqueOrThrow({
-        where: { id: organization.id },
-        include: holidayCalendarAttachmentInclude,
-      });
-      return { organization: withCalendars, token, assignedAdmin: null };
-    });
+        return { organization: withCalendars, token, assignedAdmin: null };
+      },
+      { timeout: 30000 },
+    );
 
     if (created.token) {
       const inviteUrl = `${env.appUrl}/invite/${created.token}`;
@@ -902,7 +904,9 @@ organizationRouter.delete(
       return;
     }
 
-    await prisma.organization.delete({ where: { id: existing.id } });
+    await prisma.$transaction(async (tx) => purgeOrganization(tx, existing.id), {
+      timeout: 60000,
+    });
 
     res.json({
       success: true,

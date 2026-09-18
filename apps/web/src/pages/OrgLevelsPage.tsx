@@ -287,7 +287,7 @@ export default function OrgLevelsPage({
                   placeholder="Name of the employee level"
                   required
                 />
-                <span className="hint">Display name for this level in the organization.</span>
+                <span className="hint">Display name for this level in the entity.</span>
               </label>
               <label>
                 <FieldLabel required>Code</FieldLabel>
@@ -298,8 +298,7 @@ export default function OrgLevelsPage({
                   required
                 />
                 <span className="hint">
-                  Unique within this organization. Use any code you prefer (L1, JNR, MID, SNR, LEAD,
-                  …).
+                  Unique within this entity. Use any code you prefer (L1, JNR, MID, SNR, LEAD, …).
                 </span>
               </label>
               <label>

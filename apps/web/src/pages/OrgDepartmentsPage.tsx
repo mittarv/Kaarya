@@ -412,8 +412,8 @@ export default function OrgDepartmentsPage({
       <div className="structure-callout">
         <Info size={16} strokeWidth={2.2} aria-hidden />
         <p>
-          Departments are defined by your platform administrator and shared across entities. Assign
-          a department head and status here; names are managed in platform settings.
+          Department names are set by your platform administrator and shared across entities. Here
+          you can assign a department head and update status.
         </p>
       </div>
       <div className="structure-toolbar">

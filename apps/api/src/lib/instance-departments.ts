@@ -16,26 +16,30 @@ export const provisionInstanceDepartmentsForOrganization = async (
   if (!catalog.length) {
     return;
   }
-  for (const row of catalog) {
-    const exists = await tx.department.findFirst({
-      where: { organizationId, instanceDepartmentId: row.id },
-      select: { id: true },
-    });
-    if (exists) {
-      continue;
-    }
-    await tx.department.create({
-      data: {
-        organizationId,
-        instanceDepartmentId: row.id,
-        name: row.name,
-        nameKey: row.nameKey,
-        status: row.status,
-        createdByUserId: actorUserId ?? null,
-        updatedByUserId: actorUserId ?? null,
-      },
-    });
+
+  const existing = await tx.department.findMany({
+    where: { organizationId, instanceDepartmentId: { not: null } },
+    select: { instanceDepartmentId: true },
+  });
+  const alreadyProvisioned = new Set(
+    existing.map((row) => row.instanceDepartmentId).filter((id): id is string => Boolean(id)),
+  );
+  const toCreate = catalog.filter((row) => !alreadyProvisioned.has(row.id));
+  if (!toCreate.length) {
+    return;
   }
+
+  await tx.department.createMany({
+    data: toCreate.map((row) => ({
+      organizationId,
+      instanceDepartmentId: row.id,
+      name: row.name,
+      nameKey: row.nameKey,
+      status: row.status,
+      createdByUserId: actorUserId ?? null,
+      updatedByUserId: actorUserId ?? null,
+    })),
+  });
 };
 
 export const syncReplicasForInstanceDepartment = async (

@@ -33,7 +33,7 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
             className="guide-modal role-types-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="How roles work in HRMS"
+            aria-label="How roles work in Karya"
           >
             <div className="guide-modal-head">
               <h2>How access works</h2>
@@ -49,14 +49,13 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
             <div className="role-types-grid">
               <article className="role-types-card is-access">
                 <p className="role-types-label">Job title</p>
-                <strong>Controls what they can open in HRMS</strong>
+                <strong>Controls what they can open in Karya</strong>
                 <p className="role-types-examples">
                   Examples: Software Engineer, HR Partner, Lead Analyst
                 </p>
                 <ul>
                   <li>
-                    Created under a department in{" "}
-                    <strong>Organizational structure → Job titles</strong>
+                    Created under a department in <strong>Entity structure → Job titles</strong>
                   </li>
                   <li>
                     Set View / Edit permissions under <strong>Administration → UAM</strong>

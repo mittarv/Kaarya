@@ -346,10 +346,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         </div>
         <div className="policies-hero-copy">
           <h1>Leave types, holidays, and shifts</h1>
-          <p>
-            Configure leave types for time off, holiday calendars for this entity, and shift types
-            used for attendance.
-          </p>
         </div>
       </header>
 
@@ -484,9 +480,6 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               <span>{configuredLabel(holidayCalendars.length)}</span>
             </div>
           </div>
-          <p className="hint">
-            Read-only here. Attach calendars from superadmin → Entities → Manage.
-          </p>
           {loading ? (
             <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : holidayCalendars.length ? (

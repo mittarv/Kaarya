@@ -198,9 +198,6 @@ export default function OrgHomePage() {
   if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
-    return <Navigate to={navTo("onboard")} replace />;
-  }
   if (workspace.role !== "org_admin" && workspace.profileComplete === false) {
     if (section !== "complete-profile") {
       return <Navigate to={navTo("complete-profile")} replace />;
@@ -375,7 +372,7 @@ export default function OrgHomePage() {
                   setProfileDirty(false);
                   if (to === "/login" || to === "/") {
                     logout();
-                    navigate("/", { replace: true });
+                    navigate("/login", { replace: true });
                     return;
                   }
                   if (to) {
@@ -449,14 +446,16 @@ function StructureTab({ permissions }: { permissions: string[] }) {
           <Network size={20} strokeWidth={2} />
         </div>
         <div className="structure-hero-copy">
-          <h1>Organization structure</h1>
-          <p>Define the structure and employment details used to manage and onboard employees.</p>
+          <h1>Entity structure</h1>
+          <p>
+            Define departments, job titles, and employment details used to manage and onboard
+            employees.
+          </p>
         </div>
       </header>
 
       <section className="card structure-card">
-        <div className="structure-tabs" role="tablist" aria-label="Structure sections">
-          {STRUCTURE_TABS.map((item) => {
+        <div className="structure-tabs" role="tablist" aria-label="Entity structure sections">          {STRUCTURE_TABS.map((item) => {
             const Icon = item.icon;
             return (
               <button
@@ -883,6 +882,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
+  const optionsReady = options !== null;
+  const setupIncomplete = Boolean(canInvite && optionsReady && (!hasDepartments || !hasJobRoles));
   const membersOnPage = people?.members.length ?? 0;
   const onboardedTotal = people?.onboardedTotal ?? people?.activeTotal ?? 0;
   const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites.length ?? 0;
@@ -894,6 +895,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canRevealPhone = Boolean(
     people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
   );
+  const showSetupLoading = canInvite && !optionsReady;
 
   const openExitTab = (caseId?: string, initiateOffboard = false) => {
     if (!canViewExit) return;
@@ -902,26 +904,39 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setOffboardAction(initiateOffboard);
   };
 
-  const showJobTitleCallout = Boolean(canInvite && options && (!hasDepartments || !hasJobRoles));
-
   return (
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
           <h1>Employee Management</h1>
-          <p className="lede">
-            {onboardedTotal} onboarded employee{onboardedTotal === 1 ? "" : "s"} · Manage
-            onboarding, offboarding, and employee exits
-          </p>
+          {showSetupLoading ? (
+            <p className="lede">Loading entity structure…</p>
+          ) : setupIncomplete ? null : moduleTab === "exit" ? (
+            <p className="lede">Manage resignations, company offboarding, and exit cases</p>
+          ) : (
+            <p className="lede">
+              {roster === "onboarded"
+                ? `${onboardedTotal} onboarded employee${onboardedTotal === 1 ? "" : "s"}`
+                : roster === "onboarding"
+                  ? `${onboardingTotal} onboarding in progress`
+                  : roster === "offboarding"
+                    ? `${offboardingTotal} offboarding in progress`
+                    : `${offboardedTotal} offboarded employee${offboardedTotal === 1 ? "" : "s"}`}
+            </p>
+          )}
         </div>
         <div className="people-page-actions">
-          {canInvite ? (
+          {canInvite &&
+          !setupIncomplete &&
+          !showSetupLoading &&
+          moduleTab === "employees" &&
+          (roster === "onboarded" || roster === "onboarding") ? (
             <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
               <UserPlus size={16} strokeWidth={2.2} aria-hidden />
               Onboard Employee
             </Button>
           ) : null}
-          {canViewExit && canCreateOffboard ? (
+          {canViewExit && canCreateOffboard && !setupIncomplete && !showSetupLoading ? (
             <Button type="button" variant="ghost" onClick={() => openExitTab(undefined, true)}>
               <UserMinus size={16} strokeWidth={2.2} aria-hidden />
               Initiate Offboarding
@@ -944,19 +959,34 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
       ) : null}
 
-      {showJobTitleCallout && moduleTab === "employees" ? (
-        <div className="struct-empty-panel people-job-title-callout">
-          <h3>Job Title required</h3>
-          <p>
-            Add at least one Job Title under Organizational Structure → Job Titles before
-            onboarding or inviting employees.
-          </p>
-          <Link to={orgPath(orgSlug, "structure")}>
-            <Button type="button">Go to Structure</Button>
-          </Link>
-        </div>
-      ) : null}
-
+      {showSetupLoading ? (
+        <LoadingMark label="Loading Employee Management" />
+      ) : setupIncomplete ? (
+        <section className="people-setup-gate" aria-label="Entity structure setup required">
+          <div className="struct-empty-panel is-setup-gate">
+            {!hasDepartments ? (
+              <>
+                <h3>Departments required</h3>
+                <p>
+                  Job titles belong to a department, and every employee needs a job title when you
+                  onboard them. Add at least one department in Entity structure to continue.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3>Job titles required</h3>
+                <p>
+                  Every employee needs a job title. Finish setting up Entity structure, then return
+                  here to onboard your team.
+                </p>
+              </>
+            )}
+            <Link to={orgPath(orgSlug, "structure")}>
+              <Button type="button">Go to Entity structure</Button>
+            </Link>
+          </div>
+        </section>
+      ) : (
       <section className="card people-module-panel">
         {canViewExit ? (
           <div className="people-module-tabs" role="tablist" aria-label="Employee management">
@@ -1346,6 +1376,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </div>
         )}
       </section>
+      )}
 
       {inviteOpen && canOpenInvite ? (
         <div

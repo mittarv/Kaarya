@@ -182,7 +182,7 @@ export default function OrgCompleteProfilePage() {
                 readUser()?.memberships?.[0]?.organization.name,
                 meta.email,
               )} · ${meta.email}${meta.employeeNumber ? ` · ${meta.employeeNumber}` : ""}`
-            : "Fill the required details before using HRMS."}
+            : "Fill the required details before using Karya."}
         </p>
       </header>
       <form className="card" onSubmit={onSave}>
@@ -216,7 +216,7 @@ export default function OrgCompleteProfilePage() {
             }
             onError={setPhotoError}
           />
-          <p className="hint">Optional. Same file types as the organization logo — max 1.5 MB.</p>
+          <p className="hint">Optional. Same file types as the entity logo — max 1.5 MB.</p>
         </div>
         <div className="grid-2">
           <label>

@@ -8365,6 +8365,23 @@ html[data-theme="dark"] .structure-icon-btn.is-danger:focus-visible {
   box-shadow: none;
 }
 
+.access-board.access-board-empty,
+.access-board.access-board-loading {
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.access-board .struct-empty-panel.is-access-empty {
+  max-width: 28rem;
+  gap: 0.75rem;
+  padding: 1.5rem 1.25rem;
+}
+
+.access-board .struct-empty-panel.is-access-empty .btn {
+  margin-top: 0.35rem;
+}
+
 .access-role-pane {
   display: flex;
   flex-direction: column;
@@ -8540,6 +8557,18 @@ html[data-theme="dark"] .structure-icon-btn.is-danger:focus-visible {
   display: grid;
   place-items: center;
   flex: 1;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.access-detail-empty p {
+  margin: 0;
+  max-width: 22rem;
+}
+
+.access-role-empty {
+  margin: 0.75rem 0.25rem;
 }
 
 .access-detail-head {

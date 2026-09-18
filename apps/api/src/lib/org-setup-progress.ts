@@ -172,16 +172,6 @@ export const buildOrgSetupProgress = (signals: {
   accessReviewed: boolean;
   nonAdminOnboarded: boolean;
 }): OrgSetupProgress => {
-  if (!signals.onboardingComplete) {
-    return {
-      complete: false,
-      completedCount: 0,
-      totalCount: SETUP_STEP_IDS.length,
-      nextStep: null,
-      steps: [],
-    };
-  }
-
   const rawSteps: Omit<SetupProgressStep, "locked">[] = [
     {
       id: "entity_registered_office",
@@ -273,13 +263,13 @@ export const getOrgSetupProgress = async (organizationId: string) => {
   return buildOrgSetupProgress(signals);
 };
 
-export const setupPriorInviteStepsComplete = (signals: {
+export const setupPriorInviteStepsComplete = (_signals: {
   onboardingComplete: boolean;
   entityComplete: boolean;
   departmentCount: number;
   jobRoleCount: number;
   accessReviewed: boolean;
-}) => Boolean(signals.onboardingComplete);
+}) => true;
 
 export const markOrgAccessReviewed = async (organizationId: string) => {
   await prisma.organization.update({

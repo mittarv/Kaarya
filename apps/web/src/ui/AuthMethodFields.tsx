@@ -34,7 +34,7 @@ export default function AuthMethodFields({
       <legend>How this entity signs in</legend>
       <p className="hint">
         Email one-time code sign-in is required. Entity administrators and employees receive a code
-        at their work email using organization SMTP.
+        at their work email using entity SMTP.
       </p>
       <label className="check is-locked">
         <input type="checkbox" checked disabled readOnly />
@@ -56,7 +56,7 @@ export default function AuthMethodFields({
           <strong>Google sign-in</strong>
           <small>
             {useInstanceGoogle
-              ? "Uses organization Google OAuth. Optional for this entity."
+              ? "Uses entity Google OAuth. Optional for this entity."
               : googleDisabled
                 ? "Requires Google OAuth credentials."
                 : "Requires a Google OAuth Client ID and Secret."}

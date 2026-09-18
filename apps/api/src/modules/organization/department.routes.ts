@@ -169,7 +169,7 @@ departmentRouter.get("/:departmentId", ...departmentRead, async (req: AuthedRequ
 type DepartmentRow = NonNullable<Awaited<ReturnType<typeof loadDepartment>>>;
 
 const INSTANCE_MANAGED_MESSAGE =
-  "Departments are defined by your platform administrator. You can update the head and status here.";
+  "Department names are set by your platform administrator. You can assign a head and update status here.";
 
 const saveDepartment = async (
   req: AuthedRequest,
