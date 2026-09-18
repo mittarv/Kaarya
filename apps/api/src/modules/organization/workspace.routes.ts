@@ -172,7 +172,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
   const access = await currentAccess(req);
   const isEmployed = membership ? membership.isEmployed !== false : true;
   const profileComplete =
-    req.membershipRole === "org_admin" || Boolean(membership?.profileComplete);
+    (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
   const personalProfileFields = membership
     ? {
         phone: membership.user.phone,
@@ -444,7 +444,10 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
         ...record.profile,
         phone: membership.user.phone,
       },
-      profileComplete: membership.roleSlug === "org_admin" || membership.profileComplete,
+      profileComplete:
+        membership.roleSlug === "org_admin" && membership.isEmployed === false
+          ? true
+          : membership.profileComplete,
       missingFields: membership.isEmployed === false ? [] : missingFields,
       maskedFields,
       canRevealSensitive: true,
