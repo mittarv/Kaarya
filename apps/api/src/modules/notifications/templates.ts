@@ -9,7 +9,7 @@ const wrap = (title: string, body: string) => `<!doctype html>
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#1e293b;border-radius:16px;padding:32px;text-align:left;">
             <tr>
               <td>
-                <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;">Karya HRMS</p>
+                <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;">Karya</p>
                 <h1 style="margin:0 0 16px;font-size:24px;color:#f8fafc;">${title}</h1>
                 ${body}
                 <p style="margin:28px 0 0;color:#64748b;font-size:12px;">Open-source HR for teams that want to own their data.</p>
@@ -27,14 +27,14 @@ const button = (href: string, label: string) =>
 
 export const mailTemplates = {
   superadminWelcome: (vars: MailVars) => ({
-    subject: "Your Karya HRMS superadmin is ready",
+    subject: "Your Karya superadmin is ready",
     html: wrap(
       `Welcome, ${vars.firstName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Setup is complete. You can create entities and invite their admins from the platform console.</p>${button(vars.appUrl, "Open HRMS")}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Setup is complete. You can create entities and invite their admins from the platform console.</p>${button(vars.appUrl, "Open Karya")}`,
     ),
   }),
   smtpTest: (vars: MailVars) => ({
-    subject: "Karya HRMS mail test",
+    subject: "Karya mail test",
     html: wrap(
       "Mail is working",
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">SMTP is configured for <strong style="color:#f8fafc;">${vars.fromEmail}</strong>. Invites and onboarding mail will use this inbox.</p>`,
@@ -44,11 +44,11 @@ export const mailTemplates = {
     subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya HRMS. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({
-    subject: `Join ${vars.orgName} on Karya HRMS [${vars.inviteCode}]`,
+    subject: `Join ${vars.orgName} on Karya [${vars.inviteCode}]`,
     html: wrap(
       `You're on the team`,
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. Use the newest email if you receive another invite.</p>`,

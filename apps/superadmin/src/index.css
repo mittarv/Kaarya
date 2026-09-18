@@ -5495,6 +5495,12 @@ body.is-instance-admin {
   background: #eff6ff;
 }
 
+.org-table-open.is-disabled {
+  color: #a1a1aa;
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .org-table-slug {
   font-size: 0.75rem;
   color: var(--admin-muted);

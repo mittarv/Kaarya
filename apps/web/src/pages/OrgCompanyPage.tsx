@@ -397,7 +397,7 @@ export default function OrgCompanyPage({
         const logoUrl = await uploadOrgLogo(orgForm.logoFile);
         nextOrgForm = { ...orgForm, logoUrl, logoFile: null };
         setOrgForm(nextOrgForm);
-        completed.push("organization logo");
+        completed.push("entity logo");
       }
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
@@ -428,7 +428,7 @@ export default function OrgCompanyPage({
           method: "PATCH",
           body: JSON.stringify(companyPayload(nextOrgForm)),
         });
-        completed.push("organization profile");
+        completed.push("entity profile");
       } catch (profileErr) {
         const next = formFromCompany({
           ...body.data,
@@ -445,9 +445,9 @@ export default function OrgCompanyPage({
         notifyOrgDataChanged();
         await load();
         const detail =
-          profileErr instanceof Error ? profileErr.message : "organization profile update failed";
+          profileErr instanceof Error ? profileErr.message : "entity profile update failed";
         showError(
-          `Company details were saved, but the organization profile could not be updated (${detail}). Please try Save again.`,
+          `Company details were saved, but the entity profile could not be updated (${detail}). Please try Save again.`,
         );
         return;
       }

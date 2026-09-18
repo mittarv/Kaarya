@@ -41,17 +41,23 @@ describe("evaluateEntitySetup", () => {
 });
 
 describe("buildOrgSetupProgress", () => {
-  it("returns empty steps before onboarding completes", () => {
+  it("shows checklist steps even before the old onboard flag is set", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: false,
       entityComplete: false,
-      entityMissingFields: [],
+      entityMissingFields: ["Registered office country"],
       departmentCount: 0,
       jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
-    expect(progress.steps).toEqual([]);
+    expect(progress.steps.map((step) => step.id)).toEqual([
+      "entity_registered_office",
+      "job_titles",
+      "access_reviewed",
+      "non_admin_member",
+    ]);
+    expect(progress.nextStep?.id).toBe("entity_registered_office");
     expect(progress.complete).toBe(false);
   });
 
@@ -104,7 +110,7 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.nextStep).toBeNull();
   });
 
-  it("allows invites after onboarding without requiring earlier checklist steps", () => {
+  it("does not gate invites on the legacy onboard flag", () => {
     expect(
       setupPriorInviteStepsComplete({
         onboardingComplete: true,
@@ -122,7 +128,7 @@ describe("buildOrgSetupProgress", () => {
         jobRoleCount: 1,
         accessReviewed: true,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("counts every completed step in the progress total", () => {

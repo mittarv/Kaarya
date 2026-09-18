@@ -156,6 +156,7 @@ export default function OrganizationsPage() {
               {orgs.map((org) => {
                 const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
                 const pendingInvites = org.invites ?? [];
+                const canOpenEntity = admins.length > 0;
                 const enabled = new Set(
                   org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
                 );
@@ -181,16 +182,30 @@ export default function OrganizationsPage() {
                           >
                             {orgStatusLabel(org.status)}
                           </span>
-                          <a
-                            className="org-table-open"
-                            href={orgPath(org.slug || org.subdomain)}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={`Open ${org.name} (signs out of organization admin in this browser)`}
-                            aria-label={`Open ${org.name}`}
-                          >
-                            <IconArrowUpRight width={14} height={14} />
-                          </a>
+                          {canOpenEntity ? (
+                            <a
+                              className="org-table-open"
+                              href={`${orgPath(org.slug || org.subdomain)}?signin=1`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`Open ${org.name} entity sign-in`}
+                              aria-label={`Open ${org.name} entity sign-in`}
+                            >
+                              <IconArrowUpRight width={14} height={14} />
+                            </a>
+                          ) : (
+                            <span
+                              className="org-table-open is-disabled"
+                              title={
+                                pendingInvites.length
+                                  ? "Entity sign-in unlocks after the administrator accepts their invitation"
+                                  : "Assign an administrator before opening this entity"
+                              }
+                              aria-disabled="true"
+                            >
+                              <IconArrowUpRight width={14} height={14} />
+                            </span>
+                          )}
                           {/* Duplicate name/slug — keep slug commented
                           <span className="org-table-slug">{org.subdomain}</span>
                           */}

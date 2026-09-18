@@ -1,10 +1,19 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import {
   getToken,
   homePath,
+  isEntitySignInRequired,
   loadMe,
   logout,
+  markEntitySignInRequired,
   orgSlugFromUser,
   readUser,
   saveSession,
@@ -21,7 +30,6 @@ import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
-import OrgOnboardPage from "@/pages/OrgOnboardPage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -96,9 +104,6 @@ function RootRoute() {
   if (!user) {
     return <LoginPage />;
   }
-  if (user.isPlatformSuperadmin && !user.memberships?.length) {
-    return <Navigate to={godPath("platform/overview")} replace />;
-  }
   return <Navigate to={homePath(user)} replace />;
 }
 
@@ -118,6 +123,21 @@ export default function App() {
           .catch(() => null);
         if (status?.data) {
           setSetupDone(Boolean(status.data.completed));
+        }
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("signin") === "1") {
+          const slug = window.location.pathname.split("/").filter(Boolean)[0];
+          if (slug) {
+            markEntitySignInRequired(slug);
+          }
+          logout();
+          resetInstanceTheme();
+          return;
+        }
+        if (isEntitySignInRequired()) {
+          logout();
+          resetInstanceTheme();
+          return;
         }
         const token = getToken();
         if (token) {
@@ -155,7 +175,7 @@ export default function App() {
     return (
       <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
         <TypingLoader decorative />
-        <p>Opening organization setup…</p>
+        <p>Opening entity setup…</p>
       </div>
     );
   }
@@ -180,8 +200,8 @@ export default function App() {
               path="/:orgSlug/onboard"
               element={
                 <OrgSlugGuard>
-                  <Guard onboard>
-                    <OrgOnboardPage />
+                  <Guard>
+                    <LegacyOnboardRedirect />
                   </Guard>
                 </OrgSlugGuard>
               }
@@ -204,73 +224,54 @@ export default function App() {
   );
 }
 
+function LegacyOnboardRedirect() {
+  const { orgSlug } = useParams();
+  return <Navigate to={orgSlug ? `/${orgSlug}/overview` : "/login"} replace />;
+}
+
 function OrgSlugGuard({ children }: { children: ReactNode }) {
   const { orgSlug } = useParams();
-  const user = readUser();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const forceSignInParam = searchParams.get("signin") === "1";
+  const [, setGateTick] = useState(0);
+
+  useEffect(() => {
+    if (!forceSignInParam || !orgSlug) {
+      return;
+    }
+    markEntitySignInRequired(orgSlug);
+    logout();
+    const next = new URLSearchParams(searchParams);
+    next.delete("signin");
+    setSearchParams(next, { replace: true });
+    setGateTick((value) => value + 1);
+  }, [forceSignInParam, orgSlug, searchParams, setSearchParams]);
+
+  const requireSignIn = forceSignInParam || isEntitySignInRequired(orgSlug);
+  const user = requireSignIn ? null : readUser();
   const decision = decideOrgSlugRoute({
     orgSlug,
     userSlug: orgSlugFromUser(user),
     isAuthenticated: Boolean(user),
-    isPlatformSuperadmin: Boolean(user?.isPlatformSuperadmin),
   });
 
   if (decision === "not_found") {
-    return <NotFoundPage homeTo={user && !user.isPlatformSuperadmin ? userOrgPath(user) : "/"} />;
+    return <NotFoundPage homeTo={user ? userOrgPath(user) : "/login"} />;
   }
-  if (decision === "login") {
-    // Shared browser storage: leaving /god for an entity means ending the instance session.
-    if (user?.isPlatformSuperadmin) {
-      return <PlatformSessionHandoffToOrgLogin orgSlug={orgSlug} />;
-    }
+  if (decision === "login" || requireSignIn) {
     return <LoginPage />;
   }
   return children;
 }
 
-/**
- * Drop the instance-admin session, then show entity sign-in on this org URL.
- * One account per browser — returning to /god requires signing in again.
- */
-function PlatformSessionHandoffToOrgLogin({ orgSlug }: { orgSlug?: string }) {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    logout();
-    setReady(true);
-  }, []);
-
-  if (!ready) {
-    return (
-      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
-        <TypingLoader decorative />
-        <p>Opening {orgSlug || "entity"} sign-in…</p>
-      </div>
-    );
-  }
-
-  return <LoginPage />;
-}
-
-function Guard({ children, onboard = false }: { children: ReactNode; onboard?: boolean }) {
+function Guard({ children }: { children: ReactNode }) {
   const user = readUser();
   if (!user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
   const slug = orgSlugFromUser(user);
-  if (user.isPlatformSuperadmin && !slug) {
-    return <Navigate to={godPath("platform/overview")} replace />;
-  }
   if (!slug) {
-    return <Navigate to="/" replace />;
-  }
-  const membership = user.memberships?.[0];
-  const needsOnboard =
-    membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete;
-  if (needsOnboard && !onboard) {
-    return <Navigate to={userOrgPath(user, "onboard")} replace />;
-  }
-  if (!needsOnboard && onboard) {
-    return <Navigate to={homePath(user)} replace />;
+    return <Navigate to="/login" replace />;
   }
   return children;
 }

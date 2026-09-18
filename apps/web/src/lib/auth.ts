@@ -1,7 +1,6 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
 import { applyColorScheme, resetInstanceTheme, type ColorScheme } from "./colors";
-import { godPath } from "./paths";
 import { orgSlugFromUser, userOrgPath } from "./org-routes";
 
 export { getToken, clearToken };
@@ -18,27 +17,98 @@ type MeResponse = {
   data: User;
 };
 
+/** Move a legacy platform-only session out of entity keys so both apps can stay signed in. */
+const reclaimPlatformSessionFromOrgKeys = () => {
+  if (typeof localStorage === "undefined") {
+    return;
+  }
+  const token = localStorage.getItem("hrms_token");
+  const raw = localStorage.getItem("hrms_user");
+  if (!token || !raw) {
+    return;
+  }
+  try {
+    const user = JSON.parse(raw) as User;
+    if (!user.isPlatformSuperadmin || (user.memberships?.length ?? 0) > 0) {
+      return;
+    }
+    if (!localStorage.getItem("hrms_instance_token")) {
+      localStorage.setItem("hrms_instance_token", token);
+      localStorage.setItem("hrms_instance_user", raw);
+    }
+    localStorage.removeItem("hrms_token");
+    localStorage.removeItem("hrms_user");
+    localStorage.removeItem("hrms_org");
+  } catch {
+    // Ignore corrupt payloads.
+  }
+};
+
+reclaimPlatformSessionFromOrgKeys();
+
 export const saveSession = (token: string, user: User) => {
   setToken(token);
   localStorage.setItem(
     "hrms_user",
     JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
   );
-  const firstOrg = user.memberships?.[0]?.organization.id;
-  if (firstOrg) {
-    localStorage.setItem("hrms_org", firstOrg);
-  }
+  reconcileStoredOrganization(user);
   window.dispatchEvent(new Event("hrms-auth-change"));
+};
+
+/** Drop a stale org id after delete/recreate so the workspace loads the new entity. */
+const reconcileStoredOrganization = (user: User) => {
+  const memberships = user.memberships ?? [];
+  const storedOrg = localStorage.getItem("hrms_org");
+  const stillValid = memberships.some((membership) => membership.organization.id === storedOrg);
+  if (stillValid) {
+    return;
+  }
+  const nextOrg = memberships[0]?.organization.id;
+  if (nextOrg) {
+    localStorage.setItem("hrms_org", nextOrg);
+  } else {
+    localStorage.removeItem("hrms_org");
+  }
 };
 
 export const readUser = (): User | null => {
   const raw = localStorage.getItem("hrms_user");
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as User;
+    const user = JSON.parse(raw) as User;
+    // Platform sessions live under instance keys; ignore legacy shared payloads here.
+    if (user.isPlatformSuperadmin && !(user.memberships?.length ?? 0)) {
+      return null;
+    }
+    return user;
   } catch {
     return null;
   }
+};
+
+const ENTITY_SIGNIN_SLUG_KEY = "hrms_entity_signin_slug";
+
+export const markEntitySignInRequired = (orgSlug: string) => {
+  const slug = orgSlug.trim().toLowerCase();
+  if (slug) {
+    sessionStorage.setItem(ENTITY_SIGNIN_SLUG_KEY, slug);
+  }
+};
+
+export const clearEntitySignInRequired = () => {
+  sessionStorage.removeItem(ENTITY_SIGNIN_SLUG_KEY);
+};
+
+export const isEntitySignInRequired = (orgSlug?: string | null) => {
+  const pending = sessionStorage.getItem(ENTITY_SIGNIN_SLUG_KEY)?.trim().toLowerCase() || "";
+  if (!pending) {
+    return false;
+  }
+  if (!orgSlug?.trim()) {
+    return true;
+  }
+  return pending === orgSlug.trim().toLowerCase();
 };
 
 export const logout = () => {
@@ -99,13 +169,7 @@ export const completeGoogleLogin = (code: string, state: string) =>
   });
 
 export const homePath = (user: User) => {
-  if (user.isPlatformSuperadmin && !user.memberships?.length) {
-    return godPath("platform/overview");
-  }
   const membership = user.memberships?.[0];
-  if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return userOrgPath(user, "onboard");
-  }
   if (membership?.roleSlug === "org_admin") {
     return userOrgPath(user, "overview");
   }
@@ -118,9 +182,19 @@ export const workspaceScheme = (user?: User | null): ColorScheme | null =>
   user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
 
 export const acceptSession = (token: string, user: User) => {
+  clearEntitySignInRequired();
   saveSession(token, user);
   applyColorScheme(workspaceScheme(user));
   return homePath(user);
+};
+
+/** Persist a platform session without touching the entity session keys. */
+export const stashInstanceSession = (token: string, user: User) => {
+  localStorage.setItem("hrms_instance_token", token);
+  localStorage.setItem(
+    "hrms_instance_user",
+    JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
+  );
 };
 
 export const patchStoredOrg = (partial: Partial<Organization>) => {

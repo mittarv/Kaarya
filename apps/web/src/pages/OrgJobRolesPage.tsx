@@ -263,7 +263,7 @@ export default function OrgJobRolesPage({
           <Info size={16} strokeWidth={2.2} aria-hidden />
           <p>
             Job Titles define an employee&apos;s role within a department and help manage their
-            access across the HRMS.
+            access across Karya.
           </p>
           <button
             type="button"

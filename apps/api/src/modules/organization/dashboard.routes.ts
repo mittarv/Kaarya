@@ -126,8 +126,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   }
   const totalUsers = active + onLeave;
 
-  const pendingSetup = org && !org.onboardingComplete ? 1 : 0;
-  const setupProgress = org?.onboardingComplete ? await getOrgSetupProgress(organizationId) : null;
+  const setupProgress = await getOrgSetupProgress(organizationId);
   const incompleteSetupSteps =
     setupProgress?.steps
       .filter((step) => !step.complete)
@@ -222,12 +221,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
         },
         pendingActions: {
           available: true,
-          count: pendingSetup + setupPendingCount,
-          breakdown: pendingSetup
-            ? [{ label: "Complete company profile", count: 1, href: "/app/onboard" }]
-            : incompleteSetupSteps,
+          count: setupPendingCount,
+          breakdown: incompleteSetupSteps,
           href: "/app/overview",
-          setupComplete: setupProgress?.complete ?? false,
+          setupComplete: setupProgress.complete,
         },
         pendingAccessRequests: canAccessRequests
           ? {

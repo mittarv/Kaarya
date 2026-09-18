@@ -229,7 +229,7 @@ export default function OrgEmployeeTypesPage({
           <UsersRound size={20} strokeWidth={1.6} aria-hidden />
           <div>
             <h3>No employee types yet</h3>
-            <p>Create an employee type to standardize roles across your organization.</p>
+            <p>Create an employee type to standardize roles across your entity.</p>
           </div>
           {canManage ? (
             <Button type="button" onClick={openCreate}>

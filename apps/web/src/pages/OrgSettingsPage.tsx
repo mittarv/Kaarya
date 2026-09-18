@@ -64,9 +64,9 @@ export default function OrgSettingsPage({
       patchStoredOrg({ colorScheme: body.data.colorScheme });
       applyColorScheme(body.data.colorScheme);
       onOrganizationChange(body.data);
-      showSuccess(body.message || "Organization colors saved.");
+      showSuccess(body.message || "Entity colors saved.");
     } catch (err) {
-      showError(mapError(err, "Could not save organization colors."));
+      showError(mapError(err, "Could not save entity colors."));
     } finally {
       setSaving(false);
     }
@@ -81,12 +81,12 @@ export default function OrgSettingsPage({
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <h1>Settings</h1>
-        <p className="lede">Organization palette and field-sensitivity rules used across HRMS.</p>
+        <p className="lede">Entity palette and field-sensitivity rules used across Karya.</p>
       </header>
 
       <SettingsFold
         title="Brand colors"
-        hint="Choose a palette for this organization. Changes apply for everyone here."
+        hint="Choose a palette for this entity. Changes apply for everyone here."
       >
         {catalogError ? <p className="error">{catalogError}</p> : null}
         {catalog.length ? (

@@ -21,7 +21,7 @@ type Props = {
 export default function AuthScreen({
   title,
   subtitle,
-  productLabel = "HRMS",
+  productLabel,
   titleWrap = true,
   headerAction,
   footer,
@@ -32,7 +32,7 @@ export default function AuthScreen({
       <header className="auth-screen-header">
         <div className="brand-lockup">
           <BrandMark size="sm" />
-          <span className="brand-product">{productLabel}</span>
+          {productLabel ? <span className="brand-product">{productLabel}</span> : null}
         </div>
         {headerAction ? (
           <p className="auth-screen-nav">

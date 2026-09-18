@@ -60,8 +60,8 @@ export function SmtpGuide() {
         <h3>If you use Gmail</h3>
         <p>Turn on 2-Step Verification for the Google account, then create an App password.</p>
         <p>
-          Google account → Security → 2-Step Verification → App passwords. Name it “Karya HRMS” and
-          copy the 16-character password.
+          Google account → Security → 2-Step Verification → App passwords. Name it “Karya” and copy
+          the 16-character password.
         </p>
         <p>
           Host <code>smtp.gmail.com</code>, port <code>587</code>. Username and From email are the
@@ -116,8 +116,8 @@ export function GoogleGuide({
       <li>
         <h3>You can add this later</h3>
         <p>
-          Start with email one-time codes, then turn Google on from the organization card. Instance
-          login uses these credentials as soon as they are saved.
+          Start with email one-time codes, then turn Google on from the entity card. Instance login
+          uses these credentials as soon as they are saved.
         </p>
       </li>
     </ol>

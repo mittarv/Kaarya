@@ -1,5 +1,13 @@
 import type { Organization, User } from "./types";
-import { api, clearToken, getToken, setToken } from "./api";
+import {
+  api,
+  clearStoredUser,
+  clearToken,
+  getStoredUserRaw,
+  getToken,
+  setStoredUserRaw,
+  setToken,
+} from "./api";
 import { applyColorScheme } from "./colors";
 import { orgPath } from "./paths";
 
@@ -19,18 +27,11 @@ type MeResponse = {
 
 export const saveSession = (token: string, user: User) => {
   setToken(token);
-  localStorage.setItem(
-    "hrms_user",
-    JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
-  );
-  const firstOrg = user.memberships?.[0]?.organization.id;
-  if (firstOrg) {
-    localStorage.setItem("hrms_org", firstOrg);
-  }
+  setStoredUserRaw(JSON.stringify({ ...user, memberships: user.memberships ?? [] }));
 };
 
 export const readUser = (): User | null => {
-  const raw = localStorage.getItem("hrms_user");
+  const raw = getStoredUserRaw();
   if (!raw) return null;
   try {
     return JSON.parse(raw) as User;
@@ -41,8 +42,7 @@ export const readUser = (): User | null => {
 
 export const logout = () => {
   clearToken();
-  localStorage.removeItem("hrms_user");
-  localStorage.removeItem("hrms_org");
+  clearStoredUser();
 };
 
 export const loginRequest = (email: string, password: string) =>
@@ -106,10 +106,6 @@ export const homePath = (user: User) => {
     return first === "uam" ? "/platform/uam" : `/platform/${first}`;
   }
   const slug = orgSlugFromUser(user);
-  const membership = user.memberships?.[0];
-  if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return orgPath(slug, "onboard");
-  }
   return orgPath(slug);
 };
 
@@ -130,7 +126,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
         : membership,
     ),
   };
-  localStorage.setItem("hrms_user", JSON.stringify(next));
+  setStoredUserRaw(JSON.stringify(next));
 };
 
 export const refreshSession = async () => {
