@@ -8,7 +8,7 @@ import {
   stashInstanceSession,
   verifyLoginOtp,
 } from "../lib/auth";
-import { resetInstanceTheme } from "../lib/colors";
+import { applyPublicBranding } from "../lib/branding";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { isPlausibleOrgSlug } from "../lib/org-slug-route";
@@ -62,7 +62,7 @@ export default function LoginPage() {
   );
 
   useEffect(() => {
-    resetInstanceTheme();
+    void applyPublicBranding();
   }, []);
 
   useEffect(() => {

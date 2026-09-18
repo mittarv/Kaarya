@@ -10,7 +10,6 @@ import {
   adminLine,
   initials,
   orgStatusLabel,
-  schemeColor,
   uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
@@ -340,10 +339,7 @@ export default function EditOrganizationModal({
         title={org.name}
         size="lg"
         mark={
-          <div
-            className="org-detail-mark"
-            style={{ background: schemeColor(org, "primary", "#033348") }}
-          >
+          <div className="org-detail-mark" style={{ background: "var(--primary)" }}>
             {initials(org.name)}
           </div>
         }

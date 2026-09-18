@@ -20,7 +20,8 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
-import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
+import { applyColorScheme } from "@/lib/colors";
+import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
@@ -123,6 +124,7 @@ export default function App() {
           .catch(() => null);
         if (status?.data) {
           setSetupDone(Boolean(status.data.completed));
+          await applyPublicBranding(status.data.colorScheme ?? null);
         }
         const params = new URLSearchParams(window.location.search);
         if (params.get("signin") === "1") {
@@ -131,12 +133,10 @@ export default function App() {
             markEntitySignInRequired(slug);
           }
           logout();
-          resetInstanceTheme();
           return;
         }
         if (isEntitySignInRequired()) {
           logout();
-          resetInstanceTheme();
           return;
         }
         const token = getToken();
@@ -145,8 +145,6 @@ export default function App() {
           if (me) {
             saveSession(token, me);
             applyColorScheme(workspaceScheme(me));
-          } else {
-            resetInstanceTheme();
           }
         }
       } finally {

@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { slugify } from "../../lib/crypto.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
@@ -7,7 +7,7 @@ import { resolveEnabledModules } from "../registry.js";
 import { provisionMembership } from "../employees/provision.js";
 import { ensureDefaultCompany } from "../organization/company.provision.js";
 import { SIGNUP_MESSAGES, validateSignup } from "./register.validation.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 
 export type RegisterFailure = {
   status: number;
@@ -18,7 +18,7 @@ export type RegisterFailure = {
 
 export type RegisterSuccess = {
   token: string;
-  user: ReturnType<typeof serializeUser>;
+  user: Awaited<ReturnType<typeof serializeSessionUser>>;
 };
 
 const uniqueTarget = (error: Prisma.PrismaClientKnownRequestError) => {
@@ -86,7 +86,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     };
   }
 
-  const colorScheme = buildColorScheme(DEFAULT_ORG_COLORS);
+  const colorScheme = await getInstanceColorScheme();
   const modules = resolveEnabledModules();
 
   try {
@@ -108,7 +108,6 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
           name: organizationName,
           slug,
           subdomain: slug,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
           googleLoginEnabled: false,
           onboardingComplete: false,
           createdByUserId: createdUser.id,
@@ -147,7 +146,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       tokenVersion: user.tokenVersion,
     });
 
-    return { token, user: serializeUser(user) };
+    return { token, user: await serializeSessionUser(user) };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const target = uniqueTarget(error);

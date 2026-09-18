@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { startInstanceGoogleLogin } from "../lib/auth";
-import { resetInstanceTheme } from "../lib/colors";
+import { applyPublicBranding } from "../lib/branding";
 import { submitHandler } from "../lib/catalog";
+import type { ColorScheme } from "../lib/colors";
 import { useSnackbar } from "../lib/useSnackbar";
 import AuthScreen from "../ui/AuthScreen";
 import { GoogleButton } from "../ui/AuthMethodFields";
@@ -19,6 +20,7 @@ type SetupStatus = {
   ownerEmail?: string;
   instanceRedirectUri?: string;
   organizationRedirectUri?: string;
+  colorScheme?: ColorScheme | null;
 };
 
 export default function SetupPage() {
@@ -41,10 +43,10 @@ export default function SetupPage() {
     setStatus(data);
     setClientId(data.googleClientId ?? "");
     setOwnerEmail(data.ownerEmail ?? "");
+    void applyPublicBranding(data.colorScheme ?? null);
   };
 
   useEffect(() => {
-    resetInstanceTheme();
     void loadStatus().catch(() => {
       setStatus({ googleConfigured: false, googleEditable: true });
     });

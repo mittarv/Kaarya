@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
-import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
+import { applyColorScheme } from "@/lib/colors";
+import { applyPublicBranding } from "@/lib/branding";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
 import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
 import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
@@ -16,8 +18,6 @@ import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import TypingLoader from "@/ui/TypingLoader";
-
-resetInstanceTheme();
 
 const firstPanelPath = () => {
   const user = readUser();
@@ -31,20 +31,16 @@ export default function App() {
 
   useEffect(() => {
     const boot = async () => {
-      resetInstanceTheme();
       try {
         const status = await fetch("/api/setup/status").then((res) => res.json());
         setSetupDone(Boolean(status.data?.completed));
+        await applyPublicBranding(status.data?.colorScheme ?? null);
         const token = getToken();
         if (token) {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            if (me.isPlatformSuperadmin) {
-              resetInstanceTheme();
-            } else {
-              applyColorScheme(me.colorScheme);
-            }
+            applyColorScheme(me.colorScheme ?? status.data?.colorScheme);
           }
         }
       } catch {
@@ -113,6 +109,7 @@ export default function App() {
           <Route path="general" element={<Navigate to="overview" replace />} />
           <Route path="email" element={<PanelRoute panel="email" />} />
           <Route path="authentication" element={<PanelRoute panel="authentication" />} />
+          <Route path="branding" element={<PanelRoute panel="branding" />} />
           <Route path="calendars" element={<PanelRoute panel="calendars" />} />
           <Route path="departments" element={<PanelRoute panel="departments" />} />
           <Route path="organizations" element={<PanelRoute panel="organizations" />} />
@@ -128,7 +125,14 @@ function PanelRoute({
   panel,
 }: {
   panel:
-    "overview" | "email" | "authentication" | "calendars" | "departments" | "organizations" | "uam";
+    | "overview"
+    | "email"
+    | "authentication"
+    | "branding"
+    | "calendars"
+    | "departments"
+    | "organizations"
+    | "uam";
 }) {
   const user = readUser();
   const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
@@ -143,6 +147,7 @@ function PanelRoute({
   if (panel === "overview") return <PlatformOverviewPage />;
   if (panel === "email") return <EmailSettingsPage />;
   if (panel === "authentication") return <AuthenticationSettingsPage />;
+  if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;
   if (panel === "departments") return <DepartmentsSettingsPage />;
   if (panel === "organizations") return <OrganizationsPage />;

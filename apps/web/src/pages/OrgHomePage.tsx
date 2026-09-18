@@ -119,6 +119,7 @@ export default function OrgHomePage() {
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
     setWorkspace(body.data);
+    applyColorScheme(body.data.organization.colorScheme);
     return body.data;
   };
 

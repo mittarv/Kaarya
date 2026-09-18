@@ -6,7 +6,6 @@ import {
   adminLine,
   initials,
   orgStatusLabel,
-  schemeColor,
   uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
@@ -168,10 +167,7 @@ export default function OrganizationsPage() {
                 return (
                   <li key={org.id} className="org-table-row">
                     <div className="org-table-main">
-                      <div
-                        className="org-table-mark"
-                        style={{ background: schemeColor(org, "primary", "#033348") }}
-                      >
+                      <div className="org-table-mark" style={{ background: "var(--primary)" }}>
                         {initials(org.name)}
                       </div>
                       <div className="org-table-copy">

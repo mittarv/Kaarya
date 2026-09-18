@@ -1,9 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
 import { actorDisplayName } from "../../lib/audit.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
@@ -38,8 +36,6 @@ import {
 
 const organizationRouter = Router();
 
-const colorInput = z.record(z.string(), z.string());
-
 const authFields = {
   googleLoginEnabled: z.boolean().optional(),
   googleClientId: z.string().optional(),
@@ -52,7 +48,6 @@ const createOrgSchema = z.object({
   adminEmail: z.string().email(),
   adminMode: z.enum(["dedicated", "shared"]).optional(),
   sharedAdminUserId: z.string().min(1).optional(),
-  colors: colorInput.optional(),
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
   ...authFields,
@@ -208,7 +203,6 @@ organizationRouter.post(
       return;
     }
     const subdomain = slugify(parsed.data.subdomain || name);
-    const colorScheme = buildColorScheme(parsed.data.colors ?? DEFAULT_ORG_COLORS);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const adminEmail = parsed.data.adminEmail.toLowerCase().trim();
     const sharedUserId = parsed.data.sharedAdminUserId;
@@ -242,7 +236,6 @@ organizationRouter.post(
             name,
             slug: subdomain,
             subdomain,
-            colorScheme: colorScheme as Prisma.InputJsonValue,
             googleLoginEnabled,
             googleClientId:
               googleLoginEnabled && !instanceGoogleConfigured

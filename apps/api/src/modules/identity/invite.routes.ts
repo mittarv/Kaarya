@@ -2,8 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { hashInviteToken } from "../../lib/crypto.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
@@ -15,7 +15,7 @@ import {
   writeAdminTransferAudit,
 } from "../../lib/org-admin-transfer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
 
@@ -23,22 +23,7 @@ const acceptSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().optional(),
-  colors: z.record(z.string(), z.string()).optional(),
 });
-
-const defaultInviteColors = (scheme: unknown) => {
-  const tokens = (scheme as { tokens?: Array<{ key: string; value: string; source: string }> })
-    ?.tokens;
-  const picked = Object.fromEntries(
-    (tokens ?? [])
-      .filter((token) => token.source === "picked")
-      .map((token) => [token.key, token.value]),
-  );
-  if (Object.keys(picked).length >= 3) {
-    return picked;
-  }
-  return { ...DEFAULT_ORG_COLORS };
-};
 
 inviteRouter.get("/:token", async (req, res) => {
   const invite = await findOpenInvite(req.params.token);
@@ -48,6 +33,7 @@ inviteRouter.get("/:token", async (req, res) => {
   }
 
   const draft = parseDraft(invite.draft);
+  const colorScheme = await getInstanceColorScheme();
   res.json({
     success: true,
     data: {
@@ -62,7 +48,7 @@ inviteRouter.get("/:token", async (req, res) => {
       organization: {
         id: invite.organization.id,
         name: invite.organization.name,
-        colorScheme: invite.organization.colorScheme,
+        colorScheme,
       },
     },
   });
@@ -92,9 +78,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  const colorScheme = buildColorScheme(
-    parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
-  );
+  const colorScheme = await getInstanceColorScheme();
 
   const userId = await prisma.$transaction(
     async (tx) => {
@@ -219,7 +203,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     message: "Account created.",
     data: {
       token,
-      user: serializeUser(user),
+      user: await serializeSessionUser(user),
     },
   });
 });

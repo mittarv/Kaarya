@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { logout, readUser } from "../../lib/auth";
-import { resetInstanceTheme } from "../../lib/colors";
 import BrandMark from "../../ui/BrandMark";
 import { IconChevronsLeft, IconChevronsRight, IconSignOut } from "./icons";
 import { adminNav } from "./nav";
@@ -26,7 +25,6 @@ export default function InstanceAdminShell({ children }: Props) {
   );
 
   useEffect(() => {
-    resetInstanceTheme();
     document.body.classList.add("is-instance-admin");
     return () => document.body.classList.remove("is-instance-admin");
   }, []);

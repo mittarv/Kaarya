@@ -2,13 +2,13 @@ import { Router } from "express";
 import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { buildColorScheme } from "../../lib/colors.js";
 import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
 import {
@@ -83,7 +83,6 @@ const rejectUnlessEmployed = async (
 };
 
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
 const structureRead = [
@@ -193,6 +192,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       ? []
       : missingEmployeeProfileFieldLabels(personalProfileFields!);
   const safeOrg = publicOrg(organization);
+  const colorScheme = await getInstanceColorScheme();
   res.json({
     success: true,
     data: {
@@ -201,6 +201,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       permissions: req.permissions || [],
       organization: {
         ...safeOrg,
+        colorScheme,
         name: organization.name || primaryCompany?.name || safeOrg.name,
         logoUrl: organization.logoUrl || primaryCompany?.logoUrl || null,
       },
@@ -1102,60 +1103,6 @@ workspaceRouter.post(
     }
   },
 );
-
-workspaceRouter.patch("/branding", ...settingsAdmin, async (req: AuthedRequest, res) => {
-  const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Pick organization colors." });
-    return;
-  }
-
-  let colorScheme;
-  try {
-    colorScheme = buildColorScheme(parsed.data.colors);
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error instanceof Error ? error.message : "Invalid color scheme.",
-    });
-    return;
-  }
-
-  const existing = await prisma.organization.findUnique({ where: { id: req.organizationId } });
-  if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
-    return;
-  }
-
-  const organization = await prisma.$transaction(async (tx) => {
-    const updated = await tx.organization.update({
-      where: { id: req.organizationId },
-      data: { colorScheme: colorScheme as Prisma.InputJsonValue },
-    });
-    const before = { colorScheme: existing.colorScheme };
-    const after = { colorScheme: updated.colorScheme };
-    const diff = snapshotDiff(before, after);
-    await writeAuditLog(tx, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
-      action: "CONFIGURATION_CHANGE",
-      entityType: "organization",
-      entityId: updated.id,
-      module: "administration",
-      feature: "org_settings",
-      description: "Updated organization color scheme.",
-      ...diff,
-    });
-    return updated;
-  });
-
-  res.json({
-    success: true,
-    message: "Organization colors saved.",
-    data: publicOrg(organization),
-  });
-});
 
 workspaceRouter.patch("/modules", ...modulesAdmin, async (req: AuthedRequest, res) => {
   const parsed = z

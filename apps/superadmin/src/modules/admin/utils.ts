@@ -52,11 +52,6 @@ export const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 
-export const schemeColor = (org: OrgRow, key: string, fallback: string) => {
-  const tokens = org.colorScheme?.tokens;
-  return tokens?.find((token) => token.key === key)?.value || fallback;
-};
-
 export const orgStatusLabel = (status: string) => {
   if (status === "SUSPENDED") return "Paused";
   // if (status === "SUSPENDED") return "Stopped";
