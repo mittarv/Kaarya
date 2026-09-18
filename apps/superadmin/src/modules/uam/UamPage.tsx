@@ -261,11 +261,6 @@ export default function UamPage() {
                       )}
                     </div>
                     <p className="uam-detail-email">{selected.user.email}</p>
-                    <p className="uam-detail-lede">
-                      {selected.isOwner
-                        ? "This account can open every panel in organization admin."
-                        : "Choose which panels this Google account can open."}
-                    </p>
                   </div>
                 </div>
 

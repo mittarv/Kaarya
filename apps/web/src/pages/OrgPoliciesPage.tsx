@@ -16,6 +16,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
@@ -117,6 +118,8 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
   const [leaveForm, setLeaveForm] = useState<LeaveForm>(emptyLeave);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(emptyShift);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteLeave, setPendingDeleteLeave] = useState<LeaveType | null>(null);
+  const [deletingLeave, setDeletingLeave] = useState(false);
 
   const load = async () => {
     const [leaveBody, shiftBody, calendarBody] = await Promise.all([
@@ -212,14 +215,12 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
     setLeaveModal(true);
   };
 
-  const deleteLeaveType = async (row: LeaveType) => {
-    if (
-      !window.confirm(
-        `Remove leave type "${row.name}"? If it is already used by requests or balances, it will be deactivated instead of deleted.`,
-      )
-    ) {
+  const deleteLeaveType = async () => {
+    if (!pendingDeleteLeave || deletingLeave) {
       return;
     }
+    const row = pendingDeleteLeave;
+    setDeletingLeave(true);
     try {
       const body = await api<{ success: true; message?: string; data?: LeaveType }>(
         `/api/org/policies/leave-types/${row.id}`,
@@ -232,8 +233,11 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         setLeaveTypes((rows) => rows.filter((item) => item.id !== row.id));
         showSuccess(body.message || "Leave type deleted.");
       }
+      setPendingDeleteLeave(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete leave type.");
+    } finally {
+      setDeletingLeave(false);
     }
   };
 
@@ -442,7 +446,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                             <IconAction
                               danger
                               label={`Delete ${row.name}`}
-                              onClick={() => void deleteLeaveType(row)}
+                              onClick={() => setPendingDeleteLeave(row)}
                             >
                               <Trash2 size={16} strokeWidth={2} />
                             </IconAction>
@@ -864,6 +868,21 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           </div>
         </fieldset>
       </FormModal>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteLeave)}
+        title="Remove leave type?"
+        description={
+          pendingDeleteLeave
+            ? `Remove “${pendingDeleteLeave.name}”? If it is already used by requests or balances, it will be deactivated instead of deleted.`
+            : undefined
+        }
+        confirmLabel="Remove leave type"
+        danger
+        busy={deletingLeave}
+        onClose={() => !deletingLeave && setPendingDeleteLeave(null)}
+        onConfirm={() => void deleteLeaveType()}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
+import ConfirmModal from "../../ui/ConfirmModal";
 import SearchableSelect from "../../ui/SearchableSelect";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
@@ -87,6 +88,9 @@ export default function CalendarSettingsPage() {
     description: "",
   });
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteCalendar, setPendingDeleteCalendar] = useState<HolidayCalendar | null>(null);
+  const [pendingDeleteHoliday, setPendingDeleteHoliday] = useState<Holiday | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
   const suggestedCalendarName = (country: string, year: string) =>
@@ -236,25 +240,26 @@ export default function CalendarSettingsPage() {
     }
   };
 
-  const deleteCalendar = async (row: HolidayCalendar) => {
-    const entityNote =
-      (row.entityCount ?? 0) > 0
-        ? ` It is attached to ${row.entityCount} entit${row.entityCount === 1 ? "y" : "ies"}; those links will be removed.`
-        : "";
-    if (
-      !window.confirm(
-        `Delete the ${calendarLabel(row)} holiday calendar? All holidays in this calendar will be removed.${entityNote}`,
-      )
-    ) {
+  const askDeleteCalendar = (row: HolidayCalendar) => {
+    setPendingDeleteCalendar(row);
+  };
+
+  const confirmDeleteCalendar = async () => {
+    if (!pendingDeleteCalendar || deleting) {
       return;
     }
+    const row = pendingDeleteCalendar;
+    setDeleting(true);
     try {
       await api(`/api/platform/holiday-calendars/${row.id}`, { method: "DELETE" });
       setNotice("Holiday calendar deleted.");
       if (detail?.id === row.id) setDetail(null);
+      setPendingDeleteCalendar(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete calendar.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -295,15 +300,26 @@ export default function CalendarSettingsPage() {
     }
   };
 
-  const removeHoliday = async (holiday: Holiday) => {
-    if (!window.confirm(`Remove holiday "${holiday.name}"?`)) return;
+  const askRemoveHoliday = (holiday: Holiday) => {
+    setPendingDeleteHoliday(holiday);
+  };
+
+  const confirmRemoveHoliday = async () => {
+    if (!pendingDeleteHoliday || deleting) {
+      return;
+    }
+    const holiday = pendingDeleteHoliday;
+    setDeleting(true);
     try {
       await api(`/api/platform/holiday-calendars/holidays/${holiday.id}`, { method: "DELETE" });
       setNotice("Holiday removed.");
+      setPendingDeleteHoliday(null);
       if (detail) await openDetail(detail.id);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remove holiday.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -467,7 +483,7 @@ export default function CalendarSettingsPage() {
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void deleteCalendar(row)}
+                        onClick={() => askDeleteCalendar(row)}
                       >
                         Delete
                       </button>
@@ -569,7 +585,7 @@ export default function CalendarSettingsPage() {
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void removeHoliday(holiday)}
+                        onClick={() => askRemoveHoliday(holiday)}
                       >
                         Remove
                       </button>
@@ -738,6 +754,45 @@ export default function CalendarSettingsPage() {
             </label>
           </div>
         </AdminModal>
+      ) : null}
+
+      {pendingDeleteCalendar ? (
+        <ConfirmModal
+          title="Delete holiday calendar?"
+          description={
+            <>
+              Delete the <strong>{calendarLabel(pendingDeleteCalendar)}</strong> holiday calendar?
+              All holidays in this calendar will be removed
+              {(pendingDeleteCalendar.entityCount ?? 0) > 0
+                ? `, and it will be detached from ${pendingDeleteCalendar.entityCount} entit${
+                    pendingDeleteCalendar.entityCount === 1 ? "y" : "ies"
+                  }`
+                : ""}
+              .
+            </>
+          }
+          confirmLabel="Delete calendar"
+          danger
+          busy={deleting}
+          onClose={() => !deleting && setPendingDeleteCalendar(null)}
+          onConfirm={() => void confirmDeleteCalendar()}
+        />
+      ) : null}
+
+      {pendingDeleteHoliday ? (
+        <ConfirmModal
+          title="Remove holiday?"
+          description={
+            <>
+              Remove <strong>{pendingDeleteHoliday.name}</strong> from this calendar?
+            </>
+          }
+          confirmLabel="Remove holiday"
+          danger
+          busy={deleting}
+          onClose={() => !deleting && setPendingDeleteHoliday(null)}
+          onConfirm={() => void confirmRemoveHoliday()}
+        />
       ) : null}
     </>
   );
