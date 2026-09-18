@@ -54,7 +54,7 @@ export const adminNav: AdminNavItem[] = [
     id: "branding",
     path: "branding",
     label: "Branding",
-    description: "Organization palette used across Karya.",
+    description: "Platform palette for superadmin and all entity workspaces.",
     Icon: IconBranding,
   },
   {

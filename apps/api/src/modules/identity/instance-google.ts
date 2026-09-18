@@ -1,4 +1,4 @@
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { instanceGoogleRedirectUri, signGoogleState } from "../../lib/crypto.js";
 import { getGoogleOAuthConfig } from "../../lib/google-oauth-config.js";
 import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
@@ -100,6 +100,7 @@ export const completeInstanceGoogle = async (code: string) => {
         return { ok: false as const, status: decision.status, message: decision.message };
       }
 
+      const colorScheme = await getInstanceColorScheme(tx);
       const created = await tx.user.create({
         data: {
           email: profile.email,
@@ -109,7 +110,7 @@ export const completeInstanceGoogle = async (code: string) => {
           avatarUrl: profile.picture,
           emailVerified: true,
           isPlatformSuperadmin: true,
-          colorScheme: buildColorScheme(DEFAULT_ORG_COLORS),
+          colorScheme: colorScheme as Prisma.InputJsonValue,
         },
       });
       await ensureOwnerStaff(tx, created.id);

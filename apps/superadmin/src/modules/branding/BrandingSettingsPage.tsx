@@ -43,7 +43,7 @@ export default function BrandingSettingsPage() {
         applyColorScheme(body.data.colorScheme);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Could not load organization colors.");
+        setError(err instanceof Error ? err.message : "Could not load platform colors.");
       })
       .finally(() => setLoading(false));
   }, [setError]);
@@ -65,7 +65,7 @@ export default function BrandingSettingsPage() {
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
-      setNotice(body.message || "Organization colors saved.");
+      setNotice(body.message || "Platform colors saved.");
     } finally {
       setSaving(false);
     }
@@ -80,14 +80,16 @@ export default function BrandingSettingsPage() {
     <div className="branding-settings">
       <AdminPageHeader
         title="Branding"
-        description="This palette applies to the organization admin panel and every entity workspace."
+        description="Configure once here for the superadmin console and every entity workspace. Entity admins cannot change these colors."
       />
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <h2>Brand colors</h2>
-            <p className="admin-help">Changes apply for everyone on this organization.</p>
+            <p className="admin-help">
+              Changes apply platform-wide, including all entity workspaces.
+            </p>
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
             {!loading && catalog.length ? (

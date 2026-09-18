@@ -543,7 +543,7 @@ instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {
 instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, res) => {
   const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Pick organization colors." });
+    res.status(400).json({ success: false, message: "Pick platform colors." });
     return;
   }
 
@@ -561,7 +561,7 @@ instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, 
   await saveInstanceColorScheme(colorScheme);
   res.json({
     success: true,
-    message: "Organization colors saved.",
+    message: "Platform colors saved.",
     data: {
       colorScheme,
       colors: schemeToPicked(colorScheme),
