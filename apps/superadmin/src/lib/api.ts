@@ -21,7 +21,8 @@ export const migrateLegacyInstanceSession = () => {
   }
   try {
     const user = JSON.parse(legacyUserRaw) as StoredUser;
-    if (!user.isPlatformSuperadmin) {
+    // Only reclaim platform-only sessions. Dual-role users keep shared keys for the entity app.
+    if (!user.isPlatformSuperadmin || (user.memberships?.length ?? 0) > 0) {
       return;
     }
     localStorage.setItem(TOKEN_KEY, legacyToken);
@@ -29,9 +30,7 @@ export const migrateLegacyInstanceSession = () => {
     // Free the shared keys so the entity app can keep its own session.
     localStorage.removeItem(LEGACY_TOKEN_KEY);
     localStorage.removeItem(LEGACY_USER_KEY);
-    if (!user.memberships?.length) {
-      localStorage.removeItem(LEGACY_ORG_KEY);
-    }
+    localStorage.removeItem(LEGACY_ORG_KEY);
   } catch {
     // Ignore corrupt legacy payloads.
   }

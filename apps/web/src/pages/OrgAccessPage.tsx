@@ -592,30 +592,23 @@ export default function OrgAccessPage({
 
   const copyTargets = useMemo(() => {
     const q = copyQuery.trim().toLowerCase();
-    const systemNames = new Set((roles || []).map((role) => role.name.trim().toLowerCase()));
-    const items = [
-      ...(roles || [])
-        .filter((role) => role.id !== expandedId)
-        .map((role) => ({ key: role.id, name: role.name })),
-      ...flatJobRoles
-        .filter((role) => `jr:${role.id}` !== expandedId)
-        .map((role) => {
-          const clashes =
-            systemNames.has(role.name.trim().toLowerCase()) ||
-            flatJobRoles.filter(
-              (row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase(),
-            ).length > 1;
-          return {
-            key: `jr:${role.id}`,
-            name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
-          };
-        }),
-    ];
+    const items = flatJobRoles
+      .filter((role) => `jr:${role.id}` !== expandedId)
+      .map((role) => {
+        const clashes =
+          flatJobRoles.filter(
+            (row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase(),
+          ).length > 1;
+        return {
+          key: `jr:${role.id}`,
+          name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
+        };
+      });
     if (!q) {
       return items;
     }
     return items.filter((item) => item.name.toLowerCase().includes(q));
-  }, [copyQuery, expandedId, flatJobRoles, roles]);
+  }, [copyQuery, expandedId, flatJobRoles]);
 
   useEffect(() => {
     const node = listRef.current;
