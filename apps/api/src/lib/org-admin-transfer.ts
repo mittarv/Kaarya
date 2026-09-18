@@ -61,7 +61,8 @@ export const demoteOtherOrgAdmins = async (
   if (previous.length) {
     await tx.membership.updateMany({
       where: { id: { in: previous.map((row) => row.id) } },
-      data: { roleSlug: MEMBER_ROLE_SLUG, isEmployed: true },
+      // Preserve isEmployed — operator-only admins stay off the roster until onboarded.
+      data: { roleSlug: MEMBER_ROLE_SLUG },
     });
   }
   return previous;
@@ -115,9 +116,10 @@ export const removeOrgAdmin = async (
   }
   await tx.membership.update({
     where: { id: membership.id },
-    data: { roleSlug: MEMBER_ROLE_SLUG, isEmployed: true },
+    // Preserve isEmployed — demotion does not onboard an operator onto the roster.
+    data: { roleSlug: MEMBER_ROLE_SLUG },
   });
-  if (!membership.employeeNumber) {
+  if (membership.isEmployed && !membership.employeeNumber) {
     const employeeNumber = await nextEmployeeNumber(tx, organizationId);
     await tx.membership.update({
       where: { id: membership.id },

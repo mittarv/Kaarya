@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  employedMembershipFilter,
   filterEmployeeFacingNavigation,
   isOperatorOnlyAdmin,
   nonEmployeeOperatorExclusion,
+  resolveIsEmployed,
 } from "./membership-employment.js";
 
 describe("membership employment", () => {
@@ -16,6 +18,34 @@ describe("membership employment", () => {
     expect(nonEmployeeOperatorExclusion()).toEqual({
       NOT: { roleSlug: "org_admin", isEmployed: false },
     });
+    expect(employedMembershipFilter()).toEqual({ isEmployed: true });
+  });
+
+  it("resolves employment consistently for provision and people edit", () => {
+    expect(resolveIsEmployed({ roleSlug: "member" })).toBe(true);
+    expect(resolveIsEmployed({ roleSlug: "org_admin", existingIsEmployed: false })).toBe(false);
+    expect(
+      resolveIsEmployed({
+        roleSlug: "org_admin",
+        existingIsEmployed: false,
+        designationId: "role-1",
+      }),
+    ).toBe(false);
+    expect(
+      resolveIsEmployed({
+        roleSlug: "org_admin",
+        existingIsEmployed: false,
+        designationId: "role-1",
+        employmentType: "Full-time",
+      }),
+    ).toBe(true);
+    expect(
+      resolveIsEmployed({
+        roleSlug: "org_admin",
+        existingIsEmployed: true,
+        designationId: null,
+      }),
+    ).toBe(true);
   });
 
   it("hides employee self-service nav until employed", () => {

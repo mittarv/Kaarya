@@ -12,6 +12,7 @@ export const employedMembershipFilter = (): Prisma.MembershipWhereInput => ({
 /**
  * Org admins who only operate the entity (not yet onboarded as employees)
  * stay off the people roster and out of employee headcount.
+ * Prefer `employedMembershipFilter()` for roster/headcount queries.
  */
 export const nonEmployeeOperatorExclusion = (): Prisma.MembershipWhereInput => ({
   NOT: {
@@ -22,6 +23,26 @@ export const nonEmployeeOperatorExclusion = (): Prisma.MembershipWhereInput => (
 
 export const isOperatorOnlyAdmin = (membership: { roleSlug: string; isEmployed: boolean }) =>
   membership.roleSlug === "org_admin" && !membership.isEmployed;
+
+/**
+ * Shared employment resolution for provision + people edit.
+ * Non-admins are employees. Org admins stay operators until already employed
+ * or explicitly onboarded with a job title plus an employment field.
+ */
+export const resolveIsEmployed = (input: {
+  roleSlug: string;
+  existingIsEmployed?: boolean | null;
+  designationId?: string | null;
+  employeeNumber?: string | null;
+  joinedOn?: string | Date | null;
+  employmentType?: string | null;
+}): boolean => {
+  if (input.roleSlug !== "org_admin") return true;
+  if (input.existingIsEmployed) return true;
+  return Boolean(
+    input.designationId && (input.employeeNumber || input.joinedOn || input.employmentType),
+  );
+};
 
 /** Employee-facing My Space features that require an employed membership. */
 export const EMPLOYEE_SELF_FEATURE_IDS = new Set(["my_profile", "voluntary_exit"]);

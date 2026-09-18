@@ -23,6 +23,7 @@ import {
   parseDirectoryRoster,
   rosterMembershipFilter,
 } from "../../lib/people-directory-query.js";
+import { resolveIsEmployed } from "../../lib/membership-employment.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -1340,8 +1341,20 @@ employeesRouter.patch(
       parsed.data.employeeNumber === undefined
         ? membership.employeeNumber
         : parsed.data.employeeNumber;
-    const nextIsEmployed =
-      nextRole !== "org_admin" || membership.isEmployed || Boolean(structure.designationId);
+    const nextJoinedOn =
+      parsed.data.joinedOn === undefined ? membership.joinedOn : toDate(parsed.data.joinedOn);
+    const nextEmploymentType =
+      parsed.data.employmentType === undefined
+        ? membership.employmentType
+        : parsed.data.employmentType;
+    const nextIsEmployed = resolveIsEmployed({
+      roleSlug: nextRole,
+      existingIsEmployed: membership.isEmployed,
+      designationId: structure.designationId,
+      employeeNumber,
+      joinedOn: nextJoinedOn,
+      employmentType: nextEmploymentType,
+    });
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);

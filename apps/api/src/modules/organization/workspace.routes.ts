@@ -43,8 +43,8 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import {
+  employedMembershipFilter,
   markMembershipEmployed,
-  nonEmployeeOperatorExclusion,
 } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
@@ -63,6 +63,25 @@ const selfDocumentsManage = [
 ] as const;
 const grants = (req: AuthedRequest, permission: Permission) =>
   (req.permissions || []).includes(permission);
+
+const rejectUnlessEmployed = async (
+  req: AuthedRequest,
+  res: { status: (code: number) => { json: (body: unknown) => void } },
+) => {
+  const membership = await prisma.membership.findUnique({
+    where: { id: req.membershipId },
+    select: { isEmployed: true },
+  });
+  if (!membership?.isEmployed) {
+    res.status(403).json({
+      success: false,
+      message: "Onboard as an employee before using personal HR features.",
+    });
+    return false;
+  }
+  return true;
+};
+
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const settingsAdmin = [requireAuth, requirePermission("settings.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
@@ -130,7 +149,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     prisma.salaryGrade.count({ where: { organizationId } }),
     prisma.designation.count({ where: { organizationId } }),
     prisma.membership.count({
-      where: { organizationId, ...nonEmployeeOperatorExclusion() },
+      where: { organizationId, ...employedMembershipFilter() },
     }),
     req.membershipId
       ? prisma.membership.findUnique({
@@ -506,6 +525,9 @@ const employeeSelfProfileSchema = z
   });
 
 workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedRequest, res) => {
+  if (!(await rejectUnlessEmployed(req, res))) {
+    return;
+  }
   const parsed = employeeSelfProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -785,6 +807,9 @@ workspaceRouter.post(
   ...selfDocumentsManage,
   parseDocumentUpload,
   async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const upload = req.documentUpload;
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a document file." });
@@ -894,6 +919,9 @@ workspaceRouter.delete(
   "/me/profile/documents/:documentId",
   ...selfDocumentsManage,
   async (req: AuthedRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const row = await ownDocument(req, String(req.params.documentId));
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
@@ -938,6 +966,9 @@ workspaceRouter.post(
   ...member,
   parseLogoUpload,
   async (req: AuthedRequest & LogoUploadRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
     const upload = req.logoUpload;
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a photo." });
@@ -965,6 +996,9 @@ workspaceRouter.post(
 );
 
 workspaceRouter.delete("/me/profile/avatar", ...member, async (req: AuthedRequest, res) => {
+  if (!(await rejectUnlessEmployed(req, res))) {
+    return;
+  }
   await prisma.user.update({
     where: { id: req.user!.id },
     data: { avatarUrl: null },

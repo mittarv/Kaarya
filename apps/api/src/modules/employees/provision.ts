@@ -1,5 +1,6 @@
 import { badRequest } from "../../lib/errors.js";
 import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
+import { resolveIsEmployed } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import { ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
@@ -130,10 +131,14 @@ export const provisionMembership = async (
 
   // Org admins operate the entity; they join the employee roster only when onboarded
   // (or when promoting someone who was already employed).
-  const isEmployed =
-    input.roleSlug !== "org_admin" ||
-    Boolean(existing?.isEmployed) ||
-    Boolean(designationId && (draft.employeeNumber || draft.joinedOn || draft.employmentType));
+  const isEmployed = resolveIsEmployed({
+    roleSlug: input.roleSlug,
+    existingIsEmployed: existing?.isEmployed,
+    designationId,
+    employeeNumber: draft.employeeNumber ?? existing?.employeeNumber,
+    joinedOn: draft.joinedOn ?? existing?.joinedOn,
+    employmentType: draft.employmentType ?? existing?.employmentType,
+  });
 
   let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
   if (isEmployed) {
