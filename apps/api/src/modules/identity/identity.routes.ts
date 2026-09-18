@@ -248,7 +248,7 @@ identityRouter.post("/methods", async (req, res) => {
       success: true,
       data: {
         role: "instance",
-        password: Boolean(user.passwordHash) && !google,
+        password: Boolean(user.passwordHash),
         otp: false,
         google,
       },
@@ -315,7 +315,12 @@ identityRouter.post("/login", async (req, res) => {
     return;
   }
 
-  if (user && isInstanceAccount(user) && (await isInstanceGoogleConfigured())) {
+  if (
+    user &&
+    isInstanceAccount(user) &&
+    (await isInstanceGoogleConfigured()) &&
+    !user.passwordHash
+  ) {
     res.status(403).json({
       success: false,
       message: "Organization administrators sign in with Google at /superadmin.",

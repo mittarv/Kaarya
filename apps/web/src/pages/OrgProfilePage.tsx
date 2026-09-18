@@ -1,8 +1,18 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { CircleAlert, Mail, MapPin, Pencil, UserRound, UsersRound } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarPlus,
+  CircleAlert,
+  Mail,
+  MapPin,
+  Pencil,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
+import { rewriteNavRoute } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import { dialCodeForCountry, findCountryOption, withCountryDialCode } from "../lib/country-options";
@@ -108,10 +118,12 @@ function ReadField({
 
 export default function OrgProfilePage({
   roleName,
+  permissions = [],
   onUserNameChange,
   onDirtyChange,
 }: {
   roleName?: string;
+  permissions?: string[];
   onUserNameChange?: (name: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -496,9 +508,6 @@ export default function OrgProfilePage({
           </p>
           <h1>Profile</h1>
         </div>
-        <p className="lede">
-          Your employment record. Job and identity details are maintained in People &amp; Structure.
-        </p>
       </header>
 
       {meta.profileComplete === false && meta.missingFields?.length ? (
@@ -566,6 +575,61 @@ export default function OrgProfilePage({
             <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>{manager}</dd>
           </div>
         </dl>
+        {permissions.includes("leave.create") ? (
+          <div
+            className="profile-leave-actions"
+            style={{
+              display: "flex",
+              gap: "0.75rem",
+              paddingTop: "0.85rem",
+              borderTop: "1px solid var(--line, #e5e7eb)",
+              flexWrap: "wrap",
+            }}
+          >
+            <Link
+              to={rewriteNavRoute(slug, "/app/leave?action=request")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.6rem 1rem",
+                background: "var(--color-primary, #2563eb)",
+                color: "white",
+                borderRadius: "0.55rem",
+                textDecoration: "none",
+                fontSize: "0.875rem",
+                fontWeight: 600,
+                lineHeight: 1.2,
+                border: "1px solid var(--color-primary, #2563eb)",
+                transition: "all 120ms ease",
+              }}
+            >
+              <CalendarPlus size={15} strokeWidth={2.1} aria-hidden />
+              Request Leave
+            </Link>
+            <Link
+              to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.6rem 1rem",
+                background: "var(--surface, white)",
+                color: "var(--text, #111827)",
+                borderRadius: "0.55rem",
+                textDecoration: "none",
+                fontSize: "0.875rem",
+                fontWeight: 600,
+                lineHeight: 1.2,
+                border: "1px solid var(--line, #d1d5db)",
+                transition: "all 120ms ease",
+              }}
+            >
+              <CalendarCheck size={15} strokeWidth={2.1} aria-hidden />
+              My Requests
+            </Link>
+          </div>
+        ) : null}
       </section>
 
       <SettingsFold title="Job details" defaultOpen>

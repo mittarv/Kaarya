@@ -20,6 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
+type PoliciesView = "leaves" | "attendance";
 
 type AttachedHolidayCalendar = {
   id: string;
@@ -101,12 +102,20 @@ const allowanceLabel = (row: LeaveType) =>
 const carryForwardLabel = (row: LeaveType) =>
   row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No";
 
-export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
+export default function OrgPoliciesPage({
+  permissions,
+  view = "leaves",
+}: {
+  permissions: string[];
+  view?: PoliciesView;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const canEdit = permissions.includes("leave.edit") || permissions.includes("policies.configure");
   const canEditShifts =
     permissions.includes("attendance.configure") || permissions.includes("policies.configure");
-  const [tab, setTab] = useState<Tab>("leave");
+  const visibleTabs: typeof TABS = view === "attendance" ? [TABS[2]] : [TABS[0], TABS[1]];
+  const defaultTab: Tab = view === "attendance" ? "shifts" : "leave";
+  const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
@@ -349,12 +358,23 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           <CalendarClock size={20} strokeWidth={2} />
         </div>
         <div className="policies-hero-copy">
-          <h1>Leave types, holidays, and shifts</h1>
+          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves & Holidays"}</h1>
+          <p className="lede">
+            {view === "attendance"
+              ? "Configure shift types and attendance rules."
+              : "Configure Leave Types & View Holiday Calendar"}
+          </p>
         </div>
       </header>
 
-      <div className="policies-tabs" role="tablist" aria-label="Leave types, holidays, and shifts">
-        {TABS.map((item) => {
+      <div
+        className="policies-tabs"
+        role="tablist"
+        aria-label={
+          view === "attendance" ? "Attendance policy sections" : "Leaves and holidays sections"
+        }
+      >
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
           return (
             <button

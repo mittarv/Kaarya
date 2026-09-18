@@ -5,13 +5,13 @@ import {
   ClipboardList,
   Fingerprint,
   Gauge,
-  Info,
   LayoutDashboard,
   Settings,
   Shield,
   UserRound,
   Users,
-  X,
+  CalendarCheck,
+  CalendarPlus,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -74,7 +74,6 @@ export default function OrgMySpacePage({
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
-  const [adminNoteOpen, setAdminNoteOpen] = useState(true);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
@@ -191,27 +190,6 @@ export default function OrgMySpacePage({
         </div>
       </header>
 
-      {isOrgAdmin && isEmployed && adminNoteOpen ? (
-        <p className="myspace-admin-note">
-          <Info size={18} strokeWidth={2.2} aria-hidden />
-          <span>
-            Entity setup and admin tasks live on{" "}
-            <Link className="text-btn" to={rewriteNavRoute(slug, "/app/overview")}>
-              Admin Overview
-            </Link>
-            . My Space is your personal profile and shortcuts.
-          </span>
-          <button
-            type="button"
-            className="myspace-admin-note-close"
-            aria-label="Dismiss"
-            onClick={() => setAdminNoteOpen(false)}
-          >
-            <X size={14} strokeWidth={2.2} aria-hidden />
-          </button>
-        </p>
-      ) : null}
-
       {operatorOnly ? (
         <section className="myspace-onboard" aria-label="Employee onboarding">
           <Callout title="Onboard as an employee" tone="info" dismissible={false}>
@@ -279,7 +257,8 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {isEmployed && !permissions.includes("exit.view") ? (
+      {/* Exit / resignation entry points are temporarily hidden from My Space. */}
+      {/* {isEmployed && !permissions.includes("exit.view") ? (
         <Callout
           title="Resignation & Exit"
           action={{
@@ -289,7 +268,7 @@ export default function OrgMySpacePage({
         >
           Submit or track your resignation and exit status.
         </Callout>
-      ) : null}
+      ) : null} */}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
@@ -298,6 +277,103 @@ export default function OrgMySpacePage({
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
         />
+      ) : null}
+
+      {!setupInProgress && !operatorOnly && permissions.includes("leave.create") ? (
+        <section className="myspace-stats" aria-label="Leave shortcuts">
+          <Link
+            className="myspace-leave-card"
+            to={rewriteNavRoute(slug, "/app/leave?action=request")}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.85rem",
+              padding: "1rem 1.25rem",
+              background: "var(--color-primary-bg, #eff6ff)",
+              border: "1px solid var(--color-primary-border, #bfdbfe)",
+              borderRadius: "0.85rem",
+              textDecoration: "none",
+              color: "inherit",
+              flex: "1 1 0",
+              minWidth: "14rem",
+            }}
+          >
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "2.5rem",
+                height: "2.5rem",
+                borderRadius: "0.65rem",
+                background: "var(--color-primary, #2563eb)",
+                color: "white",
+                flexShrink: 0,
+              }}
+              aria-hidden
+            >
+              <CalendarPlus size={18} strokeWidth={2.1} />
+            </span>
+            <div>
+              <strong style={{ display: "block", fontSize: "0.95rem" }}>Request a Leave</strong>
+              <p
+                style={{
+                  margin: "0.15rem 0 0",
+                  fontSize: "0.8rem",
+                  color: "var(--text-muted, #6b7280)",
+                }}
+              >
+                Submit time off request
+              </p>
+            </div>
+          </Link>
+          <Link
+            className="myspace-leave-card"
+            to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.85rem",
+              padding: "1rem 1.25rem",
+              background: "var(--bg-card-hover, #f9fafb)",
+              border: "1px solid var(--line, #e5e7eb)",
+              borderRadius: "0.85rem",
+              textDecoration: "none",
+              color: "inherit",
+              flex: "1 1 0",
+              minWidth: "14rem",
+            }}
+          >
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "2.5rem",
+                height: "2.5rem",
+                borderRadius: "0.65rem",
+                background: "var(--color-success-bg, #f0fdf4)",
+                color: "var(--color-success, #16a34a)",
+                flexShrink: 0,
+              }}
+              aria-hidden
+            >
+              <CalendarCheck size={18} strokeWidth={2.1} />
+            </span>
+            <div>
+              <strong style={{ display: "block", fontSize: "0.95rem" }}>My Requests</strong>
+              <p
+                style={{
+                  margin: "0.15rem 0 0",
+                  fontSize: "0.8rem",
+                  color: "var(--text-muted, #6b7280)",
+                }}
+              >
+                View your leave history and status
+              </p>
+            </div>
+          </Link>
+        </section>
       ) : null}
 
       {!setupInProgress && staff && workspace.stats ? (
