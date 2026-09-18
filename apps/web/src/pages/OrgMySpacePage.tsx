@@ -279,6 +279,18 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
+      {isEmployed && !permissions.includes("exit.view") ? (
+        <Callout
+          title="Resignation & Exit"
+          action={{
+            label: "Open",
+            to: rewriteNavRoute(slug, "/app/exit"),
+          }}
+        >
+          Submit or track your resignation and exit status.
+        </Callout>
+      ) : null}
+
       {setup && seesSetup ? (
         <OrgSetupChecklist
           orgSlug={slug}

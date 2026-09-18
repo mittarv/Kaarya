@@ -235,6 +235,8 @@ export default function OrgHomePage() {
   ].filter(
     (item, index, all) =>
       item.id !== "tools_config" &&
+      item.id !== "exit_management" &&
+      item.id !== "voluntary_exit" &&
       !item.to.endsWith("/tools") &&
       all.findIndex((row) => row.to === item.to) === index,
   );
