@@ -206,6 +206,7 @@ export const serializeMember = (
   membership: {
     id: string;
     roleSlug: string;
+    isEmployed?: boolean;
     employeeNumber: string | null;
     departmentId: string | null;
     designationId: string | null;
@@ -277,6 +278,7 @@ export const serializeMember = (
       (membership.roleSlug === "org_admin"
         ? roleLabel(membership.roleSlug)
         : roleLabel(membership.roleSlug)),
+    isEmployed: membership.isEmployed !== false,
     employeeNumber: membership.employeeNumber,
     departmentId: membership.departmentId,
     designationId: membership.designationId,

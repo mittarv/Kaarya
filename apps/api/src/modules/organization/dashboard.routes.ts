@@ -2,6 +2,7 @@ import { Router } from "express";
 import { env } from "../../config/env.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { employedMembershipFilter } from "../../lib/membership-employment.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 
@@ -60,7 +61,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     canUsers
       ? prisma.membership.groupBy({
           by: ["employmentStatus"],
-          where: { organizationId },
+          where: { organizationId, ...employedMembershipFilter() },
           _count: { _all: true },
         })
       : Promise.resolve([] as Array<{ employmentStatus: string; _count: { _all: number } }>),
@@ -68,6 +69,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       ? prisma.membership.count({
           where: {
             organizationId,
+            ...employedMembershipFilter(),
             createdAt: {
               gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
             },

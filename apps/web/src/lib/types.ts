@@ -85,6 +85,8 @@ export type OrgSetupProgress = {
 
 export type Workspace = {
   role: string;
+  /** False for org admins who have not been onboarded onto the employee roster. */
+  isEmployed?: boolean;
   permissions: string[];
   organization: Organization;
   modules: HrmsModule[];
@@ -220,6 +222,7 @@ export type PersonSummary = {
   avatarUrl?: string | null;
   roleSlug: string;
   roleName: string;
+  isEmployed?: boolean;
   employeeNumber: string | null;
   department: string | null;
   departmentId?: string | null;

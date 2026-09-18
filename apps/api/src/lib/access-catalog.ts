@@ -114,7 +114,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "org_structure",
     moduleId: "people_structure",
-    name: "Structure",
+    name: "Organizational structure",
     description:
       "Define the structure and employment details used to manage and onboard employees.",
     locked: false,

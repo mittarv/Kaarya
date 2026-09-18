@@ -279,6 +279,8 @@ model Membership {
   reportsToMembershipId  String?
   confirmedOn            DateTime? @db.Date
   profileComplete        Boolean   @default(false)
+  /// False for org admins who operate the entity but are not yet on the employee roster.
+  isEmployed             Boolean   @default(true)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -316,6 +318,7 @@ model Membership {
   @@index([organizationId, roleSlug])
   @@index([organizationId, employmentStatus, departmentId])
   @@index([organizationId, designationId])
+  @@index([organizationId, isEmployed])
   @@index([reportsToMembershipId])
   @@map("hrms_ce_memberships")
 }
