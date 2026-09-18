@@ -354,11 +354,11 @@ export default function OrgPoliciesPage({
           <CalendarClock size={20} strokeWidth={2} />
         </div>
         <div className="policies-hero-copy">
-          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves &amp; Holidays"}</h1>
+          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves & Holidays"}</h1>
           <p className="lede">
             {view === "attendance"
               ? "Configure shift types and attendance rules."
-              : "Configure Leave Types &amp; View Holiday Calendar"}
+              : "Configure Leave Types & View Holiday Calendar"}
           </p>
         </div>
       </header>

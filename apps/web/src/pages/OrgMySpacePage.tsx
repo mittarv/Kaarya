@@ -257,7 +257,8 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {isEmployed && !permissions.includes("exit.view") ? (
+      {/* Exit / resignation entry points are temporarily hidden from My Space. */}
+      {/* {isEmployed && !permissions.includes("exit.view") ? (
         <Callout
           title="Resignation & Exit"
           action={{
@@ -267,7 +268,7 @@ export default function OrgMySpacePage({
         >
           Submit or track your resignation and exit status.
         </Callout>
-      ) : null}
+      ) : null} */}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
@@ -278,11 +279,11 @@ export default function OrgMySpacePage({
         />
       ) : null}
 
-      {!setupInProgress && !operatorOnly ? (
+      {!setupInProgress && !operatorOnly && permissions.includes("leave.create") ? (
         <section className="myspace-stats" aria-label="Leave shortcuts">
           <Link
             className="myspace-leave-card"
-            to={rewriteNavRoute(slug, "/app/leave")}
+            to={rewriteNavRoute(slug, "/app/leave?action=request")}
             style={{
               display: "flex",
               alignItems: "center",
@@ -328,7 +329,7 @@ export default function OrgMySpacePage({
           </Link>
           <Link
             className="myspace-leave-card"
-            to={rewriteNavRoute(slug, "/app/leave")}
+            to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
             style={{
               display: "flex",
               alignItems: "center",

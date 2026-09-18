@@ -67,39 +67,43 @@ export default function LoginPage() {
         title="Manage your Karya platform"
         subtitle={
           googleConfigured
-            ? "Sign in with the Google account that has organization admin access."
-            : "Google sign-in is not set yet. Use the existing organization superadmin password."
+            ? "Sign in with Google, or use email and password for accounts created in UAM."
+            : "Google sign-in is not set yet. Use the organization superadmin email and password."
         }
         productLabel="Organization Admin"
       >
         {googleConfigured ? (
-          <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-        ) : (
-          <form className="auth-screen-fields" onSubmit={onPassword}>
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                autoComplete="username"
-              />
-            </label>
-            <label>
-              Password
-              <PasswordInput
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            <Button type="submit" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
-            </Button>
-          </form>
-        )}
+          <div className="auth-screen-fields">
+            <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+            <p className="auth-divider" role="presentation">
+              or
+            </p>
+          </div>
+        ) : null}
+        <form className="auth-screen-fields" onSubmit={onPassword}>
+          <label>
+            Email
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              autoComplete="username"
+            />
+          </label>
+          <label>
+            Password
+            <PasswordInput
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              autoComplete="current-password"
+            />
+          </label>
+          <Button type="submit" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
       </AuthScreen>
     </>
   );

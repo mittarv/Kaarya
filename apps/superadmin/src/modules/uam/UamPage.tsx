@@ -124,23 +124,28 @@ export default function UamPage() {
 
   const onAdd = submitHandler(async () => {
     const addedEmail = email.toLowerCase().trim();
-    await api("/api/platform/staff", {
-      method: "POST",
-      body: JSON.stringify({
-        email: addedEmail,
-        password,
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-        panels,
-      }),
-    });
+    const body = await api<{ success: true; message?: string; data: StaffRow }>(
+      "/api/platform/staff",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: addedEmail,
+          password,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+          panels,
+        }),
+      },
+    );
     setAdding(false);
     setEmail("");
     setPassword("");
     setFirstName("");
     setLastName("");
     setPanels(["overview"]);
-    setNotice("Member added. They can sign in at /superadmin with email and password.");
+    setNotice(
+      body.message || "Member added. They can sign in at /superadmin with email and password.",
+    );
     const data = await reload();
     const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
     if (created) setSelectedId(created.id);
