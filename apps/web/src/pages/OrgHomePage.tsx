@@ -788,17 +788,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, [load]);
 
   useEffect(() => {
-    if (!inviteSuccess) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setInviteOpen(false);
-      setInviteSuccess(null);
-    }, 2800);
-    return () => window.clearTimeout(timer);
-  }, [inviteSuccess]);
-
-  useEffect(() => {
     if (!highlightInviteId) {
       return;
     }
@@ -1320,23 +1309,25 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       )}
 
       {inviteOpen && canOpenInvite ? (
-        <div
-          className="guide-overlay"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !inviting) {
-              closeInviteModal();
-            }
-          }}
-        >
+        <div className="guide-overlay" role="presentation">
           {inviteSuccess ? (
             <div
               className="guide-modal people-invite-modal"
               role="dialog"
               aria-modal="true"
               aria-labelledby="people-invite-success-title"
-              onClick={(event) => event.stopPropagation()}
             >
+              <div className="guide-modal-head">
+                <div />
+                <button
+                  type="button"
+                  className="workspace-icon-btn"
+                  aria-label="Close"
+                  onClick={closeInviteModal}
+                >
+                  <X size={16} />
+                </button>
+              </div>
               <div className="people-invite-success">
                 <CheckCircle2
                   size={44}
@@ -1379,11 +1370,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     </>
                   )}
                 </p>
-                <div className="row-actions people-invite-success-actions">
-                  <Button type="button" onClick={closeInviteModal}>
-                    Done
-                  </Button>
-                </div>
               </div>
             </div>
           ) : (
@@ -1394,7 +1380,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               aria-labelledby="people-invite-title"
               aria-busy={inviting}
               onSubmit={onSubmit}
-              onClick={(event) => event.stopPropagation()}
             >
               {inviting ? (
                 <div className="people-invite-busy" aria-hidden>
