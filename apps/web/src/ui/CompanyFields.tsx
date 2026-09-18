@@ -130,9 +130,9 @@ export default function CompanyFields({
           <aside className="company-logo-col">
             <LogoControl
               previewUrl={preview}
-              alt="Organization logo"
+              alt="Entity logo"
               readOnly={readOnly}
-              caption={requireLogo ? "Organization logo *" : "Organization logo"}
+              caption={requireLogo ? "Entity logo *" : "Entity logo"}
               emptyLabel="Add"
               hint=""
               showUpdateAction={!readOnly}

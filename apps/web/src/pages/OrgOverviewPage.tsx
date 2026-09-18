@@ -325,7 +325,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             support={
               activityCard.todayCount === 0
                 ? "No activity yet today"
-                : "From this organization's log"
+                : "From this entity's log"
             }
           />
         ) : null}

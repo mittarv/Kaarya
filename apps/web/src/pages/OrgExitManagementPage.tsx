@@ -1007,7 +1007,7 @@ export default function OrgExitManagementPage({
                                 targetStatus: "clearance",
                                 title: "Advance to Clearance",
                                 description:
-                                  "Notice does not apply. This will clone the organization clearance checklist and assign tasks for handover.",
+                                  "Notice does not apply. This will clone the entity clearance checklist and assign tasks for handover.",
                               })
                             }
                           >
@@ -1025,7 +1025,7 @@ export default function OrgExitManagementPage({
                             targetStatus: "clearance",
                             title: "Advance to Clearance",
                             description:
-                              "This will clone the organization clearance checklist and assign tasks for handover.",
+                              "This will clone the entity clearance checklist and assign tasks for handover.",
                           })
                         }
                       >
@@ -1057,7 +1057,7 @@ export default function OrgExitManagementPage({
                             targetStatus: "closed",
                             title: "Finalize Exit & Close Case",
                             description:
-                              "This will verify full settlement, check organizational blockers, mark employee status as EXITED, and close the case.",
+                              "This will verify full settlement, check entity blockers, mark employee status as EXITED, and close the case.",
                           })
                         }
                       >
@@ -1690,7 +1690,7 @@ export default function OrgExitManagementPage({
             <div className="section-head-copy">
               <h2>Dynamic Exit Form Fields</h2>
               <p className="hint">
-                Configure custom fields collected during voluntary resignation and organization
+                Configure custom fields collected during voluntary resignation and entity
                 offboarding.
               </p>
             </div>
@@ -1945,7 +1945,7 @@ export default function OrgExitManagementPage({
             <div className="section-head-copy">
               <h2>Notice Period Policy</h2>
               <p className="hint">
-                Configure organization-wide default notice days and designation-specific rules.
+                Configure entity-wide default notice days and designation-specific rules.
               </p>
             </div>
             <Button

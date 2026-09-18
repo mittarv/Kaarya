@@ -60,7 +60,7 @@ type SidebarLink = {
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "Employee Management",
-  org_structure: "Organizational structure",
+  org_structure: "Entity structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
@@ -333,7 +333,7 @@ export default function OrgShell({
           )}
           <div className="workspace-brand-copy">
             <strong title={orgName}>{orgName}</strong>
-            <span>Karya HRMS</span>
+            <span>Karya</span>
           </div>
           <button
             type="button"
@@ -436,9 +436,9 @@ export default function OrgShell({
                   role="menuitem"
                   className="is-signout"
                   onClick={() =>
-                    go("/", () => {
+                    go("/login", () => {
                       logout();
-                      navigate("/", { replace: true });
+                      navigate("/login", { replace: true });
                     })
                   }
                 >

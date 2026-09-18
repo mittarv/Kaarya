@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BriefcaseBusiness, ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import type {
   AccessCatalog,
   AccessConfig,
@@ -11,6 +13,7 @@ import type {
   AccessRoleConfig,
   AccessStructureContext,
 } from "../lib/types";
+import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
 type Draft = {
@@ -158,6 +161,8 @@ export default function OrgAccessPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams] = useSearchParams();
+  const orgSlug = orgSlugFromUser(readUser()) || "";
+  const structurePath = orgSlug ? orgPath(orgSlug, "structure") : "/app/structure";
   const canManage = permissions.includes("roles.manage");
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [catalog, setCatalog] = useState<AccessCatalog | null>(null);
@@ -553,21 +558,24 @@ export default function OrgAccessPage({
     if (expandedId) {
       return;
     }
+    if (!structureContext) {
+      return;
+    }
     const jobRoleId = searchParams.get("jobRole")?.trim();
     if (jobRoleId) {
-      if (!structureContext) {
-        return;
-      }
       void expandRole(`jr:${jobRoleId}`).catch((err) =>
         showError(mapError(err, "Could not load job title access.")),
       );
       return;
     }
-    if (!roles?.length) {
+    const firstJobRole = flatJobRoles[0];
+    if (!firstJobRole) {
       return;
     }
-    void expandRole(roles[0].id).catch((err) => showError(mapError(err, "Could not load role.")));
-  }, [expandedId, roles, searchParams, showError, structureContext]);
+    void expandRole(`jr:${firstJobRole.id}`).catch((err) =>
+      showError(mapError(err, "Could not load job title access.")),
+    );
+  }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
   const adminNames = useMemo(
     () => new Set(visibleRoles.map((role) => role.name.trim().toLowerCase())),
@@ -624,9 +632,9 @@ export default function OrgAccessPage({
       observer.disconnect();
       node.removeEventListener("scroll", update);
     };
-  }, [visibleRoles, visibleJobRoles, search]);
+  }, [visibleJobRoles, search]);
 
-  const roleCount = (roles?.length || 0) + flatJobRoles.length;
+  const roleCount = flatJobRoles.length;
   const moduleSelectedCount = (moduleId: string) => {
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
     if (!group) {
@@ -655,6 +663,10 @@ export default function OrgAccessPage({
     });
   };
 
+  const structureReady = Boolean(structureContext);
+  const hasJobTitles = flatJobRoles.length > 0;
+  const showJobTitleSetup = structureReady && !hasJobTitles;
+
   return (
     <div className="org-stack access-page">
       <header className="access-page-head">
@@ -666,24 +678,45 @@ export default function OrgAccessPage({
         <div className="access-page-title-row">
           <div>
             <h1>User access Management</h1>
-            <p className="lede">Manage roles and permissions across your organization</p>
+            <p className="lede">Assign permissions to job titles across your entity</p>
           </div>
-          <p className="access-page-meta">
-            {roleCount} {roleCount === 1 ? "role" : "roles"}
-          </p>
+          {structureReady && hasJobTitles ? (
+            <p className="access-page-meta">
+              {roleCount} {roleCount === 1 ? "job title" : "job titles"}
+            </p>
+          ) : null}
         </div>
       </header>
 
+      {!structureReady ? (
+        <section className="card access-board access-board-loading">
+          <LoadingMark label="Loading access" />
+        </section>
+      ) : showJobTitleSetup ? (
+        <section className="card access-board access-board-empty" aria-label="Job titles required">
+          <div className="struct-empty-panel is-access-empty">
+            <BriefcaseBusiness size={28} strokeWidth={1.8} aria-hidden />
+            <h3>Add a job title to continue</h3>
+            <p>
+              Permissions are assigned to job titles. Create at least one under Entity structure,
+              then return here to set access for your team.
+            </p>
+            <Link to={structurePath}>
+              <Button type="button">Go to Entity structure</Button>
+            </Link>
+          </div>
+        </section>
+      ) : (
       <section className="card access-board">
         <aside className="access-role-pane">
           <div className="access-role-pane-tools">
             <label className="access-search">
               <Search size={16} aria-hidden />
-              <span className="sr-only">Search roles</span>
+              <span className="sr-only">Search job titles</span>
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search roles…"
+                placeholder="Search job titles…"
               />
             </label>
           </div>
@@ -693,24 +726,8 @@ export default function OrgAccessPage({
               className="access-role-list"
               ref={listRef}
               role="tablist"
-              aria-label="Access roles"
+              aria-label="Job titles"
             >
-              {visibleRoles.length ? <p className="access-role-group-label">System roles</p> : null}
-              {visibleRoles.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={expandedId === role.id}
-                  className={`access-role-item${expandedId === role.id ? " is-active" : ""}`}
-                  onClick={() => openRole(role.id, "Could not load role.")}
-                >
-                  <span className="access-role-item-copy">
-                    <span className="access-role-item-name">{role.name}</span>
-                  </span>
-                </button>
-              ))}
-
               {visibleJobRoles.length ? (
                 <p className="access-role-group-label">Job titles</p>
               ) : null}
@@ -734,9 +751,8 @@ export default function OrgAccessPage({
                 );
               })}
 
-              {!roles || !structureContext ? <LoadingMark label="Loading access" /> : null}
-              {roles && structureContext && !visibleRoles.length && !visibleJobRoles.length ? (
-                <p className="hint">{needle ? "No matching roles." : "No access roles found."}</p>
+              {!visibleJobRoles.length ? (
+                <p className="hint access-role-empty">No job titles match your search.</p>
               ) : null}
             </div>
             {listOverflow ? (
@@ -903,7 +919,7 @@ export default function OrgAccessPage({
                     })}
                   </div>
                 ) : (
-                  <p className="hint">No access items are enabled for this organization yet.</p>
+                  <p className="hint">No access items are enabled for this entity yet.</p>
                 )}
 
                 {!canManage ? (
@@ -944,13 +960,18 @@ export default function OrgAccessPage({
                 </div>
               ) : null}
             </>
+          ) : pendingRoleId ? (
+            <div className="access-detail-empty">
+              <LoadingMark label="Loading job title" />
+            </div>
           ) : (
             <div className="access-detail-empty">
-              <LoadingMark label="Loading role" />
+              <p>Select a job title to view and manage its permissions.</p>
             </div>
           )}
         </section>
       </section>
+      )}
 
       {confirmLeave ? (
         <div className="access-modal-overlay" role="presentation">

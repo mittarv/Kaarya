@@ -29,7 +29,7 @@ import Select from "../ui/Select";
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "Employee Management",
-  org_structure: "Organizational structure",
+  org_structure: "Entity structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
@@ -195,7 +195,7 @@ export default function OrgMySpacePage({
         <p className="myspace-admin-note">
           <Info size={18} strokeWidth={2.2} aria-hidden />
           <span>
-            Organization setup and admin tasks live on{" "}
+            Entity setup and admin tasks live on{" "}
             <Link className="text-btn" to={rewriteNavRoute(slug, "/app/overview")}>
               Admin Overview
             </Link>
@@ -257,7 +257,7 @@ export default function OrgMySpacePage({
             <p className="hint">
               Add a department and job title under{" "}
               <Link className="text-btn" to={rewriteNavRoute(slug, "/app/structure")}>
-                Organizational structure
+                Entity structure
               </Link>{" "}
               first, then return here to join the roster.
             </p>
@@ -289,7 +289,7 @@ export default function OrgMySpacePage({
       ) : null}
 
       {!setupInProgress && staff && workspace.stats ? (
-        <section className="myspace-stats" aria-label="Organization snapshot">
+        <section className="myspace-stats" aria-label="Entity snapshot">
           <article>
             <span className="myspace-stat-icon" aria-hidden>
               <Users size={20} strokeWidth={2.1} />
