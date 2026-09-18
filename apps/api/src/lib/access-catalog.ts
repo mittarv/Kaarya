@@ -105,7 +105,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "people_directory",
     moduleId: "people_structure",
     name: "Employee Management",
-    description: "Onboarded people, onboarding in progress, and offboarding.",
+    description: "Onboarded people, onboarding, offboarding, and employee exits.",
     locked: false,
     route: "/app/people",
     productModuleId: "employees",
@@ -226,7 +226,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "exit_management",
     moduleId: "people_structure",
     name: "Exit and Resignation",
-    description: "Manage voluntary exits, offboarding, clearance, and settlements.",
+    description:
+      "Manage voluntary exits, offboarding, clearance, and settlements from Employee Management.",
     locked: false,
     route: "/app/exit",
     productModuleId: "employees",
