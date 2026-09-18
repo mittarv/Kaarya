@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
@@ -37,9 +38,9 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [searchParams] = useSearchParams();
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-
   const load = useCallback(async () => {
     const [reqBody, balBody, typesBody, pendingBody] = await Promise.all([
       api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
@@ -61,6 +62,21 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
       .finally(() => setLoading(false));
   }, [load, showError]);
+
+  useEffect(() => {
+    if (!canCreate || loading) return;
+    if (searchParams.get("action") === "request") {
+      setForm(emptyForm());
+      setModalOpen(true);
+    }
+    if (searchParams.get("focus") === "requests") {
+      window.requestAnimationFrame(() => {
+        document
+          .getElementById("my-leave-requests")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }, [canCreate, loading, searchParams]);
 
   const submitRequest = async () => {
     if (!form.leaveTypeId || !form.startDate || !form.endDate) {
@@ -143,9 +159,11 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Leave requests</h1>
+        <h1>{canApprove ? "Leave Approvals" : "My Leave"}</h1>
         <p className="lede">
-          Submit time off, check balances, and act on pending approvals in your scope.
+          {canApprove
+            ? "Review pending approvals, and request or track your own leave."
+            : "Submit time off requests and check your balances."}
         </p>
       </header>
 
@@ -261,58 +279,60 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
         </section>
       ) : null}
 
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>My requests</h2>
+      {canCreate ? (
+        <section className="card card-compact" id="my-leave-requests">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>My requests</h2>
+            </div>
           </div>
-        </div>
-        {requests.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Dates</th>
-                  <th>Days</th>
-                  <th>Status</th>
-                  <th>Decision</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
-                    <td>
-                      {row.startDate}
-                      {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
-                    </td>
-                    <td>{row.dayCount}</td>
-                    <td>
-                      <span className="status-pill">{row.status}</span>
-                    </td>
-                    <td className="muted">{row.decisionNote ?? "—"}</td>
-                    <td>
-                      {row.status === "pending" || row.status === "approved" ? (
-                        <button
-                          type="button"
-                          className="text-btn is-danger-text"
-                          onClick={() => setPendingCancelId(row.id)}
-                        >
-                          Cancel
-                        </button>
-                      ) : null}
-                    </td>
+          {requests.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th>Status</th>
+                    <th>Decision</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted">You have not submitted any leave requests yet.</p>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {requests.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                      <td>
+                        {row.startDate}
+                        {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
+                      </td>
+                      <td>{row.dayCount}</td>
+                      <td>
+                        <span className="status-pill">{row.status}</span>
+                      </td>
+                      <td className="muted">{row.decisionNote ?? "—"}</td>
+                      <td>
+                        {row.status === "pending" || row.status === "approved" ? (
+                          <button
+                            type="button"
+                            className="text-btn is-danger-text"
+                            onClick={() => setPendingCancelId(row.id)}
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">You have not submitted any leave requests yet.</p>
+          )}
+        </section>
+      ) : null}
 
       <FormModal
         open={modalOpen}

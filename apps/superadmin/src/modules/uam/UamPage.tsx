@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
+import PasswordInput from "../../ui/PasswordInput";
 import AdminModal from "../../ui/AdminModal";
 import GuideModal from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
@@ -60,6 +61,7 @@ export default function UamPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [panels, setPanels] = useState<string[]>(["overview"]);
@@ -122,21 +124,28 @@ export default function UamPage() {
 
   const onAdd = submitHandler(async () => {
     const addedEmail = email.toLowerCase().trim();
-    await api("/api/platform/staff", {
-      method: "POST",
-      body: JSON.stringify({
-        email: addedEmail,
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-        panels,
-      }),
-    });
+    const body = await api<{ success: true; message?: string; data: StaffRow }>(
+      "/api/platform/staff",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: addedEmail,
+          password,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+          panels,
+        }),
+      },
+    );
     setAdding(false);
     setEmail("");
+    setPassword("");
     setFirstName("");
     setLastName("");
     setPanels(["overview"]);
-    setNotice("Member added. They can sign in at /superadmin with Google.");
+    setNotice(
+      body.message || "Member added. They can sign in at /superadmin with email and password.",
+    );
     const data = await reload();
     const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
     if (created) setSelectedId(created.id);
@@ -261,6 +270,11 @@ export default function UamPage() {
                       )}
                     </div>
                     <p className="uam-detail-email">{selected.user.email}</p>
+                    <p className="uam-detail-lede">
+                      {selected.isOwner
+                        ? "This account can open every panel in organization admin."
+                        : "Choose which panels this account can open."}
+                    </p>
                   </div>
                 </div>
 
@@ -333,7 +347,7 @@ export default function UamPage() {
       {adding ? (
         <AdminModal
           title="Add organization admin"
-          subtitle="They sign in at /superadmin with this Google email."
+          subtitle="They sign in at /superadmin with this email and password."
           size="lg"
           onClose={() => setAdding(false)}
           footer={
@@ -354,13 +368,23 @@ export default function UamPage() {
         >
           <form id="uam-add-form" className="uam-add-form" onSubmit={onAdd}>
             <label className="admin-field">
-              <span>Google email</span>
+              <span>Email</span>
               <input
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
                 autoComplete="off"
+              />
+            </label>
+            <label className="admin-field">
+              <span>Password</span>
+              <PasswordInput
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                minLength={8}
+                autoComplete="new-password"
               />
             </label>
             <div className="admin-field-grid">
@@ -390,10 +414,7 @@ export default function UamPage() {
           onClose={() => setConfirmRemove(null)}
           confirmLabel={null}
         >
-          <p>
-            They will no longer be able to sign in at /superadmin. Their Google account is not
-            deleted.
-          </p>
+          <p>They will no longer be able to sign in at /superadmin.</p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmRemove(null)}>
               Cancel

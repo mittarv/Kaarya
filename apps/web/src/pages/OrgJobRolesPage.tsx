@@ -5,7 +5,6 @@ import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import type { Designation } from "../lib/types";
-import RoleTypesExplainer from "../ui/RoleTypesExplainer";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
@@ -288,7 +287,6 @@ export default function OrgJobRolesPage({
             />
           </label>
           <div className="structure-toolbar-actions">
-            <RoleTypesExplainer />
             {canManage && options && options.departments.length > 0 && (
               <Button onClick={openCreateFirst}>
                 <Plus size={16} strokeWidth={2.2} aria-hidden />
@@ -298,12 +296,6 @@ export default function OrgJobRolesPage({
           </div>
         </div>
       )}
-
-      {showGlobalEmpty ? (
-        <div className="access-help-row">
-          <RoleTypesExplainer />
-        </div>
-      ) : null}
 
       {!options || !roles ? <LoadingMark label="Loading job titles" /> : null}
 

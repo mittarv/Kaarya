@@ -15,7 +15,6 @@ import { api, ApiError } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
-import { lastUpdatedLabel } from "../lib/relative-updated";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -225,10 +224,6 @@ export default function OrgDepartmentsPage({
   const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const to = Math.min(currentPage * PAGE_SIZE, total);
-  const lastUpdated = rows.reduce((latest, row) => {
-    const stamp = Date.parse(row.updatedAt || row.createdAt || "");
-    return Number.isNaN(stamp) ? latest : Math.max(latest, stamp);
-  }, 0);
   const emptyUnfiltered =
     Boolean(departments) &&
     !searching &&
@@ -441,7 +436,6 @@ export default function OrgDepartmentsPage({
       {departments ? (
         <p className="structure-meta">
           {total} department{total === 1 ? "" : "s"}
-          {lastUpdatedLabel(lastUpdated)}
         </p>
       ) : null}
       {departments === null ? (
@@ -480,7 +474,6 @@ export default function OrgDepartmentsPage({
                   <th>Department head</th>
                   <th>Status</th>
                   <th>Created</th>
-                  <th>Last updated</th>
                   {canManage ? <th className="is-actions">Actions</th> : null}
                 </tr>
               </thead>
@@ -500,7 +493,6 @@ export default function OrgDepartmentsPage({
                       </span>
                     </td>
                     <td className="is-muted-cell">{formatStamp(row.createdAt)}</td>
-                    <td className="is-muted-cell">{formatStamp(row.updatedAt)}</td>
                     {canManage ? (
                       <td className="is-actions">
                         <div className="structure-row-actions">

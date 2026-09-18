@@ -56,7 +56,8 @@ const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
-const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
+/** Product surface for exit/resignation is temporarily disabled. */
+const EXIT_UI_ENABLED = false;
 
 const KNOWN_SECTIONS = new Set([
   "home",
@@ -279,6 +280,7 @@ export default function OrgHomePage() {
       {section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail.name || workspace.role}
+          permissions={permissions}
           onUserNameChange={setDisplayName}
           onDirtyChange={setProfileDirty}
         />
@@ -341,17 +343,8 @@ export default function OrgHomePage() {
         </div>
       ) : null}
       {section === "exit" ? (
-        can(permissions, "exit.view") && can(permissions, "people.read") ? (
-          <Navigate to={`${navTo("people")}?tab=exit`} replace />
-        ) : can(permissions, "exit.view") ? (
-          <Suspense fallback={<LoadingMark label="Loading exit management" />}>
-            <OrgExitManagementPage permissions={permissions} />
-          </Suspense>
-        ) : (
-          <Suspense fallback={<LoadingMark label="Loading exit status" />}>
-            <OrgVoluntaryExitPage />
-          </Suspense>
-        )
+        // Exit & resignation UI is temporarily disabled in the product surface.
+        <Navigate to={navTo("people")} replace />
       ) : null}
       {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
@@ -408,35 +401,59 @@ const STRUCTURE_TABS = [
 function LeaveSection({ permissions }: { permissions: string[] }) {
   const canConfigure =
     permissions.includes("leave.edit") || permissions.includes("policies.configure");
-  const [tab, setTab] = useState<"requests" | "configuration">("requests");
+  const canConfigureAttendance =
+    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
+  const canApprove = permissions.includes("leave.approve");
+  const canCreate = permissions.includes("leave.create");
+  const [tab, setTab] = useState<"leave" | "leaves" | "attendance">(
+    canApprove || canCreate ? "leave" : canConfigure ? "leaves" : "attendance",
+  );
 
   return (
     <div className="org-stack org-stack-compact">
       <div className="policy-tabs" role="tablist" aria-label="Leave sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "requests"}
-          className={`policy-tab${tab === "requests" ? " is-active" : ""}`}
-          onClick={() => setTab("requests")}
-        >
-          Requests
-        </button>
+        {canApprove || canCreate ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "leave"}
+            className={`policy-tab${tab === "leave" ? " is-active" : ""}`}
+            onClick={() => setTab("leave")}
+          >
+            {canApprove ? "Approvals" : "My Leave"}
+          </button>
+        ) : null}
         {canConfigure ? (
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "configuration"}
-            className={`policy-tab${tab === "configuration" ? " is-active" : ""}`}
-            onClick={() => setTab("configuration")}
+            aria-selected={tab === "leaves"}
+            className={`policy-tab${tab === "leaves" ? " is-active" : ""}`}
+            onClick={() => setTab("leaves")}
           >
-            Leave types & shifts
+            Leaves & Holidays
+          </button>
+        ) : null}
+        {canConfigureAttendance ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "attendance"}
+            className={`policy-tab${tab === "attendance" ? " is-active" : ""}`}
+            onClick={() => setTab("attendance")}
+          >
+            Attendance Policy
           </button>
         ) : null}
       </div>
-      {tab === "requests" ? <OrgLeaveOpsPage permissions={permissions} /> : null}
-      {tab === "configuration" && canConfigure ? (
-        <OrgPoliciesPage permissions={permissions} />
+      {tab === "leave" && (canApprove || canCreate) ? (
+        <OrgLeaveOpsPage permissions={permissions} />
+      ) : null}
+      {tab === "leaves" && canConfigure ? (
+        <OrgPoliciesPage permissions={permissions} view="leaves" />
+      ) : null}
+      {tab === "attendance" && canConfigureAttendance ? (
+        <OrgPoliciesPage permissions={permissions} view="attendance" />
       ) : null}
     </div>
   );
@@ -595,8 +612,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = permissions.includes("people.invite");
-  const canViewExit = permissions.includes("exit.view");
-  const canCreateOffboard = permissions.includes("exit.create_offboarding");
+  const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
+  const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState<{
@@ -944,7 +961,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               Onboard Employee
             </Button>
           ) : null}
-          {canViewExit && canCreateOffboard && !setupIncomplete && !showSetupLoading ? (
+          {canViewExit &&
+          canCreateOffboard &&
+          !setupIncomplete &&
+          !showSetupLoading &&
+          moduleTab === "exit" ? (
             <Button type="button" variant="ghost" onClick={() => openExitTab(undefined, true)}>
               <UserMinus size={16} strokeWidth={2.2} aria-hidden />
               Initiate Offboarding

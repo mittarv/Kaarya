@@ -545,7 +545,6 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_space_home",
   "my_profile",
   "people_directory",
-  "exit_management",
   "org_structure",
   "admin_overview",
   "company_profile",
@@ -646,6 +645,10 @@ export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
   const features = ACCESS_FEATURES.filter((feature) => {
+    // Exit / resignation is temporarily hidden from product access surfaces.
+    if (feature.id === "exit_management" || feature.id === "voluntary_exit") {
+      return false;
+    }
     if (feature.locked) {
       return true;
     }
