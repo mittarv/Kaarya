@@ -5924,12 +5924,11 @@ body.is-instance-admin {
 
 .departments-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.65rem;
   align-items: center;
   margin: 0;
-  flex: 0 1 auto;
-  max-width: 100%;
+  flex: 0 0 auto;
 }
 
 .departments-toolbar-field {
@@ -5989,6 +5988,7 @@ body.is-instance-admin {
   display: grid;
   gap: 0.2rem;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .departments-panel-title h2 {
@@ -6007,8 +6007,8 @@ body.is-instance-admin {
 .departments-search {
   position: relative;
   display: block;
-  width: min(100%, 16rem);
-  flex: 0 1 16rem;
+  width: 14.5rem;
+  flex: 0 0 14.5rem;
   color: var(--admin-muted);
 }
 
@@ -6043,6 +6043,11 @@ body.is-instance-admin {
 
 .departments-search input:not([type="color"]):not([type="checkbox"]):not([type="file"])::placeholder {
   color: var(--admin-muted);
+}
+
+.departments-search input[type="search"]::-webkit-search-decoration,
+.departments-search input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .departments-search input:not([type="color"]):not([type="checkbox"]):not([type="file"]):focus,
@@ -6186,6 +6191,7 @@ body.is-instance-admin {
 @media (max-width: 720px) {
   .departments-toolbar {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .departments-panel-head {
