@@ -5,6 +5,7 @@ import {
   lookupAuthMethods,
   requestLoginOtp,
   startGoogleLogin,
+  stashInstanceSession,
   verifyLoginOtp,
 } from "../lib/auth";
 import { resetInstanceTheme } from "../lib/colors";
@@ -33,8 +34,8 @@ const handoffToGod = (email?: string) => {
   window.location.assign(godLoginPath(email));
 };
 
-const handoffToGodSession = (token: string, user: Parameters<typeof acceptSession>[1]) => {
-  acceptSession(token, user);
+const handoffToGodSession = (token: string, user: Parameters<typeof stashInstanceSession>[1]) => {
+  stashInstanceSession(token, user);
   window.location.assign(godPath("platform/overview"));
 };
 
@@ -188,7 +189,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthScreen title="Sign in" subtitle="Welcome back to Karya HRMS.">
+    <AuthScreen title="Sign in" subtitle="Welcome back to Karya.">
       <form
         className="auth-screen-fields"
         onSubmit={
@@ -272,7 +273,7 @@ export default function LoginPage() {
             ) : null}
 
             {methods?.google && !methods.otp ? (
-              <p className="hint">This organization uses Google sign-in only.</p>
+              <p className="hint">This entity uses Google sign-in only.</p>
             ) : null}
 
             {showOtp ? (

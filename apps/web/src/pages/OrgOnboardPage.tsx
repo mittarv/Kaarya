@@ -94,7 +94,7 @@ export default function OrgOnboardPage() {
         }
       })
       .catch((err) =>
-        showErrorRef.current(err instanceof Error ? err.message : "Could not load organization."),
+        showErrorRef.current(err instanceof Error ? err.message : "Could not load entity."),
       )
       .finally(() => setWorkspaceLoading(false));
   }, [navigate, orgId]);
@@ -131,7 +131,7 @@ export default function OrgOnboardPage() {
       });
       clearCompanyDetailsDraft();
       await refreshSession();
-      showSuccess("Organization setup complete.");
+      showSuccess("Entity setup complete.");
       navigate(userOrgPath(readUser(), "overview"), { replace: true });
     } finally {
       setSaving(false);
@@ -141,7 +141,7 @@ export default function OrgOnboardPage() {
   const organizationId = workspace?.organization.id || orgId;
 
   if (workspaceLoading && !workspace) {
-    return <LoadingMark label="Loading organization…" fullPage showText />;
+    return <LoadingMark label="Loading entity…" fullPage showText />;
   }
 
   return (
@@ -155,7 +155,7 @@ export default function OrgOnboardPage() {
             variant="ghost"
             onClick={() => {
               logout();
-              navigate("/", { replace: true });
+              navigate("/login", { replace: true });
             }}
           >
             Sign out
@@ -165,9 +165,7 @@ export default function OrgOnboardPage() {
       <main className="app-main">
         <header className="app-hero">
           <p className="eyebrow">Company details</p>
-          <h1>
-            Complete entity details for {workspace?.organization.name || "your organization"}.
-          </h1>
+          <h1>Complete entity details for {workspace?.organization.name || "your entity"}.</h1>
           <p className="lede">
             Parent entity name is required before you can open the dashboard. Logo, CIN, and other
             details are optional and can be added later.

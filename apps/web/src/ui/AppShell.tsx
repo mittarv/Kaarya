@@ -34,7 +34,7 @@ export default function AppShell({ badge, userName, kicker, title, lede, stats, 
               variant="ghost"
               onClick={() => {
                 logout();
-                navigate("/", { replace: true });
+                navigate("/login", { replace: true });
               }}
             >
               Sign out

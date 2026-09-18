@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BriefcaseBusiness, ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import type {
   AccessCatalog,
   AccessConfig,
@@ -11,6 +13,7 @@ import type {
   AccessRoleConfig,
   AccessStructureContext,
 } from "../lib/types";
+import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
 type Draft = {
@@ -158,6 +161,8 @@ export default function OrgAccessPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams] = useSearchParams();
+  const orgSlug = orgSlugFromUser(readUser()) || "";
+  const structurePath = orgSlug ? orgPath(orgSlug, "structure") : "/app/structure";
   const canManage = permissions.includes("roles.manage");
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [catalog, setCatalog] = useState<AccessCatalog | null>(null);
@@ -553,21 +558,24 @@ export default function OrgAccessPage({
     if (expandedId) {
       return;
     }
+    if (!structureContext) {
+      return;
+    }
     const jobRoleId = searchParams.get("jobRole")?.trim();
     if (jobRoleId) {
-      if (!structureContext) {
-        return;
-      }
       void expandRole(`jr:${jobRoleId}`).catch((err) =>
         showError(mapError(err, "Could not load job title access.")),
       );
       return;
     }
-    if (!roles?.length) {
+    const firstJobRole = flatJobRoles[0];
+    if (!firstJobRole) {
       return;
     }
-    void expandRole(roles[0].id).catch((err) => showError(mapError(err, "Could not load role.")));
-  }, [expandedId, roles, searchParams, showError, structureContext]);
+    void expandRole(`jr:${firstJobRole.id}`).catch((err) =>
+      showError(mapError(err, "Could not load job title access.")),
+    );
+  }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
   const adminNames = useMemo(
     () => new Set(visibleRoles.map((role) => role.name.trim().toLowerCase())),
@@ -584,30 +592,23 @@ export default function OrgAccessPage({
 
   const copyTargets = useMemo(() => {
     const q = copyQuery.trim().toLowerCase();
-    const systemNames = new Set((roles || []).map((role) => role.name.trim().toLowerCase()));
-    const items = [
-      ...(roles || [])
-        .filter((role) => role.id !== expandedId)
-        .map((role) => ({ key: role.id, name: role.name })),
-      ...flatJobRoles
-        .filter((role) => `jr:${role.id}` !== expandedId)
-        .map((role) => {
-          const clashes =
-            systemNames.has(role.name.trim().toLowerCase()) ||
-            flatJobRoles.filter(
-              (row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase(),
-            ).length > 1;
-          return {
-            key: `jr:${role.id}`,
-            name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
-          };
-        }),
-    ];
+    const items = flatJobRoles
+      .filter((role) => `jr:${role.id}` !== expandedId)
+      .map((role) => {
+        const clashes =
+          flatJobRoles.filter(
+            (row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase(),
+          ).length > 1;
+        return {
+          key: `jr:${role.id}`,
+          name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
+        };
+      });
     if (!q) {
       return items;
     }
     return items.filter((item) => item.name.toLowerCase().includes(q));
-  }, [copyQuery, expandedId, flatJobRoles, roles]);
+  }, [copyQuery, expandedId, flatJobRoles]);
 
   useEffect(() => {
     const node = listRef.current;
@@ -624,9 +625,9 @@ export default function OrgAccessPage({
       observer.disconnect();
       node.removeEventListener("scroll", update);
     };
-  }, [visibleRoles, visibleJobRoles, search]);
+  }, [visibleJobRoles, search]);
 
-  const roleCount = (roles?.length || 0) + flatJobRoles.length;
+  const roleCount = flatJobRoles.length;
   const moduleSelectedCount = (moduleId: string) => {
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
     if (!group) {
@@ -655,6 +656,10 @@ export default function OrgAccessPage({
     });
   };
 
+  const structureReady = Boolean(structureContext);
+  const hasJobTitles = flatJobRoles.length > 0;
+  const showJobTitleSetup = structureReady && !hasJobTitles;
+
   return (
     <div className="org-stack access-page">
       <header className="access-page-head">
@@ -666,291 +671,302 @@ export default function OrgAccessPage({
         <div className="access-page-title-row">
           <div>
             <h1>User access Management</h1>
-            <p className="lede">Manage roles and permissions across your organization</p>
+            <p className="lede">Assign permissions to job titles across your entity</p>
           </div>
-          <p className="access-page-meta">
-            {roleCount} {roleCount === 1 ? "role" : "roles"}
-          </p>
+          {structureReady && hasJobTitles ? (
+            <p className="access-page-meta">
+              {roleCount} {roleCount === 1 ? "job title" : "job titles"}
+            </p>
+          ) : null}
         </div>
       </header>
 
-      <section className="card access-board">
-        <aside className="access-role-pane">
-          <div className="access-role-pane-tools">
-            <label className="access-search">
-              <Search size={16} aria-hidden />
-              <span className="sr-only">Search roles</span>
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search roles…"
-              />
-            </label>
+      {!structureReady ? (
+        <section className="card access-board access-board-loading">
+          <LoadingMark label="Loading access" />
+        </section>
+      ) : showJobTitleSetup ? (
+        <section className="card access-board access-board-empty" aria-label="Job titles required">
+          <div className="struct-empty-panel is-access-empty">
+            <BriefcaseBusiness size={28} strokeWidth={1.8} aria-hidden />
+            <h3>Add a job title to continue</h3>
+            <p>
+              Permissions are assigned to job titles. Create at least one under Entity structure,
+              then return here to set access for your team.
+            </p>
+            <Link to={structurePath}>
+              <Button type="button">Go to Entity structure</Button>
+            </Link>
           </div>
+        </section>
+      ) : (
+        <section className="card access-board">
+          <aside className="access-role-pane">
+            <div className="access-role-pane-tools">
+              <label className="access-search">
+                <Search size={16} aria-hidden />
+                <span className="sr-only">Search job titles</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search job titles…"
+                />
+              </label>
+            </div>
 
-          <div className="access-role-list-wrap">
-            <div
-              className="access-role-list"
-              ref={listRef}
-              role="tablist"
-              aria-label="Access roles"
-            >
-              {visibleRoles.length ? <p className="access-role-group-label">System roles</p> : null}
-              {visibleRoles.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={expandedId === role.id}
-                  className={`access-role-item${expandedId === role.id ? " is-active" : ""}`}
-                  onClick={() => openRole(role.id, "Could not load role.")}
-                >
-                  <span className="access-role-item-copy">
-                    <span className="access-role-item-name">{role.name}</span>
-                  </span>
-                </button>
-              ))}
+            <div className="access-role-list-wrap">
+              <div
+                className="access-role-list"
+                ref={listRef}
+                role="tablist"
+                aria-label="Job titles"
+              >
+                {visibleJobRoles.length ? (
+                  <p className="access-role-group-label">Job titles</p>
+                ) : null}
+                {visibleJobRoles.map((role) => {
+                  const key = `jr:${role.id}`;
+                  return (
+                    <button
+                      key={role.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={expandedId === key}
+                      className={`access-role-item${expandedId === key ? " is-active" : ""}`}
+                      title={role.departmentName}
+                      onClick={() => openRole(key, "Could not load job title access.")}
+                    >
+                      <span className="access-role-item-copy">
+                        <span className="access-role-item-name">{jobTitleLabel(role)}</span>
+                        <span className="access-role-item-meta">{role.departmentName}</span>
+                      </span>
+                    </button>
+                  );
+                })}
 
-              {visibleJobRoles.length ? (
-                <p className="access-role-group-label">Job titles</p>
-              ) : null}
-              {visibleJobRoles.map((role) => {
-                const key = `jr:${role.id}`;
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={expandedId === key}
-                    className={`access-role-item${expandedId === key ? " is-active" : ""}`}
-                    title={role.departmentName}
-                    onClick={() => openRole(key, "Could not load job title access.")}
-                  >
-                    <span className="access-role-item-copy">
-                      <span className="access-role-item-name">{jobTitleLabel(role)}</span>
-                      <span className="access-role-item-meta">{role.departmentName}</span>
-                    </span>
-                  </button>
-                );
-              })}
-
-              {!roles || !structureContext ? <LoadingMark label="Loading access" /> : null}
-              {roles && structureContext && !visibleRoles.length && !visibleJobRoles.length ? (
-                <p className="hint">{needle ? "No matching roles." : "No access roles found."}</p>
+                {!visibleJobRoles.length ? (
+                  <p className="hint access-role-empty">No job titles match your search.</p>
+                ) : null}
+              </div>
+              {listOverflow ? (
+                <div className="access-role-list-more" aria-hidden>
+                  <ChevronDown size={16} />
+                </div>
               ) : null}
             </div>
-            {listOverflow ? (
-              <div className="access-role-list-more" aria-hidden>
-                <ChevronDown size={16} />
-              </div>
-            ) : null}
-          </div>
-        </aside>
+          </aside>
 
-        <section className="access-detail">
-          {draft && catalog && configRole ? (
-            <>
-              <div className="access-detail-head">
-                <div>
-                  <div className="access-detail-title">
-                    <h2>{configRole.name}</h2>
-                  </div>
-                  {configRole.description ? (
-                    <p className="access-detail-lede">{configRole.description}</p>
-                  ) : null}
-                </div>
-                {canManage && copyTargets.length ? (
-                  <div className="access-copy" ref={copyRef}>
-                    <button
-                      type="button"
-                      className="access-copy-trigger"
-                      aria-expanded={copyOpen}
-                      onClick={() => setCopyOpen((open) => !open)}
-                    >
-                      <Copy size={16} aria-hidden />
-                      Copy permissions from…
-                    </button>
-                    {copyOpen ? (
-                      <div className="access-copy-menu">
-                        <p>Copy permissions from</p>
-                        <label className="access-copy-search">
-                          <Search size={14} aria-hidden />
-                          <span className="sr-only">Search roles to copy</span>
-                          <input
-                            value={copyQuery}
-                            onChange={(event) => setCopyQuery(event.target.value)}
-                            placeholder="Search roles…"
-                          />
-                        </label>
-                        <div className="access-copy-list">
-                          {copyTargets.length ? (
-                            copyTargets.map((item) => (
-                              <button
-                                key={item.key}
-                                type="button"
-                                onClick={() => void copyFromRole(item.key)}
-                              >
-                                {item.name}
-                              </button>
-                            ))
-                          ) : (
-                            <p className="hint">No matching roles.</p>
-                          )}
-                        </div>
-                      </div>
+          <section className="access-detail">
+            {draft && catalog && configRole ? (
+              <>
+                <div className="access-detail-head">
+                  <div>
+                    <div className="access-detail-title">
+                      <h2>{configRole.name}</h2>
+                    </div>
+                    {configRole.description ? (
+                      <p className="access-detail-lede">{configRole.description}</p>
                     ) : null}
                   </div>
-                ) : null}
-              </div>
-
-              <div className="access-config">
-                {capabilityGroups.length ? (
-                  <div className="access-capability-groups">
-                    {capabilityGroups.map(({ module, features }) => {
-                      const open = openModules.has(module.id);
-                      const counts = moduleSelectedCount(module.id);
-                      return (
-                        <section
-                          key={module.id}
-                          className={`access-module-group${open ? " is-open" : ""}`}
-                        >
-                          <div className="access-module-head">
-                            <button
-                              type="button"
-                              className="access-module-toggle"
-                              aria-expanded={open}
-                              onClick={() => toggleModule(module.id)}
-                            >
-                              <ChevronDown size={16} aria-hidden />
-                              <span>
-                                <strong>{module.name}</strong>
-                                <em>
-                                  {counts.on}/{counts.total} selected
-                                </em>
-                              </span>
-                            </button>
-                            {canManage ? (
-                              <div className="access-module-actions">
+                  {canManage && copyTargets.length ? (
+                    <div className="access-copy" ref={copyRef}>
+                      <button
+                        type="button"
+                        className="access-copy-trigger"
+                        aria-expanded={copyOpen}
+                        onClick={() => setCopyOpen((open) => !open)}
+                      >
+                        <Copy size={16} aria-hidden />
+                        Copy permissions from…
+                      </button>
+                      {copyOpen ? (
+                        <div className="access-copy-menu">
+                          <p>Copy permissions from</p>
+                          <label className="access-copy-search">
+                            <Search size={14} aria-hidden />
+                            <span className="sr-only">Search roles to copy</span>
+                            <input
+                              value={copyQuery}
+                              onChange={(event) => setCopyQuery(event.target.value)}
+                              placeholder="Search roles…"
+                            />
+                          </label>
+                          <div className="access-copy-list">
+                            {copyTargets.length ? (
+                              copyTargets.map((item) => (
                                 <button
+                                  key={item.key}
                                   type="button"
-                                  onClick={() => setModuleSelection(module.id, true, configRole)}
+                                  onClick={() => void copyFromRole(item.key)}
                                 >
-                                  Select all
+                                  {item.name}
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setModuleSelection(module.id, false, configRole)}
-                                >
-                                  Clear all
-                                </button>
-                              </div>
-                            ) : null}
+                              ))
+                            ) : (
+                              <p className="hint">No matching roles.</p>
+                            )}
                           </div>
-                          <div className="access-module-body">
-                            <div className="access-module-body-inner">
-                              <ul className="access-feature-list">
-                                {features.map(({ feature, permissions: featurePermissions }) => {
-                                  const featureName = FEATURE_LABELS[feature.id] || feature.name;
-                                  return (
-                                    <li key={feature.id} className="access-feature-card">
-                                      <strong>{featureName}</strong>
-                                      {featurePermissions.length ? (
-                                        <div
-                                          className="access-permission-row"
-                                          role="group"
-                                          aria-label={`${featureName} permissions`}
-                                        >
-                                          {featurePermissions.map((permission) => {
-                                            const locked =
-                                              permission.locked ||
-                                              (configRole.protected &&
-                                                permission.id === "roles.manage");
-                                            const label = permissionChipLabel(
-                                              permission,
-                                              featurePermissions,
-                                            );
-                                            return (
-                                              <label
-                                                key={permission.id}
-                                                className={`access-permission-chip${locked ? " is-locked" : ""}`}
-                                              >
-                                                <input
-                                                  type="checkbox"
-                                                  checked={selectedPermissions.has(permission.id)}
-                                                  disabled={locked || !canManage}
-                                                  onChange={() =>
-                                                    togglePermission(
-                                                      permission.id,
-                                                      locked,
-                                                      configRole,
-                                                    )
-                                                  }
-                                                />
-                                                <span>{label}</span>
-                                              </label>
-                                            );
-                                          })}
-                                        </div>
-                                      ) : null}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </div>
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="hint">No access items are enabled for this organization yet.</p>
-                )}
-
-                {!canManage ? (
-                  <p className="hint">You don&apos;t have permission to modify access settings.</p>
-                ) : null}
-              </div>
-
-              {canManage ? (
-                <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
-                  <p className="access-save-status">
-                    {dirty ? (
-                      <>
-                        <span className="access-save-dot" aria-hidden />
-                        Unsaved changes
-                      </>
-                    ) : (
-                      <span>All changes saved</span>
-                    )}
-                  </p>
-                  <div className="access-save-actions">
-                    <button
-                      type="button"
-                      className="access-btn-ghost"
-                      disabled={!dirty || saving}
-                      onClick={discardChanges}
-                    >
-                      Discard
-                    </button>
-                    <button
-                      type="button"
-                      className="access-btn-primary"
-                      disabled={!dirty || saving}
-                      onClick={() => void onSave()}
-                    >
-                      {saving ? "Saving…" : "Save changes"}
-                    </button>
-                  </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="access-detail-empty">
-              <LoadingMark label="Loading role" />
-            </div>
-          )}
+
+                <div className="access-config">
+                  {capabilityGroups.length ? (
+                    <div className="access-capability-groups">
+                      {capabilityGroups.map(({ module, features }) => {
+                        const open = openModules.has(module.id);
+                        const counts = moduleSelectedCount(module.id);
+                        return (
+                          <section
+                            key={module.id}
+                            className={`access-module-group${open ? " is-open" : ""}`}
+                          >
+                            <div className="access-module-head">
+                              <button
+                                type="button"
+                                className="access-module-toggle"
+                                aria-expanded={open}
+                                onClick={() => toggleModule(module.id)}
+                              >
+                                <ChevronDown size={16} aria-hidden />
+                                <span>
+                                  <strong>{module.name}</strong>
+                                  <em>
+                                    {counts.on}/{counts.total} selected
+                                  </em>
+                                </span>
+                              </button>
+                              {canManage ? (
+                                <div className="access-module-actions">
+                                  <button
+                                    type="button"
+                                    onClick={() => setModuleSelection(module.id, true, configRole)}
+                                  >
+                                    Select all
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setModuleSelection(module.id, false, configRole)}
+                                  >
+                                    Clear all
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                            <div className="access-module-body">
+                              <div className="access-module-body-inner">
+                                <ul className="access-feature-list">
+                                  {features.map(({ feature, permissions: featurePermissions }) => {
+                                    const featureName = FEATURE_LABELS[feature.id] || feature.name;
+                                    return (
+                                      <li key={feature.id} className="access-feature-card">
+                                        <strong>{featureName}</strong>
+                                        {featurePermissions.length ? (
+                                          <div
+                                            className="access-permission-row"
+                                            role="group"
+                                            aria-label={`${featureName} permissions`}
+                                          >
+                                            {featurePermissions.map((permission) => {
+                                              const locked =
+                                                permission.locked ||
+                                                (configRole.protected &&
+                                                  permission.id === "roles.manage");
+                                              const label = permissionChipLabel(
+                                                permission,
+                                                featurePermissions,
+                                              );
+                                              return (
+                                                <label
+                                                  key={permission.id}
+                                                  className={`access-permission-chip${locked ? " is-locked" : ""}`}
+                                                >
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={selectedPermissions.has(permission.id)}
+                                                    disabled={locked || !canManage}
+                                                    onChange={() =>
+                                                      togglePermission(
+                                                        permission.id,
+                                                        locked,
+                                                        configRole,
+                                                      )
+                                                    }
+                                                  />
+                                                  <span>{label}</span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        ) : null}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              </div>
+                            </div>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="hint">No access items are enabled for this entity yet.</p>
+                  )}
+
+                  {!canManage ? (
+                    <p className="hint">
+                      You don&apos;t have permission to modify access settings.
+                    </p>
+                  ) : null}
+                </div>
+
+                {canManage ? (
+                  <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
+                    <p className="access-save-status">
+                      {dirty ? (
+                        <>
+                          <span className="access-save-dot" aria-hidden />
+                          Unsaved changes
+                        </>
+                      ) : (
+                        <span>All changes saved</span>
+                      )}
+                    </p>
+                    <div className="access-save-actions">
+                      <button
+                        type="button"
+                        className="access-btn-ghost"
+                        disabled={!dirty || saving}
+                        onClick={discardChanges}
+                      >
+                        Discard
+                      </button>
+                      <button
+                        type="button"
+                        className="access-btn-primary"
+                        disabled={!dirty || saving}
+                        onClick={() => void onSave()}
+                      >
+                        {saving ? "Saving…" : "Save changes"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : pendingRoleId ? (
+              <div className="access-detail-empty">
+                <LoadingMark label="Loading job title" />
+              </div>
+            ) : (
+              <div className="access-detail-empty">
+                <p>Select a job title to view and manage its permissions.</p>
+              </div>
+            )}
+          </section>
         </section>
-      </section>
+      )}
 
       {confirmLeave ? (
         <div className="access-modal-overlay" role="presentation">

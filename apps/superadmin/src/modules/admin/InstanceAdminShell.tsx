@@ -101,7 +101,7 @@ export default function InstanceAdminShell({ children }: Props) {
             className="instance-admin-signout"
             onClick={() => {
               logout();
-              navigate("/");
+              navigate("/login", { replace: true });
             }}
           >
             <IconSignOut />

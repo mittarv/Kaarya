@@ -380,7 +380,7 @@ export default function OrgHomePage() {
                   setProfileDirty(false);
                   if (to === "/login" || to === "/") {
                     logout();
-                    navigate("/", { replace: true });
+                    navigate("/login", { replace: true });
                     return;
                   }
                   if (to) {
@@ -454,7 +454,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
           <Network size={20} strokeWidth={2} />
         </div>
         <div className="structure-hero-copy">
-          <h1>Organizational structure</h1>
+          <h1>Entity structure</h1>
           <p>
             Define departments, job titles, and employment details used to manage and onboard
             employees.
@@ -463,11 +463,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
       </header>
 
       <section className="card structure-card">
-        <div
-          className="structure-tabs"
-          role="tablist"
-          aria-label="Organizational structure sections"
-        >
+        <div className="structure-tabs" role="tablist" aria-label="Entity structure sections">
           {STRUCTURE_TABS.map((item) => {
             const Icon = item.icon;
             return (
@@ -899,7 +895,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div>
           <h1>Employee Management</h1>
           {showSetupLoading ? (
-            <p className="lede">Loading organizational structure…</p>
+            <p className="lede">Loading entity structure…</p>
           ) : setupIncomplete ? null : (
             <p className="lede">
               {roster === "onboarded"
@@ -945,27 +941,27 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       {showSetupLoading ? (
         <LoadingMark label="Loading Employee Management" />
       ) : setupIncomplete ? (
-        <section className="people-setup-gate" aria-label="Organizational structure setup required">
+        <section className="people-setup-gate" aria-label="Entity structure setup required">
           <div className="struct-empty-panel is-setup-gate">
             {!hasDepartments ? (
               <>
                 <h3>Departments required</h3>
                 <p>
                   Job titles belong to a department, and every employee needs a job title when you
-                  onboard them. Add at least one department in Organizational structure to continue.
+                  onboard them. Add at least one department in Entity structure to continue.
                 </p>
               </>
             ) : (
               <>
                 <h3>Job titles required</h3>
                 <p>
-                  Every employee needs a job title. Finish setting up Organizational structure, then
-                  return here to onboard your team.
+                  Every employee needs a job title. Finish setting up Entity structure, then return
+                  here to onboard your team.
                 </p>
               </>
             )}
             <Link to={orgPath(orgSlug, "structure")}>
-              <Button type="button">Go to Organizational structure</Button>
+              <Button type="button">Go to Entity structure</Button>
             </Link>
           </div>
         </section>

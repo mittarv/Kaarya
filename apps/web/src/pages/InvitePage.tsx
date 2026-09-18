@@ -144,7 +144,7 @@ export default function InvitePage() {
                 </div>
               ) : null}
               <div>
-                <dt>Organization</dt>
+                <dt>Entity</dt>
                 <dd>{invite.organization.name}</dd>
               </div>
             </dl>

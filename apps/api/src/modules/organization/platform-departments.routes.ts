@@ -68,32 +68,35 @@ router.post(
     }
 
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const created = await tx.instanceDepartment.create({
-          data: {
-            name: parsed.values!.name,
-            nameKey: parsed.values!.nameKey,
-            status: parsed.values!.status,
-            createdByUserId: req.user!.id,
-            updatedByUserId: req.user!.id,
-          },
-        });
-        const orgs = await listOrganizationsForProvision(tx);
-        for (const org of orgs) {
-          await tx.department.create({
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.instanceDepartment.create({
             data: {
-              organizationId: org.id,
-              instanceDepartmentId: created.id,
-              name: created.name,
-              nameKey: created.nameKey,
-              status: created.status,
+              name: parsed.values!.name,
+              nameKey: parsed.values!.nameKey,
+              status: parsed.values!.status,
               createdByUserId: req.user!.id,
               updatedByUserId: req.user!.id,
             },
           });
-        }
-        return created;
-      });
+          const orgs = await listOrganizationsForProvision(tx);
+          if (orgs.length) {
+            await tx.department.createMany({
+              data: orgs.map((org) => ({
+                organizationId: org.id,
+                instanceDepartmentId: created.id,
+                name: created.name,
+                nameKey: created.nameKey,
+                status: created.status,
+                createdByUserId: req.user!.id,
+                updatedByUserId: req.user!.id,
+              })),
+            });
+          }
+          return created;
+        },
+        { timeout: 30000 },
+      );
 
       res.status(201).json({
         success: true,

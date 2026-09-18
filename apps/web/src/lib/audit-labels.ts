@@ -31,7 +31,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 const FEATURE_LABELS: Record<string, string> = {
   company_profile: "Company profile",
-  org_structure: "Organization structure",
+  org_structure: "Entity structure",
   access_permissions: "Access permissions",
   audit_trail: "Activity log",
   employee_records: "People",

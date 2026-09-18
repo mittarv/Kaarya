@@ -181,19 +181,6 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   });
 
   if (
-    membership.roleSlug === "org_admin" &&
-    !membership.organization.onboardingComplete &&
-    !isOnboardingRoute(req)
-  ) {
-    res.status(403).json({
-      success: false,
-      code: "onboarding_required",
-      message: "Complete company details before using the dashboard.",
-    });
-    return null;
-  }
-
-  if (
     membership.roleSlug !== "org_admin" &&
     !membership.profileComplete &&
     !isOnboardingRoute(req)
@@ -201,7 +188,7 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
     res.status(403).json({
       success: false,
       code: "profile_required",
-      message: "Complete your personal details before using HRMS.",
+      message: "Complete your personal details before using Karya.",
     });
     return null;
   }
