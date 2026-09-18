@@ -6247,7 +6247,7 @@ body.is-instance-admin {
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
   margin: 0 0 1rem;
-  align-items: start;
+  align-items: center;
 }
 
 @media (max-width: 860px) {
@@ -6260,32 +6260,26 @@ body.is-instance-admin {
   }
 }
 
-.calendar-toolbar > input,
-.calendar-toolbar > select {
+.instance-admin
+  .calendar-toolbar
+  > input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.instance-admin .calendar-toolbar > select {
   width: 100%;
-  min-height: 2.4rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 0.45rem;
-  padding: 0.4rem 0.65rem;
-  background: var(--admin-surface);
+  min-width: 0;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--line, #e4d9cb);
+  border-radius: 0.9rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface, #fff);
   color: var(--admin-text);
   font: inherit;
-}
-
-.calendar-toolbar > input {
-  min-width: 0;
-}
-
-.calendar-toolbar .searchable-select-control input,
-.calendar-toolbar
-  .searchable-select-control
-  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
-  border: 0;
-  border-radius: 0;
-  padding: 0.5rem 2.75rem 0.5rem 0;
-  min-height: 0;
-  background: transparent;
+  font-size: inherit;
   box-shadow: none;
+}
+
+.instance-admin .calendar-toolbar > select {
+  padding-right: 2.4rem;
 }
 
 .calendar-toolbar-country {
@@ -6297,8 +6291,41 @@ body.is-instance-admin {
   z-index: 30;
 }
 
-.calendar-toolbar .searchable-select-combobox .searchable-select-control {
-  min-height: 2.4rem;
+.instance-admin .calendar-toolbar .searchable-select-combobox .searchable-select-control {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem 0 2.35rem;
+  border: 1px solid var(--line, #e4d9cb);
+  border-radius: 0.9rem;
+  background: var(--surface, #fff);
+  box-shadow: none;
+}
+
+.instance-admin .calendar-toolbar .searchable-select-combobox.is-open .searchable-select-control,
+.instance-admin
+  .calendar-toolbar
+  .searchable-select-combobox
+  .searchable-select-control:focus-within {
+  border-color: var(--line, #e4d9cb);
+  box-shadow: none;
+}
+
+.instance-admin .calendar-toolbar .searchable-select-control input,
+.instance-admin
+  .calendar-toolbar
+  .searchable-select-control
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: inherit;
 }
 
 .calendar-toolbar .searchable-select-panel {
