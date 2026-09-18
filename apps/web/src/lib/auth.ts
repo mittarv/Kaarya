@@ -180,7 +180,7 @@ export const homePath = (user: User) => {
 export { orgSlugFromUser, userOrgPath };
 
 export const workspaceScheme = (user?: User | null): ColorScheme | null =>
-  user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme || null;
+  user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
 
 export const acceptSession = (token: string, user: User) => {
   clearEntitySignInRequired();

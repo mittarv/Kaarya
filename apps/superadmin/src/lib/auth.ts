@@ -8,6 +8,7 @@ import {
   setStoredUserRaw,
   setToken,
 } from "./api";
+import { applyPublicBranding } from "./branding";
 import { applyColorScheme } from "./colors";
 import { orgPath } from "./paths";
 
@@ -49,6 +50,17 @@ export const loginRequest = (email: string, password: string) =>
   api<AuthResponse>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+
+export const createSetupOwner = (input: {
+  email: string;
+  password: string;
+  firstName?: string;
+  lastName?: string;
+}) =>
+  api<AuthResponse>("/api/setup/owner", {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 
 export type AuthMethods = {
@@ -111,7 +123,7 @@ export const homePath = (user: User) => {
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme);
+  void applyPublicBranding(user.colorScheme);
   return homePath(user);
 };
 

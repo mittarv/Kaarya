@@ -685,29 +685,10 @@ select:focus-visible,
   background: #fff;
 }
 
-.palette-layout {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
 .palette-controls {
   display: grid;
   gap: 0.85rem;
   min-width: 0;
-}
-
-.palette-preview-wrap {
-  min-width: 0;
-}
-
-.palette-preview-label {
-  margin: 0 0 0.45rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--admin-muted, #71717a);
 }
 
 .preset,
@@ -743,8 +724,24 @@ select:focus-visible,
 }
 
 .color-field {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
   min-width: 0;
   overflow: hidden;
+}
+
+.color-field-foot {
+  display: flex;
+  align-items: flex-start;
+  min-height: 1.625rem;
+  padding-top: 0.25rem;
+}
+
+.palette .color-field-auto-btn {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25;
 }
 
 .color-input {
@@ -2170,47 +2167,6 @@ input[type="color"] {
   outline-offset: 1px;
 }
 
-.brand-live {
-  border-radius: 0.85rem;
-  overflow: hidden;
-  border: 1px solid #d4d4d8;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
-}
-
-.brand-live-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--on-primary);
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 0.55rem 0.75rem;
-}
-
-.brand-live-bar i {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 99px;
-}
-
-.brand-live-body {
-  padding: 0.8rem 0.75rem 0.9rem;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.brand-live-pills {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.brand-live-pills span {
-  border-radius: 999px;
-  padding: 0.2rem 0.55rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
 @media (max-width: 639px) {
   .hero-actions .btn,
   .auth-panel .btn,
@@ -2258,16 +2214,6 @@ input[type="color"] {
 }
 
 @media (min-width: 840px) {
-  .palette-layout {
-    grid-template-columns: minmax(0, 1fr) 16.5rem;
-    align-items: start;
-  }
-
-  .palette-preview-wrap {
-    position: sticky;
-    top: 0;
-  }
-
   .site-links {
     display: flex;
   }
@@ -2672,22 +2618,22 @@ input[type="color"] {
 /* Instance admin — Plane-inspired settings shell */
 
 body.is-instance-admin {
-  background: #ffffff;
-  color: #111827;
+  background: var(--bg, var(--admin-bg, #f4f4f5));
+  color: var(--text, var(--admin-text, #111827));
 }
 
 .instance-admin {
   --admin-sidebar: 15.5rem;
   --admin-rail: 4.5rem;
-  --admin-border: #e4e4e7;
-  --admin-muted: #71717a;
-  --admin-text: #18181b;
-  --admin-surface: #ffffff;
-  --admin-bg: #f4f4f5;
-  --admin-active: #f4f4f5;
-  --admin-active-text: #18181b;
-  --admin-primary: #2563eb;
-  --admin-primary-hover: #1d4ed8;
+  --admin-primary: var(--primary, #0f766e);
+  --admin-primary-hover: color-mix(in srgb, var(--admin-primary) 86%, #000000);
+  --admin-surface: var(--surface, #ffffff);
+  --admin-bg: var(--bg, color-mix(in srgb, var(--admin-surface) 92%, var(--admin-primary) 8%));
+  --admin-text: var(--text, var(--ink, #18181b));
+  --admin-muted: var(--muted, #71717a);
+  --admin-border: var(--line, #e4e4e7);
+  --admin-active: color-mix(in srgb, var(--admin-primary) 10%, var(--admin-surface));
+  --admin-active-text: var(--admin-text);
   min-height: 100svh;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -2779,23 +2725,23 @@ body.is-instance-admin {
 }
 
 .instance-admin-nav-item:hover {
-  background: #f4f4f5;
+  background: color-mix(in srgb, var(--admin-primary) 6%, var(--admin-surface));
 }
 
 .instance-admin-nav-item.is-active {
   background: var(--admin-active);
-  border-color: var(--admin-border);
+  border-color: color-mix(in srgb, var(--admin-primary) 22%, var(--admin-border));
 }
 
 .instance-admin-nav-icon {
   width: 1.125rem;
   height: 1.125rem;
-  color: #a1a1aa;
+  color: var(--admin-muted);
   flex-shrink: 0;
 }
 
 .instance-admin-nav-item.is-active .instance-admin-nav-icon {
-  color: #52525b;
+  color: var(--admin-primary);
 }
 
 .instance-admin-nav-copy strong {
@@ -3208,7 +3154,7 @@ body.is-instance-admin {
 }
 
 .overview-dash {
-  --overview-line: var(--teal);
+  --overview-line: var(--admin-primary, var(--teal, #287067));
   --overview-line-muted: #d4d4d8;
   gap: 1.25rem;
 }
@@ -3930,8 +3876,12 @@ body.is-instance-admin {
   border-bottom: 1px solid var(--admin-border);
 }
 
-.admin-form-section:last-of-type {
+.admin-form-card > .admin-form-section:last-of-type {
   border-bottom: 0;
+}
+
+.admin-form-section .palette {
+  margin-top: 0.875rem;
 }
 
 .admin-form-section h2 {
@@ -3979,11 +3929,64 @@ body.is-instance-admin {
 .admin-form-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.625rem;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 1.25rem 1.125rem;
+  padding: 0.875rem 1.25rem;
   background: transparent;
+}
+
+.instance-admin .admin-form-card > .admin-form-footer,
+.instance-admin .admin-form-footer.auth-oauth-footer {
+  border-top: 1px solid var(--admin-border);
+  background: #fafafa;
+}
+
+.instance-admin .admin-form-card > .admin-form-footer .btn,
+.instance-admin .admin-form-footer.auth-oauth-footer .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  margin: 0;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.instance-admin .admin-form-card > .admin-form-footer .btn.ghost,
+.instance-admin .admin-form-footer.auth-oauth-footer .btn.ghost {
+  border: 1px solid var(--admin-border);
+  background: #fff;
+  color: #3f3f46;
+}
+
+.instance-admin .admin-form-card > .admin-form-footer .btn.admin-btn-primary,
+.instance-admin .admin-form-footer.auth-oauth-footer .btn.admin-btn-primary {
+  border: 1px solid var(--admin-primary);
+  background: var(--admin-primary);
+  color: var(--on-primary, #ffffff);
+}
+
+.instance-admin .admin-form-card > .admin-form-footer .btn.admin-btn-primary:hover:not(:disabled),
+.instance-admin .admin-form-footer.auth-oauth-footer .btn.admin-btn-primary:hover:not(:disabled) {
+  background: var(--admin-primary-hover);
+  border-color: var(--admin-primary-hover);
+}
+
+.instance-admin .admin-form-card > .admin-form-footer .btn:disabled,
+.instance-admin .admin-form-footer.auth-oauth-footer .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .admin-help {
@@ -4064,17 +4067,25 @@ body.is-instance-admin {
   color: var(--admin-muted);
 }
 
-.instance-admin .admin-field :is(.searchable-select, .admin-combobox) input {
+.instance-admin
+  .admin-field
+  :is(.searchable-select, .admin-combobox)
+  .searchable-select-control
+  input {
   width: 100%;
   border: 0;
   border-radius: 0;
-  padding: 0.5rem 0;
+  padding: 0.5rem 2.75rem 0.5rem 0;
   min-height: 0;
   box-shadow: none;
   background: transparent;
 }
 
-.instance-admin .admin-field :is(.searchable-select, .admin-combobox) input:focus-visible {
+.instance-admin
+  .admin-field
+  :is(.searchable-select, .admin-combobox)
+  .searchable-select-control
+  input:focus-visible {
   outline: none;
   border-color: transparent;
 }
@@ -5273,8 +5284,7 @@ body.is-instance-admin {
 }
 
 .auth-oauth-footer {
-  padding: 1.5rem;
-  border-top: 1px solid var(--admin-border);
+  padding: 0.875rem 1.5rem;
 }
 
 .instance-admin .btn.admin-btn-primary,
@@ -5287,7 +5297,7 @@ body.is-instance-admin {
   padding: 0.4375rem 0.75rem;
   min-height: 2.25rem;
   background: var(--admin-primary);
-  color: #fff;
+  color: var(--on-primary, #ffffff);
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.25;
@@ -5373,11 +5383,15 @@ body.is-instance-admin {
 }
 
 .instance-admin .btn.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 0.375rem;
-  padding: 0.4375rem 0.75rem;
+  padding: 0.4375rem 0.875rem;
   min-height: 2.25rem;
   font-size: 0.8125rem;
   font-weight: 500;
+  line-height: 1.25;
   border: 1px solid var(--admin-border);
   background: #fff;
   color: #3f3f46;
@@ -6230,19 +6244,24 @@ body.is-instance-admin {
 
 .calendar-toolbar {
   display: grid;
-  grid-template-columns: minmax(12rem, 1.6fr) repeat(3, minmax(8.5rem, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
   margin: 0 0 1rem;
+  align-items: start;
 }
 
 @media (max-width: 860px) {
   .calendar-toolbar {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .calendar-toolbar-search {
+    grid-column: 1 / -1;
   }
 }
 
-.calendar-toolbar input,
-.calendar-toolbar select {
+.calendar-toolbar > input,
+.calendar-toolbar > select {
   width: 100%;
   min-height: 2.4rem;
   border: 1px solid var(--admin-border);
@@ -6253,8 +6272,34 @@ body.is-instance-admin {
   font: inherit;
 }
 
-.calendar-toolbar input {
+.calendar-toolbar > input {
   min-width: 0;
+}
+
+.calendar-toolbar .searchable-select-control input {
+  border: 0;
+  border-radius: 0;
+  padding: 0.5rem 2.75rem 0.5rem 0;
+  min-height: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.calendar-toolbar-country {
+  min-width: 0;
+  position: relative;
+}
+
+.calendar-toolbar-country:has(.searchable-select.is-open) {
+  z-index: 30;
+}
+
+.calendar-toolbar .searchable-select-combobox .searchable-select-control {
+  min-height: 2.4rem;
+}
+
+.calendar-toolbar .searchable-select-panel {
+  z-index: 50;
 }
 
 .calendar-table-card,
@@ -6312,13 +6357,22 @@ body.is-instance-admin {
 
 .calendar-form-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9rem;
+  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 8.5rem);
   gap: 0.85rem;
   align-items: start;
 }
 
 .calendar-form-country {
   min-width: 0;
+  position: relative;
+}
+
+.calendar-form-country:has(.searchable-select.is-open) {
+  z-index: 30;
+}
+
+.calendar-form:has(.searchable-select.is-open) {
+  overflow: visible;
 }
 
 .calendar-form-year {
@@ -6376,6 +6430,10 @@ body.is-instance-admin {
   width: 100%;
 }
 
+.admin-modal-overlay:has(.searchable-select.is-open) {
+  overflow: visible;
+}
+
 .admin-modal:has(.searchable-select.is-open),
 .admin-modal-body:has(.searchable-select.is-open),
 .guide-modal:has(.admin-combobox.is-open),
@@ -6386,6 +6444,10 @@ body.is-instance-admin {
 .searchable-select {
   position: relative;
   min-width: 0;
+}
+
+.searchable-select.is-open {
+  z-index: 25;
 }
 
 .searchable-select-combobox .searchable-select-control {
@@ -6435,6 +6497,12 @@ body.is-instance-admin {
   font: inherit;
   font-size: 0.8125rem;
   color: var(--admin-text);
+  text-overflow: ellipsis;
+}
+
+.searchable-select-combobox:not(.is-open) .searchable-select-control input {
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .searchable-select-control input:focus {
@@ -6460,7 +6528,7 @@ body.is-instance-admin {
 
 .searchable-select-panel {
   position: absolute;
-  z-index: 40;
+  z-index: 50;
   left: 0;
   right: 0;
   top: calc(100% + 0.35rem);

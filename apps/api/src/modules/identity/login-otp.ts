@@ -8,7 +8,7 @@ export const LOGIN_OTP_LENGTH = 6;
 
 export const OTP_MESSAGES = {
   notFound: "No account for that email. Use an invite link if you were invited.",
-  instanceAccount: "Organization administrators sign in with Google at /superadmin.",
+  instanceAccount: "Organization administrators sign in with email and password at /superadmin.",
   rateLimited: "Too many sign-in codes. Please try again in a few minutes.",
   cooldown: "Wait a moment before requesting another code.",
   mailMissing: "Mail is not configured. Ask your organization administrator to set up SMTP.",

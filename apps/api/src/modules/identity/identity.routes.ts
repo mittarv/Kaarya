@@ -32,7 +32,6 @@ import {
 import { serializeSessionUser } from "./serialize-user.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
-import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
 
 const identityRouter = Router();
@@ -243,14 +242,13 @@ identityRouter.post("/methods", async (req, res) => {
   const user = await loadUserByEmail(email);
 
   if (user && isInstanceAccount(user) && user.memberships.length === 0) {
-    const google = await isInstanceGoogleConfigured();
     res.json({
       success: true,
       data: {
         role: "instance",
         password: Boolean(user.passwordHash),
         otp: false,
-        google,
+        google: false,
       },
     });
     return;
@@ -311,19 +309,6 @@ identityRouter.post("/login", async (req, res) => {
     res.status(403).json({
       success: false,
       message: "This account signs in with a one-time code sent to your email.",
-    });
-    return;
-  }
-
-  if (
-    user &&
-    isInstanceAccount(user) &&
-    (await isInstanceGoogleConfigured()) &&
-    !user.passwordHash
-  ) {
-    res.status(403).json({
-      success: false,
-      message: "Organization administrators sign in with Google at /superadmin.",
     });
     return;
   }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { refreshSession } from "../../lib/auth";
 import { applyColorScheme, type ColorScheme } from "../../lib/colors";
 import { submitHandler, useColorCatalog } from "../../lib/catalog";
 import Button from "../../ui/Button";
@@ -63,6 +64,7 @@ export default function BrandingSettingsPage() {
       setSavedScheme(body.data.colorScheme);
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
+      await refreshSession();
       setNotice(body.message || "Organization colors saved.");
     } finally {
       setSaving(false);
@@ -102,11 +104,9 @@ export default function BrandingSettingsPage() {
             <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={onReset}>
               Reset
             </Button>
-            {dirty ? (
-              <Button type="submit" className="admin-btn-primary" disabled={saving}>
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            ) : null}
+            <Button type="submit" className="admin-btn-primary" disabled={!dirty || saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
           </div>
         </form>
       </div>

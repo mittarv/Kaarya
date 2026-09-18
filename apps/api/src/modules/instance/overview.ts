@@ -59,6 +59,18 @@ export type EntityActivity = {
   invitations: number;
 };
 
+export type EntityTrendPoint = {
+  date: string;
+  label: string;
+  employees: number;
+};
+
+export type EntityTrendSeries = {
+  id: string;
+  name: string;
+  points: EntityTrendPoint[];
+};
+
 type DatedRow = { createdAt: Date };
 
 const countOnOrBefore = (rows: DatedRow[], end: Date) =>
@@ -111,6 +123,39 @@ export const buildTrend = (input: {
     });
   }
   return points;
+};
+
+export const buildEntityTrends = (input: {
+  range: OverviewRange;
+  now: Date;
+  organizations: Array<{ id: string; name: string }>;
+  memberships: Array<{ organizationId: string; createdAt: Date; employmentStatus: string }>;
+}): EntityTrendSeries[] => {
+  const rangeStart = overviewRangeStart(input.range, input.now);
+  const activeRows = input.memberships.filter((row) => isActiveEmployment(row.employmentStatus));
+
+  return input.organizations.map((org) => {
+    const rows = activeRows.filter((row) => row.organizationId === org.id);
+    const beforeRange = rows.filter((row) => row.createdAt.getTime() < rangeStart.getTime()).length;
+    const inRange = rows.filter((row) => row.createdAt.getTime() >= rangeStart.getTime());
+    const trend = buildTrend({
+      range: input.range,
+      now: input.now,
+      employeesBeforeRange: beforeRange,
+      invitationsBeforeRange: 0,
+      employeeEvents: inRange.map((row) => ({ createdAt: row.createdAt })),
+      invitationEvents: [],
+    });
+    return {
+      id: org.id,
+      name: org.name,
+      points: trend.map((point) => ({
+        date: point.date,
+        label: point.label,
+        employees: point.employees,
+      })),
+    };
+  });
 };
 
 export const buildEntityActivity = (input: {
