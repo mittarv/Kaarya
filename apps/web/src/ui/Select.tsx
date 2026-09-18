@@ -94,7 +94,15 @@ export default function Select({
 
   return (
     <div
-      className={`custom-select${open ? " is-open" : ""}${alignEnd ? " is-align-end" : ""}${compact ? " is-compact" : ""}`}
+      className={[
+        "custom-select",
+        open ? "is-open" : "",
+        alignEnd ? "is-align-end" : "",
+        compact ? "is-compact" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       ref={rootRef}
     >
       <input
@@ -109,7 +117,7 @@ export default function Select({
       />
       <button
         type="button"
-        className={className ? `custom-select-trigger ${className}` : "custom-select-trigger"}
+        className="custom-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}

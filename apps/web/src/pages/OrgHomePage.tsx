@@ -173,7 +173,7 @@ export default function OrgHomePage() {
   }
 
   if (workspaceLoading && !workspace) {
-    return <LoadingMark label="Loading workspaceΓÇª" fullPage showText />;
+    return <LoadingMark label="Loading workspace…" fullPage showText />;
   }
 
   if (!workspace) {
@@ -910,7 +910,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div>
           <h1>Employee Management</h1>
           <p className="lede">
-            {onboardedTotal} onboarded employee{onboardedTotal === 1 ? "" : "s"} ┬╖ Manage
+            {onboardedTotal} onboarded employee{onboardedTotal === 1 ? "" : "s"} · Manage
             onboarding, offboarding, and employee exits
           </p>
         </div>
@@ -948,7 +948,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="struct-empty-panel people-job-title-callout">
           <h3>Job Title required</h3>
           <p>
-            Add at least one Job Title under Organizational Structure ΓåÆ Job Titles before
+            Add at least one Job Title under Organizational Structure → Job Titles before
             onboarding or inviting employees.
           </p>
           <Link to={orgPath(orgSlug, "structure")}>
@@ -1217,7 +1217,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 </span>
                               </td>
                               <td className={member.employeeNumber ? undefined : "is-empty-cell"}>
-                                {member.employeeNumber || "ΓÇö"}
+                                {member.employeeNumber || "—"}
                               </td>
                               <td>{member.email}</td>
                               <td className={member.phone ? undefined : "is-empty-cell"}>
@@ -1236,11 +1236,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     )}
                                   />
                                 ) : (
-                                  "ΓÇö"
+                                  "—"
                                 )}
                               </td>
                               <td className={member.department ? undefined : "is-empty-cell"}>
-                                {member.department || "ΓÇö"}
+                                {member.department || "—"}
                               </td>
                               <td
                                 className={
@@ -1249,10 +1249,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     : "is-empty-cell"
                                 }
                               >
-                                {member.designation || member.roleName || "ΓÇö"}
+                                {member.designation || member.roleName || "—"}
                               </td>
                               <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
-                                {member.reportsTo?.name || "ΓÇö"}
+                                {member.reportsTo?.name || "—"}
                               </td>
                               <td>
                                 <div className="people-status-cell">
@@ -1271,7 +1271,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                       className="people-exit-chip"
                                       onClick={() => openExitTab(member.openExitCase?.id)}
                                     >
-                                      Offboarding ┬╖{" "}
+                                      Offboarding ·{" "}
                                       {EXIT_STAGE_LABEL[member.openExitCase.status] ||
                                         member.openExitCase.status.replace(/_/g, " ")}
                                       <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden />
@@ -1557,7 +1557,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {inviting ? (
                     <>
                       <TypingLoader size="sm" decorative />
-                      Sending inviteΓÇª
+                      Sending invite…
                     </>
                   ) : (
                     "Send invite"

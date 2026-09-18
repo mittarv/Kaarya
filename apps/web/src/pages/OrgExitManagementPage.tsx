@@ -62,14 +62,14 @@ const exitEmployeeName = (c: ExitCase) => {
 };
 
 const exitEmployeeNumber = (c: ExitCase) =>
-  c.employee?.employeeNumber || c.membership?.employeeNumber || "ΓÇö";
+  c.employee?.employeeNumber || c.membership?.employeeNumber || "—";
 
 const exitEmployeeEmail = (c: ExitCase) => c.employee?.email || c.membership?.user?.email || "";
 
 const exitOwnerName = (c: ExitCase) => {
   if (c.initiatedBy?.name) return c.initiatedBy.name;
   const user = c.initiatedBy?.user;
-  return [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "ΓÇö";
+  return [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "—";
 };
 
 export default function OrgExitManagementPage({
@@ -616,7 +616,7 @@ export default function OrgExitManagementPage({
       const q = searchQuery.toLowerCase();
       const name = exitEmployeeName(c).toLowerCase();
       const email = exitEmployeeEmail(c).toLowerCase();
-      const empNo = (exitEmployeeNumber(c) === "ΓÇö" ? "" : exitEmployeeNumber(c)).toLowerCase();
+      const empNo = (exitEmployeeNumber(c) === "—" ? "" : exitEmployeeNumber(c)).toLowerCase();
       if (!name.includes(q) && !email.includes(q) && !empNo.includes(q)) return false;
     }
     return true;
@@ -751,7 +751,7 @@ export default function OrgExitManagementPage({
                           </td>
                           <td
                             className={
-                              exitEmployeeNumber(c) === "ΓÇö" ? "is-empty-cell" : undefined
+                              exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined
                             }
                           >
                             {exitEmployeeNumber(c)}
@@ -764,7 +764,7 @@ export default function OrgExitManagementPage({
                           <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
                             {c.lastWorkingDay
                               ? new Date(c.lastWorkingDay).toLocaleDateString()
-                              : "ΓÇö"}
+                              : "—"}
                           </td>
                           <td>
                             <span
@@ -779,7 +779,7 @@ export default function OrgExitManagementPage({
                               {stageLabel(c.status)}
                             </span>
                           </td>
-                          <td className={exitOwnerName(c) === "ΓÇö" ? "is-empty-cell" : undefined}>
+                          <td className={exitOwnerName(c) === "—" ? "is-empty-cell" : undefined}>
                             {exitOwnerName(c)}
                           </td>
                           <td>
@@ -874,11 +874,11 @@ export default function OrgExitManagementPage({
                         color: "var(--text-muted, #6b7280)",
                       }}
                     >
-                      {selectedCase.employee?.email || selectedCase.membership?.user?.email} ┬╖{" "}
+                      {selectedCase.employee?.email || selectedCase.membership?.user?.email} ·{" "}
                       {selectedCase.employee?.designation ||
                         selectedCase.membership?.designation?.name ||
                         "No designation"}{" "}
-                      ┬╖{" "}
+                      ·{" "}
                       {selectedCase.employee?.department ||
                         selectedCase.membership?.department?.name ||
                         "No department"}
@@ -1070,7 +1070,7 @@ export default function OrgExitManagementPage({
                       <dd>
                         {selectedCase.lastWorkingDay
                           ? new Date(selectedCase.lastWorkingDay).toLocaleDateString()
-                          : "ΓÇö"}
+                          : "—"}
                       </dd>
                       <dt>Notice Days</dt>
                       <dd>
@@ -1123,7 +1123,7 @@ export default function OrgExitManagementPage({
                                   ? new Date(fv.valueDate).toLocaleDateString()
                                   : null) ||
                                 (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
-                                "ΓÇö"}
+                                "—"}
                             </span>
                           </div>
                         ))}
