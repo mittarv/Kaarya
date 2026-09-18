@@ -737,7 +737,7 @@ export type ExitCase = {
   membershipId: string;
   exitType: ExitType;
   status: ExitCaseStatus;
-  lastWorkingDay: string;
+  lastWorkingDay: string | null;
   noticeApplicable: boolean;
   noticeDays: number;
   initiatedByMembershipId: string;
@@ -747,6 +747,15 @@ export type ExitCase = {
   closedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  employee?: {
+    id: string;
+    name: string;
+    email: string;
+    employeeNumber?: string | null;
+    employmentStatus: string;
+    department?: string | null;
+    designation?: string | null;
+  } | null;
   membership?: {
     id: string;
     employeeNumber?: string | null;
@@ -761,6 +770,7 @@ export type ExitCase = {
   } | null;
   initiatedBy?: {
     id: string;
+    name?: string | null;
     user?: {
       firstName?: string | null;
       lastName?: string | null;

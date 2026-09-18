@@ -1,9 +1,12 @@
 import {
+  ArrowUpRight,
   BriefcaseBusiness,
   Building2,
   CheckCircle2,
   Layers3,
   Network,
+  Search,
+  UserMinus,
   UserPlus,
   UsersRound,
   X,
@@ -170,7 +173,7 @@ export default function OrgHomePage() {
   }
 
   if (workspaceLoading && !workspace) {
-    return <LoadingMark label="Loading workspace…" fullPage showText />;
+    return <LoadingMark label="Loading workspaceΓÇª" fullPage showText />;
   }
 
   if (!workspace) {
@@ -230,12 +233,15 @@ export default function OrgHomePage() {
             }))
           : [{ id: item.id, to: rewriteNavRoute(slug, item.to), name: item.name }],
       ),
-  ].filter(
-    (item, index, all) =>
+  ].filter((item, index, all) => {
+    const hasPeopleDirectory = all.some((row) => row.id === "people_directory");
+    return (
       item.id !== "tools_config" &&
       !item.to.endsWith("/tools") &&
-      all.findIndex((row) => row.to === item.to) === index,
-  );
+      !(hasPeopleDirectory && (item.id === "exit_management" || item.id === "voluntary_exit")) &&
+      all.findIndex((row) => row.to === item.to) === index
+    );
+  });
   const mySpace = {
     id: "my_space",
     name: "My Space",
@@ -261,27 +267,16 @@ export default function OrgHomePage() {
       userRole={workspace.access?.roleDetail.name || workspace.role}
       mySpace={mySpace}
       orgBase={navTo("")}
-      profilePath={workspace.isEmployed === false ? undefined : navTo("profile")}
+      profilePath={navTo("profile")}
       onNavigate={allowNav}
     >
-      {section === "home" ? (
-        <OrgMySpacePage
-          workspace={workspace}
-          onEmploymentChange={() => {
-            void loadWorkspace().catch(() => undefined);
-          }}
-        />
-      ) : null}
+      {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "profile" ? (
-        workspace.isEmployed === false ? (
-          <Navigate to={navTo("")} replace />
-        ) : (
-          <OrgProfilePage
-            roleName={workspace.access?.roleDetail.name || workspace.role}
-            onUserNameChange={setDisplayName}
-            onDirtyChange={setProfileDirty}
-          />
-        )
+        <OrgProfilePage
+          roleName={workspace.access?.roleDetail.name || workspace.role}
+          onUserNameChange={setDisplayName}
+          onDirtyChange={setProfileDirty}
+        />
       ) : null}
       {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
@@ -341,7 +336,9 @@ export default function OrgHomePage() {
         </div>
       ) : null}
       {section === "exit" ? (
-        can(permissions, "exit.view") ? (
+        can(permissions, "exit.view") && can(permissions, "people.read") ? (
+          <Navigate to={`${navTo("people")}?tab=exit`} replace />
+        ) : can(permissions, "exit.view") ? (
           <Suspense fallback={<LoadingMark label="Loading exit management" />}>
             <OrgExitManagementPage permissions={permissions} />
           </Suspense>
@@ -452,20 +449,13 @@ function StructureTab({ permissions }: { permissions: string[] }) {
           <Network size={20} strokeWidth={2} />
         </div>
         <div className="structure-hero-copy">
-          <h1>Organizational structure</h1>
-          <p>
-            Define departments, job titles, and employment details used to manage and onboard
-            employees.
-          </p>
+          <h1>Organization structure</h1>
+          <p>Define the structure and employment details used to manage and onboard employees.</p>
         </div>
       </header>
 
       <section className="card structure-card">
-        <div
-          className="structure-tabs"
-          role="tablist"
-          aria-label="Organizational structure sections"
-        >
+        <div className="structure-tabs" role="tablist" aria-label="Structure sections">
           {STRUCTURE_TABS.map((item) => {
             const Icon = item.icon;
             return (
@@ -574,6 +564,16 @@ function PersonDirectoryCard({
 }
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
+type PeopleModuleTab = "employees" | "exit";
+
+const EXIT_STAGE_LABEL: Record<string, string> = {
+  draft: "Draft",
+  acknowledged: "Acknowledged",
+  notice: "Notice Period",
+  clearance: "Clearance",
+  settlement: "Settlement",
+  closed: "Closed",
+};
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
@@ -586,6 +586,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = permissions.includes("people.invite");
+  const canViewExit = permissions.includes("exit.view");
+  const canCreateOffboard = permissions.includes("exit.create_offboarding");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState<{
@@ -636,7 +638,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     parsePeopleRoster(searchParams.get("roster")),
   );
+  const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() =>
+    canViewExit && searchParams.get("tab") === "exit" ? "exit" : "employees",
+  );
+  const [exitCaseId, setExitCaseId] = useState(() => searchParams.get("caseId") ?? "");
+  const [offboardAction, setOffboardAction] = useState(
+    () => searchParams.get("action") === "offboard",
+  );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
+  const loadAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -645,19 +655,28 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
   useEffect(() => {
     const next = new URLSearchParams();
-    if (debouncedSearch) next.set("search", debouncedSearch);
-    if (departmentFilter) next.set("departmentId", departmentFilter);
-    if (designationFilter) next.set("designationId", designationFilter);
-    if (statusFilter && roster === "onboarded") next.set("employmentStatus", statusFilter);
-    if (employmentTypeFilter && roster !== "onboarding") {
-      next.set("employmentType", employmentTypeFilter);
+    if (moduleTab === "exit") {
+      next.set("tab", "exit");
+      if (exitCaseId) next.set("caseId", exitCaseId);
+      if (offboardAction) next.set("action", "offboard");
+    } else {
+      if (debouncedSearch) next.set("search", debouncedSearch);
+      if (departmentFilter) next.set("departmentId", departmentFilter);
+      if (designationFilter) next.set("designationId", designationFilter);
+      if (statusFilter && roster === "onboarded") next.set("employmentStatus", statusFilter);
+      if (employmentTypeFilter && roster !== "onboarding") {
+        next.set("employmentType", employmentTypeFilter);
+      }
+      if (sortBy !== "name") next.set("sortBy", sortBy);
+      if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
+      if (roster !== "onboarded") next.set("roster", roster);
+      if (page > 1) next.set("page", String(page));
     }
-    if (sortBy !== "name") next.set("sortBy", sortBy);
-    if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
-    if (roster !== "onboarded") next.set("roster", roster);
-    if (page > 1) next.set("page", String(page));
     setSearchParams(next, { replace: true });
   }, [
+    moduleTab,
+    exitCaseId,
+    offboardAction,
     debouncedSearch,
     departmentFilter,
     designationFilter,
@@ -678,23 +697,27 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setInviteSuccess(null);
   };
 
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const params = new URLSearchParams();
-      if (debouncedSearch) params.set("search", debouncedSearch);
-      if (departmentFilter) params.set("departmentId", departmentFilter);
-      if (designationFilter) params.set("designationId", designationFilter);
-      if (statusFilter && roster === "onboarded") params.set("employmentStatus", statusFilter);
-      if (employmentTypeFilter && roster !== "onboarding") {
-        params.set("employmentType", employmentTypeFilter);
-      }
-      params.set("sortBy", sortBy);
-      params.set("sortOrder", sortOrder);
-      params.set("roster", roster);
-      params.set("page", String(page));
-      params.set("perPage", "20");
-      const query = params.toString();
+  const load = async () => {
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
+    const { signal } = controller;
+    const params = new URLSearchParams();
+    if (debouncedSearch) params.set("search", debouncedSearch);
+    if (departmentFilter) params.set("departmentId", departmentFilter);
+    if (designationFilter) params.set("designationId", designationFilter);
+    if (statusFilter && roster === "onboarded") params.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter && roster !== "onboarding") {
+      params.set("employmentType", employmentTypeFilter);
+    }
+    params.set("sortBy", sortBy);
+    params.set("sortOrder", sortOrder);
+    params.set("roster", roster);
+    params.set("page", String(page));
+    params.set("perPage", "20");
+    const query = params.toString();
 
+    try {
       const requests: [
         Promise<{ success: true; data: PeopleDirectory }>,
         Promise<{ success: true; data: PeopleOptions }>,
@@ -725,64 +748,47 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       } else {
         setInviteReady(null);
       }
-      setDepartmentId((current) => current || optionsBody.data.departments[0]?.id || "");
-      setDesignationId((current) => {
-        if (current) return current;
-        const deptId = optionsBody.data.departments[0]?.id;
-        return optionsBody.data.designations.find((row) => row.departmentId === deptId)?.id || "";
-      });
+      if (!departmentId && optionsBody.data.departments[0]) {
+        setDepartmentId(optionsBody.data.departments[0].id);
+      }
+      const rolesInDept = optionsBody.data.designations.find(
+        (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
+      );
+      if (!designationId && rolesInDept) {
+        setDesignationId(rolesInDept.id);
+      }
       if (optionsBody.data.employeeTypes?.length) {
         const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
         if (def) {
           setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
         }
       }
-    },
-    [
-      canInvite,
-      debouncedSearch,
-      departmentFilter,
-      designationFilter,
-      employmentTypeFilter,
-      page,
-      roster,
-      sortBy,
-      sortOrder,
-      statusFilter,
-    ],
-  );
+    } catch (err) {
+      if (signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        return;
+      }
+      throw err;
+    }
+  };
 
   useEffect(() => {
-    const controller = new AbortController();
     setLoading(true);
-    void load(controller.signal)
-      .catch((err) => {
-        if (
-          controller.signal.aborted ||
-          (err instanceof DOMException && err.name === "AbortError")
-        ) {
-          return;
-        }
-        showError(err instanceof Error ? err.message : "Could not load people.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [load, showError]);
-
-  useEffect(() => {
-    const onOrgData = () => {
-      const controller = new AbortController();
-      void load(controller.signal).catch(() => {
-        /* keep current people data if a background refresh fails */
-      });
-    };
-    window.addEventListener(ORG_DATA_EVENT, onOrgData);
-    return () => window.removeEventListener(ORG_DATA_EVENT, onOrgData);
-  }, [load]);
+    void load()
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
+      .finally(() => setLoading(false));
+    return () => loadAbort.current?.abort();
+  }, [
+    showError,
+    debouncedSearch,
+    departmentFilter,
+    designationFilter,
+    statusFilter,
+    employmentTypeFilter,
+    sortBy,
+    sortOrder,
+    page,
+    roster,
+  ]);
 
   useEffect(() => {
     if (!inviteSuccess) {
@@ -865,7 +871,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
-      void load(new AbortController().signal).catch(() => undefined);
+      void load().catch(() => undefined);
     } finally {
       setInviting(false);
     }
@@ -877,8 +883,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
-  const optionsReady = options !== null;
-  const setupIncomplete = Boolean(canInvite && optionsReady && (!hasDepartments || !hasJobRoles));
   const membersOnPage = people?.members.length ?? 0;
   const onboardedTotal = people?.onboardedTotal ?? people?.activeTotal ?? 0;
   const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites.length ?? 0;
@@ -890,36 +894,40 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canRevealPhone = Boolean(
     people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
   );
-  const showSetupLoading = canInvite && !optionsReady;
+
+  const openExitTab = (caseId?: string, initiateOffboard = false) => {
+    if (!canViewExit) return;
+    setModuleTab("exit");
+    setExitCaseId(caseId ?? "");
+    setOffboardAction(initiateOffboard);
+  };
+
+  const showJobTitleCallout = Boolean(canInvite && options && (!hasDepartments || !hasJobRoles));
 
   return (
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
           <h1>Employee Management</h1>
-          {showSetupLoading ? (
-            <p className="lede">Loading organizational structure…</p>
-          ) : setupIncomplete ? null : (
-            <p className="lede">
-              {roster === "onboarded"
-                ? `${onboardedTotal} onboarded employee${onboardedTotal === 1 ? "" : "s"}`
-                : roster === "onboarding"
-                  ? `${onboardingTotal} onboarding in progress`
-                  : roster === "offboarding"
-                    ? `${offboardingTotal} offboarding in progress`
-                    : `${offboardedTotal} offboarded employee${offboardedTotal === 1 ? "" : "s"}`}
-            </p>
-          )}
+          <p className="lede">
+            {onboardedTotal} onboarded employee{onboardedTotal === 1 ? "" : "s"} ┬╖ Manage
+            onboarding, offboarding, and employee exits
+          </p>
         </div>
-        {canInvite &&
-        !setupIncomplete &&
-        !showSetupLoading &&
-        (roster === "onboarded" || roster === "onboarding") ? (
-          <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
-            <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-            Onboard Employee
-          </Button>
-        ) : null}
+        <div className="people-page-actions">
+          {canInvite ? (
+            <Button type="button" onClick={() => setInviteOpen(true)} disabled={!canOpenInvite}>
+              <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+              Onboard Employee
+            </Button>
+          ) : null}
+          {canViewExit && canCreateOffboard ? (
+            <Button type="button" variant="ghost" onClick={() => openExitTab(undefined, true)}>
+              <UserMinus size={16} strokeWidth={2.2} aria-hidden />
+              Initiate Offboarding
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       {directoryScope && directoryScope !== "ORGANIZATION" ? (
@@ -936,366 +944,408 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
       ) : null}
 
-      {showSetupLoading ? (
-        <LoadingMark label="Loading Employee Management" />
-      ) : setupIncomplete ? (
-        <section className="people-setup-gate" aria-label="Organizational structure setup required">
-          <div className="struct-empty-panel is-setup-gate">
-            {!hasDepartments ? (
-              <>
-                <h3>Departments required</h3>
-                <p>
-                  Job titles belong to a department, and every employee needs a job title when you
-                  onboard them. Add at least one department in Organizational structure to continue.
-                </p>
-              </>
-            ) : (
-              <>
-                <h3>Job titles required</h3>
-                <p>
-                  Every employee needs a job title. Finish setting up Organizational structure, then
-                  return here to onboard your team.
-                </p>
-              </>
-            )}
-            <Link to={orgPath(orgSlug, "structure")}>
-              <Button type="button">Go to Organizational structure</Button>
-            </Link>
+      {showJobTitleCallout && moduleTab === "employees" ? (
+        <div className="struct-empty-panel people-job-title-callout">
+          <h3>Job Title required</h3>
+          <p>
+            Add at least one Job Title under Organizational Structure ΓåÆ Job Titles before
+            onboarding or inviting employees.
+          </p>
+          <Link to={orgPath(orgSlug, "structure")}>
+            <Button type="button">Go to Structure</Button>
+          </Link>
+        </div>
+      ) : null}
+
+      <section className="card people-module-panel">
+        {canViewExit ? (
+          <div className="people-module-tabs" role="tablist" aria-label="Employee management">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={moduleTab === "employees"}
+              className={`people-module-tab${moduleTab === "employees" ? " is-active" : ""}`}
+              onClick={() => {
+                setModuleTab("employees");
+                setExitCaseId("");
+                setOffboardAction(false);
+              }}
+            >
+              Employees
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={moduleTab === "exit"}
+              className={`people-module-tab${moduleTab === "exit" ? " is-active" : ""}`}
+              onClick={() => openExitTab()}
+            >
+              Exit &amp; Offboarding
+            </button>
           </div>
-        </section>
-      ) : (
-        <section className="card people-directory">
-          <div className="people-roster-tabs" role="tablist" aria-label="Employee roster">
-            {(
-              [
-                { id: "onboarded", label: "Onboarded", count: onboardedTotal },
-                { id: "onboarding", label: "Onboarding in progress", count: onboardingTotal },
-                { id: "offboarding", label: "Offboarding in progress", count: offboardingTotal },
-                { id: "offboarded", label: "Offboarded", count: offboardedTotal },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={roster === tab.id}
-                className={`policy-tab${roster === tab.id ? " is-active" : ""}`}
-                onClick={() => {
-                  setPage(1);
-                  setRoster(tab.id);
-                  setStatusFilter("");
-                  if (tab.id === "onboarding") setEmploymentTypeFilter("");
-                }}
-              >
-                {tab.label}
-                {tab.count ? ` (${tab.count})` : ""}
-              </button>
-            ))}
+        ) : null}
+
+        {moduleTab === "exit" && canViewExit ? (
+          <div className="people-module-body">
+            <Suspense fallback={<LoadingMark label="Loading exit management" />}>
+              <OrgExitManagementPage
+                permissions={permissions}
+                embedded
+                initialCaseId={exitCaseId || null}
+                openOffboard={offboardAction}
+                onOffboardHandled={() => setOffboardAction(false)}
+                onCaseClosed={() => setExitCaseId("")}
+              />
+            </Suspense>
           </div>
-          <div className="people-directory-toolbar">
-            <input
-              className="people-filter-control"
-              type="search"
-              placeholder="Search by name, email, or employee ID"
-              value={search}
-              onChange={(event) => {
-                setPage(1);
-                setSearch(event.target.value);
-              }}
-            />
-            <Select
-              className="people-filter-control"
-              value={departmentFilter}
-              onChange={(next) => {
-                setPage(1);
-                setDepartmentFilter(next);
-              }}
-              placeholder="All departments"
-              options={[
-                { value: "", label: "All departments" },
-                ...(options?.departments.map((row) => ({ value: row.id, label: row.name })) ?? []),
-              ]}
-            />
-            <Select
-              className="people-filter-control"
-              value={designationFilter}
-              onChange={(next) => {
-                setPage(1);
-                setDesignationFilter(next);
-              }}
-              placeholder="All job titles"
-              options={[
-                { value: "", label: "All job titles" },
-                ...(options?.designations.map((row) => ({ value: row.id, label: row.name })) ?? []),
-              ]}
-            />
-            <Select
-              className="people-filter-control"
-              value={sortBy}
-              onChange={(next) => {
-                setPage(1);
-                setSortBy(next || "name");
-              }}
-              placeholder="Sort by"
-              options={[
-                { value: "name", label: "Sort by name" },
-                { value: "employeeNumber", label: "Sort by employee ID" },
-                { value: "department", label: "Sort by department" },
-                { value: "joinedOn", label: "Sort by join date" },
-              ]}
-            />
-            <Select
-              className="people-filter-control"
-              value={sortOrder}
-              onChange={(next) => {
-                setPage(1);
-                setSortOrder(next === "desc" ? "desc" : "asc");
-              }}
-              placeholder="Order"
-              options={[
-                { value: "asc", label: "Ascending" },
-                { value: "desc", label: "Descending" },
-              ]}
-            />
-            {roster === "onboarded" ? (
+        ) : (
+          <div className="people-module-body people-directory">
+            <div className="people-roster-tabs" role="tablist" aria-label="Employee roster">
+              {(
+                [
+                  { id: "onboarded", label: "Onboarded", count: onboardedTotal },
+                  { id: "onboarding", label: "Onboarding in progress", count: onboardingTotal },
+                  { id: "offboarding", label: "Offboarding in progress", count: offboardingTotal },
+                  { id: "offboarded", label: "Offboarded", count: offboardedTotal },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={roster === tab.id}
+                  className={`people-chip-tab${roster === tab.id ? " is-active" : ""}`}
+                  onClick={() => {
+                    setPage(1);
+                    setRoster(tab.id);
+                    setStatusFilter("");
+                    if (tab.id === "onboarding") setEmploymentTypeFilter("");
+                  }}
+                >
+                  {tab.label}
+                  {tab.count ? ` (${tab.count})` : ""}
+                </button>
+              ))}
+            </div>
+            <div className="people-directory-toolbar">
+              <label className="people-search-field">
+                <Search size={16} strokeWidth={2} aria-hidden />
+                <input
+                  className="people-filter-control"
+                  type="search"
+                  placeholder="Search by name, email, or employee ID"
+                  value={search}
+                  onChange={(event) => {
+                    setPage(1);
+                    setSearch(event.target.value);
+                  }}
+                />
+              </label>
               <Select
                 className="people-filter-control"
-                value={statusFilter}
+                value={departmentFilter}
                 onChange={(next) => {
                   setPage(1);
-                  setStatusFilter(next);
+                  setDepartmentFilter(next);
                 }}
-                placeholder="Status"
+                placeholder="All departments"
                 options={[
-                  { value: "", label: "All statuses" },
-                  { value: "active", label: "Active" },
-                  { value: "on_leave", label: "On leave" },
+                  { value: "", label: "All departments" },
+                  ...(options?.departments.map((row) => ({ value: row.id, label: row.name })) ??
+                    []),
                 ]}
               />
-            ) : null}
-            {roster !== "onboarding" ? (
               <Select
                 className="people-filter-control"
-                value={employmentTypeFilter}
+                value={designationFilter}
                 onChange={(next) => {
                   setPage(1);
-                  setEmploymentTypeFilter(next);
+                  setDesignationFilter(next);
                 }}
-                placeholder="Employment type"
+                placeholder="All job titles"
                 options={[
-                  { value: "", label: "All types" },
-                  ...(options?.employeeTypes?.map((t) => ({ value: t.name, label: t.name })) ?? [
-                    { value: "User", label: "User" },
-                    { value: "Full-time", label: "Full time" },
-                    { value: "Part-time", label: "Part time" },
-                    { value: "Intern", label: "Intern" },
-                    { value: "Contract", label: "Contract" },
-                  ]),
+                  { value: "", label: "All job titles" },
+                  ...(options?.designations.map((row) => ({ value: row.id, label: row.name })) ??
+                    []),
                 ]}
               />
-            ) : null}
-          </div>
-          {loading ? (
-            <LoadingMark label="Loading people" />
-          ) : isEmpty ? (
-            <div className="struct-empty-panel">
-              <h3>
-                {roster === "offboarded"
-                  ? "No offboarded employees"
-                  : roster === "onboarding"
-                    ? "No onboarding in progress"
-                    : roster === "offboarding"
-                      ? "No offboarding in progress"
-                      : "No employees yet"}
-              </h3>
-              <p>
-                {roster === "offboarded"
-                  ? "Offboarded employees appear here and are excluded from active headcount."
-                  : roster === "onboarding"
-                    ? "Pending invites stay here until the person accepts and joins."
-                    : roster === "offboarding"
-                      ? "Resignation and company offboarding cases in progress appear here."
-                      : canInvite && canOpenInvite
-                        ? "Use Onboard Employee to add your first team member."
-                        : "Ask an administrator to invite your first employee."}
-              </p>
-              {roster !== "offboarded" && roster !== "offboarding" && canInvite && canOpenInvite ? (
-                <Button type="button" onClick={() => setInviteOpen(true)}>
-                  <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                  Onboard Employee
-                </Button>
+              <Select
+                className="people-filter-control"
+                value={sortBy}
+                onChange={(next) => {
+                  setPage(1);
+                  setSortBy(next || "name");
+                }}
+                placeholder="Sort by"
+                options={[
+                  { value: "name", label: "Sort by name" },
+                  { value: "employeeNumber", label: "Sort by employee ID" },
+                  { value: "department", label: "Sort by department" },
+                  { value: "joinedOn", label: "Sort by join date" },
+                ]}
+              />
+              <Select
+                className="people-filter-control"
+                value={sortOrder}
+                onChange={(next) => {
+                  setPage(1);
+                  setSortOrder(next === "desc" ? "desc" : "asc");
+                }}
+                placeholder="Order"
+                options={[
+                  { value: "asc", label: "Ascending" },
+                  { value: "desc", label: "Descending" },
+                ]}
+              />
+              {roster === "onboarded" ? (
+                <Select
+                  className="people-filter-control"
+                  value={statusFilter}
+                  onChange={(next) => {
+                    setPage(1);
+                    setStatusFilter(next);
+                  }}
+                  placeholder="Status"
+                  options={[
+                    { value: "", label: "All statuses" },
+                    { value: "active", label: "Active" },
+                    { value: "on_leave", label: "On leave" },
+                  ]}
+                />
+              ) : null}
+              {roster !== "onboarding" ? (
+                <Select
+                  className="people-filter-control"
+                  value={employmentTypeFilter}
+                  onChange={(next) => {
+                    setPage(1);
+                    setEmploymentTypeFilter(next);
+                  }}
+                  placeholder="Employment type"
+                  options={[
+                    { value: "", label: "All types" },
+                    ...(options?.employeeTypes?.map((t) => ({ value: t.name, label: t.name })) ?? [
+                      { value: "User", label: "User" },
+                      { value: "Full-time", label: "Full time" },
+                      { value: "Part-time", label: "Part time" },
+                      { value: "Intern", label: "Intern" },
+                      { value: "Contract", label: "Contract" },
+                    ]),
+                  ]}
+                />
               ) : null}
             </div>
-          ) : (
-            <>
-              {membersOnPage ? (
-                <div className="people-group">
-                  <div className="people-group-head">
-                    <h2>
-                      {roster === "offboarding"
-                        ? "Offboarding in progress"
-                        : roster === "offboarded"
-                          ? "Offboarded"
-                          : "Employees"}
-                    </h2>
-                    <span className="people-group-count">
-                      {people?.pagination?.total ?? membersOnPage}
-                    </span>
-                  </div>
-                  <div className="data-table-wrap">
-                    <table className="data-table people-directory-table">
-                      <thead>
-                        <tr>
-                          <th>Employee</th>
-                          <th>ID</th>
-                          <th>Email</th>
-                          <th>Phone</th>
-                          <th>Department</th>
-                          <th>Job title</th>
-                          <th>Manager</th>
-                          {roster === "offboarding" ? <th>Exit</th> : null}
-                          <th>Status</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {people!.members.map((member) => (
-                          <tr key={member.id}>
-                            <td>
-                              <span className="people-table-name">
-                                <PersonAvatar
-                                  firstName={member.firstName}
-                                  lastName={member.lastName}
-                                  email={member.email}
-                                  avatarUrl={member.avatarUrl}
-                                  size="sm"
-                                />
-                                {[member.firstName, member.lastName].filter(Boolean).join(" ") ||
-                                  member.email}
-                              </span>
-                            </td>
-                            <td className={member.employeeNumber ? undefined : "is-empty-cell"}>
-                              {member.employeeNumber || "—"}
-                            </td>
-                            <td>{member.email}</td>
-                            <td className={member.phone ? undefined : "is-empty-cell"}>
-                              {member.phone ? (
-                                <SensitiveField
-                                  compact
-                                  fieldKey="phone"
-                                  label="Phone"
-                                  value={member.phone}
-                                  masked={fieldIsMasked(member.maskedFields, "phone")}
-                                  userId={member.id}
-                                  canReveal={canRevealPhone}
-                                  revealRequiresReason={fieldRequiresRevealReason(
-                                    member.revealRequiresReasonFields,
-                                    "phone",
-                                  )}
-                                />
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                            <td className={member.department ? undefined : "is-empty-cell"}>
-                              {member.department || "—"}
-                            </td>
-                            <td
-                              className={
-                                member.designation || member.roleName ? undefined : "is-empty-cell"
-                              }
-                            >
-                              {member.designation || member.roleName || "—"}
-                            </td>
-                            <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
-                              {member.reportsTo?.name || "—"}
-                            </td>
-                            {roster === "offboarding" ? (
-                              <td>
-                                {member.openExitCase?.exitType === "voluntary"
-                                  ? "Resignation"
-                                  : member.openExitCase?.exitType === "offboarding"
-                                    ? "Offboarding"
-                                    : "—"}
-                              </td>
-                            ) : null}
-                            <td>
-                              {member.employmentStatus === "exited" ? (
-                                <span className="status-pill is-attention">Offboarded</span>
-                              ) : member.openExitCase ? (
-                                <span className="status-pill is-attention">
-                                  {member.openExitCase.status.replace(/_/g, " ")}
-                                </span>
-                              ) : (
-                                member.employmentStatus.replace(/_/g, " ")
-                              )}
-                            </td>
-                            <td>
-                              <Link
-                                className="text-btn"
-                                to={orgPath(orgSlug, `people/${member.id}`)}
-                              >
-                                View
-                              </Link>
-                            </td>
+            {loading ? (
+              <LoadingMark label="Loading people" />
+            ) : isEmpty ? (
+              <div className="struct-empty-panel">
+                <h3>
+                  {roster === "offboarded"
+                    ? "No offboarded employees"
+                    : roster === "onboarding"
+                      ? "No onboarding in progress"
+                      : roster === "offboarding"
+                        ? "No offboarding in progress"
+                        : "No employees yet"}
+                </h3>
+                <p>
+                  {roster === "offboarded"
+                    ? "Offboarded employees appear here and are excluded from active headcount."
+                    : roster === "onboarding"
+                      ? "Pending invites stay here until the person accepts and joins."
+                      : roster === "offboarding"
+                        ? "Resignation and company offboarding cases in progress appear here."
+                        : canInvite && canOpenInvite
+                          ? "Use Onboard Employee to add your first team member."
+                          : "Complete setup steps, then invite your first employee."}
+                </p>
+                {roster !== "offboarded" &&
+                roster !== "offboarding" &&
+                canInvite &&
+                canOpenInvite ? (
+                  <Button type="button" onClick={() => setInviteOpen(true)}>
+                    <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+                    Onboard Employee
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {membersOnPage ? (
+                  <div className="people-group">
+                    <div className="people-group-head">
+                      <h2>
+                        {roster === "offboarding"
+                          ? "Offboarding in progress"
+                          : roster === "offboarded"
+                            ? "Offboarded"
+                            : "Employees"}
+                      </h2>
+                      <span className="people-group-count">
+                        {people?.pagination?.total ?? membersOnPage}
+                      </span>
+                    </div>
+                    <div className="data-table-wrap">
+                      <table className="data-table people-directory-table">
+                        <thead>
+                          <tr>
+                            <th>Employee</th>
+                            <th>ID</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Department</th>
+                            <th>Job title</th>
+                            <th>Manager</th>
+                            <th>Status</th>
+                            <th>View</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {people!.members.map((member) => (
+                            <tr key={member.id}>
+                              <td>
+                                <span className="people-table-name">
+                                  <PersonAvatar
+                                    firstName={member.firstName}
+                                    lastName={member.lastName}
+                                    email={member.email}
+                                    avatarUrl={member.avatarUrl}
+                                    size="sm"
+                                  />
+                                  {[member.firstName, member.lastName].filter(Boolean).join(" ") ||
+                                    member.email}
+                                </span>
+                              </td>
+                              <td className={member.employeeNumber ? undefined : "is-empty-cell"}>
+                                {member.employeeNumber || "ΓÇö"}
+                              </td>
+                              <td>{member.email}</td>
+                              <td className={member.phone ? undefined : "is-empty-cell"}>
+                                {member.phone ? (
+                                  <SensitiveField
+                                    compact
+                                    fieldKey="phone"
+                                    label="Phone"
+                                    value={member.phone}
+                                    masked={fieldIsMasked(member.maskedFields, "phone")}
+                                    userId={member.id}
+                                    canReveal={canRevealPhone}
+                                    revealRequiresReason={fieldRequiresRevealReason(
+                                      member.revealRequiresReasonFields,
+                                      "phone",
+                                    )}
+                                  />
+                                ) : (
+                                  "ΓÇö"
+                                )}
+                              </td>
+                              <td className={member.department ? undefined : "is-empty-cell"}>
+                                {member.department || "ΓÇö"}
+                              </td>
+                              <td
+                                className={
+                                  member.designation || member.roleName
+                                    ? undefined
+                                    : "is-empty-cell"
+                                }
+                              >
+                                {member.designation || member.roleName || "ΓÇö"}
+                              </td>
+                              <td className={member.reportsTo?.name ? undefined : "is-empty-cell"}>
+                                {member.reportsTo?.name || "ΓÇö"}
+                              </td>
+                              <td>
+                                <div className="people-status-cell">
+                                  <span
+                                    className={`status-pill people-status-pill${
+                                      member.employmentStatus === "exited" ? " is-attention" : ""
+                                    }`}
+                                  >
+                                    {member.employmentStatus === "exited"
+                                      ? "Offboarded"
+                                      : member.employmentStatus.replace(/_/g, " ")}
+                                  </span>
+                                  {member.openExitCase && canViewExit ? (
+                                    <button
+                                      type="button"
+                                      className="people-exit-chip"
+                                      onClick={() => openExitTab(member.openExitCase?.id)}
+                                    >
+                                      Offboarding ┬╖{" "}
+                                      {EXIT_STAGE_LABEL[member.openExitCase.status] ||
+                                        member.openExitCase.status.replace(/_/g, " ")}
+                                      <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden />
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td>
+                                <Link
+                                  className="text-btn"
+                                  to={orgPath(orgSlug, `people/${member.id}`)}
+                                >
+                                  View
+                                </Link>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
 
-              {roster === "onboarding" && resultTotal > 0 ? (
-                <div className="people-group">
-                  <div className="people-group-head">
-                    <h2>Onboarding in progress</h2>
-                    <span className="people-group-count">{resultTotal}</span>
+                {roster === "onboarding" && resultTotal > 0 ? (
+                  <div className="people-group">
+                    <div className="people-group-head">
+                      <h2>Onboarding in progress</h2>
+                      <span className="people-group-count">{resultTotal}</span>
+                    </div>
+                    <ul className="people-grid">
+                      {people!.pendingInvites.map((invite) => (
+                        <PersonDirectoryCard
+                          key={invite.id}
+                          orgSlug={orgSlug}
+                          href={`people/invite/${invite.id}`}
+                          firstName={invite.firstName}
+                          lastName={invite.lastName}
+                          email={invite.email}
+                          employeeNumber={invite.employeeNumber}
+                          roleName={invite.roleName}
+                          department={invite.department}
+                          pending
+                          highlighted={invite.id === highlightInviteId}
+                        />
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="people-grid">
-                    {people!.pendingInvites.map((invite) => (
-                      <PersonDirectoryCard
-                        key={invite.id}
-                        orgSlug={orgSlug}
-                        href={`people/invite/${invite.id}`}
-                        firstName={invite.firstName}
-                        lastName={invite.lastName}
-                        email={invite.email}
-                        employeeNumber={invite.employeeNumber}
-                        roleName={invite.roleName}
-                        department={invite.department}
-                        pending
-                        highlighted={invite.id === highlightInviteId}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {totalPages > 1 ? (
-                <div className="people-pagination">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={page <= 1}
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
-                  >
-                    Previous
-                  </Button>
-                  <span>Page {page}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((current) => current + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </section>
-      )}
+                ) : null}
+                {totalPages > 1 ? (
+                  <div className="people-pagination">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={page <= 1}
+                      onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span>Page {page}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((current) => current + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        )}
+      </section>
 
       {inviteOpen && canOpenInvite ? (
         <div
@@ -1507,7 +1557,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {inviting ? (
                     <>
                       <TypingLoader size="sm" decorative />
-                      Sending invite…
+                      Sending inviteΓÇª
                     </>
                   ) : (
                     "Send invite"
