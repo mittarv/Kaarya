@@ -750,9 +750,7 @@ export default function OrgExitManagementPage({
                             <span className="people-table-name">{empName}</span>
                           </td>
                           <td
-                            className={
-                              exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined
-                            }
+                            className={exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined}
                           >
                             {exitEmployeeNumber(c)}
                           </td>

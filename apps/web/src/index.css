@@ -1401,7 +1401,9 @@ input.color-hex {
   font-size: 0.92rem;
   font-weight: 650;
   cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
 }
 
 .people-module-tab + .people-module-tab {
