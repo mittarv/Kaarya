@@ -56,7 +56,23 @@ export const setStoredUserRaw = (raw: string) => localStorage.setItem(USER_KEY, 
 
 export const clearStoredUser = () => localStorage.removeItem(USER_KEY);
 
-type ApiError = { success: false; message: string };
+type ApiErrorBody = {
+  success?: false;
+  message?: string;
+  code?: string;
+};
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -67,10 +83,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const response = await fetch(path, { ...init, headers });
-  const body = (await response.json()) as T | ApiError;
+  const body = (await response.json()) as T | ApiErrorBody;
   if (!response.ok) {
-    const message = (body as ApiError).message || "Request failed.";
-    throw new Error(message);
+    const errorBody = body as ApiErrorBody;
+    throw new ApiError(errorBody.message || "Request failed.", response.status, errorBody.code);
   }
   return body as T;
 }

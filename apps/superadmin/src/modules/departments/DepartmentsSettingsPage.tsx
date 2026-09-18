@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import ConfirmModal from "../../ui/ConfirmModal";
@@ -17,6 +17,11 @@ type InstanceDepartment = {
 
 type StatusFilter = "all" | "active" | "inactive";
 
+type PendingStatus = {
+  row: InstanceDepartment;
+  next: "active" | "inactive";
+};
+
 export default function DepartmentsSettingsPage() {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<InstanceDepartment[]>([]);
@@ -30,7 +35,9 @@ export default function DepartmentsSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<InstanceDepartment | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<PendingStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [statusUpdating, setStatusUpdating] = useState(false);
   const [blockedDelete, setBlockedDelete] = useState<{ name: string; message: string } | null>(
     null,
   );
@@ -124,10 +131,12 @@ export default function DepartmentsSettingsPage() {
     }
   };
 
-  const setRowStatus = async (row: InstanceDepartment, next: "active" | "inactive") => {
-    if (busyId) {
+  const setRowStatus = async () => {
+    if (!pendingStatus || statusUpdating || busyId) {
       return;
     }
+    const { row, next } = pendingStatus;
+    setStatusUpdating(true);
     setBusyId(row.id);
     setError("");
     try {
@@ -137,9 +146,11 @@ export default function DepartmentsSettingsPage() {
       );
       setRows((current) => current.map((item) => (item.id === row.id ? body.data : item)));
       setNotice(body.message);
+      setPendingStatus(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update department status.");
     } finally {
+      setStatusUpdating(false);
       setBusyId(null);
     }
   };
@@ -162,7 +173,7 @@ export default function DepartmentsSettingsPage() {
       setPendingDelete(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not delete department.";
-      if (/linked|cannot delete|in use/i.test(message)) {
+      if (err instanceof ApiError && err.code === "department_in_use") {
         setBlockedDelete({ name: row.name, message });
         setPendingDelete(null);
       } else {
@@ -313,7 +324,10 @@ export default function DepartmentsSettingsPage() {
                               type="button"
                               disabled={busy}
                               onClick={() =>
-                                void setRowStatus(row, isActive ? "inactive" : "active")
+                                setPendingStatus({
+                                  row,
+                                  next: isActive ? "inactive" : "active",
+                                })
                               }
                             >
                               {isActive ? "Deactivate" : "Activate"}
@@ -414,6 +428,30 @@ export default function DepartmentsSettingsPage() {
           busy={deleting}
           onClose={() => !deleting && setPendingDelete(null)}
           onConfirm={() => void confirmRemove()}
+        />
+      ) : null}
+
+      {pendingStatus ? (
+        <ConfirmModal
+          title={
+            pendingStatus.next === "inactive" ? "Deactivate department?" : "Activate department?"
+          }
+          description={
+            pendingStatus.next === "inactive" ? (
+              <>
+                Deactivate <strong>{pendingStatus.row.name}</strong> on every entity? It will be
+                hidden from invite pickers until reactivated.
+              </>
+            ) : (
+              <>
+                Activate <strong>{pendingStatus.row.name}</strong> on every entity?
+              </>
+            )
+          }
+          confirmLabel={pendingStatus.next === "inactive" ? "Deactivate" : "Activate"}
+          busy={statusUpdating}
+          onClose={() => !statusUpdating && setPendingStatus(null)}
+          onConfirm={() => void setRowStatus()}
         />
       ) : null}
 

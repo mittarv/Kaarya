@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import Button from "./Button";
 
@@ -25,12 +25,22 @@ export default function ConfirmDialog({
   onConfirm,
   onClose,
 }: Props) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const confirmingRef = useRef(false);
+
   useEffect(() => {
     if (!open) {
+      confirmingRef.current = false;
       return;
     }
+    const dialog = dialogRef.current;
+    const focusTarget =
+      dialog?.querySelector<HTMLElement>(
+        "button:not([disabled]), [href], input, select, textarea",
+      ) ?? dialog;
+    focusTarget?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !confirmingRef.current) {
         onClose();
       }
     };
@@ -42,14 +52,27 @@ export default function ConfirmDialog({
     return null;
   }
 
+  const handleConfirm = async () => {
+    if (busy || confirmingRef.current) {
+      return;
+    }
+    confirmingRef.current = true;
+    try {
+      await onConfirm();
+    } finally {
+      confirmingRef.current = false;
+    }
+  };
+
   return (
-    <div className="guide-overlay" role="presentation" onClick={() => !busy && onClose()}>
+    <div className="guide-overlay" role="presentation">
       <div
+        ref={dialogRef}
         className="guide-modal confirm-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        onClick={(event) => event.stopPropagation()}
+        tabIndex={-1}
       >
         <div className="guide-modal-head">
           <div>
@@ -74,7 +97,7 @@ export default function ConfirmDialog({
             type="button"
             className={danger ? "btn-danger" : undefined}
             disabled={busy}
-            onClick={() => void onConfirm()}
+            onClick={() => void handleConfirm()}
           >
             {busy ? "Working…" : confirmLabel}
           </Button>

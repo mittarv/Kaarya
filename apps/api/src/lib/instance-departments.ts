@@ -59,6 +59,23 @@ export const syncReplicasForInstanceDepartment = async (
   });
 };
 
+export const formatInstanceDepartmentInUseMessage = (deps: {
+  employees: number;
+  jobRoles: number;
+  entities: number;
+}) => {
+  const parts: string[] = [];
+  if (deps.employees > 0) {
+    parts.push(`${deps.employees} employee${deps.employees === 1 ? "" : "s"}`);
+  }
+  if (deps.jobRoles > 0) {
+    parts.push(`${deps.jobRoles} job title${deps.jobRoles === 1 ? "" : "s"}`);
+  }
+  const entityNote =
+    deps.entities > 0 ? ` across ${deps.entities} entit${deps.entities === 1 ? "y" : "ies"}` : "";
+  return `Cannot delete: this department is linked to ${parts.join(" and ")}${entityNote}. Reassign those records first.`;
+};
+
 export const deleteInstanceDepartmentIfAllowed = async (
   tx: Prisma.TransactionClient,
   instanceDepartmentId: string,
@@ -67,11 +84,13 @@ export const deleteInstanceDepartmentIfAllowed = async (
     where: { instanceDepartmentId },
     select: { id: true, organizationId: true },
   });
+  const dependencyRows = await Promise.all(
+    replicas.map((replica) => countDepartmentDependencies(tx, replica.organizationId, replica.id)),
+  );
   let employees = 0;
   let jobRoles = 0;
   let entitiesInUse = 0;
-  for (const replica of replicas) {
-    const dependencies = await countDepartmentDependencies(tx, replica.organizationId, replica.id);
+  for (const dependencies of dependencyRows) {
     if (dependencies.total > 0) {
       entitiesInUse += 1;
       employees += dependencies.employees;
@@ -79,18 +98,13 @@ export const deleteInstanceDepartmentIfAllowed = async (
     }
   }
   if (employees + jobRoles > 0) {
-    const parts: string[] = [];
-    if (employees > 0) {
-      parts.push(`${employees} employee${employees === 1 ? "" : "s"}`);
-    }
-    if (jobRoles > 0) {
-      parts.push(`${jobRoles} job title${jobRoles === 1 ? "" : "s"}`);
-    }
-    const entityNote =
-      entitiesInUse > 0 ? ` across ${entitiesInUse} entit${entitiesInUse === 1 ? "y" : "ies"}` : "";
     return {
       ok: false as const,
-      message: `Cannot delete: this department is linked to ${parts.join(" and ")}${entityNote}. Reassign those records first.`,
+      message: formatInstanceDepartmentInUseMessage({
+        employees,
+        jobRoles,
+        entities: entitiesInUse,
+      }),
       dependencies: {
         employees,
         jobRoles,

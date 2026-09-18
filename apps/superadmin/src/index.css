@@ -6041,7 +6041,8 @@ body.is-instance-admin {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }
 
-.departments-search input:not([type="color"]):not([type="checkbox"]):not([type="file"])::placeholder {
+.departments-search
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"])::placeholder {
   color: var(--admin-muted);
 }
 
@@ -6051,7 +6052,8 @@ body.is-instance-admin {
 }
 
 .departments-search input:not([type="color"]):not([type="checkbox"]):not([type="file"]):focus,
-.departments-search input:not([type="color"]):not([type="checkbox"]):not([type="file"]):focus-visible {
+.departments-search
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]):focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 0;
   border-color: #93c5fd;
