@@ -67,16 +67,37 @@ export const deleteInstanceDepartmentIfAllowed = async (
     where: { instanceDepartmentId },
     select: { id: true, organizationId: true },
   });
+  let employees = 0;
+  let jobRoles = 0;
+  let entitiesInUse = 0;
   for (const replica of replicas) {
     const dependencies = await countDepartmentDependencies(tx, replica.organizationId, replica.id);
     if (dependencies.total > 0) {
-      return {
-        ok: false as const,
-        message:
-          "This department is linked to people or job titles in one or more entities. Reassign those records before deleting.",
-        dependencies,
-      };
+      entitiesInUse += 1;
+      employees += dependencies.employees;
+      jobRoles += dependencies.jobRoles;
     }
+  }
+  if (employees + jobRoles > 0) {
+    const parts: string[] = [];
+    if (employees > 0) {
+      parts.push(`${employees} employee${employees === 1 ? "" : "s"}`);
+    }
+    if (jobRoles > 0) {
+      parts.push(`${jobRoles} job title${jobRoles === 1 ? "" : "s"}`);
+    }
+    const entityNote =
+      entitiesInUse > 0 ? ` across ${entitiesInUse} entit${entitiesInUse === 1 ? "y" : "ies"}` : "";
+    return {
+      ok: false as const,
+      message: `Cannot delete: this department is linked to ${parts.join(" and ")}${entityNote}. Reassign those records first.`,
+      dependencies: {
+        employees,
+        jobRoles,
+        total: employees + jobRoles,
+        entities: entitiesInUse,
+      },
+    };
   }
   await tx.department.deleteMany({ where: { instanceDepartmentId } });
   await tx.instanceDepartment.delete({ where: { id: instanceDepartmentId } });

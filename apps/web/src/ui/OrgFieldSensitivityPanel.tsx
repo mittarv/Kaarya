@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -63,6 +64,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     maskFirstN: "2",
     revealRequiresReason: false,
   });
+  const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
+  const [deletingField, setDeletingField] = useState(false);
 
   const load = async () => {
     const body = await api<{
@@ -159,16 +162,21 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     }
   };
 
-  const deleteCustomField = async (id: string) => {
-    if (!window.confirm("Delete this custom field and all stored values?")) {
+  const deleteCustomField = async () => {
+    if (!pendingDeleteFieldId || deletingField) {
       return;
     }
+    const id = pendingDeleteFieldId;
+    setDeletingField(true);
     try {
       await api(`/api/org/field-sensitivity/custom-fields/${id}`, { method: "DELETE" });
       await load();
       showSuccess("Custom field deleted.");
+      setPendingDeleteFieldId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete custom field.");
+    } finally {
+      setDeletingField(false);
     }
   };
 
@@ -316,7 +324,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                         <Button
                           type="button"
                           variant="ghost"
-                          onClick={() => void deleteCustomField(row.id)}
+                          onClick={() => setPendingDeleteFieldId(row.id)}
                         >
                           Delete
                         </Button>
@@ -385,6 +393,16 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           Mark as sensitive by default
         </label>
       </FormModal>
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFieldId)}
+        title="Delete custom field?"
+        description="This custom field and all stored values will be permanently deleted."
+        confirmLabel="Delete field"
+        danger
+        busy={deletingField}
+        onClose={() => !deletingField && setPendingDeleteFieldId(null)}
+        onConfirm={() => void deleteCustomField()}
+      />
     </>
   );
 }

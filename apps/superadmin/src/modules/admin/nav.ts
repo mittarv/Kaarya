@@ -67,7 +67,7 @@ export const adminNav: AdminNavItem[] = [
     id: "uam",
     path: "uam",
     label: "UAM",
-    description: "Add organization admins and choose which panels they can see.",
+    description: "Invite organization admins and manage panel access.",
     Icon: IconUam,
   },
 ];

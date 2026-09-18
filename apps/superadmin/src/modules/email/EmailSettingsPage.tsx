@@ -89,8 +89,8 @@ export default function EmailSettingsPage() {
   const intro = smtp.isEditable ? (
     <div className="admin-email-intro">
       <p>
-        Karya can send useful emails to you and your users from your own instance without talking to
-        the Internet.
+        Karya can send emails to you and your users directly from your instance without relying on
+        external internet services.
       </p>
       <p>
         Set it up below and please test your settings before you save them.{" "}
