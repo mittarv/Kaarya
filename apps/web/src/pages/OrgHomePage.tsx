@@ -817,7 +817,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           salaryGradeId: salaryGradeId || null,
         }),
       });
-      const mode = body.data.mode === "employed" ? "employed" : "invited";
+      const mode: "employed" | "invited" = body.data.mode === "employed" ? "employed" : "invited";
       const successRow = {
         mode,
         id: body.data.id || body.data.membershipId || email.trim(),
