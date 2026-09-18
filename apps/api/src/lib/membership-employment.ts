@@ -20,10 +20,8 @@ export const nonEmployeeOperatorExclusion = (): Prisma.MembershipWhereInput => (
   },
 });
 
-export const isOperatorOnlyAdmin = (membership: {
-  roleSlug: string;
-  isEmployed: boolean;
-}) => membership.roleSlug === "org_admin" && !membership.isEmployed;
+export const isOperatorOnlyAdmin = (membership: { roleSlug: string; isEmployed: boolean }) =>
+  membership.roleSlug === "org_admin" && !membership.isEmployed;
 
 /** Employee-facing My Space features that require an employed membership. */
 export const EMPLOYEE_SELF_FEATURE_IDS = new Set(["my_profile", "voluntary_exit"]);

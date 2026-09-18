@@ -126,7 +126,8 @@ export const removeOrgAdmin = async (
         joinedOn: membership.joinedOn || new Date(),
       },
     });
-  }  return { removed: membership };
+  }
+  return { removed: membership };
 };
 
 export const inviteDedicatedAdmin = async (

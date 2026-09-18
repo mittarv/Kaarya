@@ -1341,9 +1341,7 @@ employeesRouter.patch(
         ? membership.employeeNumber
         : parsed.data.employeeNumber;
     const nextIsEmployed =
-      nextRole !== "org_admin" ||
-      membership.isEmployed ||
-      Boolean(structure.designationId);
+      nextRole !== "org_admin" || membership.isEmployed || Boolean(structure.designationId);
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
