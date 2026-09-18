@@ -1,6 +1,7 @@
 import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
-import { applyColorScheme, resetInstanceTheme, type ColorScheme } from "./colors";
+import { applyColorScheme, type ColorScheme } from "./colors";
+import { applyPublicBranding } from "./branding";
 import { orgSlugFromUser, userOrgPath } from "./org-routes";
 
 export { getToken, clearToken };
@@ -115,7 +116,7 @@ export const logout = () => {
   clearToken();
   localStorage.removeItem("hrms_user");
   localStorage.removeItem("hrms_org");
-  resetInstanceTheme();
+  void applyPublicBranding();
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
@@ -179,7 +180,7 @@ export const homePath = (user: User) => {
 export { orgSlugFromUser, userOrgPath };
 
 export const workspaceScheme = (user?: User | null): ColorScheme | null =>
-  user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
+  user?.colorScheme || user?.memberships?.[0]?.organization.colorScheme || null;
 
 export const acceptSession = (token: string, user: User) => {
   clearEntitySignInRequired();

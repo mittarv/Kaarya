@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { acceptSession, loginRequest, startInstanceGoogleLogin } from "../lib/auth";
-import { resetInstanceTheme } from "../lib/colors";
+import { applyPublicBranding } from "../lib/branding";
 import { submitHandler } from "../lib/catalog";
+import type { ColorScheme } from "../lib/colors";
 import { useSnackbar } from "../lib/useSnackbar";
 import AuthScreen from "../ui/AuthScreen";
 import { GoogleButton } from "../ui/AuthMethodFields";
@@ -13,6 +14,7 @@ import Snackbar from "../ui/Snackbar";
 type SetupStatus = {
   completed?: boolean;
   googleConfigured?: boolean;
+  colorScheme?: ColorScheme | null;
 };
 
 export default function LoginPage() {
@@ -24,7 +26,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
 
   useEffect(() => {
-    resetInstanceTheme();
+    void applyPublicBranding();
   }, []);
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export default function LoginPage() {
           return;
         }
         setGoogleConfigured(Boolean(body.data.googleConfigured));
+        void applyPublicBranding(body.data.colorScheme ?? null);
       })
       .catch(() => setGoogleConfigured(false));
   }, [navigate]);

@@ -206,7 +206,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_settings",
     moduleId: "administration",
     name: "Settings",
-    description: "Theme, appearance, and organization branding.",
+    description: "Field-sensitivity rules used across this entity.",
     locked: false,
     route: "/app/settings",
     productModuleId: "organization",
@@ -710,7 +710,12 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home")
+      .filter(
+        (feature) =>
+          feature.id !== "my_space_home" &&
+          feature.id !== "exit_management" &&
+          feature.id !== "voluntary_exit",
+      )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {

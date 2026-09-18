@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   IconAuthentication,
+  IconBranding,
   IconCalendars,
   IconDepartments,
   IconEmail,
@@ -10,7 +11,14 @@ import {
 } from "./icons";
 
 export type AdminSectionId =
-  "overview" | "email" | "authentication" | "organizations" | "calendars" | "departments" | "uam";
+  | "overview"
+  | "email"
+  | "authentication"
+  | "branding"
+  | "organizations"
+  | "calendars"
+  | "departments"
+  | "uam";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -41,6 +49,13 @@ export const adminNav: AdminNavItem[] = [
     label: "Google OAuth",
     description: "Google OAuth for organization admin and entity sign-in.",
     Icon: IconAuthentication,
+  },
+  {
+    id: "branding",
+    path: "branding",
+    label: "Branding",
+    description: "Organization palette used across Karya.",
+    Icon: IconBranding,
   },
   {
     id: "organizations",

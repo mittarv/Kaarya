@@ -111,7 +111,7 @@ export const homePath = (user: User) => {
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme || user.memberships?.[0]?.organization.colorScheme);
+  applyColorScheme(user.colorScheme);
   return homePath(user);
 };
 
@@ -134,7 +134,7 @@ export const refreshSession = async () => {
   const me = await loadMe();
   if (token && me) {
     saveSession(token, me);
-    applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+    applyColorScheme(me.colorScheme);
   }
   return me;
 };

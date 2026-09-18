@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { acceptSession } from "../lib/auth";
-import { applyColorScheme } from "../lib/colors";
+import { applyPublicBranding } from "../lib/branding";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Organization, User } from "../lib/types";
 import AuthScreen from "../ui/AuthScreen";
@@ -44,7 +44,7 @@ export default function InvitePage() {
           return;
         }
         setInvite(body.data);
-        applyColorScheme(body.data.organization.colorScheme);
+        void applyPublicBranding(body.data.organization.colorScheme);
         setForm((current) => ({
           ...current,
           firstName: body.data.firstName || current.firstName,

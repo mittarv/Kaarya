@@ -54,6 +54,18 @@ export function IconAuthentication(props: IconProps) {
   );
 }
 
+export function IconBranding(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="13.5" cy="6.5" r="2.5" />
+      <circle cx="17.5" cy="10.5" r="2.5" />
+      <circle cx="8.5" cy="7.5" r="3.5" />
+      <circle cx="6.5" cy="15.5" r="2.5" />
+      <circle cx="14.5" cy="16.5" r="3" />
+    </svg>
+  );
+}
+
 export function IconCalendars(props: IconProps) {
   return (
     <svg {...base} {...props}>
