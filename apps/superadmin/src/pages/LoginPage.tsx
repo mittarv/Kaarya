@@ -13,11 +13,13 @@ import Snackbar from "../ui/Snackbar";
 type SetupStatus = {
   completed?: boolean;
   colorScheme?: ColorScheme | null;
+  organizationName?: string | null;
 };
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { snackbar, showError } = useSnackbar();
+  const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,6 +37,9 @@ export default function LoginPage() {
           return;
         }
         void applyPublicBranding(body.data.colorScheme ?? null);
+        if (body.data.organizationName?.trim()) {
+          setOrganizationName(body.data.organizationName.trim());
+        }
       })
       .catch(() => {
         /* keep default branding */
@@ -57,7 +62,7 @@ export default function LoginPage() {
       <AuthScreen
         title="Manage your Karya platform"
         subtitle="Sign in with your organization administrator email and password."
-        productLabel="Organization Admin"
+        productLabel={organizationName}
       >
         <form className="auth-screen-fields" onSubmit={onPassword}>
           <label>

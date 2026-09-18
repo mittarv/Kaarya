@@ -46,6 +46,7 @@ export type User = {
   isPlatformSuperadmin: boolean;
   isInstanceOwner?: boolean;
   instancePanels?: string[];
+  organizationName?: string;
   colorScheme: ColorScheme | null;
   memberships?: Array<{
     roleSlug: string;

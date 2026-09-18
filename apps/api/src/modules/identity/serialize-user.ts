@@ -3,7 +3,7 @@ import {
   panelsForStaff,
   type InstancePanelId,
 } from "../../lib/instance-panels.js";
-import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { getInstanceColorScheme, getInstanceName } from "../../lib/instance-branding.js";
 
 type OrganizationRecord = {
   googleClientSecret?: string | null;
@@ -33,6 +33,7 @@ export const serializeUser = (
     instanceStaff?: InstanceStaffRecord | null;
   },
   instanceColorScheme?: unknown,
+  organizationName?: string,
 ) => {
   const staff = user.instanceStaff;
   const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
@@ -42,6 +43,7 @@ export const serializeUser = (
       ? [...ALL_INSTANCE_PANELS]
       : [];
   const colorScheme = instanceColorScheme ?? user.colorScheme;
+  const instanceName = organizationName?.trim();
 
   return {
     id: user.id,
@@ -54,6 +56,7 @@ export const serializeUser = (
     isPlatformSuperadmin: user.isPlatformSuperadmin,
     isInstanceOwner,
     instancePanels,
+    organizationName: instanceName || undefined,
     colorScheme,
     memberships: user.memberships.map((membership) => {
       const { googleClientSecret: _secret, ...safe } = membership.organization;
@@ -67,4 +70,10 @@ export const serializeUser = (
 
 export const serializeSessionUser = async (
   user: Parameters<typeof serializeUser>[0],
-): Promise<ReturnType<typeof serializeUser>> => serializeUser(user, await getInstanceColorScheme());
+): Promise<ReturnType<typeof serializeUser>> => {
+  const [colorScheme, organizationName] = await Promise.all([
+    getInstanceColorScheme(),
+    getInstanceName(),
+  ]);
+  return serializeUser(user, colorScheme, organizationName);
+};

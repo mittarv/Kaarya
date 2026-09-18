@@ -55,6 +55,7 @@ export const loginRequest = (email: string, password: string) =>
 export const createSetupOwner = (input: {
   email: string;
   password: string;
+  organizationName: string;
   firstName?: string;
   lastName?: string;
 }) =>

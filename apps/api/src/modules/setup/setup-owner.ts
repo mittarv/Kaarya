@@ -1,4 +1,8 @@
-import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import {
+  getInstanceColorScheme,
+  parseOrganizationName,
+  saveInstanceName,
+} from "../../lib/instance-branding.js";
 import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { hashPassword } from "../../lib/password.js";
@@ -30,6 +34,7 @@ const ensureOwnerStaff = async (tx: Prisma.TransactionClient, userId: string) =>
 export type CreateSetupOwnerInput = {
   email: string;
   password: string;
+  organizationName: string;
   firstName?: string;
   lastName?: string;
 };
@@ -38,6 +43,10 @@ export const createSetupOwner = async (input: CreateSetupOwnerInput) => {
   const email = input.email.toLowerCase().trim();
   const firstName = input.firstName?.trim() || "Organization";
   const lastName = input.lastName?.trim() || "Admin";
+  const parsedName = parseOrganizationName(input.organizationName);
+  if (!parsedName.ok) {
+    return { ok: false as const, status: 400 as const, message: parsedName.message };
+  }
 
   if (await installReadyForLogin(prisma, { repair: false })) {
     return {
@@ -80,6 +89,7 @@ export const createSetupOwner = async (input: CreateSetupOwnerInput) => {
       },
     });
     await ensureOwnerStaff(tx, created.id);
+    await saveInstanceName(parsedName.name, tx);
     await tx.setupState.upsert({
       where: { id: 1 },
       update: {

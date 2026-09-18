@@ -391,7 +391,7 @@ export default function EditOrganizationModal({
               <dl className="org-edit-facts">
                 {org.parentCompanyName?.trim() ? (
                   <div>
-                    <dt>Parent entity name</dt>
+                    <dt>Parent company</dt>
                     <dd>{org.parentCompanyName.trim()}</dd>
                   </div>
                 ) : null}

@@ -1033,8 +1033,8 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
       success: false,
       code: "legal_name_required",
       message: parsed.data.onboardingComplete
-        ? "Parent entity name is required to complete company details."
-        : "Parent entity name is required.",
+        ? "Entity name is required to complete company details."
+        : "Entity name is required.",
     });
     return;
   }

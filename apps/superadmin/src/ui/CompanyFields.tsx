@@ -38,11 +38,11 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       <p className="hint">PNG, JPEG, WebP, or SVG. Optional, under 1.5 MB.</p>
       <div className="grid-2">
         <label>
-          Parent entity name
+          Entity name
           <input
             value={value.legalName}
             onChange={(e) => set({ legalName: e.target.value })}
-            placeholder="Official parent entity name"
+            placeholder="Entity name"
           />
         </label>
         <label>

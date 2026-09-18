@@ -234,6 +234,7 @@ organizationRouter.post(
         const organization = await tx.organization.create({
           data: {
             name,
+            legalName: name,
             slug: subdomain,
             subdomain,
             googleLoginEnabled,
@@ -507,7 +508,16 @@ organizationRouter.patch(
 
         return tx.organization.update({
           where: { id: existing.id },
-          data: nextName !== undefined ? { name: nextName } : {},
+          data:
+            nextName !== undefined
+              ? {
+                  name: nextName,
+                  ...(!existing.legalName?.trim() ||
+                  existing.legalName.trim() === existing.name.trim()
+                    ? { legalName: nextName }
+                    : {}),
+                }
+              : {},
           include: holidayCalendarAttachmentInclude,
         });
       });

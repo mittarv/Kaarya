@@ -71,7 +71,7 @@ export const emptyCompanyForm = (): CompanyForm => ({
 
 export const companyFormFromOrg = (org: Organization): CompanyForm => ({
   ...emptyCompanyForm(),
-  legalName: org.legalName ?? "",
+  legalName: org.legalName ?? org.name ?? "",
   industry: org.industry ?? "",
   website: org.website ?? "",
   phone: org.phone ?? "",
