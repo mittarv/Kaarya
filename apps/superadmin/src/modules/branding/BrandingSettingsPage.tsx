@@ -20,6 +20,7 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
 };
 
 type BrandingPayload = {
+  organizationName?: string;
   colorScheme: ColorScheme;
   colors?: Record<string, string>;
 };
@@ -28,22 +29,30 @@ export default function BrandingSettingsPage() {
   const { setNotice, setError } = usePlatform();
   const { catalog, presets, error: catalogError } = useColorCatalog();
   const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(null);
+  const [savedName, setSavedName] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
   const [colors, setColors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const baseline = useMemo(() => JSON.stringify(schemeToPicked(savedScheme)), [savedScheme]);
-  const dirty = JSON.stringify(colors) !== baseline;
+  const baseline = useMemo(
+    () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
+    [savedName, savedScheme],
+  );
+  const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
 
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
       .then((body) => {
+        const name = body.data.organizationName?.trim() || "";
+        setSavedName(name);
+        setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
         setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
         applyColorScheme(body.data.colorScheme);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Could not load platform colors.");
+        setError(err instanceof Error ? err.message : "Could not load branding.");
       })
       .finally(() => setLoading(false));
   }, [setError]);
@@ -58,20 +67,24 @@ export default function BrandingSettingsPage() {
         "/api/platform/branding",
         {
           method: "PATCH",
-          body: JSON.stringify({ colors }),
+          body: JSON.stringify({ organizationName: organizationName.trim(), colors }),
         },
       );
+      const name = body.data.organizationName?.trim() || organizationName.trim();
+      setSavedName(name);
+      setOrganizationName(name);
       setSavedScheme(body.data.colorScheme);
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
-      setNotice(body.message || "Platform colors saved.");
+      setNotice(body.message || "Branding saved.");
     } finally {
       setSaving(false);
     }
   }, setError);
 
   const onReset = () => {
+    setOrganizationName(savedName);
     setColors(schemeToPicked(savedScheme));
     applyColorScheme(savedScheme);
   };
@@ -82,6 +95,22 @@ export default function BrandingSettingsPage() {
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>
+          <div className="admin-form-section">
+            <h2>Organization</h2>
+            <p className="admin-help">This name appears in Organization admin, including login.</p>
+            <label className="admin-field">
+              <span>Organization name</span>
+              <input
+                value={organizationName}
+                onChange={(event) => setOrganizationName(event.target.value)}
+                required
+                minLength={2}
+                maxLength={100}
+                autoComplete="organization"
+                placeholder="Acme"
+              />
+            </label>
+          </div>
           <div className="admin-form-section">
             <h2>Brand colors</h2>
             <p className="admin-help">

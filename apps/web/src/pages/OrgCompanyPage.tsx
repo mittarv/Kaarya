@@ -370,7 +370,7 @@ export default function OrgCompanyPage({
       return;
     }
     if (!orgForm.legalName.trim()) {
-      showError("Parent entity name is required.");
+      showError("Entity name is required.");
       return;
     }
     const nextFields = validateClient(

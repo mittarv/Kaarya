@@ -26,6 +26,7 @@ export default function SetupPage() {
   const { snackbar, showError, showSuccess } = useSnackbar();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
+    organizationName: "",
     email: "",
     password: "",
     firstName: "",
@@ -52,6 +53,7 @@ export default function SetupPage() {
     setBusy(true);
     try {
       const body = await createSetupOwner({
+        organizationName: form.organizationName.trim(),
         email: form.email.trim(),
         password: form.password,
         firstName: form.firstName.trim() || undefined,
@@ -64,15 +66,29 @@ export default function SetupPage() {
     }
   }, showError);
 
+  const productLabel = form.organizationName.trim() || "Organization Admin";
+
   return (
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Create the Organization Superadmin"
-        subtitle="Set up the first organization administrator with email and password. You can configure SMTP and entity sign-in options after signing in."
-        productLabel="Organization Admin"
+        subtitle="Name the organization, then create the first administrator with email and password. You can configure SMTP and entity sign-in options after signing in."
+        productLabel={productLabel}
       >
         <form className="auth-screen-fields" onSubmit={onSubmit} noValidate>
+          <label>
+            Organization name
+            <input
+              value={form.organizationName}
+              onChange={(event) => setForm({ ...form, organizationName: event.target.value })}
+              required
+              minLength={2}
+              maxLength={100}
+              autoComplete="organization"
+              placeholder="Acme"
+            />
+          </label>
           <label>
             Email
             <input
@@ -101,7 +117,7 @@ export default function SetupPage() {
               value={form.firstName}
               onChange={(event) => setForm({ ...form, firstName: event.target.value })}
               autoComplete="given-name"
-              placeholder="Organization"
+              placeholder="Ada"
             />
           </label>
           <label>
@@ -110,7 +126,7 @@ export default function SetupPage() {
               value={form.lastName}
               onChange={(event) => setForm({ ...form, lastName: event.target.value })}
               autoComplete="family-name"
-              placeholder="Admin"
+              placeholder="Lovelace"
             />
           </label>
           <Button type="submit" disabled={busy}>

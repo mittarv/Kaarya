@@ -54,7 +54,7 @@ export const evaluateEntitySetup = (input: {
   const missing: string[] = [];
 
   if (!input.companyName?.trim()) {
-    missing.push("Parent entity name");
+    missing.push("Entity name");
   }
 
   const registered = input.registeredOffice;

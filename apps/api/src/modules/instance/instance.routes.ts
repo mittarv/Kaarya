@@ -32,7 +32,13 @@ import {
 } from "./overview.js";
 import { serializePlatformOverview, type OverviewActivityItem } from "./serialize-overview.js";
 import { buildColorScheme, schemeToPicked } from "../../lib/colors.js";
-import { getInstanceColorScheme, saveInstanceColorScheme } from "../../lib/instance-branding.js";
+import {
+  getInstanceColorScheme,
+  getInstanceName,
+  parseOrganizationName,
+  saveInstanceColorScheme,
+  saveInstanceName,
+} from "../../lib/instance-branding.js";
 
 const instanceRouter = Router();
 
@@ -530,10 +536,14 @@ instanceRouter.put(
 const brandingGuards = [requireAuth, requireSuperadmin, requireInstancePanel("branding")] as const;
 
 instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {
-  const colorScheme = await getInstanceColorScheme();
+  const [colorScheme, organizationName] = await Promise.all([
+    getInstanceColorScheme(),
+    getInstanceName(),
+  ]);
   res.json({
     success: true,
     data: {
+      organizationName,
       colorScheme,
       colors: schemeToPicked(colorScheme),
     },
@@ -541,15 +551,38 @@ instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {
 });
 
 instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, res) => {
-  const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
+  const parsed = z
+    .object({
+      colors: z.record(z.string(), z.string()).optional(),
+      organizationName: z.string().optional(),
+    })
+    .refine((data) => Boolean(data.colors) || data.organizationName !== undefined, {
+      message: "Provide an organization name or colors.",
+    })
+    .safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Pick platform colors." });
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Provide an organization name or colors.",
+    });
     return;
+  }
+
+  let organizationName: string | undefined;
+  if (parsed.data.organizationName !== undefined) {
+    const named = parseOrganizationName(parsed.data.organizationName);
+    if (!named.ok) {
+      res.status(400).json({ success: false, message: named.message });
+      return;
+    }
+    organizationName = named.name;
   }
 
   let colorScheme;
   try {
-    colorScheme = buildColorScheme(parsed.data.colors);
+    colorScheme = parsed.data.colors
+      ? buildColorScheme(parsed.data.colors)
+      : await getInstanceColorScheme();
   } catch (error) {
     res.status(400).json({
       success: false,
@@ -558,11 +591,19 @@ instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, 
     return;
   }
 
-  await saveInstanceColorScheme(colorScheme);
+  if (organizationName) {
+    await saveInstanceName(organizationName);
+  }
+  if (parsed.data.colors) {
+    await saveInstanceColorScheme(colorScheme);
+  }
+
+  const savedName = organizationName ?? (await getInstanceName());
   res.json({
     success: true,
-    message: "Platform colors saved.",
+    message: parsed.data.colors ? "Branding saved." : "Organization name saved.",
     data: {
+      organizationName: savedName,
       colorScheme,
       colors: schemeToPicked(colorScheme),
     },

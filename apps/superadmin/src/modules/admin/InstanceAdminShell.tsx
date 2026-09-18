@@ -13,6 +13,7 @@ type Props = {
 export default function InstanceAdminShell({ children }: Props) {
   const navigate = useNavigate();
   const user = readUser();
+  const organizationName = user?.organizationName?.trim() || "Organization admin";
   const userLabel = user ? `${user.firstName} ${user.lastName}` : "Organization admin";
   const userInitials = userLabel
     .split(/\s+/)
@@ -38,7 +39,8 @@ export default function InstanceAdminShell({ children }: Props) {
           <div className="instance-admin-brand">
             <BrandMark size="sm" />
             <div className="instance-admin-brand-copy">
-              <strong>Organization admin</strong>
+              <strong>{organizationName}</strong>
+              {organizationName !== "Organization admin" ? <span>Organization admin</span> : null}
             </div>
           </div>
           <button

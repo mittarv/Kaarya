@@ -44,7 +44,7 @@ export default function App() {
           }
         }
       } catch {
-        setSetupDone(false);
+        /* Keep the last known setup state. A failed status call is not first-run. */
       } finally {
         setReady(true);
       }

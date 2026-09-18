@@ -54,9 +54,14 @@ vi.mock("../identity/serialize-user.js", () => ({
   serializeSessionUser,
 }));
 
-vi.mock("../../lib/instance-branding.js", () => ({
-  getInstanceColorScheme: vi.fn().mockResolvedValue({ tokens: [] }),
-}));
+vi.mock("../../lib/instance-branding.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/instance-branding.js")>();
+  return {
+    ...actual,
+    getInstanceColorScheme: vi.fn().mockResolvedValue({ tokens: [] }),
+    saveInstanceName: vi.fn().mockResolvedValue({}),
+  };
+});
 
 vi.mock("../../lib/instance-panels.js", () => ({
   ALL_INSTANCE_PANELS: ["overview", "email"],
@@ -68,6 +73,7 @@ vi.mock("./setup-status.js", () => ({
 
 import { createSetupOwner } from "./setup-owner.js";
 import { installReadyForLogin } from "./setup-status.js";
+import { saveInstanceName } from "../../lib/instance-branding.js";
 
 describe("createSetupOwner", () => {
   beforeEach(() => {
@@ -89,6 +95,7 @@ describe("createSetupOwner", () => {
     const result = await createSetupOwner({
       email: "owner@example.com",
       password: "password1",
+      organizationName: "MittArv",
     });
 
     expect(result).toEqual({
@@ -115,11 +122,13 @@ describe("createSetupOwner", () => {
     const result = await createSetupOwner({
       email: "Owner@Example.com",
       password: "password1",
+      organizationName: "MittArv",
       firstName: "Ada",
       lastName: "Lovelace",
     });
 
     expect(hashPassword).toHaveBeenCalledWith("password1");
+    expect(saveInstanceName).toHaveBeenCalledWith("MittArv", expect.anything());
     expect(createUser).toHaveBeenCalledWith({
       data: expect.objectContaining({
         email: "owner@example.com",
@@ -145,6 +154,7 @@ describe("createSetupOwner", () => {
     const result = await createSetupOwner({
       email: "owner@example.com",
       password: "password1",
+      organizationName: "MittArv",
     });
 
     expect(result).toEqual({

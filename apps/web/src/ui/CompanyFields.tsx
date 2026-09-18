@@ -147,7 +147,7 @@ export default function CompanyFields({
           <div className="grid-2">
             <label>
               <span className="field-label">
-                Parent entity name
+                Entity name
                 {requireLegal ? (
                   <span className="req" aria-hidden="true">
                     *
@@ -157,7 +157,7 @@ export default function CompanyFields({
               <input
                 value={value.legalName}
                 onChange={(e) => set({ legalName: e.target.value })}
-                placeholder="Official parent entity name"
+                placeholder="Entity name"
                 required={!readOnly && requireLegal}
                 aria-required={!readOnly && requireLegal}
                 readOnly={readOnly}

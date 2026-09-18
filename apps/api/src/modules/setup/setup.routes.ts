@@ -12,7 +12,7 @@ import {
 } from "../../lib/google-oauth-config.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { unauthenticatedGoogleBootstrapBlocked } from "./setup-google-bootstrap.js";
-import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { getInstanceColorScheme, getInstanceName } from "../../lib/instance-branding.js";
 import { createSetupOwner } from "./setup-owner.js";
 import { installReadyForLogin } from "./setup-status.js";
 
@@ -21,6 +21,7 @@ const setupRouter = Router();
 const ownerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
+  organizationName: z.string().trim().min(2).max(100),
   firstName: z.string().trim().min(1).max(191).optional(),
   lastName: z.string().trim().min(1).max(191).optional(),
 });
@@ -37,6 +38,7 @@ setupRouter.get("/status", async (_req, res) => {
   const google = await getGoogleOAuthConfig();
   const fromEnvironment = isInstanceGoogleFromEnvironment();
   const colorScheme = await getInstanceColorScheme();
+  const organizationName = await getInstanceName();
   res.json({
     success: true,
     data: {
@@ -50,6 +52,7 @@ setupRouter.get("/status", async (_req, res) => {
       googleSource: google?.source ?? null,
       googleEditable: !fromEnvironment && !(state?.ownerEmail && google),
       ownerEmail: state?.ownerEmail ?? "",
+      organizationName,
       instanceRedirectUri: instanceGoogleRedirectUri(),
       organizationRedirectUri: organizationGoogleRedirectUri(),
       colorScheme,

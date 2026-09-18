@@ -6,7 +6,7 @@ import {
 } from "./org-setup-progress.js";
 
 describe("evaluateEntitySetup", () => {
-  it("requires parent entity name and registered office fields, not a logo", () => {
+  it("requires entity name and registered office fields, not a logo", () => {
     const result = evaluateEntitySetup({
       companyName: "Acme",
       logoUrl: null,

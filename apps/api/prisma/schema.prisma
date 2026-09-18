@@ -104,6 +104,7 @@ model GoogleOAuthSettings {
 
 model InstanceBranding {
   id          Int      @id @default(1)
+  name        String   @default("Organization admin") @db.VarChar(191)
   colorScheme Json
   updatedAt   DateTime @updatedAt
 

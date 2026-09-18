@@ -101,7 +101,7 @@ export default function OrgOnboardPage() {
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {
-      showError("Parent entity name is required.");
+      showError("Entity name is required.");
       return;
     }
     if (!form.country.trim()) {
@@ -167,8 +167,8 @@ export default function OrgOnboardPage() {
           <p className="eyebrow">Company details</p>
           <h1>Complete entity details for {workspace?.organization.name || "your entity"}.</h1>
           <p className="lede">
-            Parent entity name is required before you can open the dashboard. Logo, CIN, and other
-            details are optional and can be added later.
+            Entity name is required before you can open the dashboard. Logo, CIN, and other details
+            are optional and can be added later.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
