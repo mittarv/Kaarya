@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { lastUpdatedLabel } from "../lib/relative-updated";
 import type { EmployeeType } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -165,10 +164,6 @@ export default function OrgEmployeeTypesPage({
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const to = Math.min(currentPage * PAGE_SIZE, total);
-  const lastUpdated = (types ?? []).reduce((latest, row) => {
-    const stamp = Date.parse(row.updatedAt || row.createdAt || "");
-    return Number.isNaN(stamp) ? latest : Math.max(latest, stamp);
-  }, 0);
   const emptyUnfiltered =
     Boolean(types) && types!.length === 0 && !search.trim() && kindFilter === "all";
   const emptyFiltered = Boolean(types) && total === 0 && !emptyUnfiltered;
