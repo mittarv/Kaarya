@@ -6276,7 +6276,10 @@ body.is-instance-admin {
   min-width: 0;
 }
 
-.calendar-toolbar .searchable-select-control input {
+.calendar-toolbar .searchable-select-control input,
+.calendar-toolbar
+  .searchable-select-control
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
   border: 0;
   border-radius: 0;
   padding: 0.5rem 2.75rem 0.5rem 0;
@@ -6487,13 +6490,21 @@ body.is-instance-admin {
   pointer-events: none;
 }
 
-.searchable-select-control input {
+.searchable-select-control input,
+.searchable-select-control input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.instance-admin .searchable-select-control input,
+.instance-admin
+  .searchable-select-control
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
   display: block;
   width: 100%;
   min-width: 0;
+  min-height: 0;
   border: 0;
+  border-radius: 0;
   padding: 0.5rem 2.75rem 0.5rem 0;
   background: transparent;
+  box-shadow: none;
   font: inherit;
   font-size: 0.8125rem;
   color: var(--admin-text);
@@ -6505,8 +6516,12 @@ body.is-instance-admin {
   overflow: hidden;
 }
 
-.searchable-select-control input:focus {
+.searchable-select-control input:focus,
+.searchable-select-control input:focus-visible {
   outline: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
 .searchable-select-control input::placeholder {
