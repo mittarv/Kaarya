@@ -21,6 +21,7 @@ import { getSmtpConfig, sendSmtpTestMail } from "../notifications/mailer.js";
 import {
   buildEntityActivity,
   buildOverviewAlerts,
+  buildEntityTrends,
   buildTrend,
   employeeGrowthPercent,
   greetingNameOf,
@@ -97,6 +98,7 @@ instanceRouter.get(
       invitationsBeforeRange,
       employeeEvents,
       invitationEvents,
+      trendMemberships,
       recentMemberships,
       recentInvites,
       smtp,
@@ -141,6 +143,10 @@ instanceRouter.get(
       prisma.invite.findMany({
         where: { createdAt: { gte: rangeStart } },
         select: { createdAt: true },
+      }),
+      prisma.membership.findMany({
+        where: { employmentStatus: { in: ["active", "on_leave"] } },
+        select: { organizationId: true, createdAt: true, employmentStatus: true },
       }),
       prisma.membership.findMany({
         take: 8,
@@ -276,6 +282,12 @@ instanceRouter.get(
               isActiveEmployment(row.employmentStatus),
             ),
             invitationEvents,
+          }),
+          entityTrends: buildEntityTrends({
+            range,
+            now,
+            organizations,
+            memberships: trendMemberships,
           }),
           entities: buildEntityActivity({
             organizations,
@@ -531,7 +543,7 @@ instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {
 instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, res) => {
   const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Pick organization colors." });
+    res.status(400).json({ success: false, message: "Pick platform colors." });
     return;
   }
 
@@ -549,7 +561,7 @@ instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, 
   await saveInstanceColorScheme(colorScheme);
   res.json({
     success: true,
-    message: "Organization colors saved.",
+    message: "Platform colors saved.",
     data: {
       colorScheme,
       colors: schemeToPicked(colorScheme),

@@ -353,6 +353,7 @@ export default function CalendarSettingsPage() {
         {showFilters ? (
           <div className="calendar-toolbar">
             <input
+              className="calendar-toolbar-search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search name or country"
@@ -378,18 +379,16 @@ export default function CalendarSettingsPage() {
                 </option>
               ))}
             </select>
-            <select
-              value={countryFilter}
-              onChange={(event) => setCountryFilter(event.target.value)}
-              aria-label="Country filter"
-            >
-              <option value="">All countries</option>
-              {countries.map((row) => (
-                <option key={row.code} value={row.code}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
+            <div className="calendar-toolbar-country">
+              <SearchableSelect
+                value={countryFilter}
+                onChange={setCountryFilter}
+                options={[{ value: "", label: "All countries" }, ...countryOptions]}
+                placeholder="All countries"
+                searchPlaceholder="Search countries"
+                emptyMessage="No countries match your search."
+              />
+            </div>
           </div>
         ) : null}
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEntityActivity,
+  buildEntityTrends,
   buildOverviewAlerts,
   buildTrend,
   employeeGrowthPercent,
@@ -60,6 +61,37 @@ describe("buildTrend", () => {
     expect(trend[0]?.employees).toBe(0);
     expect(trend[1]?.employees).toBe(1);
     expect(trend[2]?.employees).toBe(1);
+  });
+});
+
+describe("buildEntityTrends", () => {
+  it("builds separate cumulative employee series per entity", () => {
+    const now = new Date("2026-09-16T15:00:00.000Z");
+    const series = buildEntityTrends({
+      range: "7d",
+      now,
+      organizations: [
+        { id: "a", name: "Keka" },
+        { id: "b", name: "Scambuster" },
+      ],
+      memberships: [
+        {
+          organizationId: "a",
+          createdAt: new Date("2026-09-10T08:00:00.000Z"),
+          employmentStatus: "active",
+        },
+        {
+          organizationId: "b",
+          createdAt: new Date("2026-09-16T10:00:00.000Z"),
+          employmentStatus: "active",
+        },
+      ],
+    });
+    expect(series).toHaveLength(2);
+    expect(series[0]?.name).toBe("Keka");
+    expect(series[0]?.points.at(-1)?.employees).toBe(1);
+    expect(series[1]?.points.at(-1)?.employees).toBe(1);
+    expect(series[1]?.points[0]?.employees).toBe(0);
   });
 });
 
@@ -133,6 +165,13 @@ describe("serializePlatformOverview", () => {
       activity: {
         range: "30d",
         trend: [{ date: "2026-09-16", label: "16 Sep", employees: 4, invitations: 1 }],
+        entityTrends: [
+          {
+            id: "org-1",
+            name: "Acme",
+            points: [{ date: "2026-09-16", label: "16 Sep", employees: 4 }],
+          },
+        ],
         entities: [{ id: "org-1", name: "Acme", employees: 4, invitations: 1 }],
       },
       recentActivity: [

@@ -13,8 +13,17 @@ import {
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { unauthenticatedGoogleBootstrapBlocked } from "./setup-google-bootstrap.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { createSetupOwner } from "./setup-owner.js";
+import { installReadyForLogin } from "./setup-status.js";
 
 const setupRouter = Router();
+
+const ownerSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  firstName: z.string().trim().min(1).max(191).optional(),
+  lastName: z.string().trim().min(1).max(191).optional(),
+});
 
 const googleBootstrapSchema = z.object({
   ownerEmail: z.string().email(),
@@ -24,13 +33,14 @@ const googleBootstrapSchema = z.object({
 
 setupRouter.get("/status", async (_req, res) => {
   const state = await prisma.setupState.findUnique({ where: { id: 1 } });
+  const completed = await installReadyForLogin();
   const google = await getGoogleOAuthConfig();
   const fromEnvironment = isInstanceGoogleFromEnvironment();
   const colorScheme = await getInstanceColorScheme();
   res.json({
     success: true,
     data: {
-      completed: Boolean(state?.completed),
+      completed,
       smtpConfigured:
         Boolean(env.SMTP_HOST) ||
         Boolean(env.smtp.user && env.smtp.pass) ||
@@ -155,7 +165,30 @@ setupRouter.post("/google", async (req, res) => {
 setupRouter.post("/complete", async (_req, res) => {
   res.status(410).json({
     success: false,
-    message: "Create the organization superadmin with Google sign-in at /superadmin.",
+    message: "Create the organization superadmin with email and password at /superadmin.",
+  });
+});
+
+setupRouter.post("/owner", async (req, res) => {
+  const parsed = ownerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid organization admin details.",
+    });
+    return;
+  }
+
+  const result = await createSetupOwner(parsed.data);
+  if (!result.ok) {
+    res.status(result.status).json({ success: false, message: result.message });
+    return;
+  }
+
+  res.status(201).json({
+    success: true,
+    message: "Organization admin created.",
+    data: result.data,
   });
 });
 

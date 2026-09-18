@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { refreshSession } from "../../lib/auth";
 import { applyColorScheme, type ColorScheme } from "../../lib/colors";
 import { submitHandler, useColorCatalog } from "../../lib/catalog";
 import Button from "../../ui/Button";
@@ -42,7 +43,7 @@ export default function BrandingSettingsPage() {
         applyColorScheme(body.data.colorScheme);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Could not load organization colors.");
+        setError(err instanceof Error ? err.message : "Could not load platform colors.");
       })
       .finally(() => setLoading(false));
   }, [setError]);
@@ -63,7 +64,8 @@ export default function BrandingSettingsPage() {
       setSavedScheme(body.data.colorScheme);
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
-      setNotice(body.message || "Organization colors saved.");
+      await refreshSession();
+      setNotice(body.message || "Platform colors saved.");
     } finally {
       setSaving(false);
     }
@@ -78,14 +80,16 @@ export default function BrandingSettingsPage() {
     <div className="branding-settings">
       <AdminPageHeader
         title="Branding"
-        description="This palette applies to the organization admin panel and every entity workspace."
+        description="Configure once here for the superadmin console and every entity workspace. Entity admins cannot change these colors."
       />
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <h2>Brand colors</h2>
-            <p className="admin-help">Changes apply for everyone on this organization.</p>
+            <p className="admin-help">
+              Changes apply platform-wide, including all entity workspaces.
+            </p>
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
             {!loading && catalog.length ? (
@@ -102,11 +106,9 @@ export default function BrandingSettingsPage() {
             <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={onReset}>
               Reset
             </Button>
-            {dirty ? (
-              <Button type="submit" className="admin-btn-primary" disabled={saving}>
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            ) : null}
+            <Button type="submit" className="admin-btn-primary" disabled={!dirty || saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
           </div>
         </form>
       </div>

@@ -1,4 +1,10 @@
-import type { EntityActivity, OverviewAlert, OverviewRange, TrendPoint } from "./overview.js";
+import type {
+  EntityActivity,
+  EntityTrendSeries,
+  OverviewAlert,
+  OverviewRange,
+  TrendPoint,
+} from "./overview.js";
 
 export type OverviewActivityItem = {
   id: string;
@@ -28,6 +34,7 @@ export type PlatformOverviewDto = {
   activity: {
     range: OverviewRange;
     trend: TrendPoint[];
+    entityTrends: EntityTrendSeries[];
     entities: EntityActivity[];
   };
   recentActivity: OverviewActivityItem[];
@@ -63,6 +70,15 @@ export const serializePlatformOverview = (data: PlatformOverviewDto): PlatformOv
       label: point.label,
       employees: point.employees,
       invitations: point.invitations,
+    })),
+    entityTrends: data.activity.entityTrends.map((series) => ({
+      id: series.id,
+      name: series.name,
+      points: series.points.map((point) => ({
+        date: point.date,
+        label: point.label,
+        employees: point.employees,
+      })),
     })),
     entities: data.activity.entities.map((entity) => ({
       id: entity.id,

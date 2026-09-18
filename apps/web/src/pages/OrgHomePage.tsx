@@ -200,9 +200,6 @@ export default function OrgHomePage() {
   if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
-    return <Navigate to={navTo("onboard")} replace />;
-  }
   const needsPersonalProfile =
     workspace.isEmployed !== false &&
     (workspace.personalProfileComplete === false || workspace.profileComplete === false);

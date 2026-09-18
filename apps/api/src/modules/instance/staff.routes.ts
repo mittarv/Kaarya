@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import type { Prisma } from "../../lib/prisma.js";
 import { INSTANCE_PANELS, parseInstancePanels } from "../../lib/instance-panels.js";
 import { hashPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
@@ -102,6 +103,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   const firstName = parsed.data.firstName?.trim() || names.firstName;
   const lastName = parsed.data.lastName?.trim() || names.lastName;
   const passwordHash = await hashPassword(parsed.data.password);
+  const instanceColorScheme = await getInstanceColorScheme();
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -121,7 +123,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
             firstName,
             lastName,
             isPlatformSuperadmin: true,
-            colorScheme: buildColorScheme(DEFAULT_ORG_COLORS),
+            colorScheme: instanceColorScheme as Prisma.InputJsonValue,
           },
         }));
       if (existing) {

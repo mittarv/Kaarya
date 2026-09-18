@@ -108,11 +108,11 @@ export default function SearchableSelect({
             }
           }}
         />
-        {selected && !open ? (
+        {selected && !open && value ? (
           <button
             type="button"
             className="searchable-select-clear"
-            aria-label="Clear country"
+            aria-label="Clear selection"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               onChange("");
