@@ -70,9 +70,6 @@ export default function DepartmentsSettingsPage() {
   }, [rows, search, statusFilter]);
 
   const filtersActive = Boolean(search.trim() || statusFilter !== "all");
-  const activeCount = rows.filter(
-    (row) => (row.status || "active").toLowerCase() === "active",
-  ).length;
 
   const openCreate = () => {
     setEditing(null);
@@ -191,18 +188,8 @@ export default function DepartmentsSettingsPage() {
 
       <div className="admin-page-body">
         <section className="admin-card departments-panel" aria-label="Department catalog">
-          <div className="departments-panel-head">
-            <div className="departments-panel-title">
-              <h2>Catalog</h2>
-              <p>
-                {loading
-                  ? "Loading…"
-                  : `${activeCount} active · ${rows.length} total${
-                      filtersActive ? ` · showing ${filtered.length}` : ""
-                    }`}
-              </p>
-            </div>
-            {!loading && rows.length > 0 ? (
+          {!loading && rows.length > 0 ? (
+            <div className="departments-panel-head">
               <div className="departments-toolbar">
                 <label className="departments-search">
                   <IconSearch width={16} height={16} aria-hidden />
@@ -238,8 +225,8 @@ export default function DepartmentsSettingsPage() {
                   </button>
                 ) : null}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
 
           {loading ? (
             <div className="departments-skeleton" aria-busy="true" aria-label="Loading departments">

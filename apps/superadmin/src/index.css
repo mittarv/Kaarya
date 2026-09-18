@@ -5978,7 +5978,7 @@ body.is-instance-admin {
   flex-wrap: wrap;
   gap: 0.85rem 1rem;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: 1rem 1.15rem;
   border-bottom: 1px solid var(--admin-border);
   background: #fafafa;
