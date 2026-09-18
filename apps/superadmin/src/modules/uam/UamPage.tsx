@@ -409,9 +409,7 @@ export default function UamPage() {
           onClose={() => setConfirmRemove(null)}
           confirmLabel={null}
         >
-          <p>
-            They will no longer be able to sign in at /superadmin.
-          </p>
+          <p>They will no longer be able to sign in at /superadmin.</p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmRemove(null)}>
               Cancel
