@@ -458,11 +458,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
       </header>
 
       <section className="card structure-card">
-        <div
-          className="structure-tabs"
-          role="tablist"
-          aria-label="Entity structure sections"
-        >
+        <div className="structure-tabs" role="tablist" aria-label="Entity structure sections">
           {STRUCTURE_TABS.map((item) => {
             const Icon = item.icon;
             return (

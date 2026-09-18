@@ -298,8 +298,7 @@ export default function OrgLevelsPage({
                   required
                 />
                 <span className="hint">
-                  Unique within this entity. Use any code you prefer (L1, JNR, MID, SNR, LEAD,
-                  …).
+                  Unique within this entity. Use any code you prefer (L1, JNR, MID, SNR, LEAD, …).
                 </span>
               </label>
               <label>

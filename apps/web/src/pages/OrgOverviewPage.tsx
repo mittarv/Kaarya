@@ -323,9 +323,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             loading={loading}
             href={canViewAudit ? orgPath(slug, "audit") : undefined}
             support={
-              activityCard.todayCount === 0
-                ? "No activity yet today"
-                : "From this entity's log"
+              activityCard.todayCount === 0 ? "No activity yet today" : "From this entity's log"
             }
           />
         ) : null}

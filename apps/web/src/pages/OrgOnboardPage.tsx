@@ -165,9 +165,7 @@ export default function OrgOnboardPage() {
       <main className="app-main">
         <header className="app-hero">
           <p className="eyebrow">Company details</p>
-          <h1>
-            Complete entity details for {workspace?.organization.name || "your entity"}.
-          </h1>
+          <h1>Complete entity details for {workspace?.organization.name || "your entity"}.</h1>
           <p className="lede">
             Parent entity name is required before you can open the dashboard. Logo, CIN, and other
             details are optional and can be added later.
