@@ -224,16 +224,6 @@ export default function OrganizationsPage() {
                             Admin invitation pending · {invite.email}
                           </p>
                         ))}
-                        {org.holidayCalendars?.length ? (
-                          <p className="org-table-meta">
-                            Calendars:{" "}
-                            {org.holidayCalendars
-                              .map((calendar) =>
-                                calendar.isDefault ? `${calendar.name} (default)` : calendar.name,
-                              )
-                              .join(" · ")}
-                          </p>
-                        ) : null}
                         {/* Modules in catalog — commented, do not delete
                         {moduleNames.length ? (
                           <p className="org-table-modules">{moduleNames.join(" · ")}</p>
