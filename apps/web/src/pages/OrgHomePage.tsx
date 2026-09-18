@@ -198,15 +198,17 @@ export default function OrgHomePage() {
   if (workspace.role === "org_admin" && !workspace.organization.onboardingComplete) {
     return <Navigate to={navTo("onboard")} replace />;
   }
-  if (workspace.role !== "org_admin" && workspace.profileComplete === false) {
-    if (section !== "complete-profile") {
+  const needsPersonalProfile =
+    workspace.isEmployed !== false &&
+    (workspace.personalProfileComplete === false || workspace.profileComplete === false);
+  // Org admins keep operating the entity; they still complete personal details in Profile.
+  // Everyone else is gated the same way as a newly joined employee.
+  if (needsPersonalProfile && workspace.role !== "org_admin") {
+    if (section !== "complete-profile" && section !== "profile") {
       return <Navigate to={navTo("complete-profile")} replace />;
     }
   }
-  if (
-    section === "complete-profile" &&
-    (workspace.role === "org_admin" || workspace.profileComplete !== false)
-  ) {
+  if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
     return <Navigate to={navTo("")} replace />;
   }
 
@@ -589,6 +591,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState<{
+    mode: "invited" | "employed";
     id: string;
     email: string;
     firstName: string;
@@ -808,57 +811,65 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     try {
       const department = options?.departments.find((row) => row.id === departmentId);
       const jobRole = options?.designations.find((row) => row.id === designationId);
-      const body = await api<{ success: true; message: string; data: { id: string } }>(
-        "/api/org/employees/invite",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            email,
-            firstName,
-            lastName,
-            employeeNumber,
-            departmentId,
-            designationId,
-            employmentType: employmentType || "User",
-            salaryGradeId: salaryGradeId || null,
-          }),
-        },
-      );
-      const nextInvite = {
-        id: body.data.id,
+      const body = await api<{
+        success: true;
+        message: string;
+        data: { mode?: "invited" | "employed"; id?: string; membershipId?: string };
+      }>("/api/org/employees/invite", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          firstName,
+          lastName,
+          employeeNumber,
+          departmentId,
+          designationId,
+          employmentType: employmentType || "User",
+          salaryGradeId: salaryGradeId || null,
+        }),
+      });
+      const mode = body.data.mode === "employed" ? "employed" : "invited";
+      const successRow = {
+        mode,
+        id: body.data.id || body.data.membershipId || email.trim(),
         email: email.trim(),
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        roleSlug: "member",
-        roleName: jobRole?.name || "User",
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        roleName: jobRole?.name || "User",
       };
-      setPeople((current) => {
-        if (!current) {
-          return { members: [], pendingInvites: [nextInvite] };
-        }
-        return {
-          ...current,
-          pendingInvites: [
-            nextInvite,
-            ...current.pendingInvites.filter((row) => row.id !== nextInvite.id),
-          ],
+      if (mode === "invited" && body.data.id) {
+        const nextInvite = {
+          id: body.data.id,
+          email: successRow.email,
+          firstName: successRow.firstName,
+          lastName: successRow.lastName,
+          roleSlug: "member",
+          roleName: successRow.roleName,
+          employeeNumber: successRow.employeeNumber,
+          department: successRow.department,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         };
-      });
-      setInviteSuccess({
-        id: nextInvite.id,
-        email: nextInvite.email,
-        firstName: nextInvite.firstName || "",
-        lastName: nextInvite.lastName || "",
-        employeeNumber: nextInvite.employeeNumber || "",
-        department: nextInvite.department,
-        roleName: nextInvite.roleName,
-      });
-      setHighlightInviteId(nextInvite.id);
-      setRoster("onboarding");
+        setPeople((current) => {
+          if (!current) {
+            return { members: [], pendingInvites: [nextInvite] };
+          }
+          return {
+            ...current,
+            pendingInvites: [
+              nextInvite,
+              ...current.pendingInvites.filter((row) => row.id !== nextInvite.id),
+            ],
+          };
+        });
+        setHighlightInviteId(nextInvite.id);
+        setRoster("onboarding");
+      } else {
+        setRoster("onboarded");
+      }
       setPage(1);
+      setInviteSuccess(successRow);
       showSuccess(body.message);
       setEmail("");
       setFirstName("");
@@ -1333,21 +1344,40 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   aria-hidden
                   className="people-invite-success-icon"
                 />
-                <h2 id="people-invite-success-title">Invite sent</h2>
+                <h2 id="people-invite-success-title">
+                  {inviteSuccess.mode === "employed" ? "Employee onboarded" : "Invite sent"}
+                </h2>
                 <p className="people-invite-success-name">
                   {[inviteSuccess.firstName, inviteSuccess.lastName].filter(Boolean).join(" ")}
                 </p>
                 <p className="hint">
-                  An email was sent to <strong>{inviteSuccess.email}</strong>. They&apos;ll complete
-                  personal details after joining. Access comes from{" "}
-                  <strong>{inviteSuccess.roleName}</strong>
-                  {inviteSuccess.department ? (
+                  {inviteSuccess.mode === "employed" ? (
                     <>
-                      {" "}
-                      in <strong>{inviteSuccess.department}</strong>
+                      They are now on the employee roster as{" "}
+                      <strong>{inviteSuccess.roleName}</strong>
+                      {inviteSuccess.department ? (
+                        <>
+                          {" "}
+                          in <strong>{inviteSuccess.department}</strong>
+                        </>
+                      ) : null}
+                      . Next they complete personal details in Profile — the same fields as any new
+                      employee.
                     </>
-                  ) : null}
-                  .
+                  ) : (
+                    <>
+                      An email was sent to <strong>{inviteSuccess.email}</strong>. They&apos;ll
+                      complete personal details after joining. Access comes from{" "}
+                      <strong>{inviteSuccess.roleName}</strong>
+                      {inviteSuccess.department ? (
+                        <>
+                          {" "}
+                          in <strong>{inviteSuccess.department}</strong>
+                        </>
+                      ) : null}
+                      .
+                    </>
+                  )}
                 </p>
                 <div className="row-actions people-invite-success-actions">
                   <Button type="button" onClick={closeInviteModal}>
