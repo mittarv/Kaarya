@@ -28,6 +28,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = permissions.includes("leave.create");
   const canApprove = permissions.includes("leave.approve");
+  const isSelfServiceOnly = canCreate && !canApprove;
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [pending, setPending] = useState<LeaveRequest[]>([]);
@@ -133,9 +134,11 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Leave requests</h1>
+        <h1>{canApprove ? "Leave Approvals" : "My Leave"}</h1>
         <p className="lede">
-          Submit time off, check balances, and act on pending approvals in your scope.
+          {canApprove
+            ? "Review and take action on pending approvals."
+            : "Submit time off requests and check your balances."}
         </p>
       </header>
 
@@ -144,7 +147,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
           <div className="section-head-copy">
             <h2>Balances</h2>
           </div>
-          {canCreate ? (
+          {isSelfServiceOnly && canCreate ? (
             <div className="section-head-actions">
               <Button
                 type="button"
@@ -251,58 +254,60 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
         </section>
       ) : null}
 
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>My requests</h2>
+      {isSelfServiceOnly ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>My requests</h2>
+            </div>
           </div>
-        </div>
-        {requests.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Dates</th>
-                  <th>Days</th>
-                  <th>Status</th>
-                  <th>Decision</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
-                    <td>
-                      {row.startDate}
-                      {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
-                    </td>
-                    <td>{row.dayCount}</td>
-                    <td>
-                      <span className="status-pill">{row.status}</span>
-                    </td>
-                    <td className="muted">{row.decisionNote ?? "—"}</td>
-                    <td>
-                      {row.status === "pending" || row.status === "approved" ? (
-                        <button
-                          type="button"
-                          className="text-btn is-danger-text"
-                          onClick={() => void cancel(row.id)}
-                        >
-                          Cancel
-                        </button>
-                      ) : null}
-                    </td>
+          {requests.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th>Status</th>
+                    <th>Decision</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted">You have not submitted any leave requests yet.</p>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {requests.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                      <td>
+                        {row.startDate}
+                        {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
+                      </td>
+                      <td>{row.dayCount}</td>
+                      <td>
+                        <span className="status-pill">{row.status}</span>
+                      </td>
+                      <td className="muted">{row.decisionNote ?? "—"}</td>
+                      <td>
+                        {row.status === "pending" || row.status === "approved" ? (
+                          <button
+                            type="button"
+                            className="text-btn is-danger-text"
+                            onClick={() => void cancel(row.id)}
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">You have not submitted any leave requests yet.</p>
+          )}
+        </section>
+      ) : null}
 
       <FormModal
         open={modalOpen}

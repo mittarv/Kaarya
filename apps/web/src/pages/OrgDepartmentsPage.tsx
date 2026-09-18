@@ -440,7 +440,6 @@ export default function OrgDepartmentsPage({
       {departments ? (
         <p className="structure-meta">
           {total} department{total === 1 ? "" : "s"}
-          {lastUpdatedLabel(lastUpdated)}
         </p>
       ) : null}
       {departments === null ? (
@@ -479,7 +478,6 @@ export default function OrgDepartmentsPage({
                   <th>Department head</th>
                   <th>Status</th>
                   <th>Created</th>
-                  <th>Last updated</th>
                   {canManage ? <th className="is-actions">Actions</th> : null}
                 </tr>
               </thead>
@@ -499,7 +497,6 @@ export default function OrgDepartmentsPage({
                       </span>
                     </td>
                     <td className="is-muted-cell">{formatStamp(row.createdAt)}</td>
-                    <td className="is-muted-cell">{formatStamp(row.updatedAt)}</td>
                     {canManage ? (
                       <td className="is-actions">
                         <div className="structure-row-actions">

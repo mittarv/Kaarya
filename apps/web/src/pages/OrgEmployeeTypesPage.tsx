@@ -207,7 +207,6 @@ export default function OrgEmployeeTypesPage({
       {types ? (
         <p className="structure-meta">
           {total} employee type{total === 1 ? "" : "s"}
-          {lastUpdatedLabel(lastUpdated)}
         </p>
       ) : null}
 

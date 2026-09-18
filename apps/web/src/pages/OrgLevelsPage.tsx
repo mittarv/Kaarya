@@ -287,7 +287,7 @@ export default function OrgLevelsPage({
                   placeholder="Name of the employee level"
                   required
                 />
-                <span className="hint">Display name for this level in the entity.</span>
+                {/* <span className="hint">Display name for this level in the entity.</span> */}
               </label>
               <label>
                 <FieldLabel required>Code</FieldLabel>
@@ -297,9 +297,9 @@ export default function OrgLevelsPage({
                   placeholder="Code or grade assigned to this level"
                   required
                 />
-                <span className="hint">
+                {/* <span className="hint">
                   Unique within this entity. Use any code you prefer (L1, JNR, MID, SNR, LEAD, …).
-                </span>
+                </span> */}
               </label>
               <label>
                 <FieldLabel required>Rank</FieldLabel>
@@ -312,10 +312,10 @@ export default function OrgLevelsPage({
                   placeholder="Position of this level in the hierarchy"
                   required
                 />
-                <span className="hint">
+                {/* <span className="hint">
                   Controls order in the hierarchy (lower numbers appear first). Must be unique among
                   active levels.
-                </span>
+                </span> */}
               </label>
               <label>
                 <FieldLabel>Description</FieldLabel>
@@ -325,9 +325,9 @@ export default function OrgLevelsPage({
                   placeholder="What this level represents, e.g. early-career individual contributors"
                   rows={3}
                 />
-                <span className="hint">
+                {/* <span className="hint">
                   Optional explanation of the level’s scope or expectations.
-                </span>
+                </span> */}
               </label>
             </fieldset>
             <div className="form-save-actions">
