@@ -6,7 +6,7 @@ import { signAuthToken } from "../../lib/jwt.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { exchangeGoogleCode, googleAuthorizeUrl, type GoogleProfile } from "./google.js";
 import { resolveFirstRunGoogleClaim } from "./instance-google-claim.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 
 const staffInclude = {
   memberships: {
@@ -43,7 +43,7 @@ const issueSession = async (userId: string) => {
     isPlatformSuperadmin: user.isPlatformSuperadmin,
     tokenVersion: user.tokenVersion,
   });
-  return { token, user: serializeUser(user) };
+  return { token, user: await serializeSessionUser(user) };
 };
 
 const ensureOwnerStaff = async (tx: Prisma.TransactionClient, userId: string) => {

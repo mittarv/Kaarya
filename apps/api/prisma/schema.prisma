@@ -102,6 +102,14 @@ model GoogleOAuthSettings {
   @@map("hrms_ce_google_oauth_settings")
 }
 
+model InstanceBranding {
+  id          Int      @id @default(1)
+  colorScheme Json
+  updatedAt   DateTime @updatedAt
+
+  @@map("hrms_ce_instance_branding")
+}
+
 model User {
   id                   String   @id @default(uuid())
   email                String   @unique @db.VarChar(254)
@@ -171,7 +179,6 @@ model Organization {
   slug                  String    @unique
   subdomain             String    @unique
   status                OrgStatus @default(ACTIVE)
-  colorScheme           Json
   googleLoginEnabled    Boolean   @default(false)
   googleClientId        String?
   googleClientSecret    String?   @db.Text

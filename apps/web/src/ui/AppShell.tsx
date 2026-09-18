@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
-import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { logout } from "../lib/auth";
-import { resetInstanceTheme } from "../lib/colors";
 import Button from "./Button";
 import SiteHeader from "./SiteHeader";
 
@@ -18,10 +16,6 @@ type Props = {
 
 export default function AppShell({ badge, userName, kicker, title, lede, stats, children }: Props) {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    resetInstanceTheme();
-  }, []);
 
   return (
     <div className="app-shell">

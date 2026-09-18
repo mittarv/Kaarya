@@ -30,6 +30,8 @@ import {
   type OverviewRange,
 } from "./overview.js";
 import { serializePlatformOverview, type OverviewActivityItem } from "./serialize-overview.js";
+import { buildColorScheme, schemeToPicked } from "../../lib/colors.js";
+import { getInstanceColorScheme, saveInstanceColorScheme } from "../../lib/instance-branding.js";
 
 const instanceRouter = Router();
 
@@ -512,5 +514,47 @@ instanceRouter.put(
     });
   },
 );
+
+const brandingGuards = [requireAuth, requireSuperadmin, requireInstancePanel("branding")] as const;
+
+instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {
+  const colorScheme = await getInstanceColorScheme();
+  res.json({
+    success: true,
+    data: {
+      colorScheme,
+      colors: schemeToPicked(colorScheme),
+    },
+  });
+});
+
+instanceRouter.patch("/branding", ...brandingGuards, async (req: AuthedRequest, res) => {
+  const parsed = z.object({ colors: z.record(z.string(), z.string()) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Pick organization colors." });
+    return;
+  }
+
+  let colorScheme;
+  try {
+    colorScheme = buildColorScheme(parsed.data.colors);
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Invalid color scheme.",
+    });
+    return;
+  }
+
+  await saveInstanceColorScheme(colorScheme);
+  res.json({
+    success: true,
+    message: "Organization colors saved.",
+    data: {
+      colorScheme,
+      colors: schemeToPicked(colorScheme),
+    },
+  });
+});
 
 export default instanceRouter;

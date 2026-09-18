@@ -14,6 +14,7 @@ const SEARCH_PAGES = [
     terms: ["google", "oauth", "authentication", "auth"],
     to: "/platform/authentication",
   },
+  { terms: ["branding", "brand", "colors", "palette", "theme"], to: "/platform/branding" },
   { terms: ["calendar", "holiday", "holidays"], to: "/platform/calendars" },
   {
     terms: ["entities", "entity", "organizations", "organisation"],

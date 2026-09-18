@@ -19,7 +19,7 @@ const LAYERS = {
   },
   entity: {
     title: "Entity",
-    body: "A company account with its own branding, entity admins, and invited users. Companies sit inside it.",
+    body: "A tenant workspace with its own admins, people, and companies. Appearance is shared across the organization.",
   },
   company: {
     title: "Company",
