@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import type { ExitCase, OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import SettingsFold from "./SettingsFold";
@@ -113,6 +115,10 @@ export default function OrgEmployeeOffboard({
   }
 
   const blockers = check?.blockers.filter((row) => row.id !== "already_offboarded") ?? [];
+  const slug = orgSlugFromUser(readUser()) || "";
+  const exitHref = activeExitCase
+    ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
+    : `${orgPath(slug, "people")}?tab=exit&action=offboard`;
 
   return (
     <SettingsFold
@@ -142,18 +148,14 @@ export default function OrgEmployeeOffboard({
                 : "Company Offboarding"}
               )
             </p>
-            <Link
-              to="../../exit"
-              className="btn btn-ghost"
-              style={{ marginTop: "0.25rem", display: "inline-flex", fontSize: "0.8rem" }}
-            >
-              View in Exit and Resignation &rarr;
+            <Link to={exitHref} className="btn btn-ghost">
+              View in Employee Management &rarr;
             </Link>
           </div>
         ) : (
           <>
             <Link
-              to="../../exit"
+              to={exitHref}
               className="btn btn-ghost is-danger-text"
               style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}
             >
@@ -161,7 +163,7 @@ export default function OrgEmployeeOffboard({
               Initiate Offboarding
             </Link>
             {loading ? (
-              <p className="hint">Checking requirements…</p>
+              <p className="hint">Checking requirementsΓÇª</p>
             ) : blockers.length ? (
               <div className="offboard-blockers">
                 <p className="offboard-blockers-title">
