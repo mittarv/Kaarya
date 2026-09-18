@@ -23,7 +23,11 @@ import {
   parseDirectoryRoster,
   rosterMembershipFilter,
 } from "../../lib/people-directory-query.js";
-import { resolveIsEmployed } from "../../lib/membership-employment.js";
+import {
+  isOperatorOnlyAdmin,
+  markMembershipEmployed,
+  resolveIsEmployed,
+} from "../../lib/membership-employment.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
   applyFieldMasking,
@@ -596,12 +600,6 @@ employeesRouter.post(
       return;
     }
 
-    const smtpError = await missingSmtpMessage();
-    if (smtpError) {
-      res.status(503).json({ success: false, message: smtpError });
-      return;
-    }
-
     const allowed = assignableRoleSlugs(req.permissions || []);
     void allowed;
     const roleSlug = DEFAULT_ACCESS_ROLE_SLUG;
@@ -643,8 +641,9 @@ employeesRouter.post(
 
     const existingMember = await prisma.membership.findFirst({
       where: { organizationId: req.organizationId, user: { email } },
+      include: { user: true },
     });
-    if (existingMember) {
+    if (existingMember && !isOperatorOnlyAdmin(existingMember)) {
       res
         .status(409)
         .json({ success: false, message: "That person is already in this organization." });
@@ -664,10 +663,95 @@ employeesRouter.post(
     }
 
     const numberClash = await prisma.membership.findFirst({
-      where: { organizationId: req.organizationId, employeeNumber },
+      where: {
+        organizationId: req.organizationId,
+        employeeNumber,
+        ...(existingMember ? { id: { not: existingMember.id } } : {}),
+      },
     });
     if (numberClash) {
       res.status(409).json({ success: false, message: "That employee ID is already in use." });
+      return;
+    }
+
+    if (existingMember) {
+      const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
+        departmentId,
+        designationId,
+        salaryGradeId: parsed.data.salaryGradeId,
+      });
+      if (!structure.ok) {
+        res.status(400).json({ success: false, message: structure.message });
+        return;
+      }
+      if (!structure.designationId) {
+        res.status(400).json({
+          success: false,
+          message: "Select a valid job title in that department.",
+        });
+        return;
+      }
+
+      const employmentType = parsed.data.employmentType?.trim() || "User";
+      try {
+        const updated = await prisma.$transaction(async (tx) => {
+          await tx.user.update({
+            where: { id: existingMember.userId },
+            data: {
+              firstName: parsed.data.firstName.trim(),
+              lastName: parsed.data.lastName.trim(),
+            },
+          });
+          return markMembershipEmployed(tx, existingMember, {
+            departmentId,
+            designationId: structure.designationId,
+            salaryGradeId: structure.salaryGradeId ?? null,
+            employmentType,
+            employeeNumber,
+          });
+        });
+        await writeAuditLog(prisma, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user),
+          action: "UPDATE",
+          entityType: "membership",
+          entityId: existingMember.id,
+          module: "people_structure",
+          feature: "people_directory",
+          description: `Onboarded organization admin ${email} onto the employee roster.`,
+          changedFields: ["isEmployed", "employeeNumber", "designationId", "departmentId"],
+          previousValues: {
+            isEmployed: false,
+            employeeNumber: existingMember.employeeNumber,
+            designationId: existingMember.designationId,
+            departmentId: existingMember.departmentId,
+          },
+          updatedValues: {
+            isEmployed: true,
+            employeeNumber: updated.employeeNumber,
+            designationId: updated.designationId,
+            departmentId: updated.departmentId,
+          },
+        });
+        res.status(200).json({
+          success: true,
+          message: `${parsed.data.firstName.trim()} is now on the employee roster. They should complete personal details in Profile — same fields as any new employee.`,
+          data: {
+            mode: "employed" as const,
+            membershipId: updated.id,
+            userId: existingMember.userId,
+            employeeNumber: updated.employeeNumber,
+            profileComplete: updated.profileComplete,
+          },
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Could not onboard this administrator as an employee.";
+        res.status(400).json({ success: false, message });
+      }
       return;
     }
 
@@ -703,6 +787,11 @@ employeesRouter.post(
     };
 
     const token = createInviteToken();
+    const smtpError = await missingSmtpMessage();
+    if (smtpError) {
+      res.status(503).json({ success: false, message: smtpError });
+      return;
+    }
     const created = await prisma.invite.create({
       data: {
         organizationId: organization.id,
@@ -727,8 +816,9 @@ employeesRouter.post(
     res.status(201).json({
       success: true,
       message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job title.`,
-      data: { inviteUrl, id: created.id },
+      data: { mode: "invited" as const, inviteUrl, id: created.id },
     });
+    return;
   },
 );
 

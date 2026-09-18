@@ -262,7 +262,7 @@ export const provisionMembership = async (
   });
   const userRow = await db.user.findUnique({ where: { id: input.userId } });
   const profileComplete =
-    input.roleSlug === "org_admin" ||
+    (input.roleSlug === "org_admin" && !isEmployed) ||
     isEmployeeProfileComplete({
       phone: userRow?.phone,
       dateOfBirth: profileRow?.dateOfBirth,

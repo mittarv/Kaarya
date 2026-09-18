@@ -1,4 +1,5 @@
 import { badRequest } from "./errors.js";
+import { isEmployeeProfileComplete } from "./profile-completion.js";
 import { Prisma, prisma } from "./prisma.js";
 import { nextEmployeeNumber } from "../modules/employees/provision.js";
 
@@ -64,6 +65,44 @@ export const filterEmployeeFacingNavigation = <
 };
 
 /**
+ * Operator-only admins skip personal-profile completeness.
+ * Once employed, they must fill the same personal fields as any employee.
+ */
+export const resolveMembershipProfileComplete = async (
+  db: Db,
+  membership: { id: string; userId: string; roleSlug: string; isEmployed: boolean },
+) => {
+  if (membership.roleSlug === "org_admin" && !membership.isEmployed) {
+    return true;
+  }
+  const [profileRow, userRow] = await Promise.all([
+    db.employeeProfile.findUnique({ where: { membershipId: membership.id } }),
+    db.user.findUnique({ where: { id: membership.userId }, select: { phone: true } }),
+  ]);
+  return isEmployeeProfileComplete({
+    phone: userRow?.phone,
+    dateOfBirth: profileRow?.dateOfBirth,
+    gender: profileRow?.gender,
+    addressLine1: profileRow?.addressLine1,
+    city: profileRow?.city,
+    country: profileRow?.country,
+    emergencyContactName: profileRow?.emergencyContactName,
+    emergencyContactPhone: profileRow?.emergencyContactPhone,
+  });
+};
+
+export const syncMembershipProfileComplete = async (
+  db: Db,
+  membership: { id: string; userId: string; roleSlug: string; isEmployed: boolean },
+) => {
+  const profileComplete = await resolveMembershipProfileComplete(db, membership);
+  return db.membership.update({
+    where: { id: membership.id },
+    data: { profileComplete },
+  });
+};
+
+/**
  * Flip an operator-only membership onto the employee roster.
  * Allocates an employee number and join date when missing.
  */
@@ -71,7 +110,9 @@ export const markMembershipEmployed = async (
   db: Db,
   membership: {
     id: string;
+    userId: string;
     organizationId: string;
+    roleSlug: string;
     isEmployed: boolean;
     employeeNumber: string | null;
     joinedOn: Date | null;
@@ -112,7 +153,7 @@ export const markMembershipEmployed = async (
   const joinedOn =
     input?.joinedOn !== undefined ? input.joinedOn : membership.joinedOn || new Date();
 
-  return db.membership.update({
+  const updated = await db.membership.update({
     where: { id: membership.id },
     data: {
       isEmployed: true,
@@ -124,5 +165,12 @@ export const markMembershipEmployed = async (
       ...(input?.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
       ...(input?.workLocation !== undefined ? { workLocation: input.workLocation } : {}),
     },
+  });
+
+  return syncMembershipProfileComplete(db, {
+    id: updated.id,
+    userId: membership.userId,
+    roleSlug: membership.roleSlug,
+    isEmployed: true,
   });
 };
