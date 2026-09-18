@@ -27,10 +27,12 @@ export default function ConfirmDialog({
 }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmingRef = useRef(false);
+  const wasBusyRef = useRef(false);
 
   useEffect(() => {
     if (!open) {
       confirmingRef.current = false;
+      wasBusyRef.current = false;
       return;
     }
     const dialog = dialogRef.current;
@@ -48,20 +50,40 @@ export default function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, busy, onClose]);
 
+  // Call sites use `onConfirm={() => void work()}`, so we cannot await the real
+  // request. Keep the guard until close, or until busy has been handed off and
+  // cleared again (failed request / retry).
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    if (busy) {
+      wasBusyRef.current = true;
+      return;
+    }
+    if (wasBusyRef.current) {
+      confirmingRef.current = false;
+      wasBusyRef.current = false;
+    }
+  }, [open, busy]);
+
   if (!open) {
     return null;
   }
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     if (busy || confirmingRef.current) {
       return;
     }
     confirmingRef.current = true;
-    try {
-      await onConfirm();
-    } finally {
-      confirmingRef.current = false;
+    void onConfirm();
+  };
+
+  const handleClose = () => {
+    if (busy || confirmingRef.current) {
+      return;
     }
+    onClose();
   };
 
   return (
@@ -84,20 +106,20 @@ export default function ConfirmDialog({
             className="guide-modal-close"
             aria-label="Close"
             disabled={busy}
-            onClick={onClose}
+            onClick={handleClose}
           >
             <X size={16} />
           </button>
         </div>
         <div className="form-save-actions">
-          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={handleClose}>
             {cancelLabel}
           </Button>
           <Button
             type="button"
             className={danger ? "btn-danger" : undefined}
             disabled={busy}
-            onClick={() => void handleConfirm()}
+            onClick={handleConfirm}
           >
             {busy ? "Working…" : confirmLabel}
           </Button>

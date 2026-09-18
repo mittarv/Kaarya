@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import AdminModal from "./AdminModal";
 import Button from "./Button";
 
@@ -26,46 +26,58 @@ export default function ConfirmModal({
   children,
 }: Props) {
   const confirmingRef = useRef(false);
+  const wasBusyRef = useRef(false);
 
-  const handleConfirm = async () => {
+  useEffect(() => {
+    return () => {
+      confirmingRef.current = false;
+      wasBusyRef.current = false;
+    };
+  }, []);
+
+  // Call sites use `onConfirm={() => void work()}`, so we cannot await the real
+  // request. Keep the guard until unmount, or until busy has been handed off and
+  // cleared again (failed request / retry).
+  useEffect(() => {
+    if (busy) {
+      wasBusyRef.current = true;
+      return;
+    }
+    if (wasBusyRef.current) {
+      confirmingRef.current = false;
+      wasBusyRef.current = false;
+    }
+  }, [busy]);
+
+  const handleConfirm = () => {
     if (busy || confirmingRef.current) {
       return;
     }
     confirmingRef.current = true;
-    try {
-      await onConfirm();
-    } finally {
-      confirmingRef.current = false;
+    void onConfirm();
+  };
+
+  const handleClose = () => {
+    if (busy || confirmingRef.current) {
+      return;
     }
+    onClose();
   };
 
   return (
     <AdminModal
       title={title}
-      onClose={() => {
-        if (!busy && !confirmingRef.current) {
-          onClose();
-        }
-      }}
+      onClose={handleClose}
       footer={
         <>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              if (!confirmingRef.current) {
-                onClose();
-              }
-            }}
-          >
+          <Button type="button" variant="ghost" disabled={busy} onClick={handleClose}>
             {cancelLabel}
           </Button>
           <Button
             type="button"
             className={danger ? "admin-btn-danger" : "admin-btn-primary"}
             disabled={busy}
-            onClick={() => void handleConfirm()}
+            onClick={handleConfirm}
           >
             {busy ? "Working…" : confirmLabel}
           </Button>
