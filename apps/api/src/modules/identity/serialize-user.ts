@@ -3,9 +3,11 @@ import {
   panelsForStaff,
   type InstancePanelId,
 } from "../../lib/instance-panels.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 
 type OrganizationRecord = {
   googleClientSecret?: string | null;
+  colorScheme?: unknown;
 } & Record<string, unknown>;
 
 type InstanceStaffRecord = {
@@ -13,22 +15,25 @@ type InstanceStaffRecord = {
   panels: Array<{ panel: string }>;
 };
 
-export const serializeUser = (user: {
-  id: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  phone: string | null;
-  avatarUrl?: string | null;
-  emailVerified?: boolean;
-  isPlatformSuperadmin: boolean;
-  colorScheme: unknown;
-  memberships: Array<{
-    roleSlug: string;
-    organization: OrganizationRecord;
-  }>;
-  instanceStaff?: InstanceStaffRecord | null;
-}) => {
+export const serializeUser = (
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    phone: string | null;
+    avatarUrl?: string | null;
+    emailVerified?: boolean;
+    isPlatformSuperadmin: boolean;
+    colorScheme: unknown;
+    memberships: Array<{
+      roleSlug: string;
+      organization: OrganizationRecord;
+    }>;
+    instanceStaff?: InstanceStaffRecord | null;
+  },
+  instanceColorScheme?: unknown,
+) => {
   const staff = user.instanceStaff;
   const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
   const instancePanels: InstancePanelId[] = staff
@@ -36,6 +41,7 @@ export const serializeUser = (user: {
     : user.isPlatformSuperadmin
       ? [...ALL_INSTANCE_PANELS]
       : [];
+  const colorScheme = instanceColorScheme ?? user.colorScheme;
 
   return {
     id: user.id,
@@ -48,10 +54,17 @@ export const serializeUser = (user: {
     isPlatformSuperadmin: user.isPlatformSuperadmin,
     isInstanceOwner,
     instancePanels,
-    colorScheme: user.colorScheme,
+    colorScheme,
     memberships: user.memberships.map((membership) => {
       const { googleClientSecret: _secret, ...safe } = membership.organization;
-      return { roleSlug: membership.roleSlug, organization: safe };
+      return {
+        roleSlug: membership.roleSlug,
+        organization: { ...safe, colorScheme },
+      };
     }),
   };
 };
+
+export const serializeSessionUser = async (
+  user: Parameters<typeof serializeUser>[0],
+): Promise<ReturnType<typeof serializeUser>> => serializeUser(user, await getInstanceColorScheme());

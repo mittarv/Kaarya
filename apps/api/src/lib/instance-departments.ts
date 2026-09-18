@@ -59,6 +59,23 @@ export const syncReplicasForInstanceDepartment = async (
   });
 };
 
+export const formatInstanceDepartmentInUseMessage = (deps: {
+  employees: number;
+  jobRoles: number;
+  entities: number;
+}) => {
+  const parts: string[] = [];
+  if (deps.employees > 0) {
+    parts.push(`${deps.employees} employee${deps.employees === 1 ? "" : "s"}`);
+  }
+  if (deps.jobRoles > 0) {
+    parts.push(`${deps.jobRoles} job title${deps.jobRoles === 1 ? "" : "s"}`);
+  }
+  const entityNote =
+    deps.entities > 0 ? ` across ${deps.entities} entit${deps.entities === 1 ? "y" : "ies"}` : "";
+  return `Cannot delete: this department is linked to ${parts.join(" and ")}${entityNote}. Reassign those records first.`;
+};
+
 export const deleteInstanceDepartmentIfAllowed = async (
   tx: Prisma.TransactionClient,
   instanceDepartmentId: string,
@@ -67,16 +84,34 @@ export const deleteInstanceDepartmentIfAllowed = async (
     where: { instanceDepartmentId },
     select: { id: true, organizationId: true },
   });
-  for (const replica of replicas) {
-    const dependencies = await countDepartmentDependencies(tx, replica.organizationId, replica.id);
+  const dependencyRows = await Promise.all(
+    replicas.map((replica) => countDepartmentDependencies(tx, replica.organizationId, replica.id)),
+  );
+  let employees = 0;
+  let jobRoles = 0;
+  let entitiesInUse = 0;
+  for (const dependencies of dependencyRows) {
     if (dependencies.total > 0) {
-      return {
-        ok: false as const,
-        message:
-          "This department is linked to people or job titles in one or more entities. Reassign those records before deleting.",
-        dependencies,
-      };
+      entitiesInUse += 1;
+      employees += dependencies.employees;
+      jobRoles += dependencies.jobRoles;
     }
+  }
+  if (employees + jobRoles > 0) {
+    return {
+      ok: false as const,
+      message: formatInstanceDepartmentInUseMessage({
+        employees,
+        jobRoles,
+        entities: entitiesInUse,
+      }),
+      dependencies: {
+        employees,
+        jobRoles,
+        total: employees + jobRoles,
+        entities: entitiesInUse,
+      },
+    };
   }
   await tx.department.deleteMany({ where: { instanceDepartmentId } });
   await tx.instanceDepartment.delete({ where: { id: instanceDepartmentId } });

@@ -6,7 +6,6 @@ import {
   adminLine,
   initials,
   orgStatusLabel,
-  schemeColor,
   uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
@@ -168,10 +167,7 @@ export default function OrganizationsPage() {
                 return (
                   <li key={org.id} className="org-table-row">
                     <div className="org-table-main">
-                      <div
-                        className="org-table-mark"
-                        style={{ background: schemeColor(org, "primary", "#033348") }}
-                      >
+                      <div className="org-table-mark" style={{ background: "var(--primary)" }}>
                         {initials(org.name)}
                       </div>
                       <div className="org-table-copy">
@@ -224,16 +220,6 @@ export default function OrganizationsPage() {
                             Admin invitation pending · {invite.email}
                           </p>
                         ))}
-                        {org.holidayCalendars?.length ? (
-                          <p className="org-table-meta">
-                            Calendars:{" "}
-                            {org.holidayCalendars
-                              .map((calendar) =>
-                                calendar.isDefault ? `${calendar.name} (default)` : calendar.name,
-                              )
-                              .join(" · ")}
-                          </p>
-                        ) : null}
                         {/* Modules in catalog — commented, do not delete
                         {moduleNames.length ? (
                           <p className="org-table-modules">{moduleNames.join(" · ")}</p>

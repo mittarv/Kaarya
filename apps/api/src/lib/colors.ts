@@ -171,6 +171,25 @@ export const COLOR_PRESETS: { id: string; name: string; values: Record<string, s
 
 export const DEFAULT_ORG_COLORS = COLOR_PRESETS[0].values;
 
+export const isColorScheme = (value: unknown): value is ColorScheme => {
+  if (!value || typeof value !== "object" || !("tokens" in value)) {
+    return false;
+  }
+  const tokens = (value as ColorScheme).tokens;
+  return Array.isArray(tokens) && tokens.length > 0;
+};
+
+export const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, string> => {
+  const next: Record<string, string> = {};
+  for (const token of scheme?.tokens || []) {
+    if (token.source === "derived" && token.key === "surface") {
+      continue;
+    }
+    next[token.key] = token.value;
+  }
+  return next;
+};
+
 const HEX = /^#([0-9a-fA-F]{6})$/;
 
 const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));

@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -38,7 +39,8 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [searchParams] = useSearchParams();
-
+  const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const load = useCallback(async () => {
     const [reqBody, balBody, typesBody, pendingBody] = await Promise.all([
       api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
@@ -129,17 +131,24 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
     }
   };
 
-  const cancel = async (id: string) => {
-    if (!window.confirm("Cancel this leave request?")) return;
+  const cancel = async () => {
+    if (!pendingCancelId || cancelling) {
+      return;
+    }
+    const id = pendingCancelId;
+    setCancelling(true);
     try {
       await api(`/api/org/leave/requests/${id}/cancel`, {
         method: "POST",
         body: JSON.stringify({}),
       });
       showSuccess("Leave request cancelled.");
+      setPendingCancelId(null);
       await load();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not cancel leave.");
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -308,7 +317,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
                           <button
                             type="button"
                             className="text-btn is-danger-text"
-                            onClick={() => void cancel(row.id)}
+                            onClick={() => setPendingCancelId(row.id)}
                           >
                             Cancel
                           </button>
@@ -422,6 +431,16 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
           />
         </label>
       </FormModal>
+      <ConfirmDialog
+        open={Boolean(pendingCancelId)}
+        title="Cancel leave request?"
+        description="This leave request will be cancelled. You can submit a new one later if needed."
+        confirmLabel="Cancel request"
+        danger
+        busy={cancelling}
+        onClose={() => !cancelling && setPendingCancelId(null)}
+        onConfirm={() => void cancel()}
+      />
     </div>
   );
 }

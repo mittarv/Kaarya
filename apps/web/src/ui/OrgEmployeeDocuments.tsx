@@ -6,6 +6,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { displayDate, displayLabel, EMPTY_VALUE } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FilePicker from "../ui/FilePicker";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -73,6 +74,8 @@ export default function OrgEmployeeDocuments({
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [educationVisible, setEducationVisible] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const publishDocuments = (rows: EmployeeDocument[]) => {
     setDocuments(rows);
@@ -151,14 +154,21 @@ export default function OrgEmployeeDocuments({
     }
   };
 
-  const onDelete = async (documentId: string) => {
-    if (!window.confirm("Delete this document?")) return;
+  const onDelete = async () => {
+    if (!pendingDeleteId || deleting) {
+      return;
+    }
+    const documentId = pendingDeleteId;
+    setDeleting(true);
     try {
       await api(`${base}/${documentId}`, { method: "DELETE" });
       publishDocuments(documents.filter((row) => row.id !== documentId));
       showSuccess("Document deleted.");
+      setPendingDeleteId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete document.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -300,7 +310,7 @@ export default function OrgEmployeeDocuments({
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void onDelete(row.id)}
+                        onClick={() => setPendingDeleteId(row.id)}
                       >
                         Delete
                       </button>
@@ -383,6 +393,16 @@ export default function OrgEmployeeDocuments({
           />
         </label>
       </FormModal>
+      <ConfirmDialog
+        open={Boolean(pendingDeleteId)}
+        title="Delete document?"
+        description="This document will be permanently removed from the employee record."
+        confirmLabel="Delete document"
+        danger
+        busy={deleting}
+        onClose={() => !deleting && setPendingDeleteId(null)}
+        onConfirm={() => void onDelete()}
+      />
     </>
   );
 }

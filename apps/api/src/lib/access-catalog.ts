@@ -206,7 +206,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_settings",
     moduleId: "administration",
     name: "Settings",
-    description: "Theme, appearance, and organization branding.",
+    description: "Field-sensitivity rules used across this entity.",
     locked: false,
     route: "/app/settings",
     productModuleId: "organization",

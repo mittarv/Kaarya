@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   IconAuthentication,
+  IconBranding,
   IconCalendars,
   IconDepartments,
   IconEmail,
@@ -10,7 +11,14 @@ import {
 } from "./icons";
 
 export type AdminSectionId =
-  "overview" | "email" | "authentication" | "organizations" | "calendars" | "departments" | "uam";
+  | "overview"
+  | "email"
+  | "authentication"
+  | "branding"
+  | "organizations"
+  | "calendars"
+  | "departments"
+  | "uam";
 
 export type AdminNavItem = {
   id: AdminSectionId;
@@ -43,6 +51,13 @@ export const adminNav: AdminNavItem[] = [
     Icon: IconAuthentication,
   },
   {
+    id: "branding",
+    path: "branding",
+    label: "Branding",
+    description: "Organization palette used across Karya.",
+    Icon: IconBranding,
+  },
+  {
     id: "organizations",
     path: "organizations",
     label: "Entities",
@@ -67,7 +82,7 @@ export const adminNav: AdminNavItem[] = [
     id: "uam",
     path: "uam",
     label: "UAM",
-    description: "Add organization admins and choose which panels they can see.",
+    description: "Invite organization admins and manage panel access.",
     Icon: IconUam,
   },
 ];

@@ -3363,6 +3363,27 @@ textarea[aria-invalid="true"] {
   box-shadow: 0 24px 70px color-mix(in srgb, var(--navy) 28%, transparent);
 }
 
+.confirm-dialog .hint {
+  margin: 0.45rem 0 0;
+}
+
+.confirm-dialog .form-save-actions {
+  margin-top: 1.1rem;
+}
+
+.btn.btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.btn.btn-danger:hover:not(:disabled),
+.btn.btn-danger:focus-visible:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+
 .guide-modal-head {
   display: flex;
   justify-content: space-between;

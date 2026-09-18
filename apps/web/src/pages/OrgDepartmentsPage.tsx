@@ -17,6 +17,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 
@@ -136,6 +137,7 @@ export default function OrgDepartmentsPage({
   const [removeError, setRemoveError] = useState("");
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<Department | null>(null);
   const [page, setPage] = useState(1);
   const searchRequestId = useRef(0);
   const searchBootstrapped = useRef(false);
@@ -372,18 +374,17 @@ export default function OrgDepartmentsPage({
     }
   };
 
-  const toggleStatus = async (department: Department) => {
+  const toggleStatus = async (department: Department, confirmed = false) => {
     if (statusBusy) {
       return;
     }
     const next = department.status === "inactive" ? "active" : "inactive";
     const label = next === "inactive" ? "deactivate" : "reactivate";
-    if (
-      next === "inactive" &&
-      !window.confirm(`Deactivate ${department.name}? It will be hidden from invite pickers.`)
-    ) {
+    if (next === "inactive" && !confirmed) {
+      setPendingDeactivate(department);
       return;
     }
+    setPendingDeactivate(null);
     setStatusBusy(department.id);
     try {
       const body = await api<{ success: true; message: string; data: Department }>(
@@ -706,6 +707,25 @@ export default function OrgDepartmentsPage({
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeactivate)}
+        title="Deactivate department?"
+        description={
+          pendingDeactivate
+            ? `${pendingDeactivate.name} will be hidden from invite pickers.`
+            : undefined
+        }
+        confirmLabel="Deactivate"
+        danger
+        busy={Boolean(statusBusy)}
+        onClose={() => !statusBusy && setPendingDeactivate(null)}
+        onConfirm={() => {
+          if (pendingDeactivate) {
+            void toggleStatus(pendingDeactivate, true);
+          }
+        }}
+      />
     </>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "../../lib/google-oauth-config.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { unauthenticatedGoogleBootstrapBlocked } from "./setup-google-bootstrap.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 
 const setupRouter = Router();
 
@@ -25,6 +26,7 @@ setupRouter.get("/status", async (_req, res) => {
   const state = await prisma.setupState.findUnique({ where: { id: 1 } });
   const google = await getGoogleOAuthConfig();
   const fromEnvironment = isInstanceGoogleFromEnvironment();
+  const colorScheme = await getInstanceColorScheme();
   res.json({
     success: true,
     data: {
@@ -40,6 +42,7 @@ setupRouter.get("/status", async (_req, res) => {
       ownerEmail: state?.ownerEmail ?? "",
       instanceRedirectUri: instanceGoogleRedirectUri(),
       organizationRedirectUri: organizationGoogleRedirectUri(),
+      colorScheme,
     },
   });
 });

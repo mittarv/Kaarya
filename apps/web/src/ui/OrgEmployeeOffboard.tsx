@@ -7,6 +7,7 @@ import { orgSlugFromUser, readUser } from "../lib/auth";
 import { orgPath } from "../lib/paths";
 import type { ExitCase, OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
+import ConfirmDialog from "./ConfirmDialog";
 import SettingsFold from "./SettingsFold";
 import TypingLoader from "./TypingLoader";
 
@@ -26,6 +27,7 @@ export default function OrgEmployeeOffboard({
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
   const isDeactivated = person.employmentStatus === DEACTIVATED;
 
   const loadCheck = async () => {
@@ -59,9 +61,6 @@ export default function OrgEmployeeOffboard({
   }, [person.id, canEdit, isDeactivated]);
 
   const onReactivate = async () => {
-    if (!window.confirm(`Return ${person.firstName || person.email} to the active roster?`)) {
-      return;
-    }
     setBusy(true);
     try {
       const body = await api<{ success: true; message: string; data: PersonRecord }>(
@@ -69,6 +68,7 @@ export default function OrgEmployeeOffboard({
         { method: "POST", body: JSON.stringify({}) },
       );
       showSuccess(body.message);
+      setConfirmReactivate(false);
       onChanged(body.data);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not reactivate employee.");
@@ -83,34 +83,50 @@ export default function OrgEmployeeOffboard({
 
   if (isDeactivated) {
     return (
-      <SettingsFold
-        title="Offboarded"
-        hint="This employee is exited and excluded from active headcount."
-      >
-        <div className="employee-offboard-fold">
-          <span className="status-pill is-attention">Exited</span>
-          {person.lastWorkingDay || person.offboardNote ? (
-            <dl className="offboard-meta">
-              {person.lastWorkingDay ? (
-                <>
-                  <dt>Last working day</dt>
-                  <dd>{person.lastWorkingDay}</dd>
-                </>
-              ) : null}
-              {person.offboardNote ? (
-                <>
-                  <dt>Note</dt>
-                  <dd>{person.offboardNote}</dd>
-                </>
-              ) : null}
-            </dl>
-          ) : null}
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => void onReactivate()}>
-            {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
-            Reactivate employee
-          </Button>
-        </div>
-      </SettingsFold>
+      <>
+        <SettingsFold
+          title="Offboarded"
+          hint="This employee is exited and excluded from active headcount."
+        >
+          <div className="employee-offboard-fold">
+            <span className="status-pill is-attention">Exited</span>
+            {person.lastWorkingDay || person.offboardNote ? (
+              <dl className="offboard-meta">
+                {person.lastWorkingDay ? (
+                  <>
+                    <dt>Last working day</dt>
+                    <dd>{person.lastWorkingDay}</dd>
+                  </>
+                ) : null}
+                {person.offboardNote ? (
+                  <>
+                    <dt>Note</dt>
+                    <dd>{person.offboardNote}</dd>
+                  </>
+                ) : null}
+              </dl>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmReactivate(true)}
+            >
+              {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
+              Reactivate employee
+            </Button>
+          </div>
+        </SettingsFold>
+        <ConfirmDialog
+          open={confirmReactivate}
+          title="Reactivate employee?"
+          description={`Return ${person.firstName || person.email} to the active roster?`}
+          confirmLabel="Reactivate"
+          busy={busy}
+          onClose={() => !busy && setConfirmReactivate(false)}
+          onConfirm={() => void onReactivate()}
+        />
+      </>
     );
   }
 

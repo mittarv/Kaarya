@@ -29,7 +29,7 @@ import {
   loginOtpResendAt,
   maskEmail,
 } from "./login-otp.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
@@ -130,14 +130,16 @@ const memberAuthPayload = (org: {
   googleClientId: org.googleLoginEnabled ? org.googleClientId : null,
 });
 
-const signInPayload = (user: NonNullable<Awaited<ReturnType<typeof loadUserWithMemberships>>>) => {
+const signInPayload = async (
+  user: NonNullable<Awaited<ReturnType<typeof loadUserWithMemberships>>>,
+) => {
   const token = signAuthToken({
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
     tokenVersion: user.tokenVersion,
   });
-  return { token, user: serializeUser(user) };
+  return { token, user: await serializeSessionUser(user) };
 };
 
 const blockedOrgMessage = (
@@ -207,7 +209,7 @@ const completeEntitySession = async (userId: string) => {
     return { status: 404 as const, message: OTP_MESSAGES.notFound };
   }
 
-  return { status: 200 as const, data: signInPayload(user) };
+  return { status: 200 as const, data: await signInPayload(user) };
 };
 
 identityRouter.post("/register", (_req, res) => {
@@ -339,7 +341,7 @@ identityRouter.post("/login", async (req, res) => {
 
   res.json({
     success: true,
-    data: signInPayload(user),
+    data: await signInPayload(user),
   });
 });
 
@@ -698,7 +700,7 @@ identityRouter.post("/google", async (req, res) => {
 
   res.json({
     success: true,
-    data: signInPayload(user),
+    data: await signInPayload(user),
   });
 });
 
@@ -747,7 +749,7 @@ identityRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Account not found." });
     return;
   }
-  res.json({ success: true, data: serializeUser(user) });
+  res.json({ success: true, data: await serializeSessionUser(user) });
 });
 
 export default identityRouter;
