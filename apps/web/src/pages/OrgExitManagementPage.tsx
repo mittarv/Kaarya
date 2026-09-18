@@ -3,19 +3,19 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
-  ChevronRight,
   Clock,
   Edit2,
   Lock,
-  LogOut,
+  LogIn,
   Plus,
   Search,
   UserMinus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import Select from "../ui/Select";
 import type {
   EmployeeType,
   ExitCase,
@@ -35,7 +35,6 @@ import type {
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
-import { PersonAvatar } from "../ui/PersonAvatar";
 import TypingLoader from "../ui/TypingLoader";
 
 type Tab = "cases" | "fields" | "notice" | "clearance";
@@ -43,7 +42,7 @@ type Tab = "cases" | "fields" | "notice" | "clearance";
 const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
   { key: "draft", label: "Draft" },
   { key: "acknowledged", label: "Acknowledged" },
-  { key: "notice", label: "Notice" },
+  { key: "notice", label: "Notice Period" },
   { key: "clearance", label: "Clearance" },
   { key: "settlement", label: "Settlement" },
   { key: "closed", label: "Closed" },
@@ -51,10 +50,42 @@ const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
 
 const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key === status);
 
+const stageLabel = (status: string) =>
+  STAGES.find((s) => s.key === status)?.label || status.replace(/_/g, " ");
+
+const exitEmployeeName = (c: ExitCase) => {
+  if (c.employee?.name) return c.employee.name;
+  const user = c.membership?.user;
+  return (
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "Unknown"
+  );
+};
+
+const exitEmployeeNumber = (c: ExitCase) =>
+  c.employee?.employeeNumber || c.membership?.employeeNumber || "—";
+
+const exitEmployeeEmail = (c: ExitCase) => c.employee?.email || c.membership?.user?.email || "";
+
+const exitOwnerName = (c: ExitCase) => {
+  if (c.initiatedBy?.name) return c.initiatedBy.name;
+  const user = c.initiatedBy?.user;
+  return [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "—";
+};
+
 export default function OrgExitManagementPage({
   permissions: _permissions,
+  embedded = false,
+  initialCaseId = null,
+  openOffboard = false,
+  onOffboardHandled,
+  onCaseClosed,
 }: {
   permissions: string[];
+  embedded?: boolean;
+  initialCaseId?: string | null;
+  openOffboard?: boolean;
+  onOffboardHandled?: () => void;
+  onCaseClosed?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [tab, setTab] = useState<Tab>("cases");
@@ -220,8 +251,13 @@ export default function OrgExitManagementPage({
     void loadInitial();
   }, [loadInitial]);
 
+  useEffect(() => {
+    if (!initialCaseId) return;
+    void loadCaseDetail(initialCaseId);
+  }, [initialCaseId, loadCaseDetail]);
+
   // Open Initiate Offboarding
-  const handleOpenOffboardModal = async () => {
+  const handleOpenOffboardModal = useCallback(async () => {
     try {
       const [peopleRes, fieldsRes] = await Promise.all([
         api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100"),
@@ -242,7 +278,16 @@ export default function OrgExitManagementPage({
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to prepare offboarding dialog.");
     }
-  };
+  }, [showError]);
+
+  const onOffboardHandledRef = useRef(onOffboardHandled);
+  onOffboardHandledRef.current = onOffboardHandled;
+
+  useEffect(() => {
+    if (!openOffboard) return;
+    onOffboardHandledRef.current?.();
+    void handleOpenOffboardModal();
+  }, [openOffboard, handleOpenOffboardModal]);
 
   // Submit Initiate Offboarding
   const handleInitiateOffboard = async () => {
@@ -569,10 +614,9 @@ export default function OrgExitManagementPage({
     if (typeFilter !== "all" && c.exitType !== typeFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const name =
-        `${c.membership?.user?.firstName || ""} ${c.membership?.user?.lastName || ""}`.toLowerCase();
-      const email = (c.membership?.user?.email || "").toLowerCase();
-      const empNo = (c.membership?.employeeNumber || "").toLowerCase();
+      const name = exitEmployeeName(c).toLowerCase();
+      const email = exitEmployeeEmail(c).toLowerCase();
+      const empNo = (exitEmployeeNumber(c) === "—" ? "" : exitEmployeeNumber(c)).toLowerCase();
       if (!name.includes(q) && !email.includes(q) && !empNo.includes(q)) return false;
     }
     return true;
@@ -583,35 +627,33 @@ export default function OrgExitManagementPage({
   }
 
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            flexWrap: "wrap",
-            gap: "1rem",
-          }}
-        >
-          <div>
-            <h1>Exit &amp; Offboarding Operations</h1>
-            <p className="lede">
-              Orchestrate employee voluntary resignations, company offboarding, clearance
-              checklists, and final settlements.
-            </p>
+    <div className={embedded ? "exit-embedded" : "org-stack org-stack-compact"}>
+      {embedded ? null : (
+        <header className="app-hero">
+          <div className="people-page-head">
+            <div>
+              <h1>Exit &amp; Offboarding Operations</h1>
+              <p className="lede">
+                Orchestrate employee voluntary resignations, company offboarding, clearance
+                checklists, and final settlements.
+              </p>
+            </div>
+            <div className="people-page-actions">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => void handleOpenOffboardModal()}
+              >
+                <UserMinus size={16} />
+                Initiate Offboarding
+              </Button>
+            </div>
           </div>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <Button type="button" variant="primary" onClick={() => void handleOpenOffboardModal()}>
-              <UserMinus size={16} />
-              Initiate Offboarding
-            </Button>
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Tabs */}
-      <div className="policy-tabs" role="tablist" aria-label="Exit sections">
+      <div className="people-roster-tabs exit-subtabs" role="tablist" aria-label="Exit sections">
         {(
           [
             { id: "cases", label: "Exit Cases" },
@@ -625,7 +667,7 @@ export default function OrgExitManagementPage({
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            className={`policy-tab${tab === t.id ? " is-active" : ""}`}
+            className={`people-chip-tab${tab === t.id ? " is-active" : ""}`}
             onClick={() => setTab(t.id)}
           >
             {t.label}
@@ -636,187 +678,118 @@ export default function OrgExitManagementPage({
       {/* Cases Tab */}
       {tab === "cases" && (
         <>
-          {/* Filters Bar */}
-          <div
-            style={{
-              display: "flex",
-              gap: "1rem",
-              flexWrap: "wrap",
-              alignItems: "center",
-              marginBottom: "1rem",
-            }}
-          >
-            <div style={{ flex: "1 1 240px", position: "relative" }}>
+          <div className="people-directory-toolbar exit-cases-toolbar">
+            <label className="people-search-field">
+              <Search size={16} strokeWidth={2} aria-hidden />
               <input
+                className="people-filter-control"
                 type="search"
-                placeholder="Search by name, email, or employee ID..."
+                placeholder="Search by name, email, or employee ID"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ width: "100%", paddingLeft: "2rem" }}
               />
-              <Search
-                size={16}
-                style={{
-                  position: "absolute",
-                  left: "0.75rem",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "#9ca3af",
-                }}
-              />
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="all">All Stages</option>
-                <option value="draft">Draft / Submitted</option>
-                <option value="acknowledged">Acknowledged</option>
-                <option value="notice">Notice Period</option>
-                <option value="clearance">Clearance</option>
-                <option value="settlement">Settlement</option>
-                <option value="closed">Closed / Finalized</option>
-              </select>
-              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                <option value="all">All Types</option>
-                <option value="voluntary">Voluntary Exit</option>
-                <option value="offboarding">Org Offboarding</option>
-              </select>
-            </div>
+            </label>
+            <Select
+              className="people-filter-control"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              placeholder="All Stages"
+              options={[
+                { value: "all", label: "All Stages" },
+                { value: "draft", label: "Draft" },
+                { value: "acknowledged", label: "Acknowledged" },
+                { value: "notice", label: "Notice Period" },
+                { value: "clearance", label: "Clearance" },
+                { value: "settlement", label: "Settlement" },
+                { value: "closed", label: "Closed" },
+              ]}
+            />
+            <Select
+              className="people-filter-control"
+              value={typeFilter}
+              onChange={setTypeFilter}
+              placeholder="All Types"
+              options={[
+                { value: "all", label: "All Types" },
+                { value: "voluntary", label: "Voluntary resignation" },
+                { value: "offboarding", label: "Company offboarding" },
+              ]}
+            />
           </div>
 
-          {/* Cases List */}
-          <section className="card card-compact">
-            {filteredCases.length === 0 ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "3rem 1rem",
-                  color: "var(--text-muted, #6b7280)",
-                }}
-              >
-                <LogOut size={48} style={{ opacity: 0.3, margin: "0 auto 1rem" }} />
-                <p style={{ margin: 0, fontWeight: 500 }}>No exit cases match your filters.</p>
+          {filteredCases.length === 0 ? (
+            <div className="exit-empty-state">
+              <LogIn size={48} strokeWidth={1.5} aria-hidden />
+              <p>No exit cases match your filters</p>
+            </div>
+          ) : (
+            <div className="people-group">
+              <div className="people-group-head">
+                <h2>Exit Cases</h2>
+                <span className="people-group-count">{filteredCases.length}</span>
               </div>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+              <div className="data-table-wrap">
+                <table className="data-table people-directory-table exit-cases-table">
                   <thead>
-                    <tr
-                      style={{
-                        borderBottom: "1px solid var(--border-color, #e5e7eb)",
-                        fontSize: "0.8rem",
-                        color: "var(--text-muted, #6b7280)",
-                      }}
-                    >
-                      <th style={{ padding: "0.75rem" }}>Employee</th>
-                      <th style={{ padding: "0.75rem" }}>Type</th>
-                      <th style={{ padding: "0.75rem" }}>Stage</th>
-                      <th style={{ padding: "0.75rem" }}>Last Working Day</th>
-                      <th style={{ padding: "0.75rem" }}>Notice</th>
-                      <th style={{ padding: "0.75rem" }}>Clearance</th>
-                      <th style={{ padding: "0.75rem" }}>Settlement</th>
-                      <th style={{ padding: "0.75rem", textAlign: "right" }}>Actions</th>
+                    <tr>
+                      <th>Employee</th>
+                      <th>ID</th>
+                      <th>Exit type</th>
+                      <th>Last working day</th>
+                      <th>Current stage</th>
+                      <th>Owner</th>
+                      <th>View</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredCases.map((c) => {
-                      const empUser = c.membership?.user;
-                      const empName =
-                        `${empUser?.firstName || ""} ${empUser?.lastName || ""}`.trim() ||
-                        empUser?.email ||
-                        "Unknown";
+                      const empName = exitEmployeeName(c);
                       return (
-                        <tr
-                          key={c.id}
-                          style={{
-                            borderBottom: "1px solid var(--border-color, #f3f4f6)",
-                            cursor: "pointer",
-                          }}
-                          onClick={() => void loadCaseDetail(c.id)}
-                        >
-                          <td style={{ padding: "0.75rem" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                              <PersonAvatar
-                                firstName={empUser?.firstName}
-                                lastName={empUser?.lastName}
-                                email={empUser?.email || ""}
-                                size="sm"
-                              />
-                              <div>
-                                <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{empName}</div>
-                                <div
-                                  style={{
-                                    fontSize: "0.75rem",
-                                    color: "var(--text-muted, #6b7280)",
-                                  }}
-                                >
-                                  {c.membership?.designation?.name ||
-                                    c.membership?.department?.name ||
-                                    empUser?.email}
-                                </div>
-                              </div>
-                            </div>
+                        <tr key={c.id}>
+                          <td>
+                            <span className="people-table-name">{empName}</span>
                           </td>
-                          <td style={{ padding: "0.75rem" }}>
-                            <span
-                              className={`badge ${c.exitType === "voluntary" ? "is-info" : "is-warning"}`}
-                            >
-                              {c.exitType === "voluntary" ? "Voluntary" : "Offboarding"}
-                            </span>
+                          <td
+                            className={
+                              exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined
+                            }
+                          >
+                            {exitEmployeeNumber(c)}
                           </td>
-                          <td style={{ padding: "0.75rem" }}>
-                            <span
-                              className={`status-pill ${
-                                c.status === "closed"
-                                  ? "is-success"
-                                  : c.status === "draft"
-                                    ? "is-attention"
-                                    : "is-active"
-                              }`}
-                            >
-                              {c.status.toUpperCase()}
-                            </span>
+                          <td>
+                            {c.exitType === "voluntary"
+                              ? "Voluntary resignation"
+                              : "Company offboarding"}
                           </td>
-                          <td style={{ padding: "0.75rem", fontSize: "0.85rem" }}>
+                          <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
                             {c.lastWorkingDay
                               ? new Date(c.lastWorkingDay).toLocaleDateString()
                               : "—"}
                           </td>
-                          <td style={{ padding: "0.75rem", fontSize: "0.85rem" }}>
-                            {c.noticeApplicable ? `${c.noticeDays}d` : "Waived"}
-                          </td>
-                          <td style={{ padding: "0.75rem" }}>
-                            {c.clearanceRun ? (
-                              <span
-                                className={`badge ${c.clearanceRun.status === "completed" ? "is-success" : "is-attention"}`}
-                              >
-                                {c.clearanceRun.status}
-                              </span>
-                            ) : (
-                              <span style={{ color: "#9ca3af", fontSize: "0.8rem" }}>—</span>
-                            )}
-                          </td>
-                          <td style={{ padding: "0.75rem" }}>
-                            {c.settlementCase ? (
-                              <span
-                                className={`badge ${c.settlementCase.status === "completed" ? "is-success" : "is-attention"}`}
-                              >
-                                {c.settlementCase.status}
-                              </span>
-                            ) : (
-                              <span style={{ color: "#9ca3af", fontSize: "0.8rem" }}>—</span>
-                            )}
-                          </td>
-                          <td style={{ padding: "0.75rem", textAlign: "right" }}>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void loadCaseDetail(c.id);
-                              }}
+                          <td>
+                            <span
+                              className={`exit-stage-chip${
+                                c.status === "notice"
+                                  ? " is-notice"
+                                  : c.status === "closed"
+                                    ? " is-closed"
+                                    : ""
+                              }`}
                             >
-                              Manage <ChevronRight size={14} />
-                            </Button>
+                              {stageLabel(c.status)}
+                            </span>
+                          </td>
+                          <td className={exitOwnerName(c) === "—" ? "is-empty-cell" : undefined}>
+                            {exitOwnerName(c)}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void loadCaseDetail(c.id)}
+                            >
+                              View
+                            </button>
                           </td>
                         </tr>
                       );
@@ -824,8 +797,8 @@ export default function OrgExitManagementPage({
                   </tbody>
                 </table>
               </div>
-            )}
-          </section>
+            </div>
+          )}
 
           {/* Case Detail Modal / Drawer */}
           {selectedCase && (
@@ -874,8 +847,12 @@ export default function OrgExitManagementPage({
                       }}
                     >
                       <h2 style={{ margin: 0 }}>
-                        {selectedCase.membership?.user?.firstName || ""}{" "}
-                        {selectedCase.membership?.user?.lastName || ""}
+                        {selectedCase.employee?.name ||
+                          `${selectedCase.membership?.user?.firstName || ""} ${
+                            selectedCase.membership?.user?.lastName || ""
+                          }`.trim() ||
+                          selectedCase.membership?.user?.email ||
+                          "Exit case"}
                       </h2>
                       <span
                         className={`badge ${selectedCase.exitType === "voluntary" ? "is-info" : "is-warning"}`}
@@ -897,15 +874,23 @@ export default function OrgExitManagementPage({
                         color: "var(--text-muted, #6b7280)",
                       }}
                     >
-                      {selectedCase.membership?.user?.email} ·{" "}
-                      {selectedCase.membership?.designation?.name || "No designation"} ·{" "}
-                      {selectedCase.membership?.department?.name || "No department"}
+                      {selectedCase.employee?.email || selectedCase.membership?.user?.email} ·{" "}
+                      {selectedCase.employee?.designation ||
+                        selectedCase.membership?.designation?.name ||
+                        "No designation"}{" "}
+                      ·{" "}
+                      {selectedCase.employee?.department ||
+                        selectedCase.membership?.department?.name ||
+                        "No department"}
                     </p>
                   </div>
                   <button
                     type="button"
                     style={{ background: "transparent", border: "none", cursor: "pointer" }}
-                    onClick={() => setSelectedCase(null)}
+                    onClick={() => {
+                      setSelectedCase(null);
+                      onCaseClosed?.();
+                    }}
                   >
                     <X size={20} />
                   </button>
