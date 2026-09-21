@@ -151,7 +151,7 @@ export default function OrgKnowledgePage({
     publish: true,
     file: null as File | null,
   });
-  const [versionForm, setVersionForm] = useState({
+  const emptyVersionForm = () => ({
     body: "",
     externalUrl: "",
     effectiveOn: "",
@@ -159,6 +159,8 @@ export default function OrgKnowledgePage({
     publish: true,
     file: null as File | null,
   });
+  const [versionForm, setVersionForm] = useState(emptyVersionForm);
+  const [versionFileKey, setVersionFileKey] = useState(0);
   const [announcementForm, setAnnouncementForm] = useState({
     title: "",
     content: "",
@@ -340,8 +342,14 @@ export default function OrgKnowledgePage({
     }
   };
 
+  const resetVersionForm = () => {
+    setVersionForm(emptyVersionForm());
+    setVersionFileKey((key) => key + 1);
+  };
+
   const openPolicy = async (policy: Policy) => {
     try {
+      resetVersionForm();
       const body = await api<{ success: true; data: Policy }>(
         `/api/org/company-policies/${policy.id}`,
       );
@@ -452,14 +460,7 @@ export default function OrgKnowledgePage({
           body: form,
         },
       );
-      setVersionForm({
-        body: "",
-        externalUrl: "",
-        effectiveOn: "",
-        requiresAcknowledgement: true,
-        publish: true,
-        file: null,
-      });
+      resetVersionForm();
       showSuccess(body.message || "Version saved for this entity only.");
       await openPolicy(selectedPolicy);
       await loadPolicies();
@@ -842,7 +843,11 @@ export default function OrgKnowledgePage({
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => setSelectedPolicy(null)}
+                        onClick={() => {
+                          resetVersionForm();
+                          setSelectedPolicy(null);
+                          setCompliance(null);
+                        }}
                       >
                         Close
                       </Button>
@@ -970,6 +975,7 @@ export default function OrgKnowledgePage({
                             <label>
                               Upload file
                               <input
+                                key={`version-file-${selectedPolicy.id}-${versionFileKey}`}
                                 type="file"
                                 accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf"
                                 onChange={(event) =>
@@ -979,6 +985,14 @@ export default function OrgKnowledgePage({
                                   })
                                 }
                               />
+                              {versionForm.file ? (
+                                <small className="hint">Selected: {versionForm.file.name}</small>
+                              ) : (
+                                <small className="hint">
+                                  Optional for this draft. Does not change the Organization document
+                                  until you publish.
+                                </small>
+                              )}
                             </label>
                             <label>
                               Attach link
