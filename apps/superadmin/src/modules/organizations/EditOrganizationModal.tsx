@@ -219,6 +219,7 @@ export default function EditOrganizationModal({
   const onCloseEdit = () => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setHandbookPolicyIds(handbookIdsFromOrg(org));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setEditingDetails(false);

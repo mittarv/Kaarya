@@ -548,6 +548,40 @@ router.post(
       res.status(404).json({ success: false, message: "Policy not found." });
       return;
     }
+    const file = req.policyUpload?.file;
+    const hasLink = Boolean(parsed.data.externalUrl?.trim());
+    if (!file && !parsed.data.body?.trim() && !hasLink && parsed.data.publish) {
+      res.status(400).json({
+        success: false,
+        message: "Add a file, a link, or body text before publishing.",
+      });
+      return;
+    }
+    const label = parsed.data.versionLabel?.trim();
+    if (label && policy.versions.some((row) => row.versionLabel === label)) {
+      res.status(409).json({ success: false, message: "That version label is already used." });
+      return;
+    }
+    let created;
+    try {
+      created = await createFirstVersion({
+        req,
+        policyId: policy.id,
+        organizationId: req.organizationId!,
+        version: parsed.data,
+        file,
+        existingLabels: policy.versions.map((row) => row.versionLabel),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not save version.";
+      res.status(400).json({
+        success: false,
+        message: message.length < 180 ? message : "Could not save version.",
+      });
+      return;
+    }
+    // Claim override only after the version write succeeds so a failed publish
+    // does not silently opt the entity out of Organization updates.
     const claimed = await claimEntityOverride(policy, req.user!.id);
     if (claimed.claimed) {
       await writeAuditLog(prisma, {
@@ -563,28 +597,6 @@ router.post(
         metadata: { sourceTemplateId: policy.sourceTemplateId },
       });
     }
-    const file = req.policyUpload?.file;
-    const hasLink = Boolean(parsed.data.externalUrl?.trim());
-    if (!file && !parsed.data.body?.trim() && !hasLink && parsed.data.publish) {
-      res.status(400).json({
-        success: false,
-        message: "Add a file, a link, or body text before publishing.",
-      });
-      return;
-    }
-    const label = parsed.data.versionLabel?.trim();
-    if (label && policy.versions.some((row) => row.versionLabel === label)) {
-      res.status(409).json({ success: false, message: "That version label is already used." });
-      return;
-    }
-    const created = await createFirstVersion({
-      req,
-      policyId: policy.id,
-      organizationId: req.organizationId!,
-      version: parsed.data,
-      file,
-      existingLabels: policy.versions.map((row) => row.versionLabel),
-    });
     await prisma.companyPolicy.update({
       where: { id: policy.id },
       data: { updatedByUserId: req.user!.id, status: "active" },
@@ -638,7 +650,6 @@ router.patch(
       res.status(404).json({ success: false, message: "Policy not found." });
       return;
     }
-    await claimEntityOverride(policy, req.user!.id);
     const data: {
       title?: string;
       titleKey?: string;
@@ -697,6 +708,22 @@ router.patch(
         });
       }
     });
+    // Claim only after the configure write commits successfully.
+    const claimed = await claimEntityOverride(policy, req.user!.id);
+    if (claimed.claimed) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "UPDATE",
+        entityType: "company_policy",
+        entityId: policy.id,
+        module: "operations",
+        feature: "knowledge_base",
+        description: `Entity customized Organization policy ${policy.title} (configure).`,
+        metadata: { sourceTemplateId: policy.sourceTemplateId },
+      });
+    }
     const full = await prisma.companyPolicy.findFirstOrThrow({
       where: { id: policy.id },
       include: versionInclude,
@@ -789,15 +816,28 @@ router.post(
       });
       return;
     }
-    await prisma.companyPolicy.update({
-      where: { id: policy.id },
-      data: {
-        status: "archived",
-        deletedAt: new Date(),
-        deletedByUserId: req.user!.id,
-        // Tombstone the title so the live-title unique index frees the name.
-        titleKey: `deleted:${policy.id}`,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.companyPolicy.update({
+        where: { id: policy.id },
+        data: {
+          status: "archived",
+          deletedAt: new Date(),
+          deletedByUserId: req.user!.id,
+          // Tombstone the title so the live-title unique index frees the name.
+          titleKey: `deleted:${policy.id}`,
+        },
+      });
+      // Free the handbook attachment so later Organization publishes can rematerialize.
+      if (policy.sourceTemplateId) {
+        await tx.organizationHandbookPolicy.updateMany({
+          where: {
+            organizationId: req.organizationId!,
+            templateId: policy.sourceTemplateId,
+            companyPolicyId: policy.id,
+          },
+          data: { companyPolicyId: null },
+        });
+      }
     });
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
@@ -994,25 +1034,16 @@ router.post(
       res.status(404).json({ success: false, message: "Version not found." });
       return;
     }
-    const pending = result.rows.filter((row) => row.status === "pending");
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
-      action: "REMIND",
-      entityType: "company_policy_version",
-      entityId: result.version.id,
-      module: "operations",
-      feature: "knowledge_base",
-      description: `Sent acknowledgement reminders for ${pending.length} pending member(s).`,
-      metadata: { pending: pending.length },
-    });
-    res.json({
-      success: true,
-      message: `Reminder queued for ${pending.length} pending member${
-        pending.length === 1 ? "" : "s"
-      }.`,
-      data: { reminded: pending.length },
+    const pending = result.rows.filter((row) => row.status === "pending").length;
+    // Acknowledgement email delivery is not wired yet — do not audit a send that never happened.
+    res.status(501).json({
+      success: false,
+      code: "reminders_unavailable",
+      message:
+        pending > 0
+          ? `Acknowledgement reminders are not available yet (${pending} pending). Export the compliance list and follow up manually.`
+          : "Acknowledgement reminders are not available yet.",
+      data: { pending },
     });
   },
 );

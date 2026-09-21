@@ -34,3 +34,33 @@ describe("validateHandbookPolicyAttachIds", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+/** Documents the rematerialize decision used by ensureAttached / archive cleanup. */
+describe("handbook attachment liveness", () => {
+  const isLiveAttachment = (row: {
+    companyPolicyId: string | null;
+    companyPolicy: { deletedAt: Date | null } | null;
+  }) => Boolean(row.companyPolicyId && row.companyPolicy && !row.companyPolicy.deletedAt);
+
+  it("treats archived linked policies as not attached", () => {
+    expect(
+      isLiveAttachment({
+        companyPolicyId: "p1",
+        companyPolicy: { deletedAt: new Date() },
+      }),
+    ).toBe(false);
+  });
+
+  it("treats live linked policies as attached", () => {
+    expect(
+      isLiveAttachment({
+        companyPolicyId: "p1",
+        companyPolicy: { deletedAt: null },
+      }),
+    ).toBe(true);
+  });
+
+  it("treats nulled companyPolicyId as not attached", () => {
+    expect(isLiveAttachment({ companyPolicyId: null, companyPolicy: null })).toBe(false);
+  });
+});

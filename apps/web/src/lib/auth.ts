@@ -160,6 +160,7 @@ export type AuthMethods = {
   organizationId?: string;
   organizationName?: string;
   googleClientId?: string | null;
+  multiEntity?: boolean;
   organizations?: AuthMethodsOrganization[];
 };
 

@@ -513,18 +513,6 @@ export default function OrgKnowledgePage({
     }
   };
 
-  const remindPending = async (versionId: string) => {
-    try {
-      const body = await api<{ success: true; message: string; data: { reminded: number } }>(
-        `/api/org/company-policies/versions/${versionId}/remind`,
-        { method: "POST" },
-      );
-      showSuccess(body.message || `Reminded ${body.data.reminded} people.`);
-    } catch (err) {
-      showError(mapError(err, "Could not send reminders."));
-    }
-  };
-
   const exportCompliance = async (versionId: string) => {
     try {
       const token = getToken();
@@ -1103,13 +1091,12 @@ export default function OrgKnowledgePage({
                         </p>
                         <div className="entity-policy-actions">
                           {canRemind && compliance.summary.pending > 0 ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              onClick={() => void remindPending(compliance.version.id)}
-                            >
-                              Send reminder
-                            </Button>
+                            <p className="hint">
+                              {compliance.summary.pending} acknowledgement
+                              {compliance.summary.pending === 1 ? "" : "s"} pending — email
+                              reminders are not available yet. Export the list to follow up
+                              manually.
+                            </p>
                           ) : null}
                           {canExport ? (
                             <Button

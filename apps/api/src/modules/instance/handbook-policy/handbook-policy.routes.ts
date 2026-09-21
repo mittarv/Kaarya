@@ -25,6 +25,7 @@ import {
   serializeHandbookVersion,
 } from "./serialize-handbook-policy.js";
 import {
+  deactivateOrgDefaultCopies,
   propagatePublishedTemplateToAllEntities,
   pushPublishedVersionToOrgDefaults,
   syncOrgDefaultMetadataFromTemplate,
@@ -351,31 +352,52 @@ router.post(
     const versionLabel =
       parsed.data.versionLabel?.trim() ||
       nextLabel(existing.versions.map((version) => version.versionLabel));
+    if (existing.versions.some((version) => version.versionLabel === versionLabel)) {
+      res.status(409).json({
+        success: false,
+        message: "That version label is already used.",
+        code: "version_label_exists",
+      });
+      return;
+    }
     const published = Boolean(parsed.data.publish);
 
-    const version = await prisma.$transaction(async (tx) => {
-      const fileMeta = file ? await storeHandbookFile(id, file) : null;
-      const created = await tx.handbookPolicyTemplateVersion.create({
-        data: {
-          templateId: id,
-          versionLabel,
-          effectiveOn: toDate(parsed.data.effectiveOn),
-          status: published ? "published" : "draft",
-          requiresAcknowledgement: parsed.data.requiresAcknowledgement,
-          body: parsed.data.body?.trim() || null,
-          externalUrl: parsed.data.externalUrl?.trim() || null,
-          publishedAt: published ? new Date() : null,
-          ...fileMeta,
-        },
-      });
-      if (published) {
-        await tx.handbookPolicyTemplate.update({
-          where: { id },
-          data: { currentVersionId: created.id },
+    let version;
+    try {
+      version = await prisma.$transaction(async (tx) => {
+        const fileMeta = file ? await storeHandbookFile(id, file) : null;
+        const created = await tx.handbookPolicyTemplateVersion.create({
+          data: {
+            templateId: id,
+            versionLabel,
+            effectiveOn: toDate(parsed.data.effectiveOn),
+            status: published ? "published" : "draft",
+            requiresAcknowledgement: parsed.data.requiresAcknowledgement,
+            body: parsed.data.body?.trim() || null,
+            externalUrl: parsed.data.externalUrl?.trim() || null,
+            publishedAt: published ? new Date() : null,
+            ...fileMeta,
+          },
         });
+        if (published) {
+          await tx.handbookPolicyTemplate.update({
+            where: { id },
+            data: { currentVersionId: created.id },
+          });
+        }
+        return created;
+      });
+    } catch (error) {
+      if (isUniqueConflict(error)) {
+        res.status(409).json({
+          success: false,
+          message: "That version label is already used.",
+          code: "version_label_exists",
+        });
+        return;
       }
-      return created;
-    });
+      throw error;
+    }
 
     let updatedEntities = 0;
     if (published) {
@@ -480,13 +502,15 @@ router.patch(
     });
     if (status === "active") {
       await propagatePublishedTemplateToAllEntities(id);
+    } else {
+      await deactivateOrgDefaultCopies(id);
     }
     res.json({
       success: true,
       message:
         status === "active"
           ? "Organization policy activated and applied to all active entities."
-          : "Organization policy deactivated.",
+          : "Organization policy deactivated. Entity overrides and entity-local policies are unchanged.",
       data: serializeHandbookTemplate(row),
     });
   }),

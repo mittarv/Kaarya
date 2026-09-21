@@ -157,12 +157,26 @@ const materializeTemplate = async (
     );
   }
 
+  // Re-attach path: a live override/local copy from this template must be relinked,
+  // never duplicated (MySQL cannot partial-unique on deletedAt).
+  const existingFromTemplate = await tx.companyPolicy.findFirst({
+    where: {
+      organizationId,
+      sourceTemplateId: template.id,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  if (existingFromTemplate) {
+    return existingFromTemplate.id;
+  }
+
   let titleKey = template.titleKey;
   const clash = await tx.companyPolicy.findFirst({
     where: { organizationId, titleKey, deletedAt: null },
     select: { id: true, sourceTemplateId: true },
   });
-  if (clash && clash.sourceTemplateId !== template.id) {
+  if (clash) {
     titleKey = `org:${template.id}:${titleKey}`.slice(0, 220);
   }
 
@@ -220,9 +234,15 @@ const ensureAttached = async (
     where: {
       organizationId_templateId: { organizationId, templateId: template.id },
     },
-    select: { id: true, companyPolicyId: true },
+    select: {
+      id: true,
+      companyPolicyId: true,
+      companyPolicy: { select: { id: true, deletedAt: true } },
+    },
   });
-  if (existing?.companyPolicyId) return existing.companyPolicyId;
+  if (existing?.companyPolicyId && existing.companyPolicy && !existing.companyPolicy.deletedAt) {
+    return existing.companyPolicyId;
+  }
 
   const companyPolicyId = await materializeTemplate(tx, organizationId, template);
   if (existing) {
@@ -458,4 +478,22 @@ export const syncOrganizationHandbookPolicies = async (
   }
 
   return { ok: true };
+};
+
+/**
+ * Hide Organization-default copies when a template is deactivated.
+ * Entity overrides and entity-local policies are left alone.
+ */
+export const deactivateOrgDefaultCopies = async (
+  templateId: string,
+): Promise<{ updated: number }> => {
+  const result = await prisma.companyPolicy.updateMany({
+    where: {
+      sourceTemplateId: templateId,
+      inheritanceMode: POLICY_INHERITANCE.ORG_DEFAULT,
+      deletedAt: null,
+    },
+    data: { status: "inactive" },
+  });
+  return { updated: result.count };
 };

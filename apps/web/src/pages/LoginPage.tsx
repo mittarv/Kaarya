@@ -31,6 +31,7 @@ type Methods = {
   organizationName?: string;
   googleClientId?: string | null;
   google: boolean;
+  multiEntity?: boolean;
   organizations?: AuthMethodsOrganization[];
 };
 
@@ -110,7 +111,8 @@ export default function LoginPage() {
       ),
     [organizations],
   );
-  const needsEntityPick = organizations.length > 1 && !selectedOrganizationId;
+  const needsEntityPick = organizations.length > 1 && !selectedOrganizationId && !methods?.otp;
+  // Multi-entity OTP: pick after verify. Google-only multi still picks up front.
   const selectedOrganization =
     organizations.find((row) => row.id === selectedOrganizationId) ??
     (organizations.length === 1 ? organizations[0] : null);
@@ -162,12 +164,19 @@ export default function LoginPage() {
         }
         const orgs = organizationsFromMethods(result.data);
         setMethods(result.data);
+        // Multi-entity OTP: do not reveal/require employer pick before the code is sent.
+        if (result.data.multiEntity && result.data.otp) {
+          await sendOtp(address);
+          return true;
+        }
         if (orgs.length > 1) {
-          // Pick entity first; OTP / Google come after.
+          // Google (or password) multi-entity — pick first.
           return true;
         }
         if (orgs[0]) {
           await beginAuthForOrganization(address, result.data, orgs[0].id);
+        } else if (result.data.otp) {
+          await sendOtp(address);
         }
         return true;
       } catch (err) {
@@ -182,7 +191,7 @@ export default function LoginPage() {
         setLookupBusy(false);
       }
     },
-    [beginAuthForOrganization, reportError],
+    [beginAuthForOrganization, reportError, sendOtp],
   );
 
   const onLookup = submitHandler(async () => {
@@ -305,8 +314,11 @@ export default function LoginPage() {
 
   const methodsReady = Boolean(methods) && !lookupBusy;
   const showEntityPicker = methodsReady && needsEntityPick;
-  const authReady = methodsReady && !needsEntityPick && Boolean(selectedOrganization);
-  const showOtp = authReady && Boolean(methods?.otp);
+  const authReady =
+    methodsReady &&
+    !needsEntityPick &&
+    (Boolean(selectedOrganization) || Boolean(methods?.multiEntity && methods.otp));
+  const showOtp = Boolean(methods?.otp) && !showEntityPicker && (authReady || Boolean(otpMeta));
   const showGoogle =
     authReady &&
     (Boolean(selectedOrganization?.googleLoginEnabled) ||

@@ -148,19 +148,42 @@ const organizationsAuthPayload = (
   if (!primary) {
     return null;
   }
-  const googleOrg = live.find((row) => row.organization.googleLoginEnabled)?.organization;
+  // Single entity: same payload as before (one employer name).
+  if (live.length <= 1) {
+    return {
+      ...memberAuthPayload(primary),
+      google: Boolean(primary.googleLoginEnabled),
+      googleClientId: primary.googleLoginEnabled ? primary.googleClientId : null,
+      organizations: undefined,
+      multiEntity: false,
+    };
+  }
+
+  // Multi-entity: do not leak the full employer roster before OTP.
+  // OTP picks the entity after verify (SelectEntityPage). Google still needs an
+  // org id up front — expose only Google-enabled entities for that path.
+  const googleOrgs = live.filter((row) => row.organization.googleLoginEnabled);
+  const googleOrg = googleOrgs[0]?.organization;
   return {
-    ...memberAuthPayload(primary),
-    google: Boolean(googleOrg),
+    role: "member" as const,
+    otp: true,
+    password: false,
+    multiEntity: true,
+    google: googleOrgs.length > 0,
     googleClientId: googleOrg?.googleClientId ?? null,
-    organizations: live.map((row) => ({
-      id: row.organization.id,
-      name: row.organization.name,
-      slug: row.organization.slug,
-      roleSlug: row.roleSlug,
-      googleLoginEnabled: row.organization.googleLoginEnabled,
-      googleClientId: row.organization.googleLoginEnabled ? row.organization.googleClientId : null,
-    })),
+    organizations:
+      googleOrgs.length > 0
+        ? googleOrgs.map((row) => ({
+            id: row.organization.id,
+            name: row.organization.name,
+            slug: row.organization.slug,
+            roleSlug: row.roleSlug,
+            googleLoginEnabled: row.organization.googleLoginEnabled,
+            googleClientId: row.organization.googleLoginEnabled
+              ? row.organization.googleClientId
+              : null,
+          }))
+        : undefined,
   };
 };
 
