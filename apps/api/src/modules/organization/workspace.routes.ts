@@ -163,7 +163,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     }),
   ]);
   if (!organization) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
 
@@ -288,7 +288,7 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
       entityId: membership.id,
       module: "people_structure",
       feature: "people_directory",
-      description: "Onboarded as an employee while retaining organization admin access.",
+      description: "Onboarded as an employee while retaining entity admin access.",
       changedFields: ["isEmployed", "employeeNumber", "designationId"],
       previousValues: { isEmployed: false },
       updatedValues: {
@@ -1022,7 +1022,7 @@ workspaceRouter.patch("/profile", ...companyAdmin, async (req: AuthedRequest, re
 
   const existing = await prisma.organization.findUnique({ where: { id: req.organizationId } });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
 
@@ -1330,7 +1330,7 @@ const postLevels = async (req: AuthedRequest, res: import("express").Response) =
     if (saved.conflicts.codeConflict) {
       res.status(409).json({
         success: false,
-        message: "A job level with this code already exists in this organization.",
+        message: "A job level with this code already exists in this entity.",
       });
       return;
     }
@@ -1399,7 +1399,7 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
   if (conflicts.codeConflict) {
     res.status(409).json({
       success: false,
-      message: "A job level with this code already exists in this organization.",
+      message: "A job level with this code already exists in this entity.",
     });
     return;
   }
@@ -1462,7 +1462,7 @@ const patchLevels = async (req: AuthedRequest, res: import("express").Response) 
     if (saved.conflicts.codeConflict) {
       res.status(409).json({
         success: false,
-        message: "A job level with this code already exists in this organization.",
+        message: "A job level with this code already exists in this entity.",
       });
       return;
     }

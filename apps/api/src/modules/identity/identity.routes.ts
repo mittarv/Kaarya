@@ -117,6 +117,7 @@ const loadUserByEmail = async (email: string) => {
 const memberAuthPayload = (org: {
   id: string;
   name: string;
+  slug?: string;
   googleLoginEnabled: boolean;
   googleClientId: string | null;
 }) => ({
@@ -128,6 +129,40 @@ const memberAuthPayload = (org: {
   google: org.googleLoginEnabled,
   googleClientId: org.googleLoginEnabled ? org.googleClientId : null,
 });
+
+const organizationsAuthPayload = (
+  memberships: Array<{
+    roleSlug: string;
+    organization: {
+      id: string;
+      name: string;
+      slug: string;
+      status: Parameters<typeof organizationStatusMessage>[0];
+      googleLoginEnabled: boolean;
+      googleClientId: string | null;
+    };
+  }>,
+) => {
+  const live = memberships.filter((row) => !organizationStatusMessage(row.organization.status));
+  const primary = live[0]?.organization ?? memberships[0]?.organization;
+  if (!primary) {
+    return null;
+  }
+  const googleOrg = live.find((row) => row.organization.googleLoginEnabled)?.organization;
+  return {
+    ...memberAuthPayload(primary),
+    google: Boolean(googleOrg),
+    googleClientId: googleOrg?.googleClientId ?? null,
+    organizations: live.map((row) => ({
+      id: row.organization.id,
+      name: row.organization.name,
+      slug: row.organization.slug,
+      roleSlug: row.roleSlug,
+      googleLoginEnabled: row.organization.googleLoginEnabled,
+      googleClientId: row.organization.googleLoginEnabled ? row.organization.googleClientId : null,
+    })),
+  };
+};
 
 const signInPayload = async (
   user: NonNullable<Awaited<ReturnType<typeof loadUserWithMemberships>>>,
@@ -255,15 +290,26 @@ identityRouter.post("/methods", async (req, res) => {
   }
 
   const membership = user?.memberships[0];
-  if (membership) {
-    const blockedMessage = organizationStatusMessage(membership.organization.status);
-    if (blockedMessage) {
-      res.status(403).json({ success: false, message: blockedMessage });
+  if (membership && user) {
+    const blockedAll = user.memberships.every((row) =>
+      Boolean(organizationStatusMessage(row.organization.status)),
+    );
+    if (blockedAll) {
+      const blockedMessage = organizationStatusMessage(membership.organization.status);
+      res.status(403).json({
+        success: false,
+        message: blockedMessage || "This entity is not available.",
+      });
+      return;
+    }
+    const payload = organizationsAuthPayload(user.memberships);
+    if (!payload) {
+      res.status(404).json({ success: false, message: OTP_MESSAGES.notFound });
       return;
     }
     res.json({
       success: true,
-      data: memberAuthPayload(membership.organization),
+      data: payload,
     });
     return;
   }
@@ -487,7 +533,7 @@ identityRouter.get("/google/start", async (req, res) => {
     if (!url) {
       res.status(400).json({
         success: false,
-        message: "Google sign-in is not configured for this organization.",
+        message: "Google sign-in is not configured for this entity.",
       });
       return;
     }
@@ -503,7 +549,7 @@ identityRouter.get("/google/start", async (req, res) => {
   if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
-      .json({ success: false, message: "Google sign-in is not enabled for this organization." });
+      .json({ success: false, message: "Google sign-in is not enabled for this entity." });
     return;
   }
   const blockedMessage = organizationStatusMessage(org.status);
@@ -557,7 +603,7 @@ identityRouter.post("/google", async (req, res) => {
   if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
-      .json({ success: false, message: "Google sign-in is not enabled for this organization." });
+      .json({ success: false, message: "Google sign-in is not enabled for this entity." });
     return;
   }
   const blockedMessage = organizationStatusMessage(org.status);
@@ -611,7 +657,7 @@ identityRouter.post("/google", async (req, res) => {
   if (existing && isInstanceAccount(existing) && existing.memberships.length === 0) {
     res.status(403).json({
       success: false,
-      message: "Organization administrators sign in with Google at /superadmin.",
+      message: "Platform administrators sign in with Google at /superadmin.",
     });
     return;
   }
@@ -677,9 +723,7 @@ identityRouter.post("/google", async (req, res) => {
 
   const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
   if (!inOrg) {
-    res
-      .status(403)
-      .json({ success: false, message: "That Google account is not in this organization." });
+    res.status(403).json({ success: false, message: "That Google account is not in this entity." });
     return;
   }
 
@@ -694,7 +738,7 @@ identityRouter.get("/google/instance/start", async (_req, res) => {
   if (!url) {
     res.status(400).json({
       success: false,
-      message: "Google sign-in is not configured for this organization.",
+      message: "Google sign-in is not configured for platform Superadmin.",
     });
     return;
   }

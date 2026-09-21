@@ -67,14 +67,14 @@ export const HRMS_MODULES: HrmsModule[] = [
   //   defaultEnabled: true,
   //   employeeDefault: false,
   // },
-  // {
-  //   id: "knowledge",
-  //   name: "Policies & links",
-  //   description: "Company policies and important links",
-  //   core: false,
-  //   defaultEnabled: true,
-  //   employeeDefault: true,
-  // },
+  {
+    id: "knowledge",
+    name: "Policies & links",
+    description: "Company policies and important links",
+    core: false,
+    defaultEnabled: true,
+    employeeDefault: true,
+  },
   // {
   //   id: "rewards",
   //   name: "Rewards",

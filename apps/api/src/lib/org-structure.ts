@@ -35,10 +35,10 @@ export const resolveOrgStructureIds = async (
       : null,
   ]);
   if (departmentId && !department) {
-    return { ok: false as const, message: "That department is not in this organization." };
+    return { ok: false as const, message: "That department is not in this entity." };
   }
   if (designationId && !designation) {
-    return { ok: false as const, message: "That job title is not in this organization." };
+    return { ok: false as const, message: "That job title is not in this entity." };
   }
   if (designation && !designation.isActive) {
     return {
@@ -53,7 +53,7 @@ export const resolveOrgStructureIds = async (
     };
   }
   if (salaryGradeId && !salaryGrade) {
-    return { ok: false as const, message: "That salary level is not in this organization." };
+    return { ok: false as const, message: "That salary level is not in this entity." };
   }
   if (salaryGrade && "status" in salaryGrade && salaryGrade.status !== "active") {
     return {

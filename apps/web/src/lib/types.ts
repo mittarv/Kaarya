@@ -41,7 +41,9 @@ export type User = {
   instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
+    membershipId: string;
     roleSlug: string;
+    isEmployed: boolean;
     organization: Organization;
   }>;
 };

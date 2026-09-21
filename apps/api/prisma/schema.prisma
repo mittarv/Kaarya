@@ -234,6 +234,10 @@ model Organization {
   exitClearanceTemplates         ExitClearanceTemplate[]
   exitCases                      ExitCase[]
   exitFieldDefinitions           ExitFieldDefinition[]
+  companyPolicies                CompanyPolicy[]
+  companyPolicyVersions          CompanyPolicyVersion[]
+  companyPolicyAcknowledgements  CompanyPolicyAcknowledgement[]
+  announcements                  Announcement[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -320,6 +324,8 @@ model Membership {
   exitCasesInitiated         ExitCase[] @relation("ExitCaseInitiator")
   exitCasesAcknowledged      ExitCase[] @relation("ExitCaseAcknowledger")
   exitCasesClosed            ExitCase[] @relation("ExitCaseCloser")
+  companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
+  announcementReads          AnnouncementRead[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -1233,6 +1239,156 @@ model ExitFieldValue {
   @@unique([exitCaseId, fieldDefinitionId])
   @@index([fieldDefinitionId])
   @@map("hrms_ce_exit_field_values")
+}
+
+/// HRMS-42 Company & Policies (handbook). Versioned, acknowledgeable policies.
+/// Soft deleted because versions, targets, and acknowledgements point at it.
+model CompanyPolicy {
+  id               String    @id @default(uuid())
+  organizationId   String
+  title            String    @db.VarChar(191)
+  /// Uniqueness scope for the live title. Holds the normalized title while the
+  /// policy is live and is rewritten to "deleted:<id>" on soft delete, which
+  /// drops the row out of the live namespace and frees the name for reuse.
+  /// MySQL has no partial indexes, so tombstoning this column is what limits
+  /// the unique index below to live policies.
+  titleKey         String    @db.VarChar(220)
+  category         String    @db.VarChar(120)
+  status           String    @default("active")
+  currentVersionId String?
+  createdByUserId  String?
+  updatedByUserId  String?
+  deletedByUserId  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  organization     Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions         CompanyPolicyVersion[]
+  targets          CompanyPolicyTarget[]
+  acknowledgements CompanyPolicyAcknowledgement[]
+
+  @@unique([organizationId, titleKey], map: "hrms_ce_policies_org_title_key")
+  @@index([organizationId, status], map: "hrms_ce_policies_org_status_idx")
+  @@index([organizationId, deletedAt], map: "hrms_ce_policies_org_deleted_idx")
+  @@map("hrms_ce_company_policies")
+}
+
+model CompanyPolicyVersion {
+  id                      String    @id @default(uuid())
+  organizationId          String
+  policyId                String
+  versionLabel            String    @db.VarChar(40)
+  effectiveOn             DateTime? @db.Date
+  status                  String    @default("draft")
+  requiresAcknowledgement Boolean   @default(false)
+  body                    String?   @db.Text
+  fileName                String?
+  mimeType                String?
+  fileSize                Int?
+  storageKey              String?
+  publishedAt             DateTime?
+  scheduledFor            DateTime?
+  createdByUserId         String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  organization     Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  policy           CompanyPolicy                  @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  acknowledgements CompanyPolicyAcknowledgement[]
+
+  @@unique([policyId, versionLabel], map: "hrms_ce_policy_versions_label")
+  @@index([organizationId, status], map: "hrms_ce_policy_versions_org_status")
+  @@index([policyId], map: "hrms_ce_policy_versions_policy_idx")
+  @@map("hrms_ce_company_policy_versions")
+}
+
+model CompanyPolicyTarget {
+  id          String   @id @default(uuid())
+  policyId    String
+  targetType  String   @db.VarChar(32)
+  targetValue String   @db.VarChar(191)
+  createdAt   DateTime @default(now())
+
+  policy CompanyPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, targetType, targetValue], map: "hrms_ce_policy_targets_unique")
+  @@index([policyId], map: "hrms_ce_policy_targets_policy_idx")
+  @@map("hrms_ce_company_policy_targets")
+}
+
+model CompanyPolicyAcknowledgement {
+  id                  String    @id @default(uuid())
+  organizationId      String
+  membershipId        String
+  policyId            String
+  policyVersionId     String
+  status              String    @default("pending")
+  acknowledgedAt      DateTime?
+  effectiveOnSnapshot DateTime? @db.Date
+  source              String?   @db.VarChar(64)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership           @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  policy       CompanyPolicy        @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  version      CompanyPolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, policyVersionId], map: "hrms_ce_policy_acks_member_version")
+  @@index([organizationId, policyVersionId, status], map: "hrms_ce_policy_acks_org_ver_status")
+  @@index([policyId], map: "hrms_ce_policy_acks_policy_idx")
+  @@map("hrms_ce_company_policy_acknowledgements")
+}
+
+model Announcement {
+  id              String    @id @default(uuid())
+  organizationId  String
+  title           String    @db.VarChar(191)
+  content         String    @db.Text
+  status          String    @default("draft")
+  publishedAt     DateTime?
+  scheduledFor    DateTime?
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  targets      AnnouncementTarget[]
+  reads        AnnouncementRead[]
+
+  @@index([organizationId, status], map: "hrms_ce_announcements_org_status_idx")
+  @@map("hrms_ce_announcements")
+}
+
+model AnnouncementTarget {
+  id             String   @id @default(uuid())
+  announcementId String
+  targetType     String   @db.VarChar(32)
+  targetValue    String   @db.VarChar(191)
+  createdAt      DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, targetType, targetValue], map: "hrms_ce_ann_targets_unique")
+  @@index([announcementId], map: "hrms_ce_ann_targets_ann_idx")
+  @@map("hrms_ce_announcement_targets")
+}
+
+model AnnouncementRead {
+  id             String   @id @default(uuid())
+  announcementId String
+  membershipId   String
+  readAt         DateTime @default(now())
+  reaction       String?  @db.VarChar(32)
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
+  @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
+  @@map("hrms_ce_announcement_reads")
 }
 
 

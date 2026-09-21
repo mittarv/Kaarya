@@ -2,11 +2,32 @@ import type { Organization, User } from "./types";
 import { api, clearToken, getToken, setToken } from "./api";
 import { applyColorScheme, type ColorScheme } from "./colors";
 import { applyPublicBranding } from "./branding";
-import { orgSlugFromUser, userOrgPath } from "./org-routes";
+import {
+  activeMembership,
+  homePathForMembership,
+  membershipByOrganizationId,
+  needsEntityPicker,
+  readStoredOrganizationId,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "./org-routes";
 
 export { getToken, clearToken };
 
 export type { User } from "./types";
+export {
+  activeMembership,
+  homePathForMembership,
+  membershipByOrganizationId,
+  membershipBySlug,
+  needsEntityPicker,
+  orgSlugFromUser,
+  roleLabelForMembership,
+  SELECT_ENTITY_PATH,
+  userOrgPath,
+  writeStoredOrganizationId,
+} from "./org-routes";
+export type { UserMembership } from "./org-routes";
 
 type AuthResponse = {
   success: true;
@@ -57,20 +78,22 @@ export const saveSession = (token: string, user: User) => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
-/** Drop a stale org id after delete/recreate so the workspace loads the new entity. */
+/**
+ * Keep a valid stored org. With one membership, pin it.
+ * With multiple and an invalid/missing store, clear so the picker can run.
+ */
 const reconcileStoredOrganization = (user: User) => {
   const memberships = user.memberships ?? [];
-  const storedOrg = localStorage.getItem("hrms_org");
+  const storedOrg = readStoredOrganizationId();
   const stillValid = memberships.some((membership) => membership.organization.id === storedOrg);
   if (stillValid) {
     return;
   }
-  const nextOrg = memberships[0]?.organization.id;
-  if (nextOrg) {
-    localStorage.setItem("hrms_org", nextOrg);
-  } else {
-    localStorage.removeItem("hrms_org");
+  if (memberships.length === 1) {
+    writeStoredOrganizationId(memberships[0]!.organization.id);
+    return;
   }
+  writeStoredOrganizationId(null);
 };
 
 export const readUser = (): User | null => {
@@ -115,9 +138,18 @@ export const isEntitySignInRequired = (orgSlug?: string | null) => {
 export const logout = () => {
   clearToken();
   localStorage.removeItem("hrms_user");
-  localStorage.removeItem("hrms_org");
+  writeStoredOrganizationId(null);
   void applyPublicBranding();
   window.dispatchEvent(new Event("hrms-auth-change"));
+};
+
+export type AuthMethodsOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  roleSlug: string;
+  googleLoginEnabled: boolean;
+  googleClientId: string | null;
 };
 
 export type AuthMethods = {
@@ -128,6 +160,7 @@ export type AuthMethods = {
   organizationId?: string;
   organizationName?: string;
   googleClientId?: string | null;
+  organizations?: AuthMethodsOrganization[];
 };
 
 export const lookupAuthMethods = (email: string) =>
@@ -169,21 +202,43 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
-export const homePath = (user: User) => {
-  const membership = user.memberships?.[0];
-  if (membership?.roleSlug === "org_admin") {
-    return userOrgPath(user, "overview");
+export const selectOrganization = (organizationId: string, user: User = readUser()!) => {
+  const membership = membershipByOrganizationId(user, organizationId);
+  if (!membership) {
+    return SELECT_ENTITY_PATH;
   }
-  return userOrgPath(user);
+  writeStoredOrganizationId(organizationId);
+  applyColorScheme(membership.organization.colorScheme || user.colorScheme);
+  window.dispatchEvent(new Event("hrms-auth-change"));
+  return homePathForMembership(membership);
 };
 
-export { orgSlugFromUser, userOrgPath };
+export const homePath = (user: User) => {
+  if (needsEntityPicker(user)) {
+    return SELECT_ENTITY_PATH;
+  }
+  const membership = activeMembership(user);
+  if (!membership) {
+    return SELECT_ENTITY_PATH;
+  }
+  return homePathForMembership(membership);
+};
 
 export const workspaceScheme = (user?: User | null): ColorScheme | null =>
-  user?.memberships?.[0]?.organization.colorScheme || user?.colorScheme || null;
+  activeMembership(user)?.organization.colorScheme || user?.colorScheme || null;
 
-export const acceptSession = (token: string, user: User) => {
+export const acceptSession = (
+  token: string,
+  user: User,
+  options?: { preferredOrganizationId?: string },
+) => {
   clearEntitySignInRequired();
+  if (options?.preferredOrganizationId) {
+    const preferred = membershipByOrganizationId(user, options.preferredOrganizationId);
+    if (preferred) {
+      writeStoredOrganizationId(preferred.organization.id);
+    }
+  }
   saveSession(token, user);
   applyColorScheme(workspaceScheme(user));
   return homePath(user);
@@ -200,12 +255,13 @@ export const stashInstanceSession = (token: string, user: User) => {
 
 export const patchStoredOrg = (partial: Partial<Organization>) => {
   const user = readUser();
-  if (!user?.memberships?.[0]) return;
+  const active = activeMembership(user);
+  if (!user || !active) return;
   const next: User = {
     ...user,
     ...(partial.colorScheme ? { colorScheme: partial.colorScheme } : {}),
-    memberships: user.memberships.map((membership, index) =>
-      index === 0
+    memberships: (user.memberships ?? []).map((membership) =>
+      membership.organization.id === active.organization.id
         ? { ...membership, organization: { ...membership.organization, ...partial } }
         : membership,
     ),

@@ -21,13 +21,18 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
-import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
+import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { notifyOrgDataChanged, ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { rewriteNavRoute } from "../lib/org-routes";
+import {
+  membershipBySlug,
+  rewriteNavRoute,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -46,6 +51,7 @@ import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
+import OrgKnowledgePage from "./OrgKnowledgePage";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
@@ -100,8 +106,9 @@ export default function OrgHomePage() {
   const navigate = useNavigate();
   const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
   const user = readUser();
-  const slug = urlSlug || orgSlugFromUser(user);
-  const rest = location.pathname.replace(new RegExp(`^/${slug}/?`), "");
+  const membership = membershipBySlug(user, urlSlug);
+  const slug = membership?.organization.slug || urlSlug || "";
+  const rest = slug ? location.pathname.replace(new RegExp(`^/${slug}/?`), "") : "";
   const parts = rest ? rest.split("/").filter(Boolean) : [];
   const section = parts[0] || "home";
   const inviteId = section === "people" && parts[1] === "invite" ? parts[2] : undefined;
@@ -113,7 +120,7 @@ export default function OrgHomePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
-  const orgId = user?.memberships?.[0]?.organization.id ?? "";
+  const orgId = membership?.organization.id ?? "";
   const showErrorRef = useRef(showError);
   showErrorRef.current = showError;
 
@@ -125,14 +132,16 @@ export default function OrgHomePage() {
   };
 
   useEffect(() => {
+    if (!orgId) {
+      setWorkspaceLoading(false);
+      return;
+    }
+    writeStoredOrganizationId(orgId);
     const current = readUser();
-    const scheme = workspaceScheme(current);
+    const active = membershipBySlug(current, urlSlug);
+    const scheme = active?.organization.colorScheme || workspaceScheme(current);
     if (scheme) {
       applyColorScheme(scheme);
-    }
-    const storedOrgId = current?.memberships?.[0]?.organization.id;
-    if (storedOrgId) {
-      localStorage.setItem("hrms_org", storedOrgId);
     }
     setWorkspaceLoading(true);
     void loadWorkspace()
@@ -140,7 +149,7 @@ export default function OrgHomePage() {
         showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
       )
       .finally(() => setWorkspaceLoading(false));
-  }, [orgId]);
+  }, [orgId, urlSlug]);
 
   useEffect(() => {
     const onOrgData = () => {
@@ -167,11 +176,16 @@ export default function OrgHomePage() {
     [accessDirty, location.pathname, profileDirty, section],
   );
 
-  const userSlug = orgSlugFromUser(user);
   const navTo = (path: string) => orgPath(slug, path);
 
-  if (userSlug && slug && userSlug !== slug) {
-    return <Navigate to={orgPath(userSlug, rest)} replace />;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!membership) {
+    return (
+      <NotFoundPage homeTo={(user.memberships?.length ?? 0) > 1 ? SELECT_ENTITY_PATH : "/login"} />
+    );
   }
 
   if (workspaceLoading && !workspace) {
@@ -197,7 +211,20 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
+  const canOpenKnowledge =
+    can(permissions, "knowledge.view") ||
+    can(permissions, "announcements.view") ||
+    can(permissions, "people.read");
+  if (section === "knowledge" && !canOpenKnowledge) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (
+    section !== "company" &&
+    section !== "profile" &&
+    section !== "knowledge" &&
+    needed &&
+    !can(permissions, needed)
+  ) {
     return <Navigate to={navTo("")} replace />;
   }
   const needsPersonalProfile =
@@ -289,7 +316,8 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
-      {section === "attendance" || section === "payroll" || section === "knowledge" ? (
+      {section === "knowledge" ? <OrgKnowledgePage permissions={permissions} /> : null}
+      {section === "attendance" || section === "payroll" ? (
         <Navigate to={navTo("")} replace />
       ) : null}
       {section === "company" ? (

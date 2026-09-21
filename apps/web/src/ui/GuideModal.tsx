@@ -71,8 +71,8 @@ export function SmtpGuide() {
       <li>
         <h3>Save it on this instance</h3>
         <p>
-          Organization Superadmin signs in with Google at /superadmin. SMTP lives in the database so
-          you can change it later from Organization Admin — it is not stuck in a .env file.
+          Platform Superadmin signs in with Google at /superadmin. SMTP lives in the database so you
+          can change it later from Superadmin — it is not stuck in a .env file.
         </p>
       </li>
     </ol>
@@ -109,8 +109,8 @@ export function GoogleGuide({
         <h3>Copy Client ID and Client Secret</h3>
         <p>
           Paste both here. They are stored encrypted. Entity admins and employees then see Google on
-          the login screen when the entity turns it on. Organization Superadmin and UAM members sign
-          in with Google at /superadmin.
+          the login screen when the entity turns it on. Platform Superadmin and UAM members sign in
+          with Google at /superadmin.
         </p>
       </li>
       <li>
