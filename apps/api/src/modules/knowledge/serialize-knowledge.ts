@@ -1,3 +1,5 @@
+import { POLICY_INHERITANCE, scopeLabelFor } from "./policy-inheritance.js";
+
 type VersionRow = {
   id: string;
   policyId: string;
@@ -6,6 +8,7 @@ type VersionRow = {
   status: string;
   requiresAcknowledgement: boolean;
   body: string | null;
+  externalUrl: string | null;
   fileName: string | null;
   mimeType: string | null;
   fileSize: number | null;
@@ -23,6 +26,8 @@ type PolicyRow = {
   category: string;
   status: string;
   currentVersionId: string | null;
+  sourceTemplateId?: string | null;
+  inheritanceMode?: string | null;
   createdAt: Date;
   updatedAt: Date;
   versions?: VersionRow[];
@@ -31,7 +36,6 @@ type PolicyRow = {
 
 const dateOnly = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null);
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
-
 export const serializeTarget = (row: TargetRow) => ({
   id: row.id,
   targetType: row.targetType,
@@ -46,7 +50,9 @@ export const serializePolicyVersion = (row: VersionRow) => ({
   status: row.status,
   requiresAcknowledgement: row.requiresAcknowledgement,
   body: row.body ?? null,
+  externalUrl: row.externalUrl ?? null,
   hasFile: Boolean(row.storageKey),
+  hasLink: Boolean(row.externalUrl),
   fileName: row.fileName ?? null,
   mimeType: row.mimeType ?? null,
   fileSize: row.fileSize ?? null,
@@ -58,12 +64,16 @@ export const serializePolicyVersion = (row: VersionRow) => ({
 export const serializePolicy = (row: PolicyRow) => {
   const versions = row.versions ?? [];
   const current = versions.find((version) => version.id === row.currentVersionId) ?? null;
+  const inheritanceMode = row.inheritanceMode ?? POLICY_INHERITANCE.ENTITY_LOCAL;
   return {
     id: row.id,
     title: row.title,
     category: row.category,
     status: row.status,
     currentVersionId: row.currentVersionId,
+    sourceTemplateId: row.sourceTemplateId ?? null,
+    inheritanceMode,
+    scopeLabel: scopeLabelFor(inheritanceMode),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
     currentVersion: current ? serializePolicyVersion(current) : null,

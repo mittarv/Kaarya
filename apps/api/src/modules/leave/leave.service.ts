@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
+import {
+  assertPayrollUnlockedForDates,
+  type PayrollWriteContext,
+} from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   ACTIVE_EMPLOYMENT_STATUSES,
@@ -250,19 +254,12 @@ export const assertPayrollUnlocked = async (
   organizationId: string,
   startDate: string,
   endDate: string,
+  context?: PayrollWriteContext,
 ) => {
-  const locked = await db.payrollPeriodLock.findFirst({
-    where: {
-      organizationId,
-      locked: true,
-      startDate: { lte: toDate(endDate) },
-      endDate: { gte: toDate(startDate) },
-    },
-    select: { id: true, periodName: true },
+  await assertPayrollUnlockedForDates(db, organizationId, startDate, endDate, {
+    ...context,
+    feature: "leave",
   });
-  if (locked) {
-    throw new HttpError(409, LEAVE_MESSAGES.payrollLocked);
-  }
 };
 
 export const assertNoOverlap = async (
@@ -327,9 +324,16 @@ export const createRequest = async (args: {
   endHalfDay: string | null;
   dayCount: string;
   reason: string | null;
+  payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  await assertPayrollUnlocked(prisma, args.organizationId, args.startDate, args.endDate);
+  await assertPayrollUnlocked(
+    prisma,
+    args.organizationId,
+    args.startDate,
+    args.endDate,
+    args.payroll,
+  );
 
   const leaveType = await prisma.leaveType.findFirst({
     where: { id: args.leaveTypeId, organizationId: args.organizationId },
@@ -602,6 +606,7 @@ export const cancelRequest = async (args: {
   requestId: string;
   actorMembershipId: string;
   cancelReason?: string | null;
+  payroll?: PayrollWriteContext;
 }) => {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.leaveRequest.findFirst({
@@ -619,6 +624,7 @@ export const cancelRequest = async (args: {
       args.organizationId,
       dateKey(existing.startDate),
       dateKey(existing.endDate),
+      args.payroll,
     );
 
     if (existing.status === "approved") {

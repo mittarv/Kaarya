@@ -33,6 +33,12 @@ import {
   serializeAttachedHolidayCalendar,
   syncOrganizationHolidayCalendars,
 } from "./org-holiday-calendars.js";
+import {
+  handbookPolicyAttachmentInclude,
+  listActivePublishedHandbookTemplateIds,
+  serializeAttachedHandbookPolicy,
+  syncOrganizationHandbookPolicies,
+} from "./org-handbook-policies.js";
 
 const organizationRouter = Router();
 
@@ -50,6 +56,7 @@ const createOrgSchema = z.object({
   sharedAdminUserId: z.string().min(1).optional(),
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
+  handbookPolicyIds: z.array(z.string().min(1)).optional(),
   ...authFields,
 });
 
@@ -57,10 +64,17 @@ const updateOrgSchema = z
   .object({
     name: z.string().min(2).optional(),
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
+    handbookPolicyIds: z.array(z.string().min(1)).optional(),
   })
-  .refine((data) => data.name !== undefined || data.holidayCalendarIds !== undefined, {
-    message: "Provide a name and/or holiday calendars.",
-  });
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.holidayCalendarIds !== undefined ||
+      data.handbookPolicyIds !== undefined,
+    {
+      message: "Provide a name, holiday calendars, and/or handbook policies.",
+    },
+  );
 
 const updateAdminSchema = z.object({
   firstName: z.string().trim().min(1).max(191).optional(),
@@ -75,6 +89,11 @@ const updateAdminSchema = z.object({
 });
 
 const updateAuthSchema = z.object(authFields);
+
+const orgAttachmentInclude = {
+  ...holidayCalendarAttachmentInclude,
+  ...handbookPolicyAttachmentInclude,
+} as const;
 
 const exposeOrg = <
   T extends {
@@ -91,13 +110,23 @@ const exposeOrg = <
         status: string;
       };
     }>;
+    handbookPolicies?: Array<{
+      companyPolicyId: string | null;
+      template: {
+        id: string;
+        title: string;
+        category: string;
+        status: string;
+      };
+    }>;
     companies?: Array<{ parentCompanyName: string | null }>;
   },
 >(
   org: T,
   instanceGoogleConfigured = false,
 ) => {
-  const { googleClientSecret: _secret, holidayCalendars, companies, ...rest } = org;
+  const { googleClientSecret: _secret, holidayCalendars, handbookPolicies, companies, ...rest } =
+    org;
   const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
   return {
     ...rest,
@@ -105,6 +134,9 @@ const exposeOrg = <
     ...publicOrgAuth(org, instanceGoogleConfigured),
     ...(holidayCalendars
       ? { holidayCalendars: holidayCalendars.map(serializeAttachedHolidayCalendar) }
+      : {}),
+    ...(handbookPolicies
+      ? { handbookPolicies: handbookPolicies.map(serializeAttachedHandbookPolicy) }
       : {}),
   };
 };
@@ -139,7 +171,7 @@ organizationRouter.get(
           take: 1,
           select: { parentCompanyName: true },
         },
-        ...holidayCalendarAttachmentInclude,
+        ...orgAttachmentInclude,
       },
     });
     res.json({
@@ -229,6 +261,7 @@ organizationRouter.post(
     }
 
     const holidayCalendarIds = parsed.data.holidayCalendarIds;
+    const handbookPolicyIds = parsed.data.handbookPolicyIds;
     const created = await prisma.$transaction(
       async (tx) => {
         const organization = await tx.organization.create({
@@ -278,14 +311,28 @@ organizationRouter.post(
           }
         }
 
+        const handbookIds =
+          handbookPolicyIds !== undefined
+            ? handbookPolicyIds
+            : await listActivePublishedHandbookTemplateIds(tx);
+        if (handbookIds.length > 0) {
+          const synced = await syncOrganizationHandbookPolicies(tx, organization.id, handbookIds);
+          if (!synced.ok) {
+            throw Object.assign(new Error(synced.message), {
+              status: 400,
+              code: "invalid_handbook_policies",
+            });
+          }
+        }
+
         if (sharedAdmin) {
           await assignExistingAdmin(tx, organization.id, sharedAdmin.id);
-          const withCalendars = await tx.organization.findUniqueOrThrow({
+          const withAttachments = await tx.organization.findUniqueOrThrow({
             where: { id: organization.id },
-            include: holidayCalendarAttachmentInclude,
+            include: orgAttachmentInclude,
           });
           return {
-            organization: withCalendars,
+            organization: withAttachments,
             token: null as string | null,
             assignedAdmin: sharedAdmin,
           };
@@ -297,11 +344,11 @@ organizationRouter.post(
           email: adminEmail,
           invitedById: req.user!.id,
         });
-        const withCalendars = await tx.organization.findUniqueOrThrow({
+        const withAttachments = await tx.organization.findUniqueOrThrow({
           where: { id: organization.id },
-          include: holidayCalendarAttachmentInclude,
+          include: orgAttachmentInclude,
         });
-        return { organization: withCalendars, token, assignedAdmin: null };
+        return { organization: withAttachments, token, assignedAdmin: null };
       },
       { timeout: 30000 },
     );
@@ -506,6 +553,20 @@ organizationRouter.patch(
           }
         }
 
+        if (parsed.data.handbookPolicyIds !== undefined) {
+          const synced = await syncOrganizationHandbookPolicies(
+            tx,
+            existing.id,
+            parsed.data.handbookPolicyIds,
+          );
+          if (!synced.ok) {
+            throw Object.assign(new Error(synced.message), {
+              status: 400,
+              code: "invalid_handbook_policies",
+            });
+          }
+        }
+
         return tx.organization.update({
           where: { id: existing.id },
           data:
@@ -518,7 +579,7 @@ organizationRouter.patch(
                     : {}),
                 }
               : {},
-          include: holidayCalendarAttachmentInclude,
+          include: orgAttachmentInclude,
         });
       });
 
@@ -526,7 +587,10 @@ organizationRouter.patch(
       res.json({
         success: true,
         message:
-          parsed.data.holidayCalendarIds !== undefined ? "Entity updated." : "Entity name updated.",
+          parsed.data.holidayCalendarIds !== undefined ||
+          parsed.data.handbookPolicyIds !== undefined
+            ? "Entity updated."
+            : "Entity name updated.",
         data: exposeOrg(updated, instanceGoogleConfigured),
       });
     } catch (error) {

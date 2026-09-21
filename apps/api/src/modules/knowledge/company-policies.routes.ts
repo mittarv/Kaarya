@@ -22,6 +22,10 @@ import {
   serializePolicy,
   serializePolicyVersion,
 } from "./serialize-knowledge.js";
+import {
+  isOrgDefaultMode,
+  POLICY_INHERITANCE,
+} from "./policy-inheritance.js";
 
 const router = Router();
 
@@ -35,6 +39,24 @@ const DOC_EXT: Record<string, string> = {
 };
 
 const titleKeyFor = (title: string) => title.trim().toLowerCase();
+
+/** Claim Organization default as an entity-only override (idempotent). */
+const claimEntityOverride = async (
+  policy: { id: string; inheritanceMode: string; title: string; sourceTemplateId: string | null },
+  actorUserId: string,
+) => {
+  if (!isOrgDefaultMode(policy.inheritanceMode)) {
+    return { claimed: false as const, policy };
+  }
+  const updated = await prisma.companyPolicy.update({
+    where: { id: policy.id },
+    data: {
+      inheritanceMode: POLICY_INHERITANCE.ENTITY_OVERRIDE,
+      updatedByUserId: actorUserId,
+    },
+  });
+  return { claimed: true as const, policy: updated };
+};
 
 const versionInclude = {
   versions: { orderBy: { createdAt: "desc" as const } },
@@ -51,6 +73,15 @@ const versionInputSchema = z.object({
   effectiveOn: z.string().regex(ISO_DATE).optional().nullable(),
   requiresAcknowledgement: z.boolean().optional().default(false),
   body: z.string().max(200_000).optional().nullable(),
+  externalUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .optional()
+    .nullable()
+    .refine((value) => !value || /^https?:\/\//i.test(value), {
+      message: "Link must start with http:// or https://",
+    }),
   scheduledFor: z.string().datetime().optional().nullable(),
   publish: z.boolean().optional().default(false),
 });
@@ -90,6 +121,7 @@ const normalizeBody = (req: PolicyUploadRequest): Record<string, unknown> => {
       versionLabel: fields.versionLabel || undefined,
       effectiveOn: fields.effectiveOn || undefined,
       body: fields.body || undefined,
+      externalUrl: fields.externalUrl || undefined,
       scheduledFor: fields.scheduledFor || undefined,
       requiresAcknowledgement: toBool(fields.requiresAcknowledgement),
       publish: toBool(fields.publish),
@@ -177,7 +209,44 @@ router.get(
         include: versionInclude,
         orderBy: { updatedAt: "desc" },
       });
-      res.json({ success: true, data: policies.map(serializePolicy) });
+      const subject = req.membershipId
+        ? await loadSubject(req.organizationId!, req.membershipId)
+        : null;
+      const canSelfAck =
+        Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
+      let ackByVersion = new Map<string, string>();
+      if (canSelfAck && subject) {
+        const acks = await prisma.companyPolicyAcknowledgement.findMany({
+          where: { organizationId: req.organizationId!, membershipId: subject.id },
+          select: { policyVersionId: true, status: true },
+        });
+        ackByVersion = new Map(acks.map((row) => [row.policyVersionId, row.status]));
+      }
+      res.json({
+        success: true,
+        data: policies.map((policy) => {
+          const current = policy.versions.find((v) => v.id === policy.currentVersionId);
+          const targets = policy.targets.map((row) => ({
+            targetType: row.targetType,
+            targetValue: row.targetValue,
+          }));
+          const applies =
+            canSelfAck &&
+            subject &&
+            audienceApplies(targets, {
+              departmentId: subject.departmentId,
+              designationId: subject.designationId,
+              workLocation: subject.workLocation,
+            });
+          return {
+            ...serializePolicy(policy),
+            canAcknowledge: Boolean(
+              applies && current?.status === "published" && current.requiresAcknowledgement,
+            ),
+            acknowledged: current ? ackByVersion.get(current.id) === "acknowledged" : false,
+          };
+        }),
+      });
       return;
     }
 
@@ -277,11 +346,45 @@ router.get(
         data: {
           ...serializePolicy({ ...policy, versions: [current] }),
           acknowledged: ack?.status === "acknowledged",
+          canAcknowledge: true,
         },
       });
       return;
     }
-    res.json({ success: true, data: serializePolicy(policy) });
+    const subject = req.membershipId
+      ? await loadSubject(req.organizationId!, req.membershipId)
+      : null;
+    const canSelfAck =
+      Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
+    let acknowledged = false;
+    let canAcknowledge = false;
+    const current = policy.versions.find((v) => v.id === policy.currentVersionId);
+    if (canSelfAck && subject && current?.status === "published" && current.requiresAcknowledgement) {
+      const targets = policy.targets.map((row) => ({
+        targetType: row.targetType,
+        targetValue: row.targetValue,
+      }));
+      canAcknowledge = audienceApplies(targets, {
+        departmentId: subject.departmentId,
+        designationId: subject.designationId,
+        workLocation: subject.workLocation,
+      });
+      if (canAcknowledge) {
+        const ack = await prisma.companyPolicyAcknowledgement.findUnique({
+          where: {
+            membershipId_policyVersionId: {
+              membershipId: subject.id,
+              policyVersionId: current.id,
+            },
+          },
+        });
+        acknowledged = ack?.status === "acknowledged";
+      }
+    }
+    res.json({
+      success: true,
+      data: { ...serializePolicy(policy), acknowledged, canAcknowledge },
+    });
   },
 );
 
@@ -307,6 +410,7 @@ const createFirstVersion = async (input: {
       effectiveOn: toDate(input.version.effectiveOn),
       requiresAcknowledgement: input.version.requiresAcknowledgement,
       body: input.version.body?.trim() || null,
+      externalUrl: input.version.externalUrl?.trim() || null,
       status: status === "publish-now" ? "draft" : status,
       scheduledFor: status === "scheduled" ? scheduledFor : null,
       createdByUserId: input.req.user!.id,
@@ -342,10 +446,12 @@ router.post(
       return;
     }
     const file = req.policyUpload?.file;
-    if (!file && !parsed.data.body?.trim() && parsed.data.publish) {
-      res
-        .status(400)
-        .json({ success: false, message: "Add body text or a file before publishing." });
+    const hasLink = Boolean(parsed.data.externalUrl?.trim());
+    if (!file && !parsed.data.body?.trim() && !hasLink && parsed.data.publish) {
+      res.status(400).json({
+        success: false,
+        message: "Add a file, a link, or body text before publishing.",
+      });
       return;
     }
     const titleKey = titleKeyFor(parsed.data.title);
@@ -364,6 +470,7 @@ router.post(
           title: parsed.data.title.trim(),
           titleKey,
           category: parsed.data.category.trim(),
+          inheritanceMode: POLICY_INHERITANCE.ENTITY_LOCAL,
           createdByUserId: req.user!.id,
           updatedByUserId: req.user!.id,
           targets: targets.length
@@ -401,8 +508,18 @@ router.post(
         metadata: { category: policy.category, publish: parsed.data.publish },
       });
       res.status(201).json({ success: true, data: serializePolicy(full) });
-    } catch {
-      res.status(400).json({ success: false, message: "Could not create policy." });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not create policy.";
+      res.status(400).json({
+        success: false,
+        message: message.includes("Unknown argument")
+          ? "Database is missing the latest policy fields. Ask an admin to run migrations."
+          : message.startsWith("\nInvalid") || message.includes("Argument")
+            ? "Could not save this policy. Check the file and fields and try again."
+            : message.length < 180
+              ? message
+              : "Could not create policy.",
+      });
     }
   },
 );
@@ -431,11 +548,28 @@ router.post(
       res.status(404).json({ success: false, message: "Policy not found." });
       return;
     }
+    const claimed = await claimEntityOverride(policy, req.user!.id);
+    if (claimed.claimed) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "UPDATE",
+        entityType: "company_policy",
+        entityId: policy.id,
+        module: "operations",
+        feature: "knowledge_base",
+        description: `Entity customized Organization policy ${policy.title} (new version). Remaining entities keep Organization updates.`,
+        metadata: { sourceTemplateId: policy.sourceTemplateId },
+      });
+    }
     const file = req.policyUpload?.file;
-    if (!file && !parsed.data.body?.trim() && parsed.data.publish) {
-      res
-        .status(400)
-        .json({ success: false, message: "Add body text or a file before publishing." });
+    const hasLink = Boolean(parsed.data.externalUrl?.trim());
+    if (!file && !parsed.data.body?.trim() && !hasLink && parsed.data.publish) {
+      res.status(400).json({
+        success: false,
+        message: "Add a file, a link, or body text before publishing.",
+      });
       return;
     }
     const label = parsed.data.versionLabel?.trim();
@@ -465,9 +599,20 @@ router.post(
       module: "operations",
       feature: "knowledge_base",
       description: `Added version ${created.versionLabel} to policy ${policy.title}.`,
-      metadata: { policyId: policy.id, publish: parsed.data.publish },
+      metadata: {
+        policyId: policy.id,
+        publish: parsed.data.publish,
+        entityOnly: true,
+        claimedOverride: claimed.claimed,
+      },
     });
-    res.status(201).json({ success: true, data: serializePolicyVersion(created) });
+    res.status(201).json({
+      success: true,
+      message: claimed.claimed
+        ? "Version saved for this entity only. This policy is now an Entity override."
+        : "Version saved for this entity only.",
+      data: serializePolicyVersion(created),
+    });
   },
 );
 
@@ -493,6 +638,7 @@ router.patch(
       res.status(404).json({ success: false, message: "Policy not found." });
       return;
     }
+    await claimEntityOverride(policy, req.user!.id);
     const data: {
       title?: string;
       titleKey?: string;
@@ -570,6 +716,56 @@ router.patch(
   },
 );
 
+/** POST /api/org/company-policies/:id/override — unlock Organization default for entity edits */
+router.post(
+  "/:id/override",
+  requireAuth,
+  requirePermission("knowledge.configure"),
+  async (req: AuthedRequest, res) => {
+    const policy = await prisma.companyPolicy.findFirst({
+      where: { id: paramId(req.params.id), organizationId: req.organizationId!, deletedAt: null },
+      include: versionInclude,
+    });
+    if (!policy) {
+      res.status(404).json({ success: false, message: "Policy not found." });
+      return;
+    }
+    if (!isOrgDefaultMode(policy.inheritanceMode)) {
+      res.json({
+        success: true,
+        data: serializePolicy(policy),
+        message: "Already entity-scoped. Changes stay on this entity only.",
+      });
+      return;
+    }
+    const updated = await prisma.companyPolicy.update({
+      where: { id: policy.id },
+      data: {
+        inheritanceMode: POLICY_INHERITANCE.ENTITY_OVERRIDE,
+        updatedByUserId: req.user!.id,
+      },
+      include: versionInclude,
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "company_policy",
+      entityId: policy.id,
+      module: "operations",
+      feature: "knowledge_base",
+      description: `Customized Organization policy ${policy.title} for this entity only.`,
+      metadata: { sourceTemplateId: policy.sourceTemplateId },
+    });
+    res.json({
+      success: true,
+      message: "Policy customized for this entity only. Organization updates will not overwrite it.",
+      data: serializePolicy(updated),
+    });
+  },
+);
+
 /** POST /api/org/company-policies/:id/archive — soft delete */
 router.post(
   "/:id/archive",
@@ -581,6 +777,15 @@ router.post(
     });
     if (!policy) {
       res.status(404).json({ success: false, message: "Policy not found." });
+      return;
+    }
+    if (isOrgDefaultMode(policy.inheritanceMode)) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Customize this Organization policy for the entity first, or remove it from Organization policies in superadmin.",
+        code: "org_default_locked",
+      });
       return;
     }
     await prisma.companyPolicy.update({
@@ -643,16 +848,33 @@ router.get(
       `${version.policy.title} ${version.versionLabel}`.replace(/[^\w\s.-]/g, "").trim() ||
       "policy";
     if (version.storageKey) {
-      const buffer = await getBlobStorage().getObject(
-        companyPolicyObjectKey(req.organizationId!, version.policyId, version.storageKey),
-      );
-      const ext = version.mimeType ? (DOC_EXT[version.mimeType] ?? "") : "";
-      res.setHeader("Content-Type", version.mimeType || "application/octet-stream");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${safeTitle}${ext ? `.${ext}` : ""}"`,
-      );
-      res.send(buffer);
+      try {
+        const buffer = await getBlobStorage().getObject(
+          companyPolicyObjectKey(req.organizationId!, version.policyId, version.storageKey),
+        );
+        const ext = version.mimeType ? (DOC_EXT[version.mimeType] ?? "") : "";
+        res.setHeader("Content-Type", version.mimeType || "application/octet-stream");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${safeTitle}${ext ? `.${ext}` : ""}"`,
+        );
+        res.send(buffer);
+        return;
+      } catch {
+        if (!version.externalUrl && !version.body) {
+          res.status(404).json({
+            success: false,
+            message: "Policy file is missing from storage. Re-upload the file or attach a link.",
+          });
+          return;
+        }
+      }
+    }
+    if (version.externalUrl) {
+      res.json({
+        success: true,
+        data: { kind: "link", url: version.externalUrl },
+      });
       return;
     }
     if (version.body) {
@@ -681,7 +903,11 @@ router.post(
     }
     const subject = await loadSubject(req.organizationId!, req.membershipId!);
     if (!subject || !subject.isEmployed || subject.employmentStatus === "exited") {
-      res.status(403).json({ success: false, message: "Only employed members can acknowledge." });
+      res.status(403).json({
+        success: false,
+        message:
+          "Only employed members can acknowledge policies. Operator-only admin accounts are excluded.",
+      });
       return;
     }
     const targets: AudienceTarget[] = version.policy.targets.map((row) => ({

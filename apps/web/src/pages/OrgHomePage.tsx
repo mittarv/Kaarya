@@ -50,6 +50,7 @@ import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
+import OrgAttendancePage from "./OrgAttendancePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import LoadingMark from "../ui/LoadingMark";
@@ -263,13 +264,16 @@ export default function OrgHomePage() {
       ),
   ].filter((item, index, all) => {
     const hasPeopleDirectory = all.some((row) => row.id === "people_directory");
+    const pathOnly = item.to.split("?")[0] ?? item.to;
     return (
       item.id !== "tools_config" &&
       item.id !== "exit_management" &&
       item.id !== "voluntary_exit" &&
+      // Announcements open as a tab inside Entity Policies — not a second sidebar link.
+      item.id !== "announcements" &&
       !item.to.endsWith("/tools") &&
       !(hasPeopleDirectory && (item.id === "exit_management" || item.id === "voluntary_exit")) &&
-      all.findIndex((row) => row.to === item.to) === index
+      all.findIndex((row) => (row.to.split("?")[0] ?? row.to) === pathOnly) === index
     );
   });
   const mySpace = {
@@ -316,10 +320,14 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
-      {section === "knowledge" ? <OrgKnowledgePage permissions={permissions} /> : null}
-      {section === "attendance" || section === "payroll" ? (
-        <Navigate to={navTo("")} replace />
+      {section === "knowledge" ? (
+        <OrgKnowledgePage
+          permissions={permissions}
+          isEmployed={workspace.isEmployed !== false}
+        />
       ) : null}
+      {section === "attendance" ? <OrgAttendancePage permissions={permissions} /> : null}
+      {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}
       {section === "company" ? (
         <OrgCompanyPage
           permissions={permissions}
@@ -424,20 +432,47 @@ const STRUCTURE_TABS = [
 ] as const;
 
 function LeaveSection({ permissions }: { permissions: string[] }) {
-  const canConfigure =
-    permissions.includes("leave.edit") || permissions.includes("policies.configure");
-  const canConfigureAttendance =
-    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
-  const canApprove = permissions.includes("leave.approve");
-  const canCreate = permissions.includes("leave.create");
-  const [tab, setTab] = useState<"leave" | "leaves" | "attendance">(
-    canApprove || canCreate ? "leave" : canConfigure ? "leaves" : "attendance",
-  );
+  const canConfigurePolicies =
+    permissions.includes("leave.edit") ||
+    permissions.includes("policies.configure") ||
+    permissions.includes("attendance.configure");
+  const canApproveLeave = permissions.includes("leave.approve");
+  const canApproveAttendance = permissions.includes("attendance.approve");
+  const canApprove = canApproveLeave || canApproveAttendance;
+  const canLeaveOps =
+    permissions.includes("leave.create") ||
+    permissions.includes("leave.view") ||
+    permissions.includes("leave.adjust");
+  const canAttendance =
+    permissions.includes("attendance.view") ||
+    permissions.includes("attendance.correct") ||
+    permissions.includes("attendance.approve");
+
+  type LeaveTab = "approvals" | "leave" | "attendance" | "policies";
+  const initialTab: LeaveTab = canApprove
+    ? "approvals"
+    : canLeaveOps
+      ? "leave"
+      : canAttendance
+        ? "attendance"
+        : "policies";
+  const [tab, setTab] = useState<LeaveTab>(initialTab);
 
   return (
     <div className="org-stack org-stack-compact">
-      <div className="policy-tabs" role="tablist" aria-label="Leave sections">
-        {canApprove || canCreate ? (
+      <div className="policy-tabs" role="tablist" aria-label="Leave & Attendance sections">
+        {canApprove ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "approvals"}
+            className={`policy-tab${tab === "approvals" ? " is-active" : ""}`}
+            onClick={() => setTab("approvals")}
+          >
+            Approvals
+          </button>
+        ) : null}
+        {canLeaveOps ? (
           <button
             type="button"
             role="tab"
@@ -445,21 +480,10 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
             className={`policy-tab${tab === "leave" ? " is-active" : ""}`}
             onClick={() => setTab("leave")}
           >
-            {canApprove ? "Approvals" : "My Leave"}
+            Leave
           </button>
         ) : null}
-        {canConfigure ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "leaves"}
-            className={`policy-tab${tab === "leaves" ? " is-active" : ""}`}
-            onClick={() => setTab("leaves")}
-          >
-            Leaves & Holidays
-          </button>
-        ) : null}
-        {canConfigureAttendance ? (
+        {canAttendance ? (
           <button
             type="button"
             role="tab"
@@ -467,18 +491,32 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
             className={`policy-tab${tab === "attendance" ? " is-active" : ""}`}
             onClick={() => setTab("attendance")}
           >
-            Attendance Policy
+            Attendance
+          </button>
+        ) : null}
+        {canConfigurePolicies ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "policies"}
+            className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
+            onClick={() => setTab("policies")}
+          >
+            Policies
           </button>
         ) : null}
       </div>
-      {tab === "leave" && (canApprove || canCreate) ? (
-        <OrgLeaveOpsPage permissions={permissions} />
+      {tab === "approvals" && canApprove ? (
+        <OrgLeaveOpsPage permissions={permissions} mode="approvals" />
       ) : null}
-      {tab === "leaves" && canConfigure ? (
-        <OrgPoliciesPage permissions={permissions} view="leaves" />
+      {tab === "leave" && canLeaveOps ? (
+        <OrgLeaveOpsPage permissions={permissions} mode="leave" />
       ) : null}
-      {tab === "attendance" && canConfigureAttendance ? (
-        <OrgPoliciesPage permissions={permissions} view="attendance" />
+      {tab === "attendance" && canAttendance ? (
+        <OrgAttendancePage permissions={permissions} />
+      ) : null}
+      {tab === "policies" && canConfigurePolicies ? (
+        <OrgPoliciesPage permissions={permissions} view="all" />
       ) : null}
     </div>
   );

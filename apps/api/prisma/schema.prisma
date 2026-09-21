@@ -230,6 +230,7 @@ model Organization {
   payrollPeriodLocks             PayrollPeriodLock[]
   compOffCredits                 CompOffCredit[]
   holidayCalendars               OrganizationHolidayCalendar[]
+  handbookPolicies               OrganizationHandbookPolicy[]
   exitNoticePolicy               ExitNoticePolicy?
   exitClearanceTemplates         ExitClearanceTemplate[]
   exitCases                      ExitCase[]
@@ -832,6 +833,71 @@ model OrganizationHolidayCalendar {
   @@map("hrms_ce_organization_holiday_calendars")
 }
 
+/// Organization-level (instance) company policy template — Code of Conduct, Handbook, POSH, etc.
+/// Entities attach these; materialization creates an entity CompanyPolicy with inheritanceMode=org_default.
+model HandbookPolicyTemplate {
+  id               String    @id @default(uuid())
+  title            String    @db.VarChar(191)
+  /// Live uniqueness scope. Tombstoned to "deleted:<id>" on soft delete (MySQL has no partial indexes).
+  titleKey         String    @db.VarChar(220)
+  category         String    @db.VarChar(120)
+  status           String    @default("active") @db.VarChar(32)
+  currentVersionId String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  versions                HandbookPolicyTemplateVersion[]
+  organizationAttachments OrganizationHandbookPolicy[]
+
+  @@unique([titleKey], map: "hrms_ce_handbook_tpl_title_key")
+  @@index([status], map: "hrms_ce_handbook_tpl_status_idx")
+  @@index([deletedAt], map: "hrms_ce_handbook_tpl_deleted_idx")
+  @@map("hrms_ce_handbook_policy_templates")
+}
+
+model HandbookPolicyTemplateVersion {
+  id                      String    @id @default(uuid())
+  templateId              String
+  versionLabel            String    @db.VarChar(40)
+  effectiveOn             DateTime? @db.Date
+  status                  String    @default("draft") @db.VarChar(32)
+  requiresAcknowledgement Boolean   @default(false)
+  body                    String?   @db.Text
+  externalUrl             String?   @db.VarChar(2000)
+  fileName                String?
+  mimeType                String?
+  fileSize                Int?
+  storageKey              String?
+  publishedAt             DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  template HandbookPolicyTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, versionLabel], map: "hrms_ce_handbook_tpl_ver_label")
+  @@index([templateId], map: "hrms_ce_handbook_tpl_ver_tpl_idx")
+  @@map("hrms_ce_handbook_policy_template_versions")
+}
+
+/// Entity ↔ Organization handbook template attach. Materialized into CompanyPolicy for acks.
+model OrganizationHandbookPolicy {
+  id              String   @id @default(uuid())
+  organizationId  String
+  templateId      String
+  companyPolicyId String?  @unique
+  createdAt       DateTime @default(now())
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template      HandbookPolicyTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  companyPolicy CompanyPolicy?         @relation(fields: [companyPolicyId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, templateId], map: "hrms_ce_org_handbook_org_tpl_key")
+  @@index([organizationId], map: "hrms_ce_org_handbook_org_idx")
+  @@index([templateId], map: "hrms_ce_org_handbook_tpl_idx")
+  @@map("hrms_ce_organization_handbook_policies")
+}
+
 model ShiftType {
   id             String   @id @default(uuid())
   organizationId String
@@ -1243,6 +1309,9 @@ model ExitFieldValue {
 
 /// HRMS-42 Company & Policies (handbook). Versioned, acknowledgeable policies.
 /// Soft deleted because versions, targets, and acknowledgements point at it.
+/// Scope: Organization templates materialize as inheritanceMode=org_default;
+/// entities may customize (entity_override) or add entity_local policies.
+/// Attendance/leave rules stay entity-scoped elsewhere — not this table.
 model CompanyPolicy {
   id               String    @id @default(uuid())
   organizationId   String
@@ -1256,6 +1325,10 @@ model CompanyPolicy {
   category         String    @db.VarChar(120)
   status           String    @default("active")
   currentVersionId String?
+  /// When set, this entity policy was materialized from an Organization handbook template.
+  sourceTemplateId String?
+  /// org_default | entity_override | entity_local
+  inheritanceMode  String    @default("entity_local") @db.VarChar(32)
   createdByUserId  String?
   updatedByUserId  String?
   deletedByUserId  String?
@@ -1267,10 +1340,12 @@ model CompanyPolicy {
   versions         CompanyPolicyVersion[]
   targets          CompanyPolicyTarget[]
   acknowledgements CompanyPolicyAcknowledgement[]
+  handbookAttach   OrganizationHandbookPolicy?
 
   @@unique([organizationId, titleKey], map: "hrms_ce_policies_org_title_key")
   @@index([organizationId, status], map: "hrms_ce_policies_org_status_idx")
   @@index([organizationId, deletedAt], map: "hrms_ce_policies_org_deleted_idx")
+  @@index([sourceTemplateId], map: "hrms_ce_policies_source_tpl_idx")
   @@map("hrms_ce_company_policies")
 }
 
@@ -1283,6 +1358,8 @@ model CompanyPolicyVersion {
   status                  String    @default("draft")
   requiresAcknowledgement Boolean   @default(false)
   body                    String?   @db.Text
+  /// Optional public/share link (Drive, Notion, etc.). Can coexist with an uploaded file.
+  externalUrl             String?   @db.VarChar(2000)
   fileName                String?
   mimeType                String?
   fileSize                Int?

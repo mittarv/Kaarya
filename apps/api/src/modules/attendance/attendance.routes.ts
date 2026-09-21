@@ -1,0 +1,411 @@
+import { Router, type NextFunction, type Response } from "express";
+import { actorDisplayName } from "../../lib/audit.js";
+import { directoryPageBounds } from "../../lib/people-directory-query.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import { prisma } from "../../lib/prisma.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import * as attendanceService from "./attendance.service.js";
+import {
+  serializeAttendanceRecord,
+  serializeCompOffCredit,
+  serializeRegularization,
+} from "./serialize-attendance.js";
+import {
+  parseBulkCorrect,
+  parseCompOffConsume,
+  parseCompOffCredit,
+  parseCreateRegularization,
+  parseListQuery,
+  parsePunch,
+  parseRegularizationDecision,
+} from "./attendance.validation.js";
+
+const router = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const viewerFromReq = async (req: AuthedRequest) => {
+  const membership = await prisma.membership.findFirst({
+    where: { id: req.membershipId!, organizationId: req.organizationId! },
+    select: {
+      id: true,
+      userId: true,
+      departmentId: true,
+      roleSlug: true,
+      designationId: true,
+    },
+  });
+  if (!membership) {
+    return null;
+  }
+  return {
+    membershipId: membership.id,
+    userId: membership.userId,
+    departmentId: membership.departmentId,
+    roleSlug: membership.roleSlug,
+    designationId: membership.designationId,
+  };
+};
+
+const membershipIdsForScope = async (
+  req: AuthedRequest,
+  permission: "attendance.view" | "attendance.approve" | "attendance.correct" | "attendance.export",
+) => {
+  const viewer = await viewerFromReq(req);
+  if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
+
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
+  const filter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+  if (!filter) {
+    return { scope, membershipIds: null as string[] | null };
+  }
+  const rows = await prisma.membership.findMany({
+    where: { organizationId: req.organizationId!, ...filter },
+    select: { id: true },
+  });
+  return { scope, membershipIds: rows.map((row) => row.id) };
+};
+
+const payrollFromReq = (req: AuthedRequest, body: { payrollOverrideReason?: string | null }) => ({
+  grantedPermissions: req.permissions,
+  payrollOverrideReason: body.payrollOverrideReason,
+  actorUserId: req.user?.id,
+  actorName: actorDisplayName(req.user),
+});
+
+/** GET /api/org/attendance — team records (scoped) */
+router.get(
+  "/",
+  requireAuth,
+  requirePermission("attendance.view"),
+  runAsync(async (req, res) => {
+    const parsed = parseListQuery(req.query as Record<string, unknown>);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "attendance.view");
+    let scopedIds = membershipIds;
+    if (parsed.values.membershipId) {
+      if (membershipIds && !membershipIds.includes(parsed.values.membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your attendance access scope." });
+        return;
+      }
+      scopedIds = [parsed.values.membershipId];
+    }
+    const { page, perPage, skip, take } = directoryPageBounds(
+      parsed.values.page,
+      parsed.values.perPage,
+    );
+    const { total, rows } = await attendanceService.listRecords({
+      organizationId: req.organizationId!,
+      membershipIds: scopedIds,
+      departmentId: parsed.values.departmentId,
+      from: parsed.values.from,
+      to: parsed.values.to,
+      status: parsed.values.status,
+      shiftTypeId: parsed.values.shiftTypeId,
+      skip,
+      take,
+    });
+    res.json({
+      success: true,
+      data: rows.map(serializeAttendanceRecord),
+      pagination: {
+        page,
+        perPage,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / perPage)),
+      },
+    });
+  }),
+);
+
+/** GET /api/org/attendance/me */
+router.get(
+  "/me",
+  requireAuth,
+  requirePermission("attendance.view"),
+  runAsync(async (req, res) => {
+    const parsed = parseListQuery({
+      ...req.query,
+      membershipId: req.membershipId!,
+    } as Record<string, unknown>);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const { page, perPage, skip, take } = directoryPageBounds(
+      parsed.values.page,
+      parsed.values.perPage,
+    );
+    const { total, rows } = await attendanceService.listRecords({
+      organizationId: req.organizationId!,
+      membershipIds: [req.membershipId!],
+      from: parsed.values.from,
+      to: parsed.values.to,
+      status: parsed.values.status,
+      shiftTypeId: parsed.values.shiftTypeId,
+      skip,
+      take,
+    });
+    res.json({
+      success: true,
+      data: rows.map(serializeAttendanceRecord),
+      pagination: {
+        page,
+        perPage,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / perPage)),
+      },
+    });
+  }),
+);
+
+/** POST /api/org/attendance/punch */
+router.post(
+  "/punch",
+  requireAuth,
+  requireAnyPermission("attendance.create", "attendance.view"),
+  runAsync(async (req, res) => {
+    const parsed = parsePunch(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+    const row = await attendanceService.punchToday({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId!,
+      payroll: payrollFromReq(req, parsed.values),
+    });
+    res.status(201).json({ success: true, data: serializeAttendanceRecord(row) });
+  }),
+);
+
+/** POST /api/org/attendance/regularizations */
+router.post(
+  "/regularizations",
+  requireAuth,
+  requireAnyPermission("attendance.create", "attendance.view"),
+  runAsync(async (req, res) => {
+    const parsed = parseCreateRegularization(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const row = await attendanceService.createRegularization({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId!,
+      attendanceRecordId: parsed.values.attendanceRecordId,
+      proposedCheckIn: parsed.values.proposedCheckIn,
+      proposedCheckOut: parsed.values.proposedCheckOut,
+      proposedStatus: parsed.values.proposedStatus,
+      reason: parsed.values.reason,
+      payroll: payrollFromReq(req, parsed.values),
+    });
+    res.status(201).json({ success: true, data: serializeRegularization(row) });
+  }),
+);
+
+/** GET /api/org/attendance/pending-approvals */
+router.get(
+  "/pending-approvals",
+  requireAuth,
+  requirePermission("attendance.approve"),
+  runAsync(async (req, res) => {
+    const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
+    const rows = await attendanceService.listPendingRegularizations({
+      organizationId: req.organizationId!,
+      membershipIds,
+    });
+    res.json({ success: true, data: rows.map(serializeRegularization) });
+  }),
+);
+
+/** POST /api/org/attendance/regularizations/:id/decide */
+router.post(
+  "/regularizations/:id/decide",
+  requireAuth,
+  requirePermission("attendance.approve"),
+  runAsync(async (req, res) => {
+    const parsed = parseRegularizationDecision(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const existing = await prisma.attendanceRegularizationRequest.findFirst({
+      where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Regularization request not found." });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
+    if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your approval scope." });
+      return;
+    }
+    const row = await attendanceService.decideRegularization({
+      organizationId: req.organizationId!,
+      regularizationId: existing.id,
+      approverMembershipId: req.membershipId!,
+      approverUserId: req.user!.id,
+      approverName: actorDisplayName(req.user),
+      decision: parsed.values.decision,
+      decisionNote: parsed.values.decisionNote,
+      payroll: payrollFromReq(req, parsed.values),
+    });
+    res.json({ success: true, data: serializeRegularization(row) });
+  }),
+);
+
+/** POST /api/org/attendance/bulk-correct */
+router.post(
+  "/bulk-correct",
+  requireAuth,
+  requirePermission("attendance.correct"),
+  runAsync(async (req, res) => {
+    const parsed = parseBulkCorrect(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "attendance.correct");
+    if (membershipIds) {
+      for (const item of parsed.values.corrections) {
+        const record = await prisma.attendanceRecord.findFirst({
+          where: { id: item.recordId, organizationId: req.organizationId! },
+          select: { membershipId: true },
+        });
+        if (!record || !membershipIds.includes(record.membershipId)) {
+          res.status(403).json({ success: false, message: "Outside your correction scope." });
+          return;
+        }
+      }
+    }
+    const result = await attendanceService.bulkCorrect({
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      reason: parsed.values.reason,
+      corrections: parsed.values.corrections,
+      payroll: payrollFromReq(req, parsed.values),
+    });
+    res.json({ success: true, data: result });
+  }),
+);
+
+/** GET /api/org/attendance/export */
+router.get(
+  "/export",
+  requireAuth,
+  requirePermission("attendance.export"),
+  runAsync(async (req, res) => {
+    const from = typeof req.query.from === "string" ? req.query.from : undefined;
+    const to = typeof req.query.to === "string" ? req.query.to : undefined;
+    const { membershipIds } = await membershipIdsForScope(req, "attendance.export");
+    const rows = await attendanceService.listRecordsForExport({
+      organizationId: req.organizationId!,
+      membershipIds,
+      from,
+      to,
+    });
+    const header = [
+      "workDate",
+      "employeeNumber",
+      "employeeName",
+      "status",
+      "checkIn",
+      "checkOut",
+      "shiftCode",
+    ];
+    const lines = rows.map((row) => {
+      const serialized = serializeAttendanceRecord(row);
+      return [
+        serialized.workDate,
+        serialized.membership?.employeeNumber ?? "",
+        serialized.membership?.name ?? "",
+        serialized.status,
+        serialized.checkIn ?? "",
+        serialized.checkOut ?? "",
+        serialized.shiftType?.code ?? "",
+      ]
+        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+        .join(",");
+    });
+    const csv = [header.join(","), ...lines].join("\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="attendance-export.csv"');
+    res.send(csv);
+  }),
+);
+
+/** POST /api/org/attendance/comp-off/credit */
+router.post(
+  "/comp-off/credit",
+  requireAuth,
+  requirePermission("attendance.correct"),
+  runAsync(async (req, res) => {
+    const parsed = parseCompOffCredit(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const targetMembershipId = parsed.values.membershipId ?? req.membershipId!;
+    if (targetMembershipId !== req.membershipId) {
+      const { membershipIds } = await membershipIdsForScope(req, "attendance.correct");
+      if (membershipIds && !membershipIds.includes(targetMembershipId)) {
+        res.status(403).json({ success: false, message: "Outside your correction scope." });
+        return;
+      }
+    }
+    const row = await attendanceService.creditCompOff({
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      actorMembershipId: req.membershipId!,
+      membershipId: targetMembershipId,
+      leaveTypeId: parsed.values.leaveTypeId,
+      sourceWorkDate: parsed.values.sourceWorkDate,
+      amount: parsed.values.amount,
+      sourceNote: parsed.values.sourceNote,
+      attendanceRecordId: parsed.values.attendanceRecordId,
+      payroll: payrollFromReq(req, parsed.values),
+    });
+    res.status(201).json({ success: true, data: serializeCompOffCredit(row) });
+  }),
+);
+
+/** POST /api/org/attendance/comp-off/consume */
+router.post(
+  "/comp-off/consume",
+  requireAuth,
+  requirePermission("leave.approve"),
+  runAsync(async (req, res) => {
+    const parsed = parseCompOffConsume(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const result = await attendanceService.consumeCompOffForLeave({
+      organizationId: req.organizationId!,
+      leaveRequestId: parsed.values.leaveRequestId,
+      compOffCreditIds: parsed.values.compOffCreditIds,
+    });
+    res.json({ success: true, data: result });
+  }),
+);
+
+export default router;

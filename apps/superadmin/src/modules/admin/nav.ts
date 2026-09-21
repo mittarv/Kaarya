@@ -7,6 +7,7 @@ import {
   IconEmail,
   IconOrganizations,
   IconOverview,
+  IconPolicies,
   IconUam,
 } from "./icons";
 
@@ -17,6 +18,7 @@ export type AdminSectionId =
   | "branding"
   | "organizations"
   | "calendars"
+  | "policies"
   | "departments"
   | "uam";
 
@@ -70,6 +72,13 @@ export const adminNav: AdminNavItem[] = [
     label: "Calendar settings",
     description: "Holiday calendars by country and year.",
     Icon: IconCalendars,
+  },
+  {
+    id: "policies",
+    path: "policies",
+    label: "Organization policies",
+    description: "Organization handbook defaults applied to every entity (Code of Conduct, POSH, etc.).",
+    Icon: IconPolicies,
   },
   {
     id: "departments",

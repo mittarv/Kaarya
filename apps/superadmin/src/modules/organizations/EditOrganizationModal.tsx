@@ -14,6 +14,7 @@ import {
   type OrgRow,
 } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
+import HandbookPolicyMultiSelect from "./HandbookPolicyMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 
 type Props = {
@@ -38,6 +39,8 @@ const calendarIdsFromOrg = (org: OrgRow) => {
   return [...defaults, ...rest];
 };
 
+const handbookIdsFromOrg = (org: OrgRow) => (org.handbookPolicies ?? []).map((row) => row.id);
+
 const authFromOrg = (org: OrgRow): AuthMethodValue => ({
   googleLoginEnabled: Boolean(org.googleLoginEnabled),
   googleClientId: org.googleClientId ?? "",
@@ -60,6 +63,7 @@ export default function EditOrganizationModal({
 }: Props) {
   const [name, setName] = useState(org.name);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
+  const [handbookPolicyIds, setHandbookPolicyIds] = useState(() => handbookIdsFromOrg(org));
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
   const [guide, setGuide] = useState<"google" | null>(null);
@@ -95,6 +99,7 @@ export default function EditOrganizationModal({
   useEffect(() => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setHandbookPolicyIds(handbookIdsFromOrg(org));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setGuide(null);
@@ -144,6 +149,10 @@ export default function EditOrganizationModal({
   const calendarsChanged =
     holidayCalendarIds.length !== originalCalendarIds.length ||
     holidayCalendarIds.some((id, index) => id !== originalCalendarIds[index]);
+  const originalHandbookIds = handbookIdsFromOrg(org);
+  const handbookChanged =
+    handbookPolicyIds.length !== originalHandbookIds.length ||
+    handbookPolicyIds.some((id, index) => id !== originalHandbookIds[index]);
   const attachedCalendarOptions = useMemo(
     () =>
       (org.holidayCalendars ?? []).map((row) => ({
@@ -155,11 +164,22 @@ export default function EditOrganizationModal({
       })),
     [org.holidayCalendars],
   );
+  const attachedHandbookOptions = useMemo(
+    () =>
+      (org.handbookPolicies ?? []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        category: row.category,
+        status: row.status,
+      })),
+    [org.handbookPolicies],
+  );
   const authChanged =
     auth.googleLoginEnabled !== savedAuth.googleLoginEnabled ||
     auth.googleClientId !== savedAuth.googleClientId ||
     Boolean(auth.googleClientSecret.trim());
-  const isEditing = editingDetails || editingAdmin || calendarsChanged || authChanged;
+  const isEditing =
+    editingDetails || editingAdmin || calendarsChanged || handbookChanged || authChanged;
 
   const resetAdminForm = () => {
     setEditingAdmin(false);
@@ -238,8 +258,8 @@ export default function EditOrganizationModal({
 
       let notice = "";
 
-      // Persist name / calendars even when an admin edit is also in progress.
-      if (trimmedName !== org.name || calendarsChanged) {
+      // Persist name / calendars / handbook even when an admin edit is also in progress.
+      if (trimmedName !== org.name || calendarsChanged || handbookChanged) {
         const body = await api<{ success: true; message: string }>(
           `/api/platform/organizations/${org.id}`,
           {
@@ -247,6 +267,7 @@ export default function EditOrganizationModal({
             body: JSON.stringify({
               name: trimmedName,
               holidayCalendarIds,
+              handbookPolicyIds,
             }),
           },
         );
@@ -412,6 +433,16 @@ export default function EditOrganizationModal({
               selectedIds={holidayCalendarIds}
               onChange={setHolidayCalendarIds}
               attachedOptions={attachedCalendarOptions}
+            />
+          </section>
+
+          <section className="org-edit-section">
+            <h3 className="org-edit-section-title">Organization policies</h3>
+            <HandbookPolicyMultiSelect
+              hideLabel
+              selectedIds={handbookPolicyIds}
+              onChange={setHandbookPolicyIds}
+              attachedOptions={attachedHandbookOptions}
             />
           </section>
 

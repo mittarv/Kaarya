@@ -50,6 +50,7 @@ const leaveTypeSchema = z.object({
   status: statusSchema.optional(),
 });
 
+/** Overnight shifts: endTime may be before startTime (shift ends the next calendar day). */
 const shiftSchema = z.object({
   name: z.string().trim().min(1).max(191),
   code: z.string().trim().min(1).max(32),

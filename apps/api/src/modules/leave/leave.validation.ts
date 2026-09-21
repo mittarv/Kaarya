@@ -38,6 +38,7 @@ export const parseCreateLeaveRequest = (body: unknown) => {
     startHalfDay: halfDaySchema,
     endHalfDay: halfDaySchema,
     reason: z.string().trim().max(2000).optional().nullable(),
+    payrollOverrideReason: z.string().trim().max(500).optional().nullable(),
   });
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

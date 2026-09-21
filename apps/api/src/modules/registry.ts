@@ -70,7 +70,7 @@ export const HRMS_MODULES: HrmsModule[] = [
   {
     id: "knowledge",
     name: "Policies & links",
-    description: "Company policies and important links",
+    description: "Entity policies, handbook, and important links",
     core: false,
     defaultEnabled: true,
     employeeDefault: true,

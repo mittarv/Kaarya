@@ -125,8 +125,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "leave_management",
     moduleId: "operations",
-    name: "Leaves and Attendance",
-    description: "Leave types, balances, and requests.",
+    name: "Leave & Attendance",
+    description:
+      "Entity-level leave types, shifts, and attendance; Organization holiday calendars attached to the entity.",
     locked: false,
     route: "/app/leave",
     productModuleId: "leave",
@@ -135,8 +136,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "knowledge_base",
     moduleId: "operations",
-    name: "Company & Policies",
-    description: "Policies, handbook, and acknowledgements.",
+    name: "Entity Policies",
+    description:
+      "Organization handbook defaults (with entity override) and entity announcements.",
     locked: false,
     route: "/app/knowledge",
     productModuleId: "knowledge",
@@ -146,9 +148,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "announcements",
     moduleId: "operations",
     name: "Announcements",
-    description: "Company news and notices.",
+    description: "News and notices (opened from Entity Policies).",
     locked: false,
-    route: "/app/knowledge?tab=announcements",
+    route: "/app/knowledge",
     productModuleId: "knowledge",
     defaultScope: "ORGANIZATION",
   },
@@ -156,7 +158,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "team_attendance",
     moduleId: "attendance_time",
     name: "Attendance",
-    description: "Attendance calendar and extra work.",
+    description: "Entity-level attendance calendar and extra work.",
     locked: false,
     route: "/app/attendance",
     productModuleId: "attendance",
@@ -399,6 +401,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "leave.payroll_exception",
+    featureId: "leave_management",
+    name: "Override payroll lock",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "policies.configure",
     featureId: "leave_management",
     name: "Configure leave & shift policies",
@@ -556,6 +565,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     id: "attendance.correct",
     featureId: "team_attendance",
     name: "Manual correction",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "attendance.payroll_exception",
+    featureId: "team_attendance",
+    name: "Override payroll lock",
     action: "edit",
     locked: false,
   },
@@ -820,9 +836,25 @@ export const buildNavigation = (
         (feature) =>
           feature.id !== "my_space_home" &&
           feature.id !== "exit_management" &&
-          feature.id !== "voluntary_exit",
+          feature.id !== "voluntary_exit" &&
+          // Announcements live as a tab inside Entity Policies, not a second sidebar item.
+          feature.id !== "announcements",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
+
+    // Announcements-only access still needs the shared Entity Policies screen.
+    if (
+      module.id === "operations" &&
+      !children.some((row) => row.id === "knowledge_base") &&
+      features.some((feature) => feature.id === "announcements")
+    ) {
+      children.push({
+        id: "knowledge_base",
+        name: "Entity Policies",
+        to: "/app/knowledge",
+      });
+    }
+
     if (module.id === "my_space") {
       return {
         id: module.id,

@@ -27,8 +27,11 @@ import setupProgressRouter from "./modules/organization/setup-progress.routes.js
 import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
 import policiesRouter from "./modules/organization/policies.routes.js";
 import holidayCalendarRouter from "./modules/instance/holiday-calendar/holiday-calendar.routes.js";
+import handbookPolicyRouter from "./modules/instance/handbook-policy/handbook-policy.routes.js";
 import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import leaveRouter from "./modules/leave/leave.routes.js";
+import attendanceRouter from "./modules/attendance/attendance.routes.js";
+import approvalsRouter from "./modules/approvals/approvals.routes.js";
 import companyPoliciesRouter from "./modules/knowledge/company-policies.routes.js";
 import announcementsRouter from "./modules/knowledge/announcements.routes.js";
 import orgChartRouter from "./modules/knowledge/org-chart.routes.js";
@@ -88,6 +91,7 @@ export function createApp(): Express {
   app.use("/api/platform/organizations", organizationRouter);
   app.use("/api/platform/departments", platformDepartmentsRouter);
   app.use("/api/platform/holiday-calendars", holidayCalendarRouter);
+  app.use("/api/platform/handbook-policies", handbookPolicyRouter);
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
@@ -100,6 +104,8 @@ export function createApp(): Express {
   app.use("/api/org/announcements", announcementsRouter);
   app.use("/api/org/org-chart", orgChartRouter);
   app.use("/api/org/leave", leaveRouter);
+  app.use("/api/org/attendance", attendanceRouter);
+  app.use("/api/org/approvals", approvalsRouter);
   app.use("/api/org/holiday-calendars", orgHolidayCalendarsRouter);
   app.use("/api/org/employee-types", employeeTypeRouter);
   app.use("/api/org/exit", exitRouter);
