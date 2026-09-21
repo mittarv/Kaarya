@@ -40,7 +40,7 @@ CREATE TABLE `hrms_ce_exit_field_definitions` (
     `updatedAt` DATETIME(3) NOT NULL,
 
     UNIQUE INDEX `hrms_ce_exit_field_definitions_organizationId_key_key`(`organizationId`, `key`),
-    INDEX `hrms_ce_exit_field_definitions_organizationId_appliesTo_isActive_idx`(`organizationId`, `appliesTo`, `isActive`),
+    INDEX `exit_field_def_org_applies_idx`(`organizationId`, `appliesTo`, `isActive`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
