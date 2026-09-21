@@ -1,0 +1,26 @@
+{
+  "name": "@hrms/google-auth-relay",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 4300",
+    "build": "next build",
+    "start": "next start --port 4300",
+    "check:types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "jose": "^6.2.10",
+    "next": "^16.3.5",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@hrms/config": "workspace:*",
+    "@types/node": "^26.2.0",
+    "@types/react": "^19.2.18",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.11"
+  }
+}

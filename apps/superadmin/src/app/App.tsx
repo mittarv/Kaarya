@@ -18,6 +18,7 @@ import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
+import AuthCompletePage from "@/pages/AuthCompletePage";
 import TypingLoader from "@/ui/TypingLoader";
 
 const firstPanelPath = () => {
@@ -105,6 +106,7 @@ export default function App() {
           }
         />
         <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+        <Route path="/auth/complete" element={<AuthCompletePage />} />
         <Route
           path="/platform"
           element={

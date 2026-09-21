@@ -1,4 +1,5 @@
 import { prisma, type Prisma } from "../../lib/prisma.js";
+import { orgAdminExists } from "../../lib/instance-identity.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -11,7 +12,7 @@ const markComplete = async (db: Db, ownerEmail: string) => {
   });
 };
 
-/** True when an organization superadmin can sign in with email and password. */
+/** True when an organization superadmin can sign in (Google). */
 export const installReadyForLogin = async (db: Db = prisma, options?: { repair?: boolean }) => {
   const repair = options?.repair !== false;
   const state = await db.setupState.findUnique({ where: { id: 1 } });
@@ -19,24 +20,23 @@ export const installReadyForLogin = async (db: Db = prisma, options?: { repair?:
     return true;
   }
 
-  const ownerStaff = await db.instanceStaff.findFirst({
-    where: { isOwner: true },
-    include: { user: { select: { email: true, passwordHash: true } } },
-  });
-  if (ownerStaff?.user?.passwordHash) {
+  if (await orgAdminExists(db)) {
     if (repair) {
-      await markComplete(db, ownerStaff.user.email);
-    }
-    return true;
-  }
-
-  const legacySuperadmin = await db.user.findFirst({
-    where: { isPlatformSuperadmin: true, passwordHash: { not: null } },
-    select: { email: true },
-  });
-  if (legacySuperadmin) {
-    if (repair) {
-      await markComplete(db, legacySuperadmin.email);
+      const ownerStaff = await db.instanceStaff.findFirst({
+        where: { isOwner: true },
+        include: { user: { select: { email: true } } },
+      });
+      const email =
+        ownerStaff?.user.email ||
+        (
+          await db.user.findFirst({
+            where: { isPlatformSuperadmin: true },
+            select: { email: true },
+          })
+        )?.email;
+      if (email) {
+        await markComplete(db, email);
+      }
     }
     return true;
   }

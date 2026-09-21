@@ -1,11 +1,13 @@
+import { env } from "../../config/env.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { instanceGoogleRedirectUri, signGoogleState } from "../../lib/crypto.js";
 import { getGoogleOAuthConfig } from "../../lib/google-oauth-config.js";
+import { ensureInstance, getGoogleOAuthMode, orgAdminExists } from "../../lib/instance-identity.js";
 import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { exchangeGoogleCode, googleAuthorizeUrl, type GoogleProfile } from "./google.js";
-import { resolveFirstRunGoogleClaim } from "./instance-google-claim.js";
+import { orgAdminAuthCompleteUrl } from "./relay-token.js";
 import { serializeSessionUser } from "./serialize-user.js";
 
 const staffInclude = {
@@ -16,17 +18,14 @@ const staffInclude = {
   instanceStaff: { include: { panels: true } },
 };
 
-export const instanceGoogleStartUrl = async () => {
-  const creds = await getGoogleOAuthConfig();
-  if (!creds) {
-    return null;
-  }
-  const setup = await prisma.setupState.findUnique({ where: { id: 1 } });
-  if (!setup?.completed && !setup?.ownerEmail) {
-    return null;
-  }
-  const state = signGoogleState({ audience: "instance" });
-  return googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri());
+export const placeholderNameFromEmail = (email: string) => {
+  const local = email.split("@")[0] || "Member";
+  const bits = local.split(/[._-]+/).filter(Boolean);
+  const title = (value: string) => value.replace(/^\w/, (char) => char.toUpperCase());
+  return {
+    firstName: title(bits[0] || "Team"),
+    lastName: bits.slice(1).join(" ") || "Member",
+  };
 };
 
 const issueSession = async (userId: string) => {
@@ -59,7 +58,52 @@ const ensureOwnerStaff = async (tx: Prisma.TransactionClient, userId: string) =>
   });
 };
 
+/** Org Admin Google start URL — relay (default) or own OAuth after switch-over. */
+export const instanceGoogleStartUrl = async () => {
+  const mode = await getGoogleOAuthMode();
+
+  if (mode === "relay") {
+    if (!env.googleAuthRelay.url) {
+      return null;
+    }
+    const instance = await ensureInstance();
+    const params = new URLSearchParams({
+      tenant_id: instance.id,
+      tenant_callback: orgAdminAuthCompleteUrl(),
+    });
+    return `${env.googleAuthRelay.url}/auth/google/start?${params.toString()}`;
+  }
+
+  const creds = await getGoogleOAuthConfig();
+  if (!creds) {
+    return null;
+  }
+  const state = signGoogleState({ audience: "instance" });
+  return googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri());
+};
+
+export const isOrgAdminGoogleAvailable = async () => {
+  const mode = await getGoogleOAuthMode();
+  if (mode === "relay") {
+    return Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer);
+  }
+  return Boolean(await getGoogleOAuthConfig());
+};
+
+/**
+ * Own-OAuth completion path (google_oauth_mode = own).
+ * Relay completions go through completeOrgAdminRelayLogin instead.
+ */
 export const completeInstanceGoogle = async (code: string) => {
+  const mode = await getGoogleOAuthMode();
+  if (mode !== "own") {
+    return {
+      status: 400 as const,
+      message:
+        "This organization uses the shared Google auth relay. Open Sign in with Google again.",
+    };
+  }
+
   const creds = await getGoogleOAuthConfig();
   if (!creds) {
     return {
@@ -84,20 +128,19 @@ export const completeInstanceGoogle = async (code: string) => {
   }
 
   const claimed = await prisma.$transaction(async (tx) => {
-    const setup = await tx.setupState.findUnique({ where: { id: 1 } });
+    const adminExists = await orgAdminExists(tx);
     const account = await tx.user.findUnique({
       where: { email: profile.email },
       include: { instanceStaff: true },
     });
 
-    if (!setup?.completed) {
-      const decision = resolveFirstRunGoogleClaim({
-        ownerEmail: setup?.ownerEmail,
-        googleEmail: profile.email,
-        existingAccount: Boolean(account),
-      });
-      if (!decision.ok) {
-        return { ok: false as const, status: decision.status, message: decision.message };
+    if (!adminExists) {
+      if (account) {
+        return {
+          ok: false as const,
+          status: 403 as const,
+          message: "That Google account already exists and cannot claim this install.",
+        };
       }
 
       const colorScheme = await getInstanceColorScheme(tx);
@@ -116,8 +159,17 @@ export const completeInstanceGoogle = async (code: string) => {
       await ensureOwnerStaff(tx, created.id);
       await tx.setupState.upsert({
         where: { id: 1 },
-        update: { completed: true, completedAt: new Date() },
-        create: { id: 1, completed: true, completedAt: new Date() },
+        update: {
+          completed: true,
+          completedAt: new Date(),
+          ownerEmail: profile.email,
+        },
+        create: {
+          id: 1,
+          completed: true,
+          completedAt: new Date(),
+          ownerEmail: profile.email,
+        },
       });
       return { ok: true as const, userId: created.id };
     }
@@ -126,7 +178,7 @@ export const completeInstanceGoogle = async (code: string) => {
       return {
         ok: false as const,
         status: 403 as const,
-        message: "This Google account is not allowed to manage this organization.",
+        message: "This Google account isn't a recognized admin for this organization.",
       };
     }
 
@@ -151,14 +203,4 @@ export const completeInstanceGoogle = async (code: string) => {
   }
 
   return { status: 200 as const, data: await issueSession(claimed.userId) };
-};
-
-export const placeholderNameFromEmail = (email: string) => {
-  const local = email.split("@")[0] || "Member";
-  const bits = local.split(/[._-]+/).filter(Boolean);
-  const title = (value: string) => value.replace(/^\w/, (char) => char.toUpperCase());
-  return {
-    firstName: title(bits[0] || "Team"),
-    lastName: bits.slice(1).join(" ") || "Member",
-  };
 };

@@ -11,6 +11,9 @@ import {
   isInstanceGoogleConfigured,
   isInstanceGoogleFromEnvironment,
 } from "../../lib/google-oauth-config.js";
+import { getGoogleOAuthMode, setGoogleOAuthMode } from "../../lib/instance-identity.js";
+import { env } from "../../config/env.js";
+import { orgAdminAuthCompleteUrl } from "../identity/relay-token.js";
 import {
   requireAuth,
   requireInstancePanel,
@@ -459,6 +462,7 @@ instanceRouter.get(
     const stored = await prisma.googleOAuthSettings.findUnique({ where: { id: 1 } });
     const google = await getGoogleOAuthConfig();
     const fromEnvironment = isInstanceGoogleFromEnvironment();
+    const mode = await getGoogleOAuthMode();
     res.json({
       success: true,
       data: {
@@ -467,6 +471,9 @@ instanceRouter.get(
         secretSet: Boolean(google?.clientSecret || stored?.clientSecret),
         source: google?.source ?? null,
         isEditable: !fromEnvironment,
+        googleOAuthMode: mode,
+        relayConfigured: Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer),
+        authCompleteUrl: orgAdminAuthCompleteUrl(),
         instanceRedirectUri: instanceGoogleRedirectUri(),
         organizationRedirectUri: organizationGoogleRedirectUri(),
       },
@@ -517,15 +524,22 @@ instanceRouter.put(
       },
     });
 
+    // Saving own OAuth credentials switches Org Admin login off the shared relay.
+    await setGoogleOAuthMode("own");
+
     res.json({
       success: true,
-      message: "Instance Google sign-in settings saved.",
+      message:
+        "Own Google OAuth saved. Organization admin sign-in now uses these credentials (relay bypassed).",
       data: {
         configured: true,
         clientId: saved.clientId,
         secretSet: true,
         source: "database",
         isEditable: true,
+        googleOAuthMode: "own",
+        relayConfigured: Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer),
+        authCompleteUrl: orgAdminAuthCompleteUrl(),
         instanceRedirectUri: instanceGoogleRedirectUri(),
         organizationRedirectUri: organizationGoogleRedirectUri(),
       },

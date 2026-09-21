@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import { logger } from "../../lib/logger.js";
-import { verifyPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import {
@@ -16,7 +15,13 @@ import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
-import { completeInstanceGoogle, instanceGoogleStartUrl } from "./instance-google.js";
+import {
+  completeInstanceGoogle,
+  instanceGoogleStartUrl,
+  isOrgAdminGoogleAvailable,
+} from "./instance-google.js";
+import { completeOrgAdminRelayLogin } from "./org-admin-relay-login.js";
+import { verifyRelayAuthToken } from "./relay-token.js";
 import {
   LOGIN_OTP_MAX_ATTEMPTS,
   LOGIN_OTP_RESEND_MS,
@@ -33,6 +38,7 @@ import { serializeSessionUser } from "./serialize-user.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
+import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
 
 const identityRouter = Router();
 
@@ -304,9 +310,9 @@ identityRouter.post("/methods", async (req, res) => {
       success: true,
       data: {
         role: "instance",
-        password: Boolean(user.passwordHash),
+        password: false,
         otp: false,
-        google: false,
+        google: await isOrgAdminGoogleAvailable(),
       },
     });
     return;
@@ -374,6 +380,14 @@ identityRouter.post("/login", async (req, res) => {
 
   const user = await loadUserByEmail(parsed.data.email.toLowerCase().trim());
 
+  if (user && isInstanceAccount(user)) {
+    res.status(403).json({
+      success: false,
+      message: OTP_MESSAGES.instanceAccount,
+    });
+    return;
+  }
+
   if (user && !isInstanceAccount(user)) {
     res.status(403).json({
       success: false,
@@ -382,21 +396,7 @@ identityRouter.post("/login", async (req, res) => {
     return;
   }
 
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-    res.status(401).json({ success: false, message: "Invalid email or password." });
-    return;
-  }
-
-  await prisma.setupState.upsert({
-    where: { id: 1 },
-    update: { completed: true, completedAt: new Date() },
-    create: { id: 1, completed: true, completedAt: new Date() },
-  });
-
-  res.json({
-    success: true,
-    data: await signInPayload(user),
-  });
+  res.status(401).json({ success: false, message: "Invalid email or password." });
 });
 
 identityRouter.post("/otp/request", otpRequestLimiter, async (req, res) => {
@@ -759,13 +759,46 @@ identityRouter.post("/google", async (req, res) => {
 identityRouter.get("/google/instance/start", async (_req, res) => {
   const url = await instanceGoogleStartUrl();
   if (!url) {
+    const mode = await getGoogleOAuthMode();
     res.status(400).json({
       success: false,
-      message: "Google sign-in is not configured for platform Superadmin.",
+      message:
+        mode === "relay"
+          ? "Google auth relay is not configured. Set GOOGLE_AUTH_RELAY_URL."
+          : "Google sign-in is not configured for organization admin.",
     });
     return;
   }
-  res.json({ success: true, data: { url } });
+  res.json({
+    success: true,
+    data: { url, mode: await getGoogleOAuthMode() },
+  });
+});
+
+identityRouter.post("/complete", async (req, res) => {
+  const parsed = z.object({ token: z.string().min(1) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Relay token is required." });
+    return;
+  }
+
+  let profile;
+  try {
+    profile = await verifyRelayAuthToken(parsed.data.token);
+  } catch (error) {
+    res.status(401).json({
+      success: false,
+      message: error instanceof Error ? error.message : "Invalid relay token.",
+    });
+    return;
+  }
+
+  const result = await completeOrgAdminRelayLogin(profile);
+  if (result.status !== 200) {
+    res.status(result.status).json({ success: false, message: result.message });
+    return;
+  }
+  res.json({ success: true, data: result.data });
 });
 
 identityRouter.post("/google/instance", async (req, res) => {

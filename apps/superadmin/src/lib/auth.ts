@@ -64,6 +64,12 @@ export const createSetupOwner = (input: {
     body: JSON.stringify(input),
   });
 
+export const completeRelayAuth = (token: string) =>
+  api<AuthResponse>("/api/auth/complete", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+
 export type AuthMethods = {
   role: "instance" | "member";
   otp: boolean;
