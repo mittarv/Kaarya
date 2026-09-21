@@ -497,3 +497,21 @@ export const deactivateOrgDefaultCopies = async (
   });
   return { updated: result.count };
 };
+
+/**
+ * Restore Organization-default copies when a template is reactivated.
+ * Entity overrides and entity-local policies are left alone.
+ */
+export const activateOrgDefaultCopies = async (
+  templateId: string,
+): Promise<{ updated: number }> => {
+  const result = await prisma.companyPolicy.updateMany({
+    where: {
+      sourceTemplateId: templateId,
+      inheritanceMode: POLICY_INHERITANCE.ORG_DEFAULT,
+      deletedAt: null,
+    },
+    data: { status: "active" },
+  });
+  return { updated: result.count };
+};

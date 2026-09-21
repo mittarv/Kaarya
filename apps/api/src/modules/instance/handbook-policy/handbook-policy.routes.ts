@@ -25,6 +25,7 @@ import {
   serializeHandbookVersion,
 } from "./serialize-handbook-policy.js";
 import {
+  activateOrgDefaultCopies,
   deactivateOrgDefaultCopies,
   propagatePublishedTemplateToAllEntities,
   pushPublishedVersionToOrgDefaults,
@@ -501,6 +502,7 @@ router.patch(
       include: versionInclude,
     });
     if (status === "active") {
+      await activateOrgDefaultCopies(id);
       await propagatePublishedTemplateToAllEntities(id);
     } else {
       await deactivateOrgDefaultCopies(id);
