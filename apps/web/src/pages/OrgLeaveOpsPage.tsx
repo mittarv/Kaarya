@@ -375,7 +375,7 @@ export default function OrgLeaveOpsPage({
         </section>
       ) : null}
 
-        <FormModal
+      <FormModal
         open={modalOpen}
         title="Apply for Leave"
         description="Choose a leave type and the dates you need off."

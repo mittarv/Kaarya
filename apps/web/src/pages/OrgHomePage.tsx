@@ -702,7 +702,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = permissions.includes("people.invite");
   const canManagePeople =
-    canInvite || permissions.includes("people.edit") || permissions.includes("people.reveal_sensitive");
+    canInvite ||
+    permissions.includes("people.edit") ||
+    permissions.includes("people.reveal_sensitive");
   const canViewEmployeeDetail = canManagePeople;
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
@@ -757,14 +759,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     canManagePeople ? parsePeopleRoster(searchParams.get("roster")) : "onboarded",
   );
-  const [filtersOpen, setFiltersOpen] = useState(
-    () =>
-      Boolean(
-        searchParams.get("departmentId") ||
-          searchParams.get("employmentType") ||
-          searchParams.get("designationId") ||
-          searchParams.get("employmentStatus"),
-      ),
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    Boolean(
+      searchParams.get("departmentId") ||
+      searchParams.get("employmentType") ||
+      searchParams.get("designationId") ||
+      searchParams.get("employmentStatus"),
+    ),
   );
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() =>
@@ -1217,9 +1218,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   ))}
                 </div>
               ) : null}
-              <div
-                className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}
-              >
+              <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
                 <label className="people-search-pill">
                   <Search size={16} strokeWidth={2} aria-hidden />
                   <input

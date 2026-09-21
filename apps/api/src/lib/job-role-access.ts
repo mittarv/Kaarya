@@ -1,6 +1,4 @@
-import {
-  LOCKED_PERMISSION_IDS,
-} from "./access-catalog.js";
+import { LOCKED_PERMISSION_IDS } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
 import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
 

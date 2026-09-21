@@ -405,7 +405,6 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
-      
       <div className="structure-toolbar">
         <label className="structure-search">
           <Search size={16} strokeWidth={2} aria-hidden />
