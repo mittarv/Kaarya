@@ -1,16 +1,35 @@
 import { Router } from "express";
 import { z } from "zod";
 import { normalizeNameKey } from "../../lib/names.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
+import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
 
 const router = Router();
-const readPolicies = [requireAuth, requirePermission("leave.view")] as const;
-const admin = [requireAuth, requirePermission("leave.edit")] as const;
+const readPolicies = [requireAuth, requireAnyPermission("leave.view", "attendance.view")] as const;
+const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;
+const shiftAdmin = [
+  requireAuth,
+  requireAnyPermission("attendance.configure", "policies.configure"),
+] as const;
 
 const optionalText = z.string().trim().max(500).optional().nullable();
 const statusSchema = z.enum(["active", "inactive"]);
+
+const lateMarkRuleSchema = z.object({
+  v: z.literal(1),
+  graceMinutes: z.number().int().min(0).max(120),
+  afterMarksLate: z.number().int().min(1).max(10),
+  afterMarksAbsent: z.number().int().min(1).max(20).optional(),
+});
+
+const overtimeRuleSchema = z.object({
+  v: z.literal(1),
+  minMinutes: z.number().int().min(0).max(240),
+  rounding: z.enum(["none", "15", "30", "60"]),
+  multiplier: z.number().min(0.5).max(4),
+});
 
 const leaveTypeSchema = z.object({
   name: z.string().trim().min(1).max(191),
@@ -20,21 +39,15 @@ const leaveTypeSchema = z.object({
   annualAllowance: z.number().int().min(0).max(366),
   carryForward: z.boolean(),
   maxCarryForward: z.number().int().min(0).max(366).optional().nullable(),
+  negativeBalanceAllowed: z.boolean().optional(),
+  halfDayAllowed: z.boolean().optional(),
+  accrualFrequency: z.enum(["monthly", "quarterly", "annually", "none"]).optional().nullable(),
+  effectiveOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
   status: statusSchema.optional(),
-});
-
-const calendarSchema = z.object({
-  name: z.string().trim().min(1).max(191),
-  year: z.number().int().min(2000).max(2100),
-  companyId: z.string().trim().optional().nullable(),
-  country: optionalText,
-  status: statusSchema.optional(),
-});
-
-const holidaySchema = z.object({
-  name: z.string().trim().min(1).max(191),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  optional: z.boolean().optional(),
 });
 
 const shiftSchema = z.object({
@@ -44,6 +57,8 @@ const shiftSchema = z.object({
   endTime: z.string().regex(/^\d{2}:\d{2}$/),
   workingDays: z.array(z.number().int().min(0).max(6)).min(1),
   breakMinutes: z.number().int().min(0).max(480),
+  lateMarkRule: lateMarkRuleSchema.optional().nullable(),
+  overtimeRule: overtimeRuleSchema.optional().nullable(),
   status: statusSchema.optional(),
 });
 
@@ -56,7 +71,13 @@ const serializeLeaveType = (row: {
   annualAllowance: number;
   carryForward: boolean;
   maxCarryForward: number | null;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string | null;
+  effectiveOn: Date | null;
   status: string;
+  createdAt?: Date;
+  updatedAt?: Date;
 }) => ({
   id: row.id,
   name: row.name,
@@ -66,10 +87,54 @@ const serializeLeaveType = (row: {
   annualAllowance: row.annualAllowance,
   carryForward: row.carryForward,
   maxCarryForward: row.maxCarryForward,
+  negativeBalanceAllowed: row.negativeBalanceAllowed,
+  halfDayAllowed: row.halfDayAllowed,
+  accrualFrequency: row.accrualFrequency,
+  effectiveOn: row.effectiveOn ? row.effectiveOn.toISOString().slice(0, 10) : null,
   status: row.status,
+  createdAt: row.createdAt?.toISOString(),
+  updatedAt: row.updatedAt?.toISOString(),
+});
+
+const serializeShiftType = (row: {
+  id: string;
+  name: string;
+  code: string;
+  startTime: string;
+  endTime: string;
+  workingDays: unknown;
+  breakMinutes: number;
+  lateMarkRule: unknown;
+  overtimeRule: unknown;
+  status: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+}) => ({
+  id: row.id,
+  name: row.name,
+  code: row.code,
+  startTime: row.startTime,
+  endTime: row.endTime,
+  workingDays: row.workingDays,
+  breakMinutes: row.breakMinutes,
+  lateMarkRule: row.lateMarkRule,
+  overtimeRule: row.overtimeRule,
+  status: row.status,
+  createdAt: row.createdAt?.toISOString(),
+  updatedAt: row.updatedAt?.toISOString(),
 });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const carryForwardExceedsAllowance = (input: {
+  annualAllowance: number;
+  carryForward: boolean;
+  maxCarryForward: number | null | undefined;
+}) =>
+  input.carryForward &&
+  input.maxCarryForward !== null &&
+  input.maxCarryForward !== undefined &&
+  input.maxCarryForward > input.annualAllowance;
 
 router.get("/leave-types", ...readPolicies, async (req: AuthedRequest, res) => {
   const rows = await prisma.leaveType.findMany({
@@ -79,12 +144,22 @@ router.get("/leave-types", ...readPolicies, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: rows.map(serializeLeaveType) });
 });
 
-router.post("/leave-types", ...admin, async (req: AuthedRequest, res) => {
+router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const parsed = leaveTypeSchema.safeParse(req.body);
   if (!parsed.success) {
     res
       .status(400)
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+  if (
+    carryForwardExceedsAllowance({
+      annualAllowance: parsed.data.annualAllowance,
+      carryForward: parsed.data.carryForward,
+      maxCarryForward: parsed.data.maxCarryForward,
+    })
+  ) {
+    res.status(400).json({ success: false, message: LEAVE_MESSAGES.carryForwardExceedsAllowance });
     return;
   }
   const nameKey = normalizeNameKey(parsed.data.name);
@@ -99,6 +174,10 @@ router.post("/leave-types", ...admin, async (req: AuthedRequest, res) => {
       annualAllowance: parsed.data.annualAllowance,
       carryForward: parsed.data.carryForward,
       maxCarryForward: parsed.data.maxCarryForward ?? null,
+      negativeBalanceAllowed: parsed.data.negativeBalanceAllowed ?? false,
+      halfDayAllowed: parsed.data.halfDayAllowed ?? true,
+      accrualFrequency: parsed.data.accrualFrequency ?? null,
+      effectiveOn: parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null,
       status: parsed.data.status ?? "active",
     },
   });
@@ -115,7 +194,7 @@ router.post("/leave-types", ...admin, async (req: AuthedRequest, res) => {
   res.status(201).json({ success: true, data: serializeLeaveType(row) });
 });
 
-router.patch("/leave-types/:id", ...admin, async (req: AuthedRequest, res) => {
+router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const parsed = leaveTypeSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     res
@@ -125,31 +204,63 @@ router.patch("/leave-types/:id", ...admin, async (req: AuthedRequest, res) => {
   }
   const existing = await prisma.leaveType.findFirst({
     where: { id: paramId(req.params.id), organizationId: req.organizationId },
+    include: { _count: { select: { leaveRequests: true, balanceLedgerRows: true } } },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Leave type not found." });
     return;
   }
-  const row = await prisma.leaveType.update({
-    where: { id: existing.id },
-    data: {
-      ...(parsed.data.name
-        ? { name: parsed.data.name, nameKey: normalizeNameKey(parsed.data.name) }
-        : {}),
-      ...(parsed.data.code ? { code: parsed.data.code.toUpperCase() } : {}),
-      ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
-      ...(parsed.data.paid !== undefined ? { paid: parsed.data.paid } : {}),
-      ...(parsed.data.annualAllowance !== undefined
-        ? { annualAllowance: parsed.data.annualAllowance }
-        : {}),
-      ...(parsed.data.carryForward !== undefined ? { carryForward: parsed.data.carryForward } : {}),
-      ...(parsed.data.maxCarryForward !== undefined
-        ? { maxCarryForward: parsed.data.maxCarryForward }
-        : {}),
-      ...(parsed.data.status ? { status: parsed.data.status } : {}),
-    },
-  });
-  const diff = snapshotDiff(existing, row);
+  const nextAnnualAllowance = parsed.data.annualAllowance ?? existing.annualAllowance;
+  const nextCarryForward = parsed.data.carryForward ?? existing.carryForward;
+  const nextMaxCarryForward =
+    parsed.data.maxCarryForward !== undefined
+      ? parsed.data.maxCarryForward
+      : existing.maxCarryForward;
+  if (
+    carryForwardExceedsAllowance({
+      annualAllowance: nextAnnualAllowance,
+      carryForward: nextCarryForward,
+      maxCarryForward: nextMaxCarryForward,
+    })
+  ) {
+    res.status(400).json({ success: false, message: LEAVE_MESSAGES.carryForwardExceedsAllowance });
+    return;
+  }
+  const isReferenced = existing._count.leaveRequests > 0 || existing._count.balanceLedgerRows > 0;
+  const data: Prisma.LeaveTypeUpdateInput = {};
+  if (parsed.data.name) {
+    data.name = parsed.data.name;
+    data.nameKey = normalizeNameKey(parsed.data.name);
+  }
+  if (parsed.data.code) data.code = parsed.data.code.toUpperCase();
+  if (parsed.data.description !== undefined) data.description = parsed.data.description;
+  if (parsed.data.paid !== undefined) {
+    if (isReferenced) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Cannot change 'paid' on a leave type referenced by requests or ledger rows. Deactivate and create a new type instead.",
+      });
+      return;
+    }
+    data.paid = parsed.data.paid;
+  }
+  if (parsed.data.annualAllowance !== undefined) data.annualAllowance = parsed.data.annualAllowance;
+  if (parsed.data.carryForward !== undefined) data.carryForward = parsed.data.carryForward;
+  if (parsed.data.maxCarryForward !== undefined) data.maxCarryForward = parsed.data.maxCarryForward;
+  if (parsed.data.negativeBalanceAllowed !== undefined) {
+    data.negativeBalanceAllowed = parsed.data.negativeBalanceAllowed;
+  }
+  if (parsed.data.halfDayAllowed !== undefined) data.halfDayAllowed = parsed.data.halfDayAllowed;
+  if (parsed.data.accrualFrequency !== undefined)
+    data.accrualFrequency = parsed.data.accrualFrequency;
+  if (parsed.data.effectiveOn !== undefined) {
+    data.effectiveOn = parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null;
+  }
+  if (parsed.data.status) data.status = parsed.data.status;
+
+  const row = await prisma.leaveType.update({ where: { id: existing.id }, data });
+  const diff = snapshotDiff(serializeLeaveType(existing), serializeLeaveType(row));
   if (diff.changedFields.length) {
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
@@ -166,12 +277,40 @@ router.patch("/leave-types/:id", ...admin, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeLeaveType(row) });
 });
 
-router.delete("/leave-types/:id", ...admin, async (req: AuthedRequest, res) => {
+router.delete("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const existing = await prisma.leaveType.findFirst({
     where: { id: paramId(req.params.id), organizationId: req.organizationId },
+    include: { _count: { select: { leaveRequests: true, balanceLedgerRows: true } } },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Leave type not found." });
+    return;
+  }
+  const isReferenced = existing._count.leaveRequests > 0 || existing._count.balanceLedgerRows > 0;
+  if (isReferenced) {
+    if (existing.status === "inactive") {
+      res.json({ success: true, message: "Leave type is already inactive." });
+      return;
+    }
+    const row = await prisma.leaveType.update({
+      where: { id: existing.id },
+      data: { status: "inactive" },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DISABLE",
+      entityType: "leave_type",
+      entityId: existing.id,
+      feature: "policies",
+      description: `Deactivated leave type ${existing.name} (referenced — cannot hard-delete).`,
+    });
+    res.json({
+      success: true,
+      message: "Leave type deactivated (referenced by existing records — cannot hard-delete).",
+      data: serializeLeaveType(row),
+    });
     return;
   }
   await prisma.leaveType.delete({ where: { id: existing.id } });
@@ -188,119 +327,15 @@ router.delete("/leave-types/:id", ...admin, async (req: AuthedRequest, res) => {
   res.json({ success: true, message: "Leave type deleted." });
 });
 
-router.get("/holiday-calendars", ...readPolicies, async (req: AuthedRequest, res) => {
-  const rows = await prisma.holidayCalendar.findMany({
-    where: { organizationId: req.organizationId },
-    include: {
-      holidays: { orderBy: { date: "asc" } },
-      company: { select: { id: true, name: true } },
-    },
-    orderBy: [{ year: "desc" }, { name: "asc" }],
-  });
-  res.json({
-    success: true,
-    data: rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      year: row.year,
-      country: row.country,
-      status: row.status,
-      company: row.company,
-      holidays: row.holidays.map((holiday) => ({
-        id: holiday.id,
-        name: holiday.name,
-        date: holiday.date.toISOString().slice(0, 10),
-        optional: holiday.optional,
-      })),
-    })),
-  });
-});
-
-router.post("/holiday-calendars", ...admin, async (req: AuthedRequest, res) => {
-  const parsed = calendarSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res
-      .status(400)
-      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
-    return;
-  }
-  if (parsed.data.companyId) {
-    const company = await prisma.company.findFirst({
-      where: { id: parsed.data.companyId, organizationId: req.organizationId },
-    });
-    if (!company) {
-      res.status(400).json({ success: false, message: "Company not found." });
-      return;
-    }
-  }
-  const row = await prisma.holidayCalendar.create({
-    data: {
-      organizationId: req.organizationId!,
-      name: parsed.data.name,
-      year: parsed.data.year,
-      companyId: parsed.data.companyId ?? null,
-      country: parsed.data.country ?? null,
-      status: parsed.data.status ?? "active",
-    },
-  });
-  res.status(201).json({ success: true, data: row });
-});
-
-router.post("/holiday-calendars/:id/holidays", ...admin, async (req: AuthedRequest, res) => {
-  const parsed = holidaySchema.safeParse(req.body);
-  if (!parsed.success) {
-    res
-      .status(400)
-      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
-    return;
-  }
-  const calendar = await prisma.holidayCalendar.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId },
-  });
-  if (!calendar) {
-    res.status(404).json({ success: false, message: "Holiday calendar not found." });
-    return;
-  }
-  const row = await prisma.holiday.create({
-    data: {
-      calendarId: calendar.id,
-      name: parsed.data.name,
-      date: new Date(`${parsed.data.date}T00:00:00.000Z`),
-      optional: parsed.data.optional ?? false,
-    },
-  });
-  res.status(201).json({
-    success: true,
-    data: {
-      id: row.id,
-      name: row.name,
-      date: row.date.toISOString().slice(0, 10),
-      optional: row.optional,
-    },
-  });
-});
-
-router.delete("/holidays/:id", ...admin, async (req: AuthedRequest, res) => {
-  const holiday = await prisma.holiday.findFirst({
-    where: { id: paramId(req.params.id), calendar: { organizationId: req.organizationId } },
-  });
-  if (!holiday) {
-    res.status(404).json({ success: false, message: "Holiday not found." });
-    return;
-  }
-  await prisma.holiday.delete({ where: { id: holiday.id } });
-  res.json({ success: true, message: "Holiday removed." });
-});
-
 router.get("/shift-types", ...readPolicies, async (req: AuthedRequest, res) => {
   const rows = await prisma.shiftType.findMany({
     where: { organizationId: req.organizationId },
     orderBy: { name: "asc" },
   });
-  res.json({ success: true, data: rows });
+  res.json({ success: true, data: rows.map(serializeShiftType) });
 });
 
-router.post("/shift-types", ...admin, async (req: AuthedRequest, res) => {
+router.post("/shift-types", ...shiftAdmin, async (req: AuthedRequest, res) => {
   const parsed = shiftSchema.safeParse(req.body);
   if (!parsed.success) {
     res
@@ -316,15 +351,31 @@ router.post("/shift-types", ...admin, async (req: AuthedRequest, res) => {
       code: parsed.data.code.toUpperCase(),
       startTime: parsed.data.startTime,
       endTime: parsed.data.endTime,
-      workingDays: parsed.data.workingDays,
+      workingDays: parsed.data.workingDays as unknown as Prisma.InputJsonValue,
       breakMinutes: parsed.data.breakMinutes,
+      lateMarkRule: parsed.data.lateMarkRule
+        ? (parsed.data.lateMarkRule as unknown as Prisma.InputJsonValue)
+        : Prisma.JsonNull,
+      overtimeRule: parsed.data.overtimeRule
+        ? (parsed.data.overtimeRule as unknown as Prisma.InputJsonValue)
+        : Prisma.JsonNull,
       status: parsed.data.status ?? "active",
     },
   });
-  res.status(201).json({ success: true, data: row });
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "CREATE",
+    entityType: "shift_type",
+    entityId: row.id,
+    feature: "policies",
+    description: `Created shift type ${row.name}.`,
+  });
+  res.status(201).json({ success: true, data: serializeShiftType(row) });
 });
 
-router.patch("/shift-types/:id", ...admin, async (req: AuthedRequest, res) => {
+router.patch("/shift-types/:id", ...shiftAdmin, async (req: AuthedRequest, res) => {
   const parsed = shiftSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     res
@@ -339,21 +390,94 @@ router.patch("/shift-types/:id", ...admin, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Shift type not found." });
     return;
   }
-  const row = await prisma.shiftType.update({
-    where: { id: existing.id },
-    data: {
-      ...(parsed.data.name
-        ? { name: parsed.data.name, nameKey: normalizeNameKey(parsed.data.name) }
-        : {}),
-      ...(parsed.data.code ? { code: parsed.data.code.toUpperCase() } : {}),
-      ...(parsed.data.startTime ? { startTime: parsed.data.startTime } : {}),
-      ...(parsed.data.endTime ? { endTime: parsed.data.endTime } : {}),
-      ...(parsed.data.workingDays ? { workingDays: parsed.data.workingDays } : {}),
-      ...(parsed.data.breakMinutes !== undefined ? { breakMinutes: parsed.data.breakMinutes } : {}),
-      ...(parsed.data.status ? { status: parsed.data.status } : {}),
-    },
+  const data: Prisma.ShiftTypeUpdateInput = {};
+  if (parsed.data.name) {
+    data.name = parsed.data.name;
+    data.nameKey = normalizeNameKey(parsed.data.name);
+  }
+  if (parsed.data.code) data.code = parsed.data.code.toUpperCase();
+  if (parsed.data.startTime) data.startTime = parsed.data.startTime;
+  if (parsed.data.endTime) data.endTime = parsed.data.endTime;
+  if (parsed.data.workingDays) {
+    data.workingDays = parsed.data.workingDays as unknown as Prisma.InputJsonValue;
+  }
+  if (parsed.data.breakMinutes !== undefined) data.breakMinutes = parsed.data.breakMinutes;
+  if (parsed.data.lateMarkRule !== undefined) {
+    data.lateMarkRule = parsed.data.lateMarkRule
+      ? (parsed.data.lateMarkRule as unknown as Prisma.InputJsonValue)
+      : Prisma.JsonNull;
+  }
+  if (parsed.data.overtimeRule !== undefined) {
+    data.overtimeRule = parsed.data.overtimeRule
+      ? (parsed.data.overtimeRule as unknown as Prisma.InputJsonValue)
+      : Prisma.JsonNull;
+  }
+  if (parsed.data.status) data.status = parsed.data.status;
+  const row = await prisma.shiftType.update({ where: { id: existing.id }, data });
+  const diff = snapshotDiff(serializeShiftType(existing), serializeShiftType(row));
+  if (diff.changedFields.length) {
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "shift_type",
+      entityId: row.id,
+      feature: "policies",
+      description: `Updated shift type ${row.name}.`,
+      ...diff,
+    });
+  }
+  res.json({ success: true, data: serializeShiftType(row) });
+});
+
+router.delete("/shift-types/:id", ...shiftAdmin, async (req: AuthedRequest, res) => {
+  const existing = await prisma.shiftType.findFirst({
+    where: { id: paramId(req.params.id), organizationId: req.organizationId },
+    include: { _count: { select: { attendanceRecords: true } } },
   });
-  res.json({ success: true, data: row });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Shift type not found." });
+    return;
+  }
+  if (existing._count.attendanceRecords > 0) {
+    if (existing.status === "inactive") {
+      res.json({ success: true, message: "Shift type is already inactive." });
+      return;
+    }
+    const row = await prisma.shiftType.update({
+      where: { id: existing.id },
+      data: { status: "inactive" },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DISABLE",
+      entityType: "shift_type",
+      entityId: existing.id,
+      feature: "policies",
+      description: `Deactivated shift type ${existing.name} (referenced by attendance records).`,
+    });
+    res.json({
+      success: true,
+      message: "Shift type deactivated (in use — cannot hard-delete).",
+      data: serializeShiftType(row),
+    });
+    return;
+  }
+  await prisma.shiftType.delete({ where: { id: existing.id } });
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "DELETE",
+    entityType: "shift_type",
+    entityId: existing.id,
+    feature: "policies",
+    description: `Deleted shift type ${existing.name}.`,
+  });
+  res.json({ success: true, message: "Shift type deleted." });
 });
 
 export default router;

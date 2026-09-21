@@ -1,35 +1,65 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
-import GuideModal, { SmtpGuide } from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
+import type { SmtpForm } from "../admin/utils";
+
+const snapshot = (value: SmtpForm) =>
+  JSON.stringify({
+    host: value.host,
+    port: value.port,
+    username: value.username,
+    password: value.password,
+    fromEmail: value.fromEmail,
+    fromName: value.fromName,
+  });
 
 export default function EmailSettingsPage() {
   const { smtp, setSmtp, setNotice, setError } = usePlatform();
-  const [guideOpen, setGuideOpen] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testing, setTesting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(smtp);
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(smtp);
+    }
+  }, [smtp, editing]);
+
+  const dirty = useMemo(
+    () => editing && snapshot(draft) !== snapshot(smtp),
+    [draft, editing, smtp],
+  );
+  const canEdit = smtp.isEditable;
 
   const onSave = submitHandler(async () => {
-    if (!smtp.isEditable) {
+    if (!canEdit || !dirty) {
       return;
     }
     const body = await api<{ success: true; message: string }>("/api/platform/smtp", {
       method: "PUT",
       body: JSON.stringify({
-        host: smtp.host,
-        port: Number(smtp.port),
-        username: smtp.username,
-        password: smtp.password || undefined,
-        fromEmail: smtp.fromEmail,
-        fromName: smtp.fromName,
+        host: draft.host,
+        port: Number(draft.port),
+        username: draft.username,
+        password: draft.password || undefined,
+        fromEmail: draft.fromEmail,
+        fromName: draft.fromName,
       }),
     });
     setNotice(body.message);
-    setSmtp((current) => ({ ...current, password: "", passwordSet: true }));
+    setSmtp({ ...draft, password: "", passwordSet: true });
+    setDraft((current) => ({ ...current, password: "", passwordSet: true }));
+    setEditing(false);
   }, setError);
+
+  const onCancel = () => {
+    setDraft(smtp);
+    setEditing(false);
+  };
 
   const onTest = submitHandler(async () => {
     setTesting(true);
@@ -38,12 +68,12 @@ export default function EmailSettingsPage() {
         method: "POST",
         body: JSON.stringify({
           to: testEmail.trim(),
-          host: smtp.isEditable ? smtp.host : undefined,
-          port: smtp.isEditable ? Number(smtp.port) : undefined,
-          username: smtp.isEditable ? smtp.username : undefined,
-          password: smtp.isEditable && smtp.password ? smtp.password : undefined,
-          fromEmail: smtp.isEditable ? smtp.fromEmail : undefined,
-          fromName: smtp.isEditable ? smtp.fromName : undefined,
+          host: canEdit && editing ? draft.host : undefined,
+          port: canEdit && editing ? Number(draft.port) : undefined,
+          username: canEdit && editing ? draft.username : undefined,
+          password: canEdit && editing && draft.password ? draft.password : undefined,
+          fromEmail: canEdit && editing ? draft.fromEmail : undefined,
+          fromName: canEdit && editing ? draft.fromName : undefined,
         }),
       });
       setNotice(body.message);
@@ -52,46 +82,59 @@ export default function EmailSettingsPage() {
     }
   }, setError);
 
+  const fieldsLocked = !canEdit || !editing;
+  const value = editing ? draft : smtp;
+  const setField = (patch: Partial<SmtpForm>) => setDraft((current) => ({ ...current, ...patch }));
+
+  const intro = smtp.isEditable ? (
+    <div className="admin-email-intro">
+      <p>
+        Karya can send emails to you and your users directly from your instance without relying on
+        external internet services.
+      </p>
+    </div>
+  ) : (
+    <p className="admin-email-intro-single">
+      Configured from environment variables. Those values take precedence and cannot be edited here.
+    </p>
+  );
+
   return (
-    <>
-      <AdminPageHeader
-        title="Secure emails from your own instance"
-        description="Mitt Arv sends invites, welcome messages, and notifications through this SMTP account. Misconfiguration can cause delivery failures."
-        showStats
-        actions={
-          <button type="button" className="admin-link-btn" onClick={() => setGuideOpen(true)}>
-            How to set up SMTP
-          </button>
-        }
-      />
+    <div className="email-settings">
+      <AdminPageHeader title="Email delivery" description={intro} />
 
       <div className="admin-page-body">
-        <p className="admin-inline-note">
-          {smtp.isEditable
-            ? "Stored in the instance database. Required for organization invites."
-            : "Configured from environment variables. Those values win over the database and cannot be edited here."}
-        </p>
-
-        <form className="admin-card admin-form-card" onSubmit={onSave}>
+        <form id="smtp-settings-form" className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
-            <h2>SMTP server</h2>
+            <div className="admin-form-section-head">
+              <h2>SMTP server</h2>
+              {canEdit && !editing ? (
+                <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              ) : !canEdit ? (
+                <Button type="button" variant="ghost" disabled>
+                  Edit
+                </Button>
+              ) : null}
+            </div>
             <div className="admin-field-grid">
               <label className="admin-field">
                 <span>Host</span>
                 <input
-                  value={smtp.host}
-                  onChange={(event) => setSmtp({ ...smtp, host: event.target.value })}
+                  value={value.host}
+                  onChange={(event) => setField({ host: event.target.value })}
                   required
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
                 />
               </label>
               <label className="admin-field">
                 <span>Port</span>
                 <input
-                  value={smtp.port}
-                  onChange={(event) => setSmtp({ ...smtp, port: event.target.value })}
+                  value={value.port}
+                  onChange={(event) => setField({ port: event.target.value })}
                   required
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
                 />
               </label>
             </div>
@@ -101,23 +144,22 @@ export default function EmailSettingsPage() {
             <h2>Sender</h2>
             <div className="admin-field-grid">
               <label className="admin-field">
-                <span>Sender&apos;s email address</span>
+                <span>Sender email</span>
                 <input
                   type="email"
-                  value={smtp.fromEmail}
-                  onChange={(event) => setSmtp({ ...smtp, fromEmail: event.target.value })}
+                  value={value.fromEmail}
+                  onChange={(event) => setField({ fromEmail: event.target.value })}
                   required
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
                 />
-                <small>This is what recipients will see in their inbox.</small>
               </label>
               <label className="admin-field">
                 <span>Sender name</span>
                 <input
-                  value={smtp.fromName}
-                  onChange={(event) => setSmtp({ ...smtp, fromName: event.target.value })}
+                  value={value.fromName}
+                  onChange={(event) => setField({ fromName: event.target.value })}
                   required
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
                 />
               </label>
             </div>
@@ -125,36 +167,42 @@ export default function EmailSettingsPage() {
 
           <div className="admin-form-section">
             <h2>Authentication</h2>
-            <p className="admin-help">Optional but recommended for most mail providers.</p>
+            {/* <p className="admin-help">Optional, but recommended for most mail providers.</p> */}
             <div className="admin-field-grid">
               <label className="admin-field">
                 <span>Username</span>
                 <input
-                  value={smtp.username}
-                  onChange={(event) => setSmtp({ ...smtp, username: event.target.value })}
+                  value={value.username}
+                  onChange={(event) => setField({ username: event.target.value })}
                   required
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
                 />
               </label>
               <label className="admin-field">
-                <span>Password {smtp.passwordSet ? <em>(leave blank to keep)</em> : null}</span>
+                <span>Password</span>
                 <input
                   type="password"
-                  value={smtp.password}
-                  onChange={(event) => setSmtp({ ...smtp, password: event.target.value })}
-                  required={!smtp.passwordSet && smtp.isEditable}
+                  value={value.password}
+                  onChange={(event) => setField({ password: event.target.value })}
+                  required={!smtp.passwordSet && canEdit && editing}
                   autoComplete="new-password"
-                  disabled={!smtp.isEditable}
+                  disabled={fieldsLocked}
+                  placeholder={smtp.passwordSet ? "Unchanged" : undefined}
                 />
               </label>
             </div>
           </div>
 
-          {smtp.isEditable ? (
+          {canEdit && editing ? (
             <div className="admin-form-footer">
-              <Button type="submit" className="admin-btn-primary">
-                Save changes
+              <Button type="button" variant="ghost" onClick={onCancel}>
+                Cancel
               </Button>
+              {dirty ? (
+                <Button type="submit" className="admin-btn-primary">
+                  Save changes
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </form>
@@ -162,10 +210,7 @@ export default function EmailSettingsPage() {
         <form className="admin-card admin-form-card admin-test-card" onSubmit={onTest}>
           <div className="admin-form-section">
             <h2>Test SMTP</h2>
-            <p className="admin-help">
-              Send a test message to confirm delivery. Uses saved settings, or the values above if
-              you have not saved yet.
-            </p>
+            <p className="admin-help">Send a test message to confirm delivery.</p>
             <label className="admin-field admin-test-field">
               <span>Recipient email</span>
               <div className="admin-test-row">
@@ -173,7 +218,7 @@ export default function EmailSettingsPage() {
                   type="email"
                   value={testEmail}
                   onChange={(event) => setTestEmail(event.target.value)}
-                  placeholder="you@company.com"
+                  placeholder="Recipient email"
                   required
                 />
                 <Button type="submit" className="admin-btn-primary" disabled={testing}>
@@ -184,12 +229,6 @@ export default function EmailSettingsPage() {
           </div>
         </form>
       </div>
-
-      {guideOpen ? (
-        <GuideModal title="How to set up SMTP" onClose={() => setGuideOpen(false)}>
-          <SmtpGuide />
-        </GuideModal>
-      ) : null}
-    </>
+    </div>
   );
 }

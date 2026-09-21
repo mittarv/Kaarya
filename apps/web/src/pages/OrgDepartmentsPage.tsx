@@ -1,50 +1,79 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Ban,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Info,
+  Network,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
 import type { Department, DepartmentHead } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
-import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
 type DepartmentOptions = {
-  companies: Array<{ id: string; name: string }>;
   heads: DepartmentHead[];
 };
 
 type DepartmentForm = {
   name: string;
-  companyId: string;
   headEmployeeId: string;
+  status: "active" | "inactive";
 };
+
+type StatusFilter = "all" | "active" | "inactive";
 
 type DepartmentDependencies = {
   employees: number;
   jobRoles: number;
-  jobPositions: number;
   total: number;
 };
 
-const emptyForm = (companyId = ""): DepartmentForm => ({
+const emptyForm = (): DepartmentForm => ({
   name: "",
-  companyId,
   headEmployeeId: "",
+  status: "active",
 });
 
 const formFromDepartment = (department: Department): DepartmentForm => ({
   name: department.name,
-  companyId: department.companyId || department.company?.id || "",
   headEmployeeId: department.headEmployeeId || department.head?.id || "",
+  status: department.status === "inactive" ? "inactive" : "active",
 });
 
 const snapshot = (form: DepartmentForm) =>
   JSON.stringify({
     name: form.name.trim(),
-    companyId: form.companyId,
     headEmployeeId: form.headEmployeeId,
+    status: form.status,
   });
+
+const PAGE_SIZE = 10;
+
+const formatStamp = (value?: string | null) => {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
 
 const headLabel = (head: DepartmentHead) => {
   const name = shortDisplayName(
@@ -77,12 +106,7 @@ const dependencySummary = (dependencies?: DepartmentDependencies | null) => {
     parts.push(`${dependencies.employees} employee${dependencies.employees === 1 ? "" : "s"}`);
   }
   if (dependencies.jobRoles > 0) {
-    parts.push(`${dependencies.jobRoles} job role${dependencies.jobRoles === 1 ? "" : "s"}`);
-  }
-  if (dependencies.jobPositions > 0) {
-    parts.push(
-      `${dependencies.jobPositions} job position${dependencies.jobPositions === 1 ? "" : "s"}`,
-    );
+    parts.push(`${dependencies.jobRoles} job title${dependencies.jobRoles === 1 ? "" : "s"}`);
   }
   return parts.length ? parts.join(", ") : null;
 };
@@ -99,6 +123,7 @@ export default function OrgDepartmentsPage({
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [options, setOptions] = useState<DepartmentOptions | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
@@ -112,6 +137,8 @@ export default function OrgDepartmentsPage({
   const [removeError, setRemoveError] = useState("");
   const [removeDependencies, setRemoveDependencies] = useState<DepartmentDependencies | null>(null);
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<Department | null>(null);
+  const [page, setPage] = useState(1);
   const searchRequestId = useRef(0);
   const searchBootstrapped = useRef(false);
 
@@ -123,11 +150,17 @@ export default function OrgDepartmentsPage({
     return optionBody.data;
   };
 
-  const fetchDepartments = async (query = search) => {
+  const fetchDepartments = async (query = search, status = statusFilter) => {
+    const params = new URLSearchParams();
     const needle = query.trim();
-    const path = needle
-      ? `/api/org/departments?search=${encodeURIComponent(needle)}`
-      : "/api/org/departments";
+    if (needle) {
+      params.set("search", needle);
+    }
+    if (status !== "all") {
+      params.set("status", status);
+    }
+    const qs = params.toString();
+    const path = qs ? `/api/org/departments?${qs}` : "/api/org/departments";
     const deptBody = await api<{ success: true; data: Department[] }>(path);
     return deptBody.data;
   };
@@ -157,7 +190,7 @@ export default function OrgDepartmentsPage({
     searchBootstrapped.current = true;
     const handle = window.setTimeout(() => {
       setSearching(true);
-      void fetchDepartments(search)
+      void fetchDepartments(search, statusFilter)
         .then((rows) => {
           if (requestId !== searchRequestId.current) {
             return;
@@ -177,22 +210,31 @@ export default function OrgDepartmentsPage({
         });
     }, delay);
     return () => window.clearTimeout(handle);
-  }, [search, showError]);
+  }, [search, statusFilter, showError]);
 
-  const defaultCompanyId = options?.companies[0]?.id || "";
-  const showCompany = (options?.companies.length || 0) > 1;
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
   const dirty = snapshot(form) !== baseline;
   const rows = departments ?? [];
-
-  const openCreate = () => {
-    const next = emptyForm(defaultCompanyId);
-    setModal("create");
-    setEditing(null);
-    setForm(next);
-    setBaseline(snapshot(next));
-    setFields({});
-    setConfirmClose(false);
-  };
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const to = Math.min(currentPage * PAGE_SIZE, total);
+  const emptyUnfiltered =
+    Boolean(departments) &&
+    !searching &&
+    departments!.length === 0 &&
+    !search.trim() &&
+    statusFilter === "all";
+  const emptyFiltered =
+    Boolean(departments) &&
+    !searching &&
+    departments!.length === 0 &&
+    Boolean(search.trim() || statusFilter !== "all");
 
   const openEdit = async (department: Department) => {
     try {
@@ -252,8 +294,8 @@ export default function OrgDepartmentsPage({
     if (!value.name.trim()) {
       next.name = "Department name is required.";
     }
-    if (showCompany && !value.companyId) {
-      next.companyId = "Company/entity was not found in this organization.";
+    if (value.status !== "active" && value.status !== "inactive") {
+      next.status = "Select Active or Inactive.";
     }
     return next;
   };
@@ -276,8 +318,8 @@ export default function OrgDepartmentsPage({
         method: modal === "edit" ? "PUT" : "POST",
         body: JSON.stringify({
           name: form.name.trim(),
-          companyId: form.companyId || defaultCompanyId || null,
           headEmployeeId: form.headEmployeeId.trim() || null,
+          status: form.status,
         }),
       });
       showSuccess(body.message);
@@ -324,7 +366,6 @@ export default function OrgDepartmentsPage({
         setRemoveDependencies({
           employees: Number(err.dependencies.employees ?? 0),
           jobRoles: Number(err.dependencies.jobRoles ?? 0),
-          jobPositions: Number(err.dependencies.jobPositions ?? 0),
           total: Number(err.dependencies.total ?? 0),
         });
       }
@@ -333,18 +374,17 @@ export default function OrgDepartmentsPage({
     }
   };
 
-  const toggleStatus = async (department: Department) => {
+  const toggleStatus = async (department: Department, confirmed = false) => {
     if (statusBusy) {
       return;
     }
     const next = department.status === "inactive" ? "active" : "inactive";
     const label = next === "inactive" ? "deactivate" : "reactivate";
-    if (
-      next === "inactive" &&
-      !window.confirm(`Deactivate ${department.name}? It will be hidden from invite pickers.`)
-    ) {
+    if (next === "inactive" && !confirmed) {
+      setPendingDeactivate(department);
       return;
     }
+    setPendingDeactivate(null);
     setStatusBusy(department.id);
     try {
       const body = await api<{ success: true; message: string; data: Department }>(
@@ -365,120 +405,194 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
-      <div className="struct-pane-intro">
+      <div className="structure-callout">
+        <Info size={16} strokeWidth={2.2} aria-hidden />
         <p>
-          <strong>Departments</strong> are required before anyone can be invited. Start with real
-          teams (Engineering, HR, Finance). Leave <strong>Department head</strong> empty until
-          people exist — assign heads from their profile later.
+          Department names are set by your platform administrator and shared across entities. Here
+          you can assign a department head and update status.
         </p>
       </div>
-      <div className="struct-toolbar">
-        <label className="struct-search">
+      <div className="structure-toolbar">
+        <label className="structure-search">
+          <Search size={16} strokeWidth={2} aria-hidden />
           <span className="sr-only">Search departments</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search departments…"
+            placeholder="Search by department or head…"
           />
         </label>
-        {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
+        <Select
+          className="structure-status-filter"
+          value={statusFilter}
+          onChange={(next) => setStatusFilter((next as StatusFilter) || "all")}
+          options={[
+            { value: "all", label: "All statuses" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ]}
+        />
       </div>
-      {departments === null ? <LoadingMark label="Loading departments" /> : null}
+      {departments ? (
+        <p className="structure-meta">
+          {total} department{total === 1 ? "" : "s"}
+        </p>
+      ) : null}
+      {departments === null ? (
+        <div className="structure-skeleton" role="status" aria-live="polite">
+          <p className="sr-only">Loading departments</p>
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="structure-skeleton-row">
+              <span className="structure-skeleton-bar" style={{ width: "6rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "8rem" }} />
+              <span className="structure-skeleton-bar" style={{ width: "4rem" }} />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {departments && searching ? <p className="hint">Searching…</p> : null}
-      {departments && !searching && departments.length === 0 && !search.trim() ? (
-        <div className="struct-empty-panel">
-          <h3>Create your first department</h3>
-          <p>
-            Invites cannot start without at least one department. Add HR or the first team you plan
-            to hire into.
-          </p>
-          {canManage ? <Button onClick={openCreate}>Create department</Button> : null}
+      {emptyUnfiltered ? (
+        <div className="structure-empty">
+          <Network size={24} strokeWidth={1.6} aria-hidden />
+          <div>
+            <h3>No departments yet</h3>
+            <p>
+              Your platform administrator has not added departments yet. Job titles and assignments
+              need departments before you can use them here.
+            </p>
+          </div>
         </div>
       ) : null}
-      {departments && !searching && departments.length === 0 && search.trim() ? (
-        <p className="empty-state">No departments found.</p>
-      ) : null}
-      {rows.length ? (
-        <div className="struct-table-wrap">
-          <table className="struct-table">
-            <thead>
-              <tr>
-                <th>Department name</th>
-                <th>Head / Manager</th>
-                <th>Status</th>
-                {showCompany ? <th>Company / entity</th> : null}
-                {canManage ? <th>Actions</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className={row.status === "inactive" ? "is-muted-row" : undefined}>
-                  <td>
-                    <strong>{row.name}</strong>
-                  </td>
-                  <td>{row.head ? headLabel(row.head) : "Not assigned"}</td>
-                  <td>
-                    <span
-                      className={`status-pill${row.status === "inactive" ? " is-attention" : ""}`}
-                    >
-                      {row.status === "inactive" ? "Inactive" : "Active"}
-                    </span>
-                  </td>
-                  {showCompany ? (
-                    <td className={row.company?.name ? undefined : "is-empty-cell"}>
-                      {row.company?.name || "—"}
-                    </td>
-                  ) : null}
-                  {canManage ? (
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="text-btn is-edit"
-                          onClick={() => void openEdit(row)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          disabled={statusBusy === row.id}
-                          onClick={() => void toggleStatus(row)}
-                        >
-                          {row.status === "inactive" ? "Reactivate" : "Deactivate"}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn is-danger"
-                          onClick={() => openRemove(row)}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </td>
-                  ) : null}
+      {emptyFiltered ? <p className="empty-state">No departments found.</p> : null}
+      {pageRows.length ? (
+        <>
+          <div className="structure-table-wrap">
+            <table className="structure-table">
+              <thead>
+                <tr>
+                  <th>Department name</th>
+                  <th>Department head</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  {canManage ? <th className="is-actions">Actions</th> : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={row.status === "inactive" ? "is-muted-row" : undefined}
+                  >
+                    <td className="is-strong">{row.name}</td>
+                    <td>{row.head ? headLabel(row.head) : "Not assigned"}</td>
+                    <td>
+                      <span
+                        className={`structure-status${row.status === "inactive" ? " is-inactive" : ""}`}
+                      >
+                        {row.status === "inactive" ? "INACTIVE" : "ACTIVE"}
+                      </span>
+                    </td>
+                    <td className="is-muted-cell">{formatStamp(row.createdAt)}</td>
+                    {canManage ? (
+                      <td className="is-actions">
+                        <div className="structure-row-actions">
+                          <button
+                            type="button"
+                            className="structure-icon-btn"
+                            aria-label={`Edit ${row.name}`}
+                            title={`Edit ${row.name}`}
+                            onClick={() => void openEdit(row)}
+                          >
+                            <Pencil size={16} strokeWidth={2} />
+                          </button>
+                          <button
+                            type="button"
+                            className="structure-icon-btn"
+                            aria-label={
+                              row.status === "inactive"
+                                ? `Reactivate ${row.name}`
+                                : `Deactivate ${row.name}`
+                            }
+                            title={
+                              row.status === "inactive"
+                                ? `Reactivate ${row.name}`
+                                : `Deactivate ${row.name}`
+                            }
+                            disabled={statusBusy === row.id}
+                            onClick={() => void toggleStatus(row)}
+                          >
+                            {row.status === "inactive" ? (
+                              <CircleCheck size={16} strokeWidth={2} />
+                            ) : (
+                              <Ban size={16} strokeWidth={2} />
+                            )}
+                          </button>
+                          {row.instanceManaged ? null : (
+                            <button
+                              type="button"
+                              className="structure-icon-btn is-danger"
+                              aria-label={`Delete ${row.name}`}
+                              title={`Delete ${row.name}`}
+                              onClick={() => openRemove(row)}
+                            >
+                              <Trash2 size={16} strokeWidth={2} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="structure-pagination">
+            <span>
+              Showing {from}–{to} of {total} department{total === 1 ? "" : "s"}
+            </span>
+            <div className="structure-pagination-controls">
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Previous page"
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                className="structure-page-btn"
+                aria-label="Next page"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                <ChevronRight size={16} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        </>
       ) : null}
 
       {modal ? (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
+        <div className="guide-overlay" role="presentation">
           <div
             className="guide-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="department-modal-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <div className="guide-modal-head">
               <h2 id="department-modal-title">
                 {modal === "edit" ? "Edit department" : "Create department"}
               </h2>
-              <button type="button" className="text-btn" onClick={closeModal}>
-                Close
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={closeModal}
+              >
+                <X size={16} />
               </button>
             </div>
             <form
@@ -493,31 +607,12 @@ export default function OrgDepartmentsPage({
                 <input
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  readOnly={Boolean(editing?.instanceManaged)}
                   required
                   aria-invalid={Boolean(fields.name)}
                 />
                 {fields.name ? <span className="field-error">{fields.name}</span> : null}
               </label>
-              {showCompany ? (
-                <label>
-                  Company / entity
-                  <Select
-                    value={form.companyId}
-                    onChange={(next) => setForm({ ...form, companyId: next })}
-                    placeholder="Select company"
-                    options={[
-                      { value: "", label: "Select company" },
-                      ...(options?.companies || []).map((company) => ({
-                        value: company.id,
-                        label: company.name,
-                      })),
-                    ]}
-                  />
-                  {fields.companyId ? (
-                    <span className="field-error">{fields.companyId}</span>
-                  ) : null}
-                </label>
-              ) : null}
               <HeadPicker
                 heads={options?.heads || []}
                 currentHead={editing?.head ?? null}
@@ -525,7 +620,21 @@ export default function OrgDepartmentsPage({
                 error={fields.headEmployeeId}
                 onChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               />
-              <div className="hero-actions">
+              <label>
+                <FieldLabel required>Status</FieldLabel>
+                <Select
+                  value={form.status}
+                  onChange={(next) =>
+                    setForm({ ...form, status: next === "inactive" ? "inactive" : "active" })
+                  }
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
+                />
+                {fields.status ? <span className="field-error">{fields.status}</span> : null}
+              </label>
+              <div className="form-save-actions">
                 <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
                   Cancel
                 </Button>
@@ -549,7 +658,7 @@ export default function OrgDepartmentsPage({
             <h2 id="discard-dept">
               You have unsaved changes. Are you sure you want to discard them?
             </h2>
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button variant="ghost" onClick={() => setConfirmClose(false)}>
                 Continue editing
               </Button>
@@ -579,7 +688,7 @@ export default function OrgDepartmentsPage({
                   : ""}
               </p>
             ) : null}
-            <div className="hero-actions">
+            <div className="form-save-actions">
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -598,6 +707,25 @@ export default function OrgDepartmentsPage({
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeactivate)}
+        title="Deactivate department?"
+        description={
+          pendingDeactivate
+            ? `${pendingDeactivate.name} will be hidden from invite pickers.`
+            : undefined
+        }
+        confirmLabel="Deactivate"
+        danger
+        busy={Boolean(statusBusy)}
+        onClose={() => !statusBusy && setPendingDeactivate(null)}
+        onConfirm={() => {
+          if (pendingDeactivate) {
+            void toggleStatus(pendingDeactivate, true);
+          }
+        }}
+      />
     </>
   );
 }

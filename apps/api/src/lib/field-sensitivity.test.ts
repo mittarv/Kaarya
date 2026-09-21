@@ -18,6 +18,7 @@ describe("field sensitivity", () => {
 
   it("masks with first N visible characters", () => {
     expect(maskValue("ABCDEFGH", "firstN", 2)).toBe("AB******");
+    expect(maskValue("9618386000", "firstN", 2)).toBe("96********");
   });
 
   it("always masks sensitive fields on read", () => {
@@ -77,6 +78,7 @@ describe("field sensitivity", () => {
     expect(protectedField.masked).toBe(true);
     expect(protectedField.value).toBe("+91 9876543210");
     expect(protectedField.maskedValue).toBe("**********3210");
+    expect(protectedField.revealRequiresReason).toBe(false);
   });
 
   it("protectFields returns masked field list", () => {

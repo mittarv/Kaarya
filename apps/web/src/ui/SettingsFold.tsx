@@ -1,30 +1,76 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 type Props = {
   title: string;
   hint?: string;
+  badge?: ReactNode;
+  tone?: "default" | "accent" | "warning";
   children: ReactNode;
   defaultOpen?: boolean;
+  /** When this becomes true, expand the fold (e.g. entering edit mode). */
+  openWhen?: boolean;
+  /** Nested inside another card — drops outer card chrome. */
+  nested?: boolean;
+  actions?: ReactNode;
 };
 
-export default function SettingsFold({ title, hint, children, defaultOpen = false }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
+export default function SettingsFold({
+  title,
+  hint,
+  badge,
+  tone = "default",
+  children,
+  defaultOpen = false,
+  openWhen = false,
+  nested = false,
+  actions,
+}: Props) {
+  const [open, setOpen] = useState(defaultOpen || openWhen);
+  const toggle = () => setOpen((current) => !current);
+
+  useEffect(() => {
+    if (openWhen) {
+      setOpen(true);
+    }
+  }, [openWhen]);
+
+  const classes = [
+    nested ? "settings-fold settings-fold-nested" : "card settings-fold",
+    open ? "is-open" : "",
+    tone !== "default" ? `is-${tone}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <section className={`card settings-fold${open ? " is-open" : ""}`}>
-      <button
-        type="button"
-        className="settings-fold-trigger"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span className="settings-fold-copy">
-          <strong>{title}</strong>
-          {hint ? <small className="hint">{hint}</small> : null}
-        </span>
-        <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
-      </button>
+    <section className={classes}>
+      <div className="settings-fold-head">
+        <button
+          type="button"
+          className="settings-fold-trigger"
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          <span className="settings-fold-copy">
+            <span className="settings-fold-title">
+              <strong>{title}</strong>
+              {open ? badge : null}
+            </span>
+            {hint && open ? <small className="hint">{hint}</small> : null}
+          </span>
+        </button>
+        {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
+        <button
+          type="button"
+          className="settings-fold-toggle"
+          aria-expanded={open}
+          aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
+          onClick={toggle}
+        >
+          <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+        </button>
+      </div>
       {open ? <div className="settings-fold-body">{children}</div> : null}
     </section>
   );

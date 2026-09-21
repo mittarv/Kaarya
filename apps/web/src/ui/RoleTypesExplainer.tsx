@@ -1,17 +1,14 @@
-import { BookOpen } from "lucide-react";
+import { BookOpen, X } from "lucide-react";
 import { useState } from "react";
 
 type Props = {
-  variant: "access" | "job-roles";
+  variant?: "access" | "job-roles";
 };
 
-export default function RoleTypesExplainer({ variant }: Props) {
+export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <section
-      className={`role-types-explainer${open ? " is-open" : ""}`}
-      aria-label="How roles work in HRMS"
-    >
+    <>
       <button
         type="button"
         className="role-types-icon-btn"
@@ -23,55 +20,68 @@ export default function RoleTypesExplainer({ variant }: Props) {
         <BookOpen size={18} aria-hidden />
       </button>
       {open ? (
-        <>
-          <div className="role-types-grid">
-            <article className="role-types-card">
-              <p className="role-types-label">Job position</p>
-              <strong>Structural slot under a department</strong>
-              <p className="role-types-examples">
-                Examples: Software Engineer, HR Partner, Accountant
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setOpen(false);
+            }
+          }}
+        >
+          <div
+            className="guide-modal role-types-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="How roles work in Karya"
+          >
+            <div className="guide-modal-head">
+              <h2>How access works</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="role-types-grid">
+              <article className="role-types-card is-access">
+                <p className="role-types-label">Job title</p>
+                <strong>Controls what they can open in Karya</strong>
+                <p className="role-types-examples">
+                  Examples: Software Engineer, HR Partner, Lead Analyst
+                </p>
+                <ul>
+                  <li>
+                    Created under a department in <strong>Entity structure → Job titles</strong>
+                  </li>
+                  <li>
+                    Set View / Edit permissions under <strong>Administration → UAM</strong>
+                  </li>
+                  <li>Assigned when you invite someone or edit their profile</li>
+                  <li>
+                    <strong>Admin</strong> is separate — org owner with full access
+                  </li>
+                </ul>
+              </article>
+            </div>
+            {variant === "access" ? (
+              <p className="role-types-foot">
+                <strong>No separate Employee login role.</strong> Team members get access from their
+                job title. Configure each title below, then assign it on invite.
               </p>
-              <ul>
-                <li>
-                  You create these under <strong>Structure → Job positions</strong>
-                </li>
-                <li>Groups job roles — does not control permissions by itself</li>
-                <li>Create positions first, then add roles under each position</li>
-              </ul>
-            </article>
-            <article className="role-types-card is-access">
-              <p className="role-types-label">Job role</p>
-              <strong>Controls what they can open in HRMS</strong>
-              <p className="role-types-examples">Examples: Senior Engineer, Lead Analyst</p>
-              <ul>
-                <li>
-                  Created under a job position in <strong>Structure → Job roles</strong>
-                </li>
-                <li>
-                  Set View / Edit permissions under <strong>Administration → Access</strong>
-                </li>
-                <li>Assigned when you invite someone or edit their profile</li>
-                <li>
-                  <strong>Admin</strong> is separate — org owner with full access
-                </li>
-              </ul>
-            </article>
+            ) : (
+              <p className="role-types-foot">
+                <strong>Where do permissions live?</strong> On the job title. After creating a title
+                under a department, open <strong>Administration → UAM</strong> to configure what
+                people with that title can open.
+              </p>
+            )}
           </div>
-          {variant === "access" ? (
-            <p className="role-types-foot">
-              <strong>No separate Employee login role.</strong> Team members get access from their
-              job role. Configure each role below, then assign it on invite.
-            </p>
-          ) : (
-            <p className="role-types-foot">
-              <strong>Where do permissions live?</strong> On the job role, not the job position
-              slot. After creating a role under a position, open{" "}
-              <strong>Administration → Access</strong> to configure what people in that role can
-              open.
-            </p>
-          )}
-        </>
+        </div>
       ) : null}
-    </section>
+    </>
   );
 }

@@ -125,3 +125,13 @@ export const loadOffboardCheck = async (
 export const activeEmploymentFilter = (): Prisma.MembershipWhereInput => ({
   employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
 });
+
+const openExitCaseStatus: Prisma.StringFilter = { not: "closed" };
+
+export const openExitCaseFilter = (): Prisma.MembershipWhereInput => ({
+  exitCasesAsEmployee: { some: { status: openExitCaseStatus } },
+});
+
+export const noOpenExitCaseFilter = (): Prisma.MembershipWhereInput => ({
+  exitCasesAsEmployee: { none: { status: openExitCaseStatus } },
+});

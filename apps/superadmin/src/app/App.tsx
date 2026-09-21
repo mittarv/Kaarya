@@ -1,21 +1,29 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
-import { applyColorScheme, resetInstanceTheme } from "@/lib/colors";
-import { brandLogoSrc } from "@/lib/brand";
+import { applyColorScheme } from "@/lib/colors";
+import { applyPublicBranding } from "@/lib/branding";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
-import GeneralSettingsPage from "@/modules/general/GeneralSettingsPage";
+import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
+import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
+import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
-import IntroPage from "@/pages/IntroPage";
+import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 import SetupPage from "@/pages/SetupPage";
+import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
+import TypingLoader from "@/ui/TypingLoader";
 
-// Reset before the first React paint as this host can also serve a themed
-// organization workspace during local development.
-resetInstanceTheme();
+const firstPanelPath = () => {
+  const user = readUser();
+  const first = user?.instancePanels?.[0] || "overview";
+  return `/platform/${first}`;
+};
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -23,26 +31,20 @@ export default function App() {
 
   useEffect(() => {
     const boot = async () => {
-      // The instance app must never briefly inherit an organization colour scheme
-      // left on the shared domain by the workspace app.
-      resetInstanceTheme();
       try {
         const status = await fetch("/api/setup/status").then((res) => res.json());
         setSetupDone(Boolean(status.data?.completed));
+        await applyPublicBranding(status.data?.colorScheme ?? null);
         const token = getToken();
         if (token) {
           const me = await loadMe();
           if (me) {
             saveSession(token, me);
-            if (me.isPlatformSuperadmin) {
-              resetInstanceTheme();
-            } else {
-              applyColorScheme(me.colorScheme);
-            }
+            applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
           }
         }
       } catch {
-        setSetupDone(false);
+        /* Keep the last known setup state. A failed status call is not first-run. */
       } finally {
         setReady(true);
       }
@@ -52,41 +54,56 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="boot-screen">
-        <img src={brandLogoSrc} alt="Mitt Arv" height="28" />
-        <p>Loading Mitt Arv Superadmin…</p>
+      <div className="boot-screen" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
+        <p>Loading Karya Superadmin…</p>
       </div>
     );
   }
 
   const sessionUser = readUser();
+  const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
   return (
-    <BrowserRouter basename="/god">
+    <BrowserRouter basename="/superadmin">
       <Routes>
         <Route
           path="/"
           element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform/general" replace />
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
             ) : setupDone ? (
               <Navigate to="/login" replace />
             ) : (
-              <IntroPage />
+              <SetupPage />
             )
           }
         />
         <Route
           path="/setup"
           element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform/general" replace />
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <Navigate to="/login" replace />
             ) : (
-              <SetupPage setupComplete={setupDone} />
+              <SetupPage />
             )
           }
         />
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <LoginPage />
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
+        <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
         <Route
           path="/platform"
           element={
@@ -95,16 +112,54 @@ export default function App() {
             </Guard>
           }
         >
-          <Route index element={<Navigate to="general" replace />} />
-          <Route path="general" element={<GeneralSettingsPage />} />
-          <Route path="email" element={<EmailSettingsPage />} />
-          <Route path="authentication" element={<AuthenticationSettingsPage />} />
-          <Route path="organizations" element={<OrganizationsPage />} />
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<PanelRoute panel="overview" />} />
+          <Route path="general" element={<Navigate to="overview" replace />} />
+          <Route path="email" element={<PanelRoute panel="email" />} />
+          <Route path="authentication" element={<PanelRoute panel="authentication" />} />
+          <Route path="branding" element={<PanelRoute panel="branding" />} />
+          <Route path="calendars" element={<PanelRoute panel="calendars" />} />
+          <Route path="departments" element={<PanelRoute panel="departments" />} />
+          <Route path="organizations" element={<PanelRoute panel="organizations" />} />
+          <Route path="uam" element={<PanelRoute panel="uam" />} />
         </Route>
-        <Route path="*" element={<Navigate to={setupDone ? "/login" : "/"} replace />} />
+        <Route path="*" element={<NotFoundPage homeTo="/" />} />
       </Routes>
     </BrowserRouter>
   );
+}
+
+function PanelRoute({
+  panel,
+}: {
+  panel:
+    | "overview"
+    | "email"
+    | "authentication"
+    | "branding"
+    | "calendars"
+    | "departments"
+    | "organizations"
+    | "uam";
+}) {
+  const user = readUser();
+  const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
+  if (!allowed) {
+    const fallback = firstPanelPath();
+    const current = `/platform/${panel}`;
+    if (fallback === current) {
+      return <p className="hint">You do not have access to this panel.</p>;
+    }
+    return <Navigate to={fallback} replace />;
+  }
+  if (panel === "overview") return <PlatformOverviewPage />;
+  if (panel === "email") return <EmailSettingsPage />;
+  if (panel === "authentication") return <AuthenticationSettingsPage />;
+  if (panel === "branding") return <BrandingSettingsPage />;
+  if (panel === "calendars") return <CalendarSettingsPage />;
+  if (panel === "departments") return <DepartmentsSettingsPage />;
+  if (panel === "organizations") return <OrganizationsPage />;
+  return <UamPage />;
 }
 
 function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolean }) {
@@ -115,7 +170,7 @@ function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolea
   if (!user.isPlatformSuperadmin) {
     const slug = orgSlugFromUser(user);
     window.location.href = slug ? orgPath(slug) : "/";
-    return <p className="hint">Organization workspaces live under your organization URL…</p>;
+    return <p className="hint">Entity workspaces live under your entity URL…</p>;
   }
   return children;
 }

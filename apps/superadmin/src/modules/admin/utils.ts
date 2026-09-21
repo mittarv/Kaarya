@@ -2,7 +2,9 @@ import type { Organization } from "../../lib/types";
 
 export type OrgRow = Organization & {
   modules: Array<{ moduleId: string; enabled: boolean }>;
-  memberships: Array<{ user: { email: string; firstName: string; lastName: string } }>;
+  memberships: Array<{
+    user: { id?: string; email: string; firstName: string; lastName: string };
+  }>;
   invites: Array<{ email: string }>;
 };
 
@@ -21,12 +23,14 @@ export type GoogleForm = {
   clientId: string;
   clientSecret: string;
   secretSet: boolean;
+  isEditable: boolean;
 };
 
 export const emptyGoogle = (): GoogleForm => ({
   clientId: "",
   clientSecret: "",
   secretSet: false,
+  isEditable: true,
 });
 
 export const emptySmtp = (): SmtpForm => ({
@@ -35,7 +39,7 @@ export const emptySmtp = (): SmtpForm => ({
   username: "",
   password: "",
   fromEmail: "",
-  fromName: "MittArv HRMS",
+  fromName: "Karya",
   passwordSet: false,
   isEditable: true,
 });
@@ -48,19 +52,44 @@ export const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 
-export const schemeColor = (org: OrgRow, key: string, fallback: string) => {
-  const tokens = org.colorScheme?.tokens;
-  return tokens?.find((token) => token.key === key)?.value || fallback;
-};
-
 export const orgStatusLabel = (status: string) => {
-  if (status === "SUSPENDED") return "Stopped";
+  if (status === "SUSPENDED") return "Paused";
+  // if (status === "SUSPENDED") return "Stopped";
   if (status === "INACTIVE") return "Inactive";
   return "Active";
 };
 
-export const authLabelForOrg = (org: OrgRow) => {
-  if (org.googleLoginEnabled && org.passwordLoginEnabled) return "Google + password";
-  if (org.googleLoginEnabled) return "Google only";
-  return "Email & password";
+export type EntityAdmin = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+};
+
+export const adminDisplayName = (user: { firstName: string; lastName: string; email: string }) =>
+  `${user.firstName} ${user.lastName}`.trim() || user.email;
+
+export const adminLine = (user: { firstName: string; lastName: string; email: string }) =>
+  `Admin: ${adminDisplayName(user)} · ${user.email}`;
+
+export const uniqueEntityAdmins = (orgs: OrgRow[]): EntityAdmin[] => {
+  const map = new Map<string, EntityAdmin>();
+  for (const org of orgs) {
+    for (const membership of org.memberships ?? []) {
+      const user = membership.user;
+      if (!user?.email) continue;
+      const id = user.id || user.email;
+      if (!map.has(id)) {
+        map.set(id, {
+          id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) =>
+    adminDisplayName(a).localeCompare(adminDisplayName(b)),
+  );
 };

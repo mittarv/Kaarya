@@ -1,70 +1,120 @@
-import { BookOpen } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { BookOpen, CircleAlert } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { displayDate, displayLabel, EMPTY_VALUE } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
+import FilePicker from "../ui/FilePicker";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 const downloadName = (row: EmployeeDocument) => {
   const ext = row.fileName.includes(".") ? row.fileName.slice(row.fileName.lastIndexOf(".")) : "";
   return `${row.title}${ext}`;
 };
 
+const authHeaders = () => {
+  const token = getToken();
+  const orgId = localStorage.getItem("hrms_org");
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  if (orgId) {
+    headers["x-organization-id"] = orgId;
+  }
+  return headers;
+};
+
+const canPreview = (mime: string) => mime.startsWith("image/") || mime === "application/pdf";
+
 export default function OrgEmployeeDocuments({
   userId,
   canEdit,
+  canUpload,
+  canDelete,
+  endpointBase,
+  nested = false,
+  typesEndpoint = "/api/org/employees/document-types",
+  initialTypes,
+  showToolbar = true,
+  emptyLabel,
+  onBindUpload,
+  onDocumentsChange,
 }: {
-  userId: string;
+  userId?: string;
   canEdit: boolean;
+  canUpload?: boolean;
+  canDelete?: boolean;
+  endpointBase?: string;
+  nested?: boolean;
+  typesEndpoint?: string;
+  initialTypes?: EmployeeDocumentType[];
+  showToolbar?: boolean;
+  emptyLabel?: string;
+  onBindUpload?: (open: () => void) => void;
+  onDocumentsChange?: (documents: EmployeeDocument[]) => void;
 }) {
+  const allowUpload = canUpload ?? canEdit;
+  const allowDelete = canDelete ?? canEdit;
+  const base = endpointBase || `/api/org/employees/${userId}/documents`;
   const { showError, showSuccess } = useAppSnackbar();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [documentTypes, setDocumentTypes] = useState<EmployeeDocumentType[]>([]);
+  const [documentTypes, setDocumentTypes] = useState<EmployeeDocumentType[]>(initialTypes ?? []);
   const [documentType, setDocumentType] = useState("other");
   const [title, setTitle] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [educationVisible, setEducationVisible] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const publishDocuments = (rows: EmployeeDocument[]) => {
+    setDocuments(rows);
+    onDocumentsChange?.(rows);
+  };
 
   const load = async () => {
-    const body = await api<{ success: true; data: EmployeeDocument[] }>(
-      `/api/org/employees/${userId}/documents`,
-    );
-    setDocuments(body.data);
+    const body = await api<{ success: true; data: EmployeeDocument[] }>(base);
+    publishDocuments(body.data);
   };
 
   useEffect(() => {
     setLoading(true);
-    void Promise.all([
-      load(),
-      api<{ success: true; data: EmployeeDocumentType[] }>(
-        "/api/org/employees/document-types",
-      ).then((body) => setDocumentTypes(body.data)),
-    ])
+    const typesPromise =
+      initialTypes !== undefined
+        ? Promise.resolve()
+        : api<{ success: true; data: EmployeeDocumentType[] }>(typesEndpoint).then((body) =>
+            setDocumentTypes(body.data),
+          );
+    void Promise.all([load(), typesPromise])
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load documents."))
       .finally(() => setLoading(false));
-  }, [userId, showError]);
+  }, [base, typesEndpoint, showError, initialTypes?.length]);
 
   const resetUploadForm = () => {
     setDocumentType("other");
     setTitle("");
+    setExpiresOn("");
     setFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   };
 
   const openUpload = () => {
     resetUploadForm();
     setUploadOpen(true);
   };
+
+  useEffect(() => {
+    onBindUpload?.(openUpload);
+  }, [onBindUpload]);
 
   const onUpload = async () => {
     if (!file) {
@@ -81,17 +131,19 @@ export default function OrgEmployeeDocuments({
       form.append("documentType", documentType);
       form.append("title", title.trim());
       form.append("document", file);
-      const token = getToken();
-      const response = await fetch(`/api/org/employees/${userId}/documents`, {
+      if (expiresOn) {
+        form.append("expiresOn", expiresOn);
+      }
+      const response = await fetch(base, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: authHeaders(),
         body: form,
       });
       const body = await response.json();
       if (!response.ok || !body.success) {
         throw new Error(body.message || "Upload failed.");
       }
-      setDocuments((rows) => [body.data, ...rows]);
+      publishDocuments([body.data, ...documents]);
       setUploadOpen(false);
       resetUploadForm();
       showSuccess(body.message || "Document uploaded.");
@@ -102,27 +154,37 @@ export default function OrgEmployeeDocuments({
     }
   };
 
-  const onDelete = async (documentId: string) => {
-    if (!window.confirm("Delete this document?")) return;
+  const onDelete = async () => {
+    if (!pendingDeleteId || deleting) {
+      return;
+    }
+    const documentId = pendingDeleteId;
+    setDeleting(true);
     try {
-      await api(`/api/org/employees/${userId}/documents/${documentId}`, { method: "DELETE" });
-      setDocuments((rows) => rows.filter((row) => row.id !== documentId));
+      await api(`${base}/${documentId}`, { method: "DELETE" });
+      publishDocuments(documents.filter((row) => row.id !== documentId));
       showSuccess("Document deleted.");
+      setPendingDeleteId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete document.");
+    } finally {
+      setDeleting(false);
     }
+  };
+
+  const fetchBlob = async (row: EmployeeDocument, inline = false) => {
+    const response = await fetch(`${base}/${row.id}/download${inline ? "?inline=1" : ""}`, {
+      headers: authHeaders(),
+    });
+    if (!response.ok) {
+      throw new Error(inline ? "Preview failed." : "Download failed.");
+    }
+    return response.blob();
   };
 
   const onDownload = async (row: EmployeeDocument) => {
     try {
-      const token = getToken();
-      const response = await fetch(`/api/org/employees/${userId}/documents/${row.id}/download`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!response.ok) {
-        throw new Error("Download failed.");
-      }
-      const blob = await response.blob();
+      const blob = await fetchBlob(row, false);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -134,9 +196,16 @@ export default function OrgEmployeeDocuments({
     }
   };
 
-  if (loading) {
-    return <LoadingMark label="Loading documents" />;
-  }
+  const onPreview = async (row: EmployeeDocument) => {
+    try {
+      const blob = await fetchBlob(row, true);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not preview document.");
+    }
+  };
 
   const educationDocuments = documents.filter(
     (document) => document.documentType === "education_certificate",
@@ -145,32 +214,54 @@ export default function OrgEmployeeDocuments({
     (document) => document.documentType !== "education_certificate" || educationVisible,
   );
 
-  return (
-    <section className="card employee-documents">
-      <div className="god-section-head">
-        <h2>Documents</h2>
+  const educationToggle = educationDocuments.length ? (
+    <button
+      type="button"
+      className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
+      onClick={() => setEducationVisible((visible) => !visible)}
+      aria-expanded={educationVisible}
+      aria-label={educationVisible ? "Hide education documents" : "Show education documents"}
+      title={educationVisible ? "Hide education documents" : "Show education documents"}
+    >
+      <BookOpen size={16} aria-hidden />
+      {nested ? (educationVisible ? "Hide education" : "Show education") : null}
+    </button>
+  ) : null;
+
+  const uploadButton = allowUpload ? (
+    <Button type="button" variant="ghost" onClick={openUpload}>
+      Upload document
+    </Button>
+  ) : null;
+
+  const wrapBody = (body: ReactNode) =>
+    nested ? (
+      <section className="employee-documents">{body}</section>
+    ) : (
+      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+        {body}
+      </SettingsFold>
+    );
+
+  if (loading) {
+    return wrapBody(<LoadingMark label="Loading documents" />);
+  }
+
+  const list = (
+    <>
+      {nested ? (
+        showToolbar || educationDocuments.length ? (
+          <div className="employee-documents-actions profile-documents-toolbar">
+            {educationToggle}
+            {showToolbar ? uploadButton : null}
+          </div>
+        ) : null
+      ) : (
         <div className="employee-documents-actions">
-          {educationDocuments.length ? (
-            <button
-              type="button"
-              className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
-              onClick={() => setEducationVisible((visible) => !visible)}
-              aria-expanded={educationVisible}
-              aria-label={
-                educationVisible ? "Hide education documents" : "Show education documents"
-              }
-              title={educationVisible ? "Hide education documents" : "Show education documents"}
-            >
-              <BookOpen size={16} aria-hidden />
-            </button>
-          ) : null}
-          {canEdit ? (
-            <Button type="button" variant="ghost" onClick={openUpload}>
-              Upload document
-            </Button>
-          ) : null}
+          {educationToggle}
+          {uploadButton}
         </div>
-      </div>
+      )}
       {visibleDocuments.length ? (
         <div className="data-table-wrap">
           <table className="data-table">
@@ -178,10 +269,10 @@ export default function OrgEmployeeDocuments({
               <tr>
                 <th>Document</th>
                 <th>Type</th>
-                <th>File</th>
-                <th>Size</th>
+                <th>Category</th>
                 <th>Uploaded</th>
-                <th>By</th>
+                <th>Expiry</th>
+                <th>Status</th>
                 <th />
               </tr>
             </thead>
@@ -190,21 +281,36 @@ export default function OrgEmployeeDocuments({
                 <tr key={row.id}>
                   <td>{row.title}</td>
                   <td>{row.documentTypeLabel}</td>
-                  <td className="muted">{row.fileName}</td>
-                  <td>{Math.round(row.fileSize / 1024)} KB</td>
-                  <td>{new Date(row.uploadedAt).toLocaleString()}</td>
-                  <td className={row.uploadedBy?.name ? undefined : "is-empty-cell"}>
-                    {row.uploadedBy?.name || "—"}
+                  <td>{row.category || "Other"}</td>
+                  <td>{displayDate(row.uploadedAt.slice(0, 10))}</td>
+                  <td className={row.expiresOn ? undefined : "is-empty-cell"}>
+                    {row.expiresOn ? displayDate(row.expiresOn) : EMPTY_VALUE}
+                  </td>
+                  <td>
+                    {displayLabel(row.verificationStatus || "unverified", {
+                      unverified: "Unverified",
+                      pending: "Pending",
+                      verified: "Verified",
+                    })}
                   </td>
                   <td className="row-actions">
-                    <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
-                      View
-                    </button>
-                    {canEdit ? (
+                    {canPreview(row.mimeType) ? (
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => void onDelete(row.id)}
+                        onClick={() => void onPreview(row)}
+                      >
+                        View
+                      </button>
+                    ) : null}
+                    <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
+                      Download
+                    </button>
+                    {allowDelete ? (
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => setPendingDeleteId(row.id)}
                       >
                         Delete
                       </button>
@@ -216,17 +322,31 @@ export default function OrgEmployeeDocuments({
           </table>
         </div>
       ) : (
-        <p className="hint">
-          {educationDocuments.length
-            ? "Education documents are hidden. Click the book icon to view them."
-            : "No documents uploaded for this employee yet."}
+        <p className={emptyLabel ? "profile-documents-empty" : "hint"}>
+          {educationDocuments.length ? (
+            "Education documents are hidden. Click the book icon to view them."
+          ) : emptyLabel ? (
+            <>
+              <CircleAlert size={14} strokeWidth={2.2} aria-hidden />
+              {emptyLabel}
+            </>
+          ) : nested ? (
+            "No documents on your employee record yet."
+          ) : (
+            "No documents uploaded for this employee yet."
+          )}
         </p>
       )}
+    </>
+  );
 
+  return (
+    <>
+      {wrapBody(list)}
       <FormModal
         open={uploadOpen}
         title="Upload document"
-        description="Choose what kind of document this is and give it a clear name for the employee record."
+        description="This file is stored on the employee record used by People & Structure."
         busy={uploading}
         submitLabel="Upload"
         onClose={() => {
@@ -256,16 +376,33 @@ export default function OrgEmployeeDocuments({
           />
         </label>
         <label>
-          File
+          Expiry date
           <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            type="date"
+            value={expiresOn}
+            onChange={(event) => setExpiresOn(event.target.value)}
           />
-          {file ? <span className="hint">{file.name}</span> : null}
+        </label>
+        <label>
+          File
+          <FilePicker
+            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
+            file={file}
+            onChange={setFile}
+            hint="PDF, Word, JPG or PNG · drop or browse"
+          />
         </label>
       </FormModal>
-    </section>
+      <ConfirmDialog
+        open={Boolean(pendingDeleteId)}
+        title="Delete document?"
+        description="This document will be permanently removed from the employee record."
+        confirmLabel="Delete document"
+        danger
+        busy={deleting}
+        onClose={() => !deleting && setPendingDeleteId(null)}
+        onConfirm={() => void onDelete()}
+      />
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -12,8 +13,8 @@ type Row = FieldSensitivityPolicy;
 
 const MASK_OPTIONS = [
   { value: "full", label: "Full mask" },
-  { value: "last4", label: "Last 4" },
-  { value: "phone", label: "Phone" },
+  { value: "last4", label: "Last 4 digits" },
+  { value: "phone", label: "Last 4 (phone)" },
   { value: "email", label: "Email" },
   { value: "firstN", label: "First N visible" },
 ];
@@ -23,6 +24,29 @@ const LEVEL_OPTIONS = [
   { value: "sensitive", label: "Sensitive" },
   { value: "highly_sensitive", label: "Highly sensitive" },
 ];
+
+const PREVIEW_SAMPLE = "9551234567";
+
+const previewMask = (pattern: string, maskFirstN: number | null | undefined) => {
+  const raw = PREVIEW_SAMPLE;
+  if (pattern === "full") {
+    return "*".repeat(Math.min(raw.length, 12));
+  }
+  if (pattern === "email") {
+    return "a********e@example.com";
+  }
+  if (pattern === "phone" || pattern === "last4") {
+    return `${"*".repeat(raw.length - 4)}${raw.slice(-4)}`;
+  }
+  if (pattern === "firstN") {
+    const n = Math.max(1, Math.min(Number(maskFirstN) || 2, raw.length - 1));
+    return `${raw.slice(0, n)}${"*".repeat(raw.length - n)}`;
+  }
+  return raw;
+};
+
+const FIRST_N_EXAMPLE = previewMask("firstN", 2);
+const SENSITIVITY_HINT = `Sensitive employee fields are masked in People and in My Space Profile for identity, bank, and statutory numbers. Your own personal contact details stay visible on Profile so you can keep them current. To show the first characters only, set Mask pattern to “First N visible” and set First N — for example First N = 2 turns ${PREVIEW_SAMPLE} into ${FIRST_N_EXAMPLE}. The Phone and Last 4 patterns always keep the last 4 digits.`;
 
 export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boolean }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -40,6 +64,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     maskFirstN: "2",
     revealRequiresReason: false,
   });
+  const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
+  const [deletingField, setDeletingField] = useState(false);
 
   const load = async () => {
     const body = await api<{
@@ -63,19 +89,30 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const onSave = async () => {
     setSaving(true);
     try {
-      const body = await api<{ success: true; message: string }>("/api/org/field-sensitivity", {
+      const body = await api<{
+        success: true;
+        message: string;
+        data: { policies: Row[] };
+      }>("/api/org/field-sensitivity", {
         method: "PUT",
         body: JSON.stringify({
-          settings: rows.map((row) => ({
-            fieldKey: row.key,
-            sensitive: row.sensitive,
-            sensitivityLevel: row.sensitivityLevel,
-            maskPattern: row.maskPattern,
-            maskFirstN: row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : null,
-            revealRequiresReason: row.revealRequiresReason,
-          })),
+          settings: rows.map((row) => {
+            const firstN =
+              row.maskPattern === "firstN"
+                ? Math.max(1, Math.min(Number(row.maskFirstN) || 2, 32))
+                : null;
+            return {
+              fieldKey: row.key,
+              sensitive: row.sensitive,
+              sensitivityLevel: row.sensitivityLevel,
+              maskPattern: row.maskPattern,
+              maskFirstN: firstN,
+              revealRequiresReason: row.revealRequiresReason,
+            };
+          }),
         }),
       });
+      setRows(body.data.policies);
       showSuccess(body.message);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save sensitivity settings.");
@@ -125,16 +162,21 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     }
   };
 
-  const deleteCustomField = async (id: string) => {
-    if (!window.confirm("Delete this custom field and all stored values?")) {
+  const deleteCustomField = async () => {
+    if (!pendingDeleteFieldId || deletingField) {
       return;
     }
+    const id = pendingDeleteFieldId;
+    setDeletingField(true);
     try {
       await api(`/api/org/field-sensitivity/custom-fields/${id}`, { method: "DELETE" });
       await load();
       showSuccess("Custom field deleted.");
+      setPendingDeleteFieldId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete custom field.");
+    } finally {
+      setDeletingField(false);
     }
   };
 
@@ -144,10 +186,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
   return (
     <>
-      <SettingsFold
-        title="Data sensitivity & masking"
-        hint="Sensitive employee fields are always masked in the directory and employee record. Users with reveal permission must explicitly reveal each field; every reveal is audited."
-      >
+      <SettingsFold title="Data sensitivity & masking" hint={SENSITIVITY_HINT}>
         <div className="data-table-wrap sensitivity-table-wrap">
           <table className="data-table sensitivity-table">
             <thead>
@@ -157,6 +196,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 <th>Level</th>
                 <th>Mask pattern</th>
                 <th>First N</th>
+                <th>Preview</th>
                 <th className="is-check">Reason on reveal</th>
               </tr>
             </thead>
@@ -190,7 +230,12 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       compact
                       value={row.maskPattern}
                       disabled={!canManage || !row.sensitive}
-                      onChange={(next) => setRow(row.key, { maskPattern: next })}
+                      onChange={(next) =>
+                        setRow(row.key, {
+                          maskPattern: next,
+                          maskFirstN: next === "firstN" ? (row.maskFirstN ?? 2) : null,
+                        })
+                      }
                       options={MASK_OPTIONS}
                     />
                   </td>
@@ -199,14 +244,28 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       type="number"
                       min={1}
                       max={32}
-                      value={row.maskFirstN ?? 2}
-                      disabled={!canManage || !row.sensitive || row.maskPattern !== "firstN"}
-                      onChange={(event) =>
+                      value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
+                      placeholder="—"
+                      disabled={!canManage || !row.sensitive}
+                      onChange={(event) => {
+                        const next = Number.parseInt(event.target.value, 10);
+                        if (!Number.isFinite(next) || next < 1) {
+                          return;
+                        }
+                        // Editing First N always switches the pattern — otherwise
+                        // Phone/Last 4 keep showing the last 4 digits.
                         setRow(row.key, {
-                          maskFirstN: Number.parseInt(event.target.value, 10) || 2,
-                        })
-                      }
+                          maskPattern: "firstN",
+                          maskFirstN: Math.min(next, 32),
+                        });
+                      }}
+                      aria-label={`${row.label} first N`}
                     />
+                  </td>
+                  <td>
+                    <code className="sensitivity-preview">
+                      {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
+                    </code>
                   </td>
                   <td className="is-check">
                     <input
@@ -265,7 +324,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                         <Button
                           type="button"
                           variant="ghost"
-                          onClick={() => void deleteCustomField(row.id)}
+                          onClick={() => setPendingDeleteFieldId(row.id)}
                         >
                           Delete
                         </Button>
@@ -280,7 +339,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           <p className="hint">No custom fields yet.</p>
         )}
         {canManage ? (
-          <div className="settings-fold-actions">
+          <div className="form-save-actions">
             <Button type="button" disabled={saving} onClick={() => void onSave()}>
               {saving ? "Saving…" : "Save settings"}
             </Button>
@@ -334,6 +393,16 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           Mark as sensitive by default
         </label>
       </FormModal>
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFieldId)}
+        title="Delete custom field?"
+        description="This custom field and all stored values will be permanently deleted."
+        confirmLabel="Delete field"
+        danger
+        busy={deletingField}
+        onClose={() => !deletingField && setPendingDeleteFieldId(null)}
+        onConfirm={() => void deleteCustomField()}
+      />
     </>
   );
 }

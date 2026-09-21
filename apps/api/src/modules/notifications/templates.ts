@@ -9,7 +9,7 @@ const wrap = (title: string, body: string) => `<!doctype html>
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#1e293b;border-radius:16px;padding:32px;text-align:left;">
             <tr>
               <td>
-                <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;">MittArv HRMS</p>
+                <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;">Karya</p>
                 <h1 style="margin:0 0 16px;font-size:24px;color:#f8fafc;">${title}</h1>
                 ${body}
                 <p style="margin:28px 0 0;color:#64748b;font-size:12px;">Open-source HR for teams that want to own their data.</p>
@@ -27,31 +27,31 @@ const button = (href: string, label: string) =>
 
 export const mailTemplates = {
   superadminWelcome: (vars: MailVars) => ({
-    subject: "Your MittArv HRMS superadmin is ready",
+    subject: "Your Karya superadmin is ready",
     html: wrap(
       `Welcome, ${vars.firstName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Setup is complete. You can create organizations and invite their admins from the platform console.</p>${button(vars.appUrl, "Open HRMS")}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Setup is complete. You can create entities and invite their admins from the platform console.</p>${button(vars.appUrl, "Open Karya")}`,
     ),
   }),
   smtpTest: (vars: MailVars) => ({
-    subject: "MittArv HRMS mail test",
+    subject: "Karya mail test",
     html: wrap(
       "Mail is working",
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">SMTP is configured for <strong style="color:#f8fafc;">${vars.fromEmail}</strong>. Invites and onboarding mail will use this inbox.</p>`,
     ),
   }),
   adminInvite: (vars: MailVars) => ({
-    subject: `You are invited to administer ${vars.orgName}`,
+    subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an organization admin on MittArv HRMS. Choose your password and brand colors to finish setup.</p>${button(vars.inviteUrl, "Accept invite")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">This link expires in 7 days.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({
-    subject: `Join ${vars.orgName} on MittArv HRMS`,
+    subject: `Join ${vars.orgName} on Karya [${vars.inviteCode}]`,
     html: wrap(
       `You're on the team`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Set your password to get started.</p>${button(vars.inviteUrl, "Complete signup")}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. Use the newest email if you receive another invite.</p>`,
     ),
   }),
   adminWelcome: (vars: MailVars) => ({
@@ -59,6 +59,13 @@ export const mailTemplates = {
     html: wrap(
       `Hi ${vars.firstName}`,
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Your admin account is live. You can now onboard employees and configure modules that are enabled for ${vars.orgName}.</p>${button(vars.appUrl, "Go to dashboard")}`,
+    ),
+  }),
+  loginOtp: (vars: MailVars) => ({
+    subject: `Your ${vars.orgName} sign-in code`,
+    html: wrap(
+      "Your sign-in code",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Use this code to sign in to <strong style="color:#f8fafc;">${vars.orgName}</strong>. It expires in ${vars.expiresIn}.</p><p style="margin:24px 0;font-size:32px;letter-spacing:0.28em;font-weight:700;color:#f8fafc;">${vars.code}</p><p style="margin:0;color:#94a3b8;font-size:13px;">If you did not request this code, you can ignore this email.</p>`,
     ),
   }),
 };

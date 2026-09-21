@@ -2,7 +2,7 @@ import { Router } from "express";
 import { trimAccessConfigToCatalog } from "../../lib/access-catalog.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { seedJobRolePermissions } from "../../lib/job-role-access.js";
-import { jobRoleParentKey } from "../../lib/names.js";
+import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
 import { countJobRoleDependencies } from "../../lib/org-dependencies.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -23,77 +23,51 @@ const roleAccessAdmin = [requireAuth, requirePermission("roles.manage")] as cons
 
 const roleInclude = {
   department: { select: { id: true, name: true } },
-  jobPosition: { select: { id: true, name: true } },
-  salaryGrade: { select: { id: true, name: true } },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
   res.status(404).json({ success: false, message: JOB_ROLE_MESSAGES.notFound });
 };
 
+/** Soft-deleted titles stay in the table for history but are gone from the API. */
 const loadRole = (organizationId: string, roleId: string) =>
   prisma.designation.findFirst({
-    where: { id: roleId, organizationId },
+    where: { id: roleId, organizationId, deletedAt: null },
     include: roleInclude,
   });
 
-const orgUsesJobPositions = (organizationId: string) =>
-  prisma.jobPosition.count({ where: { organizationId } }).then((count) => count > 0);
-
-const resolveParent = async (
-  organizationId: string,
-  input: { departmentId: string | null; jobPositionId: string | null },
-) => {
-  const usesPositions = await orgUsesJobPositions(organizationId);
-  if (usesPositions) {
-    if (!input.jobPositionId) {
-      return {
-        ok: false as const,
-        message: JOB_ROLE_MESSAGES.positionRequired,
-        field: "jobPositionId",
-      };
-    }
-    const position = await prisma.jobPosition.findFirst({
-      where: { id: input.jobPositionId, organizationId },
-      select: { id: true, departmentId: true },
-    });
-    if (!position) {
-      return {
-        ok: false as const,
-        message: JOB_ROLE_MESSAGES.parentInvalid,
-        field: "jobPositionId",
-      };
-    }
-    return {
-      ok: true as const,
-      departmentId: position.departmentId,
-      jobPositionId: position.id,
-      parentKey: jobRoleParentKey(position.departmentId, position.id),
-    };
-  }
-
-  if (input.jobPositionId) {
+const resolveDepartment = async (organizationId: string, departmentId: string | null) => {
+  if (!departmentId) {
     return {
       ok: false as const,
       message: JOB_ROLE_MESSAGES.departmentRequired,
-      field: "jobPositionId",
+      field: "departmentId",
     };
   }
-  if (!input.departmentId) {
-    return { ok: false as const, message: JOB_ROLE_MESSAGES.parentInvalid, field: "departmentId" };
-  }
+
   const department = await prisma.department.findFirst({
-    where: { id: input.departmentId, organizationId },
-    select: { id: true },
+    where: { id: departmentId, organizationId },
+    select: { id: true, status: true },
   });
   if (!department) {
-    return { ok: false as const, message: JOB_ROLE_MESSAGES.parentInvalid, field: "departmentId" };
+    return {
+      ok: false as const,
+      message: JOB_ROLE_MESSAGES.parentInvalid,
+      field: "departmentId",
+    };
   }
+  if (department.status !== "active") {
+    return {
+      ok: false as const,
+      message: JOB_ROLE_MESSAGES.departmentInactive,
+      field: "departmentId",
+    };
+  }
+
   return {
     ok: true as const,
     departmentId: department.id,
-    jobPositionId: null,
-    parentKey: jobRoleParentKey(department.id, null),
+    parentKey: jobRoleParentKey(department.id),
   };
 };
 
@@ -108,6 +82,7 @@ const nameTaken = async (
       organizationId,
       parentKey,
       nameKey,
+      deletedAt: null,
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     select: { id: true },
@@ -127,13 +102,11 @@ jobRoleRouter.get("/", ...roleRead, async (req: AuthedRequest, res) => {
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
   const departmentId =
     typeof req.query.departmentId === "string" ? req.query.departmentId.trim() : "";
-  const jobPositionId =
-    typeof req.query.jobPositionId === "string" ? req.query.jobPositionId.trim() : "";
   const rows = await prisma.designation.findMany({
     where: {
       organizationId: req.organizationId,
+      deletedAt: null,
       ...(departmentId ? { departmentId } : {}),
-      ...(jobPositionId ? { jobPositionId } : {}),
       ...(search ? { name: { contains: search } } : {}),
     },
     include: roleInclude,
@@ -143,22 +116,14 @@ jobRoleRouter.get("/", ...roleRead, async (req: AuthedRequest, res) => {
 });
 
 jobRoleRouter.get("/options", ...roleRead, async (req: AuthedRequest, res) => {
-  const [departments, positions, usesJobPositions] = await Promise.all([
-    prisma.department.findMany({
-      where: { organizationId: req.organizationId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.jobPosition.findMany({
-      where: { organizationId: req.organizationId },
-      select: { id: true, name: true, departmentId: true },
-      orderBy: { name: "asc" },
-    }),
-    orgUsesJobPositions(req.organizationId!),
-  ]);
+  const departments = await prisma.department.findMany({
+    where: { organizationId: req.organizationId },
+    select: { id: true, name: true, status: true },
+    orderBy: { name: "asc" },
+  });
   res.json({
     success: true,
-    data: { usesJobPositions, departments, positions },
+    data: { departments },
   });
 });
 
@@ -278,7 +243,7 @@ jobRoleRouter.post("/", ...roleWrite, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const parent = await resolveParent(req.organizationId!, parsed.values);
+  const parent = await resolveDepartment(req.organizationId!, parsed.values.departmentId);
   if (!parent.ok) {
     res.status(400).json({
       success: false,
@@ -306,7 +271,6 @@ jobRoleRouter.post("/", ...roleWrite, async (req: AuthedRequest, res) => {
           nameKey: parsed.values!.nameKey,
           parentKey: parent.parentKey,
           departmentId: parent.departmentId,
-          jobPositionId: parent.jobPositionId,
           createdByUserId: req.user!.id,
           updatedByUserId: req.user!.id,
         },
@@ -360,10 +324,10 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const parentKey =
-    role.jobPositionId || role.departmentId
-      ? jobRoleParentKey(role.departmentId || "", role.jobPositionId)
-      : role.parentKey;
+  // The department is context only: moving a title between departments changes
+  // who inherits its permissions, so it is deliberately not part of this flow.
+  const parentKey = jobRoleParentKey(role.departmentId);
+  const isActive = typeof req.body?.isActive === "boolean" ? req.body.isActive : role.isActive;
 
   if (await nameTaken(req.organizationId!, parentKey, parsed.values.nameKey, role.id)) {
     res.status(409).json({
@@ -374,6 +338,18 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
     return;
   }
 
+  if (!isActive && role.isActive) {
+    const dependencies = await countJobRoleDependencies(prisma, req.organizationId!, role.id);
+    if (dependencies.employees > 0) {
+      res.status(409).json({
+        success: false,
+        code: "job_role_in_use",
+        message: JOB_ROLE_MESSAGES.deactivateDependency,
+      });
+      return;
+    }
+  }
+
   try {
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.designation.update({
@@ -382,6 +358,7 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
           name: parsed.values!.name,
           nameKey: parsed.values!.nameKey,
           parentKey,
+          isActive,
           updatedByUserId: req.user!.id,
         },
         include: roleInclude,
@@ -424,7 +401,7 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
   }
 
   const dependencies = await countJobRoleDependencies(prisma, req.organizationId!, role.id);
-  if (dependencies.total > 0) {
+  if (dependencies.employees > 0) {
     res.status(409).json({
       success: false,
       code: "job_role_in_use",
@@ -435,8 +412,17 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.designation.delete({
+      // Soft delete: exited employees and audit history keep pointing at this
+      // row, and moving parentKey out of the department frees the name again.
+      const row = await tx.designation.update({
         where: { id: role.id, organizationId: req.organizationId },
+        data: {
+          isActive: false,
+          deletedAt: new Date(),
+          deletedByUserId: req.user!.id,
+          parentKey: deletedJobRoleParentKey(role.id),
+        },
+        include: roleInclude,
       });
       await writeAuditLog(tx, {
         organizationId: req.organizationId!,
@@ -445,19 +431,14 @@ jobRoleRouter.delete("/:roleId", ...roleWrite, async (req: AuthedRequest, res) =
         action: "JOB_ROLE_REMOVED",
         entityType: "job_role",
         entityId: role.id,
-        ...snapshotDiff(jobRoleSnapshot(serializeJobRole(role)), {}),
+        ...snapshotDiff(
+          jobRoleSnapshot(serializeJobRole(role)),
+          jobRoleSnapshot(serializeJobRole(row)),
+        ),
       });
     });
     res.json({ success: true, message: "Job role removed successfully." });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-      res.status(409).json({
-        success: false,
-        code: "job_role_in_use",
-        message: JOB_ROLE_MESSAGES.dependency,
-      });
-      return;
-    }
+  } catch {
     res.status(500).json({ success: false, message: JOB_ROLE_MESSAGES.serverError });
   }
 });

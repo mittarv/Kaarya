@@ -16,8 +16,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
 
   WEB_APP_URL: z.url().default("http://localhost:3000"),
-  SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/god"),
+  SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/superadmin"),
   APP_URL: z.string().optional(),
+
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
 
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -82,7 +85,11 @@ export const env = {
     user: smtpUser,
     pass: smtpPass,
     fromEmail: data.SMTP_FROM_EMAIL || smtpUser,
-    fromName: data.SMTP_FROM_NAME ?? "MittArv HRMS",
+    fromName: data.SMTP_FROM_NAME ?? "Karya",
+  },
+  google: {
+    clientId: data.GOOGLE_CLIENT_ID?.trim() || "",
+    clientSecret: data.GOOGLE_CLIENT_SECRET?.trim() || "",
   },
 };
 

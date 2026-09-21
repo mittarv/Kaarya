@@ -1,10 +1,15 @@
-import { AlertTriangle, Loader2, UserMinus, UserPlus } from "lucide-react";
+import { AlertTriangle, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../lib/api";
+import { Link } from "react-router-dom";
+import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { OffboardCheck, PersonRecord } from "../lib/types";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
+import type { ExitCase, OffboardCheck, PersonRecord } from "../lib/types";
 import Button from "./Button";
-import FormModal from "./FormModal";
+import ConfirmDialog from "./ConfirmDialog";
+import SettingsFold from "./SettingsFold";
+import TypingLoader from "./TypingLoader";
 
 const DEACTIVATED = "exited";
 
@@ -19,20 +24,26 @@ export default function OrgEmployeeOffboard({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [check, setCheck] = useState<OffboardCheck | null>(null);
+  const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [loading, setLoading] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [lastWorkingDay, setLastWorkingDay] = useState("");
-  const [note, setNote] = useState("");
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
   const isDeactivated = person.employmentStatus === DEACTIVATED;
 
   const loadCheck = async () => {
     setLoading(true);
     try {
-      const body = await api<{ success: true; data: OffboardCheck }>(
-        `/api/org/employees/${person.id}/offboard-check`,
-      );
-      setCheck(body.data);
+      const [checkBody, casesBody] = await Promise.all([
+        api<{ success: true; data: OffboardCheck }>(
+          `/api/org/employees/${person.id}/offboard-check`,
+        ),
+        api<{ success: true; data: ExitCase[] }>(
+          `/api/org/exit/cases?membershipIds=${person.membershipId}`,
+        ).catch(() => ({ success: true as const, data: [] })),
+      ]);
+      setCheck(checkBody.data);
+      const active = (casesBody.data || []).find((c) => c.status !== "closed") || null;
+      setActiveExitCase(active);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load offboard requirements.");
       setCheck(null);
@@ -49,38 +60,7 @@ export default function OrgEmployeeOffboard({
     void loadCheck();
   }, [person.id, canEdit, isDeactivated]);
 
-  const onOffboard = async () => {
-    setBusy(true);
-    try {
-      const body = await api<{ success: true; message: string; data: PersonRecord }>(
-        `/api/org/employees/${person.id}/offboard`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            ...(lastWorkingDay ? { lastWorkingDay } : {}),
-            ...(note.trim() ? { note: note.trim() } : {}),
-          }),
-        },
-      );
-      showSuccess(body.message);
-      setModalOpen(false);
-      onChanged(body.data);
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "offboard_blocked") {
-        showError(err.message);
-        void loadCheck();
-      } else {
-        showError(err instanceof Error ? err.message : "Could not deactivate employee.");
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const onReactivate = async () => {
-    if (!window.confirm(`Return ${person.firstName || person.email} to the active roster?`)) {
-      return;
-    }
     setBusy(true);
     try {
       const body = await api<{ success: true; message: string; data: PersonRecord }>(
@@ -88,6 +68,7 @@ export default function OrgEmployeeOffboard({
         { method: "POST", body: JSON.stringify({}) },
       );
       showSuccess(body.message);
+      setConfirmReactivate(false);
       onChanged(body.data);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not reactivate employee.");
@@ -102,113 +83,126 @@ export default function OrgEmployeeOffboard({
 
   if (isDeactivated) {
     return (
-      <section className="card employee-offboard">
-        <div className="god-section-head">
-          <div>
-            <h2>Offboarded</h2>
-            <p className="hint">This employee is deactivated and excluded from active headcount.</p>
+      <>
+        <SettingsFold
+          title="Offboarded"
+          hint="This employee is exited and excluded from active headcount."
+        >
+          <div className="employee-offboard-fold">
+            <span className="status-pill is-attention">Exited</span>
+            {person.lastWorkingDay || person.offboardNote ? (
+              <dl className="offboard-meta">
+                {person.lastWorkingDay ? (
+                  <>
+                    <dt>Last working day</dt>
+                    <dd>{person.lastWorkingDay}</dd>
+                  </>
+                ) : null}
+                {person.offboardNote ? (
+                  <>
+                    <dt>Note</dt>
+                    <dd>{person.offboardNote}</dd>
+                  </>
+                ) : null}
+              </dl>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmReactivate(true)}
+            >
+              {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
+              Reactivate employee
+            </Button>
           </div>
-          <span className="status-pill is-attention">Deactivated</span>
-        </div>
-        {person.lastWorkingDay || person.offboardNote ? (
-          <dl className="offboard-meta">
-            {person.lastWorkingDay ? (
-              <>
-                <dt>Last working day</dt>
-                <dd>{person.lastWorkingDay}</dd>
-              </>
-            ) : null}
-            {person.offboardNote ? (
-              <>
-                <dt>Note</dt>
-                <dd>{person.offboardNote}</dd>
-              </>
-            ) : null}
-          </dl>
-        ) : null}
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => void onReactivate()}>
-          {busy ? (
-            <Loader2 size={16} className="icon-spin" aria-hidden />
-          ) : (
-            <UserPlus size={16} aria-hidden />
-          )}
-          Reactivate employee
-        </Button>
-      </section>
+        </SettingsFold>
+        <ConfirmDialog
+          open={confirmReactivate}
+          title="Reactivate employee?"
+          description={`Return ${person.firstName || person.email} to the active roster?`}
+          confirmLabel="Reactivate"
+          busy={busy}
+          onClose={() => !busy && setConfirmReactivate(false)}
+          onConfirm={() => void onReactivate()}
+        />
+      </>
     );
   }
 
   const blockers = check?.blockers.filter((row) => row.id !== "already_offboarded") ?? [];
+  const slug = orgSlugFromUser(readUser()) || "";
+  const exitHref = activeExitCase
+    ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
+    : `${orgPath(slug, "people")}?tab=exit&action=offboard`;
 
   return (
-    <section className="card employee-offboard">
-      <div className="god-section-head">
-        <div>
-          <h2>Offboard employee</h2>
-          <p className="hint">
-            Deactivating removes this person from the active roster, manager pickers, and headcount.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          className="is-danger-text"
-          disabled={loading || busy || Boolean(blockers.length)}
-          onClick={() => setModalOpen(true)}
-        >
-          <UserMinus size={16} aria-hidden />
-          Deactivate
-        </Button>
+    <SettingsFold
+      title="Offboarding"
+      hint="Initiate the employee offboarding process and complete the required details to proceed."
+    >
+      <div className="employee-offboard-fold">
+        {activeExitCase ? (
+          <div
+            style={{
+              padding: "0.75rem",
+              borderRadius: "6px",
+              background: "var(--color-primary-bg, #eff6ff)",
+              border: "1px solid var(--color-primary-border, #bfdbfe)",
+              marginBottom: "0.75rem",
+            }}
+          >
+            <strong style={{ color: "#1e40af" }}>Exit Case in Progress</strong>
+            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem", color: "#1e3a8a" }}>
+              Stage:{" "}
+              <span className="status-pill is-attention">
+                {activeExitCase.status.toUpperCase()}
+              </span>{" "}
+              (
+              {activeExitCase.exitType === "voluntary"
+                ? "Voluntary Resignation"
+                : "Company Offboarding"}
+              )
+            </p>
+            <Link to={exitHref} className="btn btn-ghost">
+              View in Employee Management &rarr;
+            </Link>
+          </div>
+        ) : (
+          <>
+            <Link
+              to={exitHref}
+              className="btn btn-ghost is-danger-text"
+              style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}
+            >
+              <UserMinus size={16} aria-hidden />
+              Initiate Offboarding
+            </Link>
+            {loading ? (
+              <p className="hint">Checking requirementsΓÇª</p>
+            ) : blockers.length ? (
+              <div className="offboard-blockers">
+                <p className="offboard-blockers-title">
+                  <AlertTriangle size={16} aria-hidden />
+                  Resolve these before closing an exit case
+                </p>
+                <ul>
+                  {blockers.map((row) => (
+                    <li key={row.id}>
+                      <strong>{row.label}</strong>
+                      <span>{row.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="hint">
+                Open Exit and Resignation to start company offboarding for this person.
+              </p>
+            )}
+          </>
+        )}
       </div>
-
-      {loading ? (
-        <p className="hint">Checking requirements…</p>
-      ) : blockers.length ? (
-        <div className="offboard-blockers">
-          <p className="offboard-blockers-title">
-            <AlertTriangle size={16} aria-hidden />
-            Complete these before deactivating
-          </p>
-          <ul>
-            {blockers.map((row) => (
-              <li key={row.id}>
-                <strong>{row.label}</strong>
-                <span>{row.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="hint">No blockers — you can deactivate this employee when ready.</p>
-      )}
-
-      <FormModal
-        open={modalOpen}
-        title="Deactivate employee"
-        description="They will move to the deactivated list and no longer count toward active employees."
-        busy={busy}
-        submitLabel="Confirm deactivation"
-        onClose={() => setModalOpen(false)}
-        onSubmit={onOffboard}
-      >
-        <label>
-          Last working day
-          <input
-            type="date"
-            value={lastWorkingDay}
-            onChange={(event) => setLastWorkingDay(event.target.value)}
-          />
-        </label>
-        <label>
-          Note (optional)
-          <textarea
-            rows={3}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Reason or handover notes for the audit trail"
-          />
-        </label>
-      </FormModal>
-    </section>
+    </SettingsFold>
   );
 }

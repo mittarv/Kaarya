@@ -3,7 +3,7 @@ import { countryByCode, isSupportedCountry, matchState } from "../../lib/countri
 export const COMPANY_MESSAGES = {
   nameRequired: "Company name is required.",
   nameInvalid: "Please enter a valid company name.",
-  parentInvalid: "Please enter a valid parent company name.",
+  parentInvalid: "Please enter a valid parent entity name.",
   countryInvalid: "Country must be a supported country.",
   stateInvalid: "State should match the selected country.",
   stateRequired: "State is required for the selected country.",

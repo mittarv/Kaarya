@@ -6,9 +6,32 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   confirmLabel?: string | null;
+  size?: "md" | "xl";
 };
 
-export default function GuideModal({ title, children, onClose, confirmLabel = "Got it" }: Props) {
+function CloseX({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="admin-modal-close" onClick={onClick} aria-label="Close">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          d="M18 6L6 18M6 6l12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+export default function GuideModal({
+  title,
+  children,
+  onClose,
+  confirmLabel = "Got it",
+  size = "md",
+}: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -22,7 +45,7 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
   return (
     <div className="guide-overlay" role="presentation" onClick={onClose}>
       <div
-        className="guide-modal"
+        className={`guide-modal${size === "xl" ? " guide-modal-xl" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-title"
@@ -30,13 +53,11 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
       >
         <div className="guide-modal-head">
           <h2 id="guide-title">{title}</h2>
-          <button type="button" className="text-btn" onClick={onClose}>
-            Close
-          </button>
+          <CloseX onClick={onClose} />
         </div>
         <div className="guide-modal-body">{children}</div>
         {confirmLabel ? (
-          <div className="hero-actions">
+          <div className="form-save-actions">
             <Button onClick={onClose}>{confirmLabel}</Button>
           </div>
         ) : null}
@@ -49,7 +70,8 @@ export function SmtpGuide() {
   return (
     <ol className="guide-steps">
       <li>
-        <h3>Use a mailbox this instance can send from</h3>
+        {/* <h3>Use a mailbox this instance can send from</h3> */}
+        <h3>Use a mailbox this organization can send from</h3>
         <p>
           Invites, welcomes, and payroll notices go through this SMTP account. Gmail works with an
           app password. A company mail server works too.
@@ -59,8 +81,8 @@ export function SmtpGuide() {
         <h3>If you use Gmail</h3>
         <p>Turn on 2-Step Verification for the Google account, then create an App password.</p>
         <p>
-          Google account → Security → 2-Step Verification → App passwords. Name it “Mitt Arv HRMS”
-          and copy the 16-character password.
+          Google account → Security → 2-Step Verification → App passwords. Name it “Karya” and copy
+          the 16-character password.
         </p>
         <p>
           Host <code>smtp.gmail.com</code>, port <code>587</code>. Username and From email are the
@@ -68,17 +90,28 @@ export function SmtpGuide() {
         </p>
       </li>
       <li>
-        <h3>Save it on this instance</h3>
+        {/* <h3>Save it on this instance</h3> */}
+        <h3>Save it on this organization</h3>
         <p>
-          Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from Instance Admin — it is not stuck in a .env file.
+          {/* Instance admin always signs in with email and password. SMTP lives in the database so you
+          can change it later from Instance Admin — it is not stuck in a .env file. */}
+          Organization Superadmin and UAM members sign in with Google at /superadmin. SMTP lives in
+          the database so you can change it later from Organization Admin — it is not stuck in a
+          .env file.
         </p>
       </li>
     </ol>
   );
 }
 
-export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
+export function GoogleGuide({
+  redirectUri,
+  redirectUris,
+}: {
+  redirectUri?: string;
+  redirectUris?: string[];
+}) {
+  const uris = redirectUris?.length ? redirectUris : redirectUri ? [redirectUri] : [];
   return (
     <ol className="guide-steps">
       <li>
@@ -89,23 +122,31 @@ export function GoogleGuide({ redirectUri }: { redirectUri: string }) {
         </p>
       </li>
       <li>
-        <h3>Add this authorized redirect URI</h3>
-        <p>Paste it exactly. Google will refuse sign-in if it does not match.</p>
-        <code className="guide-copy">{redirectUri}</code>
+        <h3>Add these authorized redirect URIs</h3>
+        <p>
+          Paste both exactly on the same Google Cloud client. Google will refuse sign-in if either
+          does not match.
+        </p>
+        {uris.map((uri) => (
+          <code key={uri} className="guide-copy">
+            {uri}
+          </code>
+        ))}
       </li>
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both here. They are stored encrypted on this instance. Org admins and employees then
-          see Google on the login screen. Instance admin never uses Google — only email and
-          password.
+          Paste both here. They are stored encrypted on this organization. Entity admins and
+          employees then see Google on the login screen when the entity turns it on. Organization
+          Superadmin and UAM members sign in with Google at /superadmin using this same OAuth
+          client.
         </p>
       </li>
       <li>
         <h3>You can add this later</h3>
         <p>
-          Start with email and password only, then turn Google on from the organization card. If you
-          choose Google only, the login screen shows only Continue with Google.
+          Start with email one-time codes, then turn Google on from the entity card. Instance login
+          uses these credentials as soon as they are saved.
         </p>
       </li>
     </ol>

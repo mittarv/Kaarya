@@ -1,10 +1,12 @@
+import TypingLoader from "./TypingLoader";
+
 type Props = {
   label?: string;
   fullPage?: boolean;
   showText?: boolean;
 };
 
-/** Mitt Arv loading indicator — matches boot-screen styling across web and superadmin. */
+/** Loading indicator — the typing-dots loader, used for every page and panel load. */
 export default function LoadingMark({
   label = "Loading",
   fullPage = false,
@@ -15,9 +17,8 @@ export default function LoadingMark({
       className={`loading-mark ${fullPage ? "is-fullpage" : ""} ${showText ? "has-text" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label={label}
     >
-      <img src="/brand/mittarv-logo.svg" alt="" height={55} />
+      <TypingLoader decorative />
       {showText ? <p>{label}</p> : <span className="sr-only">{label}</span>}
     </div>
   );

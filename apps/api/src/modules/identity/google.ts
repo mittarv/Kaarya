@@ -1,7 +1,8 @@
 import { env } from "../../config/env.js";
 import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
+import { googleEmailIsVerified } from "./google-verified.js";
 
-type GoogleProfile = {
+export type GoogleProfile = {
   email: string;
   firstName: string;
   lastName: string;
@@ -12,13 +13,14 @@ export const exchangeGoogleCode = async (
   code: string,
   clientId: string,
   clientSecretCipher: string,
+  redirectUri = googleRedirectUri(),
 ) => {
   const clientSecret = decryptSecret(clientSecretCipher);
   const body = new URLSearchParams({
     code,
     client_id: clientId,
     client_secret: clientSecret,
-    redirect_uri: googleRedirectUri(),
+    redirect_uri: redirectUri,
     grant_type: "authorization_code",
   });
 
@@ -43,6 +45,7 @@ export const exchangeGoogleCode = async (
   });
   const profile = (await profileRes.json()) as {
     email?: string;
+    email_verified?: boolean | string;
     given_name?: string;
     family_name?: string;
     name?: string;
@@ -50,6 +53,9 @@ export const exchangeGoogleCode = async (
   };
   if (!profileRes.ok || !profile.email) {
     throw new Error("Google did not return an email address.");
+  }
+  if (!googleEmailIsVerified(profile.email_verified)) {
+    throw new Error("Google has not verified that email address.");
   }
 
   const names = (profile.name || "").split(/\s+/);
@@ -63,10 +69,14 @@ export const exchangeGoogleCode = async (
   return result;
 };
 
-export const googleAuthorizeUrl = (clientId: string, state: string) => {
+export const googleAuthorizeUrl = (
+  clientId: string,
+  state: string,
+  redirectUri = googleRedirectUri(),
+) => {
   const params = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: googleRedirectUri(),
+    redirect_uri: redirectUri,
     response_type: "code",
     scope: "openid email profile",
     state,

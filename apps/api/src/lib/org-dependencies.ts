@@ -8,49 +8,42 @@ export const countDepartmentDependencies = async (
   organizationId: string,
   departmentId: string,
 ) => {
-  const [employees, jobRoles, jobPositions] = await Promise.all([
+  const [employees, jobRoles] = await Promise.all([
     db.membership.count({
       where: { organizationId, departmentId, employmentStatus: { not: "exited" } },
     }),
-    db.designation.count({ where: { organizationId, departmentId } }),
-    db.jobPosition.count({ where: { organizationId, departmentId } }),
+    db.designation.count({ where: { organizationId, departmentId, deletedAt: null } }),
   ]);
   return {
     employees,
     jobRoles,
-    jobPositions,
-    total: employees + jobRoles + jobPositions,
+    total: employees + jobRoles,
   };
 };
 
-export const countJobPositionDependencies = async (
-  db: Db,
-  organizationId: string,
-  jobPositionId: string,
-) => {
-  const [jobRoles, employees] = await Promise.all([
-    db.designation.count({ where: { organizationId, jobPositionId } }),
-    db.membership.count({
-      where: { organizationId, jobPositionId, employmentStatus: { not: "exited" } },
-    }),
-  ]);
-  return {
-    jobRoles,
-    employees,
-    total: jobRoles + employees,
-  };
-};
-
+/**
+ * Dependencies of a job title. Only `employees` blocks removal: exited staff and
+ * permission mappings are reported for the message but survive the soft delete,
+ * which is the whole reason removal is a soft delete.
+ */
 export const countJobRoleDependencies = async (
   db: Db,
   organizationId: string,
   designationId: string,
 ) => {
-  const employees = await db.membership.count({
-    where: { organizationId, designationId, employmentStatus: { not: "exited" } },
-  });
+  const [employees, historicalEmployees, permissionMappings] = await Promise.all([
+    db.membership.count({
+      where: { organizationId, designationId, employmentStatus: { not: "exited" } },
+    }),
+    db.membership.count({
+      where: { organizationId, designationId, employmentStatus: "exited" },
+    }),
+    db.designationPermission.count({ where: { designationId } }),
+  ]);
   return {
     employees,
+    historicalEmployees,
+    permissionMappings,
     total: employees,
   };
 };

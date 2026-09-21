@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
-import { isIndiaCountry } from "../lib/country-options";
 import { notifyOrgDataChanged } from "../lib/org-events";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
 import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
@@ -28,6 +27,7 @@ import CompanyFields from "../ui/CompanyFields";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import SettingsFold from "../ui/SettingsFold";
 
 type EntityForm = {
   name: string;
@@ -122,9 +122,6 @@ const validateClient = (form: EntityForm, countries: CountryOption[]) => {
   if (!form.name.trim()) {
     fields.name = "Company name is required.";
   }
-  if (!form.logoFile && (form.removeLogo || !form.logoUrl)) {
-    fields.logo = "Company logo is required.";
-  }
   const check = (prefix: string, value: AddressForm) => {
     const payload = payloadAddress(value, countries);
     if (!payload) {
@@ -188,6 +185,7 @@ export default function OrgCompanyPage({
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [pendingCompanyId, setPendingCompanyId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [orgForm, setOrgForm] = useState<CompanyForm>(() => companyFormFromOrg(organization));
   const [orgBaseline, setOrgBaseline] = useState(() =>
@@ -223,19 +221,23 @@ export default function OrgCompanyPage({
     const rows = Array.isArray(companyBody.data) ? companyBody.data : [];
     setCompanies(rows);
     await loadCountries();
-    try {
-      const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
-        "/api/org/setup-progress",
-      );
-      const entityStep = progressBody.data.steps.find(
-        (step) => step.id === "entity_registered_office",
-      );
-      setEntitySetupGap(
-        entityStep && !entityStep.complete && entityStep.missingFields?.length
-          ? entityStep.missingFields
-          : null,
-      );
-    } catch {
+    if (canEdit) {
+      try {
+        const progressBody = await api<{ success: true; data: OrgSetupProgress }>(
+          "/api/org/setup-progress",
+        );
+        const entityStep = progressBody.data.steps.find(
+          (step) => step.id === "entity_registered_office",
+        );
+        setEntitySetupGap(
+          entityStep && !entityStep.complete && entityStep.missingFields?.length
+            ? entityStep.missingFields
+            : null,
+        );
+      } catch {
+        setEntitySetupGap(null);
+      }
+    } else {
       setEntitySetupGap(null);
     }
     return rows;
@@ -273,6 +275,7 @@ export default function OrgCompanyPage({
       setBaseline(snapshot(next, loadedCountries));
       setFields({});
       setConfirmClose(false);
+      setPendingCompanyId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Company/entity not found.");
     } finally {
@@ -316,6 +319,7 @@ export default function OrgCompanyPage({
       if (event.key === "Escape") {
         event.preventDefault();
         setConfirmClose(false);
+        setPendingCompanyId(null);
       }
     };
 
@@ -338,10 +342,27 @@ export default function OrgCompanyPage({
       return;
     }
     if (dirty) {
+      setPendingCompanyId(null);
       setConfirmClose(true);
       return;
     }
     void openModal(editing, "view");
+  };
+
+  const discardUnsaved = () => {
+    const nextId = pendingCompanyId;
+    setConfirmClose(false);
+    setPendingCompanyId(null);
+    if (nextId) {
+      const next = companies?.find((row) => row.id === nextId);
+      if (next) {
+        void openModal(next, canEdit ? "edit" : "view");
+        return;
+      }
+    }
+    if (editing) {
+      void openModal(editing, "view");
+    }
   };
 
   const onSave = async () => {
@@ -349,15 +370,7 @@ export default function OrgCompanyPage({
       return;
     }
     if (!orgForm.legalName.trim()) {
-      showError("Legal name is required.");
-      return;
-    }
-    if (isIndiaCountry(orgForm.country) && !orgForm.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
-      return;
-    }
-    if (!orgForm.logoUrl && !orgForm.logoFile) {
-      showError("Organization logo is required.");
+      showError("Entity name is required.");
       return;
     }
     const nextFields = validateClient(
@@ -376,29 +389,22 @@ export default function OrgCompanyPage({
       return;
     }
     setSaving(true);
+    const completed: string[] = [];
+    let nextOrgForm = orgForm;
+    let companyBody: { message: string; data: CompanyEntity } | null = null;
     try {
-      let nextOrgForm = orgForm;
       if (orgForm.logoFile) {
         const logoUrl = await uploadOrgLogo(orgForm.logoFile);
         nextOrgForm = { ...orgForm, logoUrl, logoFile: null };
         setOrgForm(nextOrgForm);
-        patchStoredOrg({ logoUrl });
+        completed.push("entity logo");
       }
-      const profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
-        method: "PATCH",
-        body: JSON.stringify(companyPayload(nextOrgForm)),
-      });
-      onOrganizationChange?.(profileBody.data);
-      patchStoredOrg({
-        cin: nextOrgForm.cin.trim(),
-        legalName: nextOrgForm.legalName.trim(),
-        logoUrl: nextOrgForm.logoUrl,
-      });
-      await refreshSession();
-
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
+        completed.push("company logo");
       }
+      // Persist entity addresses before org profile sync so registered-office
+      // city cannot be wiped if the subsequent profile PATCH is the only write.
       const body = await api<{ success: true; message: string; data: CompanyEntity }>(
         `/api/org/companies/${editing.id}`,
         {
@@ -413,6 +419,48 @@ export default function OrgCompanyPage({
           }),
         },
       );
+      companyBody = { message: body.message, data: body.data };
+      completed.push("company details");
+
+      let profileBody: { data: Organization };
+      try {
+        profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
+          method: "PATCH",
+          body: JSON.stringify(companyPayload(nextOrgForm)),
+        });
+        completed.push("entity profile");
+      } catch (profileErr) {
+        const next = formFromCompany({
+          ...body.data,
+          name: nextOrgForm.legalName.trim() || body.data.name,
+        });
+        setEditing(body.data);
+        setForm(next);
+        setBaseline(snapshot(next, countries));
+        setSameAsRegistered({
+          headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+          corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+        });
+        setFields({});
+        notifyOrgDataChanged();
+        await load();
+        const detail =
+          profileErr instanceof Error ? profileErr.message : "entity profile update failed";
+        showError(
+          `Company details were saved, but the entity profile could not be updated (${detail}). Please try Save again.`,
+        );
+        return;
+      }
+
+      onOrganizationChange?.(profileBody.data);
+      patchStoredOrg({
+        cin: nextOrgForm.cin.trim(),
+        legalName: nextOrgForm.legalName.trim(),
+        logoUrl: nextOrgForm.logoUrl,
+        name: body.data.name,
+      });
+      await refreshSession();
+
       showSuccess(body.message || "Company information saved.");
       onBrandChange?.({
         name: body.data.name,
@@ -436,21 +484,33 @@ export default function OrgCompanyPage({
       notifyOrgDataChanged();
       await load();
     } catch (err) {
+      const savedSoFar = completed.length > 0 ? `Saved so far: ${completed.join(", ")}. ` : "";
+      if (companyBody) {
+        const next = formFromCompany({
+          ...companyBody.data,
+          name: nextOrgForm.legalName.trim() || companyBody.data.name,
+        });
+        setEditing(companyBody.data);
+        setForm(next);
+        setBaseline(snapshot(next, countries));
+      }
       if (err instanceof ApiError) {
         if (err.fields) {
           setFields(err.fields);
         }
         if (err.status === 403) {
-          showError("You do not have permission to update company information.");
+          showError(`${savedSoFar}You do not have permission to update company information.`);
         } else if (err.status >= 500) {
           showError(
-            "Something went wrong while updating the company information. Please try again.",
+            `${savedSoFar}Something went wrong while updating the company information. Please try again.`,
           );
         } else {
-          showError(err.message || "Please correct the highlighted fields.");
+          showError(`${savedSoFar}${err.message || "Please correct the highlighted fields."}`);
         }
       } else {
-        showError("Something went wrong while updating the company information. Please try again.");
+        showError(
+          `${savedSoFar}Something went wrong while updating the company information. Please try again.`,
+        );
       }
     } finally {
       setSaving(false);
@@ -498,28 +558,18 @@ export default function OrgCompanyPage({
     <section className="card company-page">
       <div className="god-section-head company-profile-head">
         <div>
-          <h2>Organization profile</h2>
-          <p className="hint">
-            Legal name, contact, location, and entity addresses for this organization.
-          </p>
+          <h2>Entity Profile</h2>
         </div>
         {canEdit && readOnly && form ? (
-          <Button type="button" variant="ghost" onClick={startEdit}>
+          <Button type="button" onClick={startEdit}>
             Edit
           </Button>
         ) : null}
       </div>
-      {entitySetupGap ? (
+      {canEdit && entitySetupGap ? (
         <div className="myspace-admin-note company-setup-gap">
-          <strong>Setup still needs:</strong> {entitySetupGap.join(" · ")}. Complete the{" "}
-          <strong>Registered office</strong> section
-          {entitySetupGap.some((field) => field.toLowerCase().includes("state")) ? (
-            <>
-              {" "}
-              — choose a <strong>State</strong> from the dropdown for your country
-            </>
-          ) : null}
-          .
+          Address details incomplete — Complete the remaining address details to finish your Entity
+          setup.
         </div>
       ) : null}
       {loadFailed ? (
@@ -571,6 +621,7 @@ export default function OrgCompanyPage({
                       return;
                     }
                     if (dirty) {
+                      setPendingCompanyId(next.id);
                       setConfirmClose(true);
                       return;
                     }
@@ -586,11 +637,8 @@ export default function OrgCompanyPage({
               readOnly={readOnly}
               onChange={setOrgForm}
               onError={showError}
-              required={
-                isIndiaCountry(orgForm.country)
-                  ? ["cin", "legalName", "logo"]
-                  : ["legalName", "logo"]
-              }
+              required={["legalName"]}
+              showContact={false}
               detailsExtra={
                 <label>
                   Parent company
@@ -609,64 +657,70 @@ export default function OrgCompanyPage({
                 </label>
               }
             />
-            <fieldset className="company-block">
-              <legend>Addresses</legend>
-              <AddressSection
-                title="Registered office"
-                prefix="registeredOffice"
-                value={form.registeredOffice}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly}
-                highlightMissing={Boolean(entitySetupGap?.length)}
-                onChange={updateRegisteredOffice}
-              />
-              {!readOnly ? (
-                <label className="checkbox-row company-same-as">
-                  <input
-                    type="checkbox"
-                    checked={allMirrored}
-                    onChange={(event) => setAllAddressMirrors(event.target.checked)}
-                    disabled={!addressHasContent(form.registeredOffice)}
-                  />
-                  Use registered office for headquarters and corporate address
-                </label>
-              ) : null}
-              <AddressSection
-                title="Headquarters"
-                prefix="headquarters"
-                value={form.headquarters}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly || sameAsRegistered.headquarters}
-                sameAsRegistered={sameAsRegistered.headquarters}
-                onSameAsRegisteredChange={
-                  readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
-                }
-                onChange={(headquarters) => {
-                  setSameAsRegistered((current) => ({ ...current, headquarters: false }));
-                  setForm({ ...form, headquarters });
-                }}
-              />
-              <AddressSection
-                title="Corporate address"
-                prefix="corporate"
-                value={form.corporate}
-                countries={countries}
-                fields={fields}
-                readOnly={readOnly || sameAsRegistered.corporate}
-                sameAsRegistered={sameAsRegistered.corporate}
-                onSameAsRegisteredChange={
-                  readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
-                }
-                onChange={(corporate) => {
-                  setSameAsRegistered((current) => ({ ...current, corporate: false }));
-                  setForm({ ...form, corporate });
-                }}
-              />
-            </fieldset>
+            <div className="company-fields">
+              <SettingsFold
+                title="Addresses"
+                hint="Registered office, headquarters, and corporate address for this company."
+                openWhen={!readOnly && Boolean(entitySetupGap?.length)}
+                nested
+              >
+                <AddressSection
+                  title="Registered office"
+                  prefix="registeredOffice"
+                  value={form.registeredOffice}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly}
+                  highlightMissing={Boolean(entitySetupGap?.length)}
+                  onChange={updateRegisteredOffice}
+                />
+                {!readOnly ? (
+                  <label className="checkbox-row company-same-as">
+                    <input
+                      type="checkbox"
+                      checked={allMirrored}
+                      onChange={(event) => setAllAddressMirrors(event.target.checked)}
+                      disabled={!addressHasContent(form.registeredOffice)}
+                    />
+                    Use registered office for headquarters and corporate address
+                  </label>
+                ) : null}
+                <AddressSection
+                  title="Headquarters"
+                  prefix="headquarters"
+                  value={form.headquarters}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly || sameAsRegistered.headquarters}
+                  sameAsRegistered={sameAsRegistered.headquarters}
+                  onSameAsRegisteredChange={
+                    readOnly ? undefined : (enabled) => setAddressMirror("headquarters", enabled)
+                  }
+                  onChange={(headquarters) => {
+                    setSameAsRegistered((current) => ({ ...current, headquarters: false }));
+                    setForm({ ...form, headquarters });
+                  }}
+                />
+                <AddressSection
+                  title="Corporate address"
+                  prefix="corporate"
+                  value={form.corporate}
+                  countries={countries}
+                  fields={fields}
+                  readOnly={readOnly || sameAsRegistered.corporate}
+                  sameAsRegistered={sameAsRegistered.corporate}
+                  onSameAsRegisteredChange={
+                    readOnly ? undefined : (enabled) => setAddressMirror("corporate", enabled)
+                  }
+                  onChange={(corporate) => {
+                    setSameAsRegistered((current) => ({ ...current, corporate: false }));
+                    setForm({ ...form, corporate });
+                  }}
+                />
+              </SettingsFold>
+            </div>
           </div>
-          <div className="company-edit-actions hero-actions">
+          <div className="form-save-actions">
             {!readOnly ? (
               <>
                 <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
@@ -693,20 +747,17 @@ export default function OrgCompanyPage({
             <h2 id="discard-title">
               You have unsaved changes. Are you sure you want to discard them?
             </h2>
-            <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setConfirmClose(false)}>
-                Continue editing
-              </Button>
+            <div className="form-save-actions">
               <Button
+                variant="ghost"
                 onClick={() => {
                   setConfirmClose(false);
-                  if (editing) {
-                    void openModal(editing, "view");
-                  }
+                  setPendingCompanyId(null);
                 }}
               >
-                Discard changes
+                Continue editing
               </Button>
+              <Button onClick={discardUnsaved}>Discard changes</Button>
             </div>
           </div>
         </div>
@@ -767,23 +818,25 @@ function AddressSection({
         </div>
       ) : null}
       <label>
-        <FieldLabel required>Complete address</FieldLabel>
+        <FieldLabel required={!readOnly}>Complete address</FieldLabel>
         <textarea
           value={value.addressLine}
           onChange={(event) => onChange({ ...value, addressLine: event.target.value })}
           rows={3}
           readOnly={readOnly}
+          required={!readOnly}
           aria-invalid={Boolean(error("addressLine"))}
         />
         {error("addressLine") ? <span className="field-error">{error("addressLine")}</span> : null}
       </label>
       <div className="grid-2">
         <label>
-          <FieldLabel required>Country</FieldLabel>
+          <FieldLabel required={!readOnly}>Country</FieldLabel>
           <Select
             value={countrySelectValue}
             onChange={(next) => onChange({ ...value, country: next, state: "" })}
             disabled={readOnly}
+            required={!readOnly}
             placeholder="Select country"
             options={[
               { value: "", label: "Select country" },
@@ -829,11 +882,12 @@ function AddressSection({
       </div>
       <div className="grid-2">
         <label>
-          <FieldLabel required>City</FieldLabel>
+          <FieldLabel required={!readOnly}>City</FieldLabel>
           <input
             value={value.city}
             onChange={(event) => onChange({ ...value, city: event.target.value })}
             readOnly={readOnly}
+            required={!readOnly}
             aria-invalid={Boolean(error("city"))}
           />
           {error("city") ? <span className="field-error">{error("city")}</span> : null}

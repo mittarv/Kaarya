@@ -1,23 +1,29 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { submitHandler, useColorCatalog } from "../../lib/catalog";
+import { submitHandler } from "../../lib/catalog";
 import type { HrmsModule } from "../../lib/types";
 import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodFields";
 import Button from "../../ui/Button";
-import ColorPalette from "../../ui/ColorPalette";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
+import { type EntityAdmin } from "../admin/utils";
+import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
+import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 
 const emptyAuth = (): AuthMethodValue => ({
-  passwordLoginEnabled: true,
   googleLoginEnabled: false,
   googleClientId: "",
   googleClientSecret: "",
 });
 
+const initialAdminPick = (admins: EntityAdmin[]): AdminPickerValue =>
+  admins.length > 0 ? { mode: "existing", userId: "" } : { mode: "invite", email: "" };
+
 type Props = {
   modules: HrmsModule[];
   redirectUri: string;
+  instanceRedirectUri: string;
   instanceGoogleConfigured: boolean;
+  existingAdmins: EntityAdmin[];
   onClose: () => void;
   onCreated: (message: string) => void;
   onError: (message: string) => void;
@@ -26,46 +32,65 @@ type Props = {
 export default function OnboardOrgModal({
   modules,
   redirectUri,
+  instanceRedirectUri,
   instanceGoogleConfigured,
+  existingAdmins,
   onClose,
   onCreated,
   onError,
 }: Props) {
-  const { catalog, presets } = useColorCatalog();
   const [saving, setSaving] = useState(false);
   const [guide, setGuide] = useState<"google" | null>(null);
+  const [adminPick, setAdminPick] = useState<AdminPickerValue>(() =>
+    initialAdminPick(existingAdmins),
+  );
   const [form, setForm] = useState({
     name: "",
-    adminEmail: "",
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
-    colors: { primary: "#033348", secondary: "#0c8b94", accent: "#12b9b4" } as Record<
-      string,
-      string
-    >,
+    holidayCalendarIds: [] as string[],
     auth: emptyAuth(),
   });
-
-  const toggleModule = (module: HrmsModule, enabled: boolean) => {
-    if (module.core) return;
-    setForm((current) => ({
-      ...current,
-      moduleIds: enabled
-        ? [...current.moduleIds, module.id]
-        : current.moduleIds.filter((id) => id !== module.id),
-    }));
-  };
 
   const onSubmit = submitHandler(async () => {
     setSaving(true);
     try {
+      let adminMode: "shared" | "dedicated" = "dedicated";
+      let adminEmail = "";
+      let sharedAdminUserId: string | undefined;
+
+      if (adminPick.mode === "existing") {
+        if (!adminPick.userId) {
+          onError("Choose an administrator from the list, or enter a work email to invite.");
+          return;
+        }
+        const shared = existingAdmins.find((admin) => admin.id === adminPick.userId);
+        if (!shared) {
+          onError("Select a valid administrator.");
+          return;
+        }
+        adminMode = "shared";
+        adminEmail = shared.email;
+        sharedAdminUserId = shared.id;
+      } else {
+        adminEmail = adminPick.email.trim();
+        if (!adminEmail) {
+          onError("Enter an email address for the administrator invitation.");
+          return;
+        }
+      }
+
       const body = await api<{ success: true; message: string }>("/api/platform/organizations", {
         method: "POST",
         body: JSON.stringify({
           name: form.name,
-          adminEmail: form.adminEmail,
+          adminEmail,
+          adminMode,
+          sharedAdminUserId,
           moduleIds: form.moduleIds,
-          colors: form.colors,
-          ...form.auth,
+          holidayCalendarIds: form.holidayCalendarIds,
+          googleLoginEnabled: form.auth.googleLoginEnabled,
+          googleClientId: form.auth.googleClientId || undefined,
+          googleClientSecret: form.auth.googleClientSecret || undefined,
         }),
       });
       onCreated(body.message);
@@ -75,86 +100,65 @@ export default function OnboardOrgModal({
     }
   }, onError);
 
+  const sendingInvite = adminPick.mode === "invite";
+
   return (
     <>
-      <GuideModal title="Onboard an organization" onClose={onClose} confirmLabel={null}>
-        <form className="admin-modal-form" onSubmit={onSubmit}>
-          <p className="admin-help">
-            Create a tenant, choose how its people sign in, pick modules, then send the admin
-            invite.
-          </p>
-          <label className="admin-field">
-            <span>Organization name</span>
-            <input
-              value={form.name}
-              onChange={(event) => setForm({ ...form, name: event.target.value })}
-              placeholder="Mitt Arv"
-              required
-            />
-          </label>
-          <label className="admin-field">
-            <span>Admin email</span>
-            <input
-              type="email"
-              value={form.adminEmail}
-              onChange={(event) => setForm({ ...form, adminEmail: event.target.value })}
-              placeholder="admin@company.com"
-              required
-            />
-          </label>
-          <AuthMethodFields
-            value={form.auth}
-            onChange={(auth) => setForm({ ...form, auth })}
-            instanceGoogleConfigured={instanceGoogleConfigured}
-            redirectUri={redirectUri}
-            onOpenGoogleGuide={() => setGuide("google")}
-          />
-          <fieldset className="mod-fieldset">
-            <legend>Modules</legend>
-            <div className="mod-chips">
-              {modules.map((module) => {
-                const on = module.core || form.moduleIds.includes(module.id);
-                return (
-                  <button
-                    key={module.id}
-                    type="button"
-                    className={`mod-chip ${on ? "is-on" : ""} ${module.core ? "is-core" : ""}`}
-                    disabled={module.core}
-                    title={module.description}
-                    onClick={() => toggleModule(module, !on)}
-                  >
-                    <strong>{module.name}</strong>
-                    <small>{module.core ? "Always on" : on ? "On" : "Off"}</small>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <details className="god-details">
-            <summary>Brand colors</summary>
-            <p className="hint">Pick three. The organization workspace updates automatically.</p>
-            {catalog.length ? (
-              <ColorPalette
-                catalog={catalog}
-                presets={presets}
-                value={form.colors}
-                onChange={(colors) => setForm({ ...form, colors })}
+      <GuideModal title="Onboard an entity" onClose={onClose} confirmLabel={null} size="xl">
+        <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit}>
+          <section className="onboard-section">
+            <h3 className="onboard-section-title">Entity details</h3>
+            <label className="admin-field">
+              <span>Entity name</span>
+              <input
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                required
+                minLength={2}
+                autoComplete="off"
               />
-            ) : null}
-          </details>
+            </label>
+            <HolidayCalendarMultiSelect
+              selectedIds={form.holidayCalendarIds}
+              onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+            />
+          </section>
+
+          <section className="onboard-section">
+            <EntityAdministratorPicker
+              admins={existingAdmins}
+              value={adminPick}
+              onChange={setAdminPick}
+            />
+          </section>
+
+          <section className="onboard-section onboard-section-wide">
+            <AuthMethodFields
+              value={form.auth}
+              onChange={(auth) => setForm({ ...form, auth })}
+              instanceGoogleConfigured={instanceGoogleConfigured}
+              redirectUri={redirectUri}
+              onOpenGoogleGuide={() => setGuide("google")}
+              layout="stacked"
+            />
+          </section>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" className="admin-btn-primary" disabled={saving}>
-              {saving ? "Creating organization…" : "Create organization and email admin"}
+              {saving
+                ? "Creating entity…"
+                : sendingInvite
+                  ? "Create entity and send invitation"
+                  : "Create entity"}
             </Button>
           </div>
         </form>
       </GuideModal>
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
-          <GoogleGuide redirectUri={redirectUri} />
+          <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
     </>

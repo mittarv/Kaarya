@@ -1,12 +1,78 @@
-const TOKEN_KEY = "hrms_token";
+const TOKEN_KEY = "hrms_instance_token";
+const USER_KEY = "hrms_instance_user";
+const LEGACY_TOKEN_KEY = "hrms_token";
+const LEGACY_USER_KEY = "hrms_user";
+const LEGACY_ORG_KEY = "hrms_org";
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+type StoredUser = { isPlatformSuperadmin?: boolean; memberships?: unknown[] };
+
+/** Move a legacy shared platform session into instance-only keys once. */
+export const migrateLegacyInstanceSession = () => {
+  if (typeof localStorage === "undefined") {
+    return;
+  }
+  if (localStorage.getItem(TOKEN_KEY)) {
+    return;
+  }
+  const legacyToken = localStorage.getItem(LEGACY_TOKEN_KEY);
+  const legacyUserRaw = localStorage.getItem(LEGACY_USER_KEY);
+  if (!legacyToken || !legacyUserRaw) {
+    return;
+  }
+  try {
+    const user = JSON.parse(legacyUserRaw) as StoredUser;
+    // Only reclaim platform-only sessions. Dual-role users keep shared keys for the entity app.
+    if (!user.isPlatformSuperadmin || (user.memberships?.length ?? 0) > 0) {
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, legacyToken);
+    localStorage.setItem(USER_KEY, legacyUserRaw);
+    // Free the shared keys so the entity app can keep its own session.
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_USER_KEY);
+    localStorage.removeItem(LEGACY_ORG_KEY);
+  } catch {
+    // Ignore corrupt legacy payloads.
+  }
+};
+
+migrateLegacyInstanceSession();
+
+export const getToken = () => {
+  migrateLegacyInstanceSession();
+  return localStorage.getItem(TOKEN_KEY);
+};
 
 export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
 
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
-type ApiError = { success: false; message: string };
+export const getStoredUserRaw = () => {
+  migrateLegacyInstanceSession();
+  return localStorage.getItem(USER_KEY);
+};
+
+export const setStoredUserRaw = (raw: string) => localStorage.setItem(USER_KEY, raw);
+
+export const clearStoredUser = () => localStorage.removeItem(USER_KEY);
+
+type ApiErrorBody = {
+  success?: false;
+  message?: string;
+  code?: string;
+};
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -15,16 +81,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = localStorage.getItem("hrms_org");
-  if (organizationId) {
-    headers.set("x-organization-id", organizationId);
-  }
 
   const response = await fetch(path, { ...init, headers });
-  const body = (await response.json()) as T | ApiError;
+  const body = (await response.json()) as T | ApiErrorBody;
   if (!response.ok) {
-    const message = (body as ApiError).message || "Request failed.";
-    throw new Error(message);
+    const errorBody = body as ApiErrorBody;
+    throw new ApiError(errorBody.message || "Request failed.", response.status, errorBody.code);
   }
   return body as T;
 }

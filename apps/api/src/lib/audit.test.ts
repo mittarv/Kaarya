@@ -47,7 +47,7 @@ describe("audit service helpers", () => {
         entityType: "job_role",
         changedFields: ["name"],
       }),
-    ).toContain("job role");
+    ).toContain("job title");
     expect(snapshotDiff({ name: "A" }, { name: "B" })).toEqual({
       changedFields: ["name"],
       previousValues: { name: "A" },

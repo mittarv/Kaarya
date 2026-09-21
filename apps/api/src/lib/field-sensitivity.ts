@@ -113,6 +113,15 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultRevealRequiresReason: false,
   },
   {
+    key: "profile.alternatePhone",
+    label: "Alternate phone",
+    category: "personal",
+    defaultSensitive: true,
+    defaultLevel: "sensitive",
+    defaultPattern: "phone",
+    defaultRevealRequiresReason: false,
+  },
+  {
     key: "profile.bankAccountNumber",
     label: "Bank account number",
     category: "financial",
@@ -122,8 +131,17 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultRevealRequiresReason: true,
   },
   {
+    key: "profile.bankCode",
+    label: "Bank code / IFSC",
+    category: "financial",
+    defaultSensitive: true,
+    defaultLevel: "sensitive",
+    defaultPattern: "last4",
+    defaultRevealRequiresReason: false,
+  },
+  {
     key: "profile.governmentId",
-    label: "Government ID",
+    label: "Identity document number",
     category: "identity",
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
@@ -132,7 +150,34 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
   },
   {
     key: "profile.taxIdentifier",
-    label: "Tax identifier",
+    label: "PAN / tax identifier",
+    category: "identity",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "last4",
+    defaultRevealRequiresReason: true,
+  },
+  {
+    key: "profile.uan",
+    label: "UAN",
+    category: "identity",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "last4",
+    defaultRevealRequiresReason: true,
+  },
+  {
+    key: "profile.pfNumber",
+    label: "PF number",
+    category: "identity",
+    defaultSensitive: true,
+    defaultLevel: "highly_sensitive",
+    defaultPattern: "last4",
+    defaultRevealRequiresReason: true,
+  },
+  {
+    key: "profile.esicNumber",
+    label: "ESIC number",
     category: "identity",
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
@@ -205,8 +250,13 @@ export const maskValue = (
     return `${"*".repeat(Math.max(raw.length - 4, 4))}${digits.slice(-4)}`;
   }
   if (pattern === "firstN") {
-    const n = Math.max(1, Math.min(maskFirstN ?? 2, raw.length - 1));
-    return `${raw.slice(0, n)}${"*".repeat(Math.max(raw.length - n, 4))}`;
+    const requested = Number(maskFirstN);
+    const n = Number.isFinite(requested)
+      ? Math.max(1, Math.min(Math.trunc(requested), Math.max(raw.length - 1, 1)))
+      : Math.min(2, Math.max(raw.length - 1, 1));
+    const visible = raw.slice(0, n);
+    const hiddenCount = Math.max(raw.length - n, 1);
+    return `${visible}${"*".repeat(hiddenCount)}`;
   }
   if (raw.length <= 4) {
     return "*".repeat(raw.length);
@@ -287,6 +337,10 @@ export const getProtectedField = (
     revealRequiresReason: policy.revealRequiresReason,
   };
 };
+
+/** True when policy requires a reason and the provided reason is blank. */
+export const revealReasonMissing = (requiresReason: boolean, reason: string | undefined | null) =>
+  requiresReason && !reason?.trim();
 
 export const loadCustomFieldDefinitions = async (organizationId: string) =>
   prisma.employeeCustomFieldDefinition.findMany({

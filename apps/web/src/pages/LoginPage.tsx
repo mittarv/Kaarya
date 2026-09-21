@@ -1,36 +1,57 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { acceptSession, loginRequest, lookupAuthMethods, startGoogleLogin } from "../lib/auth";
-import { resetInstanceTheme } from "../lib/colors";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  acceptSession,
+  lookupAuthMethods,
+  requestLoginOtp,
+  startGoogleLogin,
+  stashInstanceSession,
+  verifyLoginOtp,
+} from "../lib/auth";
+import { applyPublicBranding } from "../lib/branding";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
+import { isPlausibleOrgSlug } from "../lib/org-slug-route";
+import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
-import PasswordInput from "../ui/PasswordInput";
 import { GoogleButton } from "../ui/AuthMethodFields";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_RE = /^\d{6}$/;
 
 type Methods = {
   role: "instance" | "member";
+  otp: boolean;
   password: boolean;
-  google: boolean;
   organizationId?: string;
+  google: boolean;
+};
+
+const handoffToGod = (email?: string) => {
+  window.location.assign(godLoginPath(email));
+};
+
+const handoffToGodSession = (token: string, user: Parameters<typeof stashInstanceSession>[1]) => {
+  stashInstanceSession(token, user);
+  window.location.assign(godPath("platform/overview"));
 };
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const orgFromQuery = searchParams.get("org")?.trim() ?? "";
   const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [code, setCode] = useState("");
   const [methods, setMethods] = useState<Methods | null>(null);
-  const [setupDone, setSetupDone] = useState<boolean | null>(null);
+  const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [now, setNow] = useState(Date.now());
 
   const reportError = useCallback(
     (message: string) => {
@@ -41,16 +62,24 @@ export default function LoginPage() {
   );
 
   useEffect(() => {
-    resetInstanceTheme();
+    void applyPublicBranding();
   }, []);
 
   useEffect(() => {
-    void fetch("/api/setup/status")
-      .then((res) => res.json())
-      .then((body: { data?: { completed?: boolean } }) => {
-        setSetupDone(Boolean(body.data?.completed));
-      })
-      .catch(() => setSetupDone(true));
+    if (!otpMeta) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [otpMeta]);
+
+  const sendOtp = useCallback(async (address: string) => {
+    const result = await requestLoginOtp(address);
+    setOtpMeta({
+      email: result.data.email,
+      resendAt: result.data.resendAt,
+    });
+    setCode("");
+    setNow(Date.now());
+    return true;
   }, []);
 
   const resolveMethods = useCallback(
@@ -61,15 +90,19 @@ export default function LoginPage() {
       }
       setLookupBusy(true);
       setMethods(null);
-      setPassword("");
+      setOtpMeta(null);
+      setCode("");
       const started = Date.now();
       try {
         const result = await lookupAuthMethods(address);
         if (result.data.role === "instance") {
-          reportError("Instance administrator accounts sign in from Instance Admin.");
+          handoffToGod(address);
           return false;
         }
         setMethods(result.data);
+        if (result.data.otp) {
+          await sendOtp(address);
+        }
         return true;
       } catch (err) {
         reportError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
@@ -83,30 +116,33 @@ export default function LoginPage() {
         setLookupBusy(false);
       }
     },
-    [reportError],
+    [reportError, sendOtp],
   );
 
   const onLookup = submitHandler(async () => {
     await resolveMethods(email);
   }, reportError);
 
-  const onPassword = submitHandler(async () => {
-    const result = await loginRequest(email, password);
+  const onVerify = submitHandler(async () => {
+    const result = await verifyLoginOtp(email, code);
     if (result.data.user.isPlatformSuperadmin) {
-      reportError("Instance administrator accounts sign in from Instance Admin.");
+      handoffToGodSession(result.data.token, result.data.user);
       return;
     }
     navigate(acceptSession(result.data.token, result.data.user));
   }, reportError);
 
-  const onDirectPassword = submitHandler(async () => {
-    const result = await loginRequest(email, password);
-    if (result.data.user.isPlatformSuperadmin) {
-      reportError("Instance administrator accounts sign in from Instance Admin.");
-      return;
+  const onResend = async () => {
+    setBusy(true);
+    setAuthError("");
+    try {
+      await sendOtp(email);
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : "Could not send another code.");
+    } finally {
+      setBusy(false);
     }
-    navigate(acceptSession(result.data.token, result.data.user));
-  }, reportError);
+  };
 
   const onGoogle = async () => {
     let organizationId = methods?.organizationId;
@@ -115,7 +151,7 @@ export default function LoginPage() {
       try {
         const result = await lookupAuthMethods(email);
         if (result.data.role === "instance") {
-          reportError("Instance administrator accounts sign in from Instance Admin.");
+          handoffToGod(email);
           return;
         }
         setMethods(result.data);
@@ -141,93 +177,114 @@ export default function LoginPage() {
     }
   };
 
-  const directLogin = setupDone === false;
-  const passwordOnly = Boolean(methods?.password) && !methods?.google;
-  const both = Boolean(methods?.password && methods?.google);
-  const googleOnly = Boolean(methods?.google) && !methods?.password;
   const methodsReady = Boolean(methods) && !lookupBusy;
-  const showPassword = directLogin || Boolean(methodsReady && methods?.password);
-  const showGoogle = methodsReady && methods?.google;
+  const showOtp = methodsReady && Boolean(methods?.otp);
+  const showGoogle = methodsReady && Boolean(methods?.google);
+  const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
+  const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
+  const canResend = showOtp && resendWait <= 0 && !busy && !lookupBusy;
+
+  if (orgFromQuery && isPlausibleOrgSlug(orgFromQuery) && !isReservedOrgSlug(orgFromQuery)) {
+    return <Navigate to={`/${orgFromQuery}`} replace />;
+  }
 
   return (
-    <AuthScreen
-      title="Sign in"
-      subtitle="Welcome back to Mitt Arv HRMS."
-      headerAction={{ hint: "New organization?", label: "Create workspace", to: "/signup" }}
-    >
+    <AuthScreen title="Sign in" subtitle="Welcome back to Karya.">
       <form
         className="auth-screen-fields"
         onSubmit={
-          directLogin
-            ? onDirectPassword
-            : googleOnly
-              ? (event) => event.preventDefault()
-              : !methods
-                ? onLookup
-                : methods.password
-                  ? onPassword
-                  : (event) => event.preventDefault()
+          showOtp ? onVerify : methods?.google ? (event) => event.preventDefault() : onLookup
         }
       >
         <label>
           <FieldLabel required>Email</FieldLabel>
           <input
+            id="org-login-email"
+            name="org-login-email"
             type="email"
             placeholder="name@company.com"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               setMethods(null);
-              setPassword("");
+              setOtpMeta(null);
+              setCode("");
               setAuthError("");
             }}
             required
-            autoComplete="username"
+            autoComplete="section-org username"
             disabled={lookupBusy}
           />
-          {authError && !showPassword ? (
+          {authError && !showOtp ? (
             <span className="field-error" role="alert">
               {authError}
             </span>
           ) : null}
         </label>
 
-        {lookupBusy ? <AuthMethodsLoading /> : null}
+        {lookupBusy ? <AuthMethodsLoading label="Sending a sign-in code…" /> : null}
 
         {methodsReady ? (
           <div className="auth-methods-reveal">
-            {showPassword ? (
+            {showOtp ? (
               <label>
-                <FieldLabel required>Password</FieldLabel>
-                <PasswordInput
-                  value={password}
-                  revealed={passwordVisible}
-                  onRevealedChange={setPasswordVisible}
+                <FieldLabel required>One-time code</FieldLabel>
+                <input
+                  id="org-login-otp"
+                  name="org-login-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  className="otp-input"
+                  value={code}
                   onChange={(e) => {
-                    setPassword(e.target.value);
+                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
                     setAuthError("");
                   }}
-                  required={directLogin || passwordOnly || both}
-                  autoComplete="current-password"
+                  required
                   autoFocus
+                  placeholder="6-digit code"
                 />
                 {authError ? (
                   <span className="field-error" role="alert">
                     {authError}
                   </span>
                 ) : null}
+                <span className="auth-inline-help">
+                  {otpMeta
+                    ? `We sent a code to ${otpMeta.email}. It expires in 10 minutes.`
+                    : "Enter the 6-digit code from your email."}{" "}
+                  <button
+                    type="button"
+                    className="auth-screen-link"
+                    onClick={() => void onResend()}
+                    disabled={!canResend}
+                  >
+                    {canResend
+                      ? "Resend code"
+                      : resendWait > 0
+                        ? `Resend in ${resendWait}s`
+                        : "Resend code"}
+                  </button>
+                </span>
               </label>
             ) : null}
 
-            {googleOnly ? (
-              <p className="hint">This organization uses Google sign-in only.</p>
+            {methods?.google && !methods.otp ? (
+              <p className="hint">This entity uses Google sign-in only.</p>
             ) : null}
 
-            {methods?.password ? <Button type="submit">Sign in</Button> : null}
+            {showOtp ? (
+              <Button type="submit" disabled={!OTP_RE.test(code) || busy}>
+                Sign in
+              </Button>
+            ) : null}
 
             {showGoogle ? (
               <div className="auth-alt-methods">
-                {!googleOnly ? (
+                {showOtp ? (
                   <p className="auth-alt-methods-label">
                     <span>Other sign-in methods</span>
                   </p>
@@ -239,36 +296,9 @@ export default function LoginPage() {
         ) : null}
 
         {!methodsReady && !lookupBusy ? (
-          <>
-            {directLogin ? (
-              <>
-                <label>
-                  <FieldLabel required>Password</FieldLabel>
-                  <PasswordInput
-                    value={password}
-                    revealed={passwordVisible}
-                    onRevealedChange={setPasswordVisible}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setAuthError("");
-                    }}
-                    required
-                    autoComplete="current-password"
-                  />
-                  {authError ? (
-                    <span className="field-error" role="alert">
-                      {authError}
-                    </span>
-                  ) : null}
-                </label>
-                <Button type="submit">Sign in</Button>
-              </>
-            ) : (
-              <Button type="submit" disabled={!email.trim()}>
-                Continue
-              </Button>
-            )}
-          </>
+          <Button type="submit" disabled={!email.trim()}>
+            Continue
+          </Button>
         ) : null}
       </form>
     </AuthScreen>

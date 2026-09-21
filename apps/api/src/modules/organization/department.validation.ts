@@ -5,27 +5,27 @@ export const DEPARTMENT_MESSAGES = {
   nameInvalid: "Please enter a valid department name.",
   duplicate: "A department with this name already exists.",
   headInvalid: "Please select a valid employee as the department Head/Manager.",
-  companyInvalid: "Company/entity was not found in this organization.",
+  statusInvalid: "Select Active or Inactive.",
   notFound: "Department not found.",
   dependency:
-    "This department cannot be removed because it is associated with employees or other organizational records. Please reassign or remove the associated records before deleting the department.",
+    "This department cannot be removed while people or job titles are still linked to it. Reassign those records first.",
   fieldsInvalid: "Please correct the highlighted fields.",
   serverError: "Something went wrong. Please try again.",
 } as const;
 
 export type DepartmentInput = {
   name?: unknown;
-  companyId?: unknown;
   headEmployeeId?: unknown;
   headMembershipId?: unknown;
+  status?: unknown;
   tools?: unknown;
 };
 
 export type ValidatedDepartment = {
   name: string;
   nameKey: string;
-  companyId: string | null;
   headEmployeeId: string | null;
+  status: "active" | "inactive";
   tools: string[];
 };
 
@@ -57,7 +57,6 @@ export const validateDepartment = (
   }
 
   const headEmployeeId = idValue(input.headEmployeeId) || idValue(input.headMembershipId);
-  const companyId = idValue(input.companyId);
   const tools = Array.isArray(input.tools)
     ? [
         ...new Set(
@@ -69,6 +68,16 @@ export const validateDepartment = (
       ]
     : [];
 
+  let status: "active" | "inactive" = "active";
+  if (input.status !== undefined && input.status !== null && String(input.status).trim() !== "") {
+    const raw = String(input.status).trim().toLowerCase();
+    if (raw !== "active" && raw !== "inactive") {
+      fields.status = DEPARTMENT_MESSAGES.statusInvalid;
+    } else {
+      status = raw;
+    }
+  }
+
   if (Object.keys(fields).length) {
     return { values: null, fields };
   }
@@ -77,8 +86,8 @@ export const validateDepartment = (
     values: {
       name: name!,
       nameKey: normalizeNameKey(name!),
-      companyId,
       headEmployeeId,
+      status,
       tools,
     },
     fields,

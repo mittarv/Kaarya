@@ -45,8 +45,8 @@ export const ACCESS_MODULES: AccessModuleDefinition[] = [
   },
   {
     id: "people_structure",
-    name: "People & Structure",
-    description: "Directory, departments, positions, and job roles.",
+    name: "Employee Management",
+    description: "Directory, onboarding, offboarding, departments, and job titles.",
     locked: false,
     productModuleId: "employees",
   },
@@ -94,8 +94,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_profile",
     moduleId: "my_space",
-    name: "Profile settings",
-    description: "View and edit your own profile and photo.",
+    name: "Profile",
+    description: "View and update your own employment and personal profile.",
     locked: true,
     route: "/app/profile",
     productModuleId: null,
@@ -104,8 +104,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "people_directory",
     moduleId: "people_structure",
-    name: "People",
-    description: "View and onboard people.",
+    name: "Employee Management",
+    description: "Onboarded people, onboarding, offboarding, and employee exits.",
     locked: false,
     route: "/app/people",
     productModuleId: "employees",
@@ -114,8 +114,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "org_structure",
     moduleId: "people_structure",
-    name: "Structure",
-    description: "Departments, job positions, and job roles.",
+    name: "Organizational structure",
+    description:
+      "Define the structure and employment details used to manage and onboard employees.",
     locked: false,
     route: "/app/structure",
     productModuleId: "organization",
@@ -124,7 +125,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "leave_management",
     moduleId: "operations",
-    name: "Leave",
+    name: "Leaves and Attendance",
     description: "Leave types, balances, and requests.",
     locked: false,
     route: "/app/leave",
@@ -174,8 +175,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "company_profile",
     moduleId: "administration",
-    name: "Company",
-    description: "Legal entity and company profile.",
+    name: "Entity",
+    description: "Entity profile and addresses.",
     locked: false,
     route: "/app/company",
     productModuleId: "organization",
@@ -184,7 +185,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "access_permissions",
     moduleId: "administration",
-    name: "Access",
+    name: "User Access Management",
     description: "System access roles and what features each role can open.",
     locked: false,
     route: "/app/access",
@@ -205,17 +206,100 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "org_settings",
     moduleId: "administration",
     name: "Settings",
-    description: "Theme, appearance, and organization branding.",
+    description: "Field-sensitivity rules used across this entity.",
     locked: false,
     route: "/app/settings",
     productModuleId: "organization",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "voluntary_exit",
+    moduleId: "my_space",
+    name: "Resignation & Exit",
+    description: "Submit voluntary resignation and track exit status.",
+    locked: true,
+    route: "/app/exit",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "exit_management",
+    moduleId: "people_structure",
+    name: "Exit and Resignation",
+    description:
+      "Manage voluntary exits, offboarding, clearance, and settlements from Employee Management.",
+    locked: false,
+    route: "/app/exit",
+    productModuleId: "employees",
     defaultScope: "ORGANIZATION",
   },
 ];
 
 export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   { id: "space.view", featureId: "my_space_home", name: "View", action: "view", locked: true },
-  { id: "profile.edit", featureId: "my_profile", name: "Edit", action: "edit", locked: true },
+  {
+    id: "exit.create_voluntary",
+    featureId: "voluntary_exit",
+    name: "Submit resignation",
+    action: "create",
+    locked: true,
+  },
+  {
+    id: "exit.view",
+    featureId: "exit_management",
+    name: "View exit cases",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "exit.create_offboarding",
+    featureId: "exit_management",
+    name: "Initiate offboarding",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "exit.acknowledge",
+    featureId: "exit_management",
+    name: "Acknowledge resignation",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "exit.manage_pipeline",
+    featureId: "exit_management",
+    name: "Manage exit pipeline",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "exit.waive_clearance",
+    featureId: "exit_management",
+    name: "Waive clearance items",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "exit.configure_fields",
+    featureId: "exit_management",
+    name: "Configure exit fields and policy",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "profile.edit",
+    featureId: "my_profile",
+    name: "Edit personal details",
+    action: "edit",
+    locked: true,
+  },
+  {
+    id: "profile.documents_manage",
+    featureId: "my_profile",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
     id: "people.invite",
@@ -230,6 +314,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "people_directory",
     name: "Reveal sensitive fields",
     action: "view",
+    locked: false,
+  },
+  {
+    id: "documents.read",
+    featureId: "people_directory",
+    name: "View documents",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "documents.upload",
+    featureId: "people_directory",
+    name: "Upload documents",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "documents.delete",
+    featureId: "people_directory",
+    name: "Delete documents",
+    action: "delete",
     locked: false,
   },
   {
@@ -277,6 +382,20 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "leave.adjust",
+    featureId: "leave_management",
+    name: "Adjust balance",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "policies.configure",
+    featureId: "leave_management",
+    name: "Configure leave & shift policies",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "knowledge.view",
     featureId: "knowledge_base",
     name: "View",
@@ -316,6 +435,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "team_attendance",
     name: "Export",
     action: "export",
+    locked: false,
+  },
+  {
+    id: "attendance.configure",
+    featureId: "team_attendance",
+    name: "Configure shifts & day engine",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "attendance.approve",
+    featureId: "team_attendance",
+    name: "Approve regularization",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "attendance.correct",
+    featureId: "team_attendance",
+    name: "Manual correction",
+    action: "edit",
     locked: false,
   },
   { id: "payroll.view", featureId: "payroll_admin", name: "View", action: "view", locked: false },
@@ -412,6 +552,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "audit_trail",
   "org_settings",
   "leave_management",
+  "team_attendance",
 ]);
 
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));
@@ -504,6 +645,10 @@ export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
   const features = ACCESS_FEATURES.filter((feature) => {
+    // Exit / resignation is temporarily hidden from product access surfaces.
+    if (feature.id === "exit_management" || feature.id === "voluntary_exit") {
+      return false;
+    }
     if (feature.locked) {
       return true;
     }
@@ -568,7 +713,12 @@ export const buildNavigation = (
   const items: Array<NavigationItem | null> = catalog.modules.map((module) => {
     const children = features
       .filter((feature) => feature.moduleId === module.id && featureIds.has(feature.id))
-      .filter((feature) => feature.id !== "my_space_home" && feature.id !== "my_profile")
+      .filter(
+        (feature) =>
+          feature.id !== "my_space_home" &&
+          feature.id !== "exit_management" &&
+          feature.id !== "voluntary_exit",
+      )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
     if (module.id === "my_space") {
       return {

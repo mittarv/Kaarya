@@ -20,7 +20,6 @@ import {
 } from "../lib/company-details-draft";
 import { companyFormFromOrg, companyPayload, emptyCompanyForm, type CompanyForm } from "../lib/org";
 import { uploadOrgLogo } from "../lib/upload-logo";
-import { isIndiaCountry } from "../lib/country-options";
 import type { Workspace } from "../lib/types";
 import { submitHandler } from "../lib/catalog";
 import Button from "../ui/Button";
@@ -95,18 +94,14 @@ export default function OrgOnboardPage() {
         }
       })
       .catch((err) =>
-        showErrorRef.current(err instanceof Error ? err.message : "Could not load organization."),
+        showErrorRef.current(err instanceof Error ? err.message : "Could not load entity."),
       )
       .finally(() => setWorkspaceLoading(false));
   }, [navigate, orgId]);
 
   const onContinue = submitHandler(async () => {
     if (!form.legalName.trim()) {
-      showError("Legal name is required.");
-      return;
-    }
-    if (isIndiaCountry(form.country) && !form.cin.trim()) {
-      showError("CIN is required for Indian organizations.");
+      showError("Entity name is required.");
       return;
     }
     if (!form.country.trim()) {
@@ -115,10 +110,6 @@ export default function OrgOnboardPage() {
     }
     if (!form.addressLine1.trim()) {
       showError("Address is required.");
-      return;
-    }
-    if (!form.logoUrl && !form.logoFile) {
-      showError("Organization logo is required.");
       return;
     }
     setSaving(true);
@@ -140,7 +131,7 @@ export default function OrgOnboardPage() {
       });
       clearCompanyDetailsDraft();
       await refreshSession();
-      showSuccess("Organization setup complete.");
+      showSuccess("Entity setup complete.");
       navigate(userOrgPath(readUser(), "overview"), { replace: true });
     } finally {
       setSaving(false);
@@ -150,23 +141,21 @@ export default function OrgOnboardPage() {
   const organizationId = workspace?.organization.id || orgId;
 
   if (workspaceLoading && !workspace) {
-    return <LoadingMark label="Loading organization…" fullPage showText />;
+    return <LoadingMark label="Loading entity…" fullPage showText />;
   }
 
   return (
     <div className="app-shell org-workspace">
       <SiteHeader
         badge={
-          workspace?.organization.name ||
-          user?.memberships?.[0]?.organization.name ||
-          "Organization"
+          workspace?.organization.name || user?.memberships?.[0]?.organization.name || "Entity"
         }
         cta={
           <Button
             variant="ghost"
             onClick={() => {
               logout();
-              navigate("/", { replace: true });
+              navigate("/login", { replace: true });
             }}
           >
             Sign out
@@ -176,11 +165,10 @@ export default function OrgOnboardPage() {
       <main className="app-main">
         <header className="app-hero">
           <p className="eyebrow">Company details</p>
-          <h1>Finish setting up {workspace?.organization.name || "your organization"}.</h1>
+          <h1>Complete entity details for {workspace?.organization.name || "your entity"}.</h1>
           <p className="lede">
-            Legal name and organization logo are required before you can open the dashboard
-            {isIndiaCountry(form.country) ? ", and CIN is required for Indian organizations" : ""}.
-            Other details are saved and restored if you leave and come back.
+            Entity name is required before you can open the dashboard. Logo, CIN, and other details
+            are optional and can be added later.
           </p>
         </header>
         <form className="card" onSubmit={onContinue} noValidate>
@@ -191,12 +179,10 @@ export default function OrgOnboardPage() {
               if (organizationId) writeCompanyDetailsDraft(organizationId, next);
             }}
             onError={showError}
-            required={
-              isIndiaCountry(form.country) ? ["cin", "legalName", "logo"] : ["legalName", "logo"]
-            }
+            required={["legalName"]}
           />
-          <div className="hero-actions">
-            <Button type="submit" disabled={saving}>
+          <div className="form-save-actions">
+            <Button type="submit" disabled={saving} className="btn-sm">
               {saving ? "Saving…" : "Save and continue"}
             </Button>
           </div>

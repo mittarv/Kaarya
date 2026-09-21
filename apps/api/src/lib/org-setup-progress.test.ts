@@ -6,10 +6,10 @@ import {
 } from "./org-setup-progress.js";
 
 describe("evaluateEntitySetup", () => {
-  it("requires company name, logo, and registered office fields", () => {
+  it("requires entity name and registered office fields, not a logo", () => {
     const result = evaluateEntitySetup({
       companyName: "Acme",
-      logoUrl: "https://example.com/logo.png",
+      logoUrl: null,
       registeredOffice: {
         addressLine: "221B Baker Street",
         country: "IN",
@@ -35,78 +35,65 @@ describe("evaluateEntitySetup", () => {
       orgAddress: { country: "IN", addressLine1: "Line 1", city: "City" },
     });
     expect(result.complete).toBe(false);
-    expect(result.missingFields).toContain("Company logo");
+    expect(result.missingFields).not.toContain("Company logo");
     expect(result.missingFields).toContain("Registered office state");
   });
 });
 
 describe("buildOrgSetupProgress", () => {
-  it("returns empty steps before onboarding completes", () => {
+  it("shows checklist steps even before the old onboard flag is set", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: false,
       entityComplete: false,
-      entityMissingFields: [],
+      entityMissingFields: ["Registered office country"],
       departmentCount: 0,
-      jobPositionCount: 0,
       jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
-    expect(progress.steps).toEqual([]);
+    expect(progress.steps.map((step) => step.id)).toEqual([
+      "entity_registered_office",
+      "job_titles",
+      "access_reviewed",
+      "non_admin_member",
+    ]);
+    expect(progress.nextStep?.id).toBe("entity_registered_office");
     expect(progress.complete).toBe(false);
   });
 
-  it("orders steps and finds the next incomplete item", () => {
+  it("orders independent reminders and finds the next incomplete item", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
       entityMissingFields: [],
       departmentCount: 0,
-      jobPositionCount: 0,
       jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
     expect(progress.completedCount).toBe(1);
-    expect(progress.nextStep?.id).toBe("departments");
+    expect(progress.nextStep?.id).toBe("job_titles");
     expect(progress.steps.map((step) => step.id)).toEqual([
       "entity_registered_office",
-      "departments",
+      "job_titles",
       "access_reviewed",
       "non_admin_member",
     ]);
   });
 
-  it("marks steps after the next one as locked", () => {
+  it("keeps every incomplete step unlocked so they can be done independently", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: true,
       entityMissingFields: [],
-      departmentCount: 0,
-      jobPositionCount: 0,
-      jobRoleCount: 0,
-      accessReviewed: false,
-      nonAdminOnboarded: false,
-    });
-    expect(progress.nextStep?.id).toBe("departments");
-    expect(progress.steps.find((step) => step.id === "departments")?.locked).toBe(false);
-    expect(progress.steps.find((step) => step.id === "access_reviewed")?.locked).toBe(true);
-    expect(progress.steps.find((step) => step.id === "non_admin_member")?.locked).toBe(true);
-  });
-
-  it("changes the departments step title as structure is filled in", () => {
-    const afterDepartments = buildOrgSetupProgress({
-      onboardingComplete: true,
-      entityComplete: true,
-      entityMissingFields: [],
       departmentCount: 1,
-      jobPositionCount: 0,
       jobRoleCount: 0,
       accessReviewed: false,
       nonAdminOnboarded: false,
     });
-    expect(afterDepartments.nextStep?.id).toBe("departments");
-    expect(afterDepartments.nextStep?.title).toBe("Add job positions");
+    expect(progress.nextStep?.id).toBe("job_titles");
+    expect(progress.nextStep?.title).toBe("Create job titles");
+    expect(progress.steps.every((step) => step.locked === false)).toBe(true);
   });
 
   it("marks complete when all signals are satisfied", () => {
@@ -115,7 +102,6 @@ describe("buildOrgSetupProgress", () => {
       entityComplete: true,
       entityMissingFields: [],
       departmentCount: 2,
-      jobPositionCount: 1,
       jobRoleCount: 1,
       accessReviewed: true,
       nonAdminOnboarded: true,
@@ -124,63 +110,40 @@ describe("buildOrgSetupProgress", () => {
     expect(progress.nextStep).toBeNull();
   });
 
-  it("requires entity, departments, job positions, job roles, and access review before invites", () => {
+  it("does not gate invites on the legacy onboard flag", () => {
     expect(
       setupPriorInviteStepsComplete({
         onboardingComplete: true,
-        entityComplete: true,
-        departmentCount: 1,
-        jobPositionCount: 1,
-        jobRoleCount: 1,
-        accessReviewed: true,
+        entityComplete: false,
+        departmentCount: 0,
+        jobRoleCount: 0,
+        accessReviewed: false,
       }),
     ).toBe(true);
     expect(
       setupPriorInviteStepsComplete({
-        onboardingComplete: true,
+        onboardingComplete: false,
         entityComplete: true,
-        departmentCount: 0,
-        jobPositionCount: 1,
+        departmentCount: 1,
         jobRoleCount: 1,
         accessReviewed: true,
       }),
-    ).toBe(false);
-    expect(
-      setupPriorInviteStepsComplete({
-        onboardingComplete: true,
-        entityComplete: true,
-        departmentCount: 1,
-        jobPositionCount: 0,
-        jobRoleCount: 1,
-        accessReviewed: true,
-      }),
-    ).toBe(false);
-    expect(
-      setupPriorInviteStepsComplete({
-        onboardingComplete: true,
-        entityComplete: true,
-        departmentCount: 1,
-        jobPositionCount: 1,
-        jobRoleCount: 0,
-        accessReviewed: true,
-      }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("counts only consecutive completed steps from the start", () => {
+  it("counts every completed step in the progress total", () => {
     const progress = buildOrgSetupProgress({
       onboardingComplete: true,
       entityComplete: false,
-      entityMissingFields: ["Company logo"],
+      entityMissingFields: ["Registered office city"],
       departmentCount: 2,
-      jobPositionCount: 1,
       jobRoleCount: 1,
       accessReviewed: true,
       nonAdminOnboarded: true,
     });
-    expect(progress.completedCount).toBe(0);
+    expect(progress.completedCount).toBe(3);
     expect(progress.nextStep?.id).toBe("entity_registered_office");
-    expect(progress.steps[0].missingFields).toEqual(["Company logo"]);
+    expect(progress.steps[0].missingFields).toEqual(["Registered office city"]);
     expect(progress.complete).toBe(false);
   });
 });

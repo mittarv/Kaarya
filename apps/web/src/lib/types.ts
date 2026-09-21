@@ -7,7 +7,6 @@ export type Organization = {
   subdomain: string;
   status: string;
   colorScheme: ColorScheme;
-  passwordLoginEnabled?: boolean;
   googleLoginEnabled?: boolean;
   googleClientId?: string | null;
   googleConfigured?: boolean;
@@ -38,6 +37,8 @@ export type User = {
   phone?: string | null;
   avatarUrl?: string | null;
   isPlatformSuperadmin: boolean;
+  isInstanceOwner?: boolean;
+  instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
     roleSlug: string;
@@ -84,6 +85,8 @@ export type OrgSetupProgress = {
 
 export type Workspace = {
   role: string;
+  /** False for org admins who have not been onboarded onto the employee roster. */
+  isEmployed?: boolean;
   permissions: string[];
   organization: Organization;
   modules: HrmsModule[];
@@ -141,16 +144,10 @@ export type AccessStructureContext = {
   departments: Array<{
     id: string;
     name: string;
-    positions: Array<{
-      id: string;
-      name: string;
-      jobRoles: Array<{ id: string; name: string }>;
-    }>;
     jobRoles: Array<{ id: string; name: string }>;
   }>;
   totals: {
     departments: number;
-    positions: number;
     jobRoles: number;
   };
   recommendations: Array<{
@@ -225,16 +222,17 @@ export type PersonSummary = {
   avatarUrl?: string | null;
   roleSlug: string;
   roleName: string;
+  isEmployed?: boolean;
   employeeNumber: string | null;
   department: string | null;
   departmentId?: string | null;
-  jobPosition?: string | null;
-  jobPositionId?: string | null;
   designation: string | null;
   employmentType?: string | null;
   employmentStatus: string;
   reportsTo?: { userId: string; name: string } | null;
+  openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
 };
 
 export type PendingInvite = {
@@ -262,6 +260,10 @@ export type PeopleDirectory = {
   roster?: string;
   activeTotal?: number;
   deactivatedTotal?: number;
+  onboardedTotal?: number;
+  onboardingTotal?: number;
+  offboardingTotal?: number;
+  offboardedTotal?: number;
   canRevealSensitive?: boolean;
 };
 
@@ -303,7 +305,6 @@ export type PersonRecord = {
   roleName: string;
   employeeNumber: string | null;
   departmentId: string | null;
-  jobPositionId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
   reportsToMembershipId?: string | null;
@@ -314,12 +315,13 @@ export type PersonRecord = {
     email: string;
   } | null;
   department: { id: string; name: string } | null;
-  jobPosition: { id: string; name: string } | null;
+  company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
   employmentType: string | null;
   employmentStatus: string;
   joinedOn: string | null;
+  confirmedOn?: string | null;
   workLocation: string | null;
   profile: {
     dateOfBirth: string | null;
@@ -328,23 +330,48 @@ export type PersonRecord = {
     maritalStatus: string | null;
     personalEmail: string | null;
     bloodGroup: string | null;
+    preferredName?: string | null;
+    alternatePhone?: string | null;
     emergencyContactName: string | null;
     emergencyContactPhone: string | null;
     emergencyContactRelation: string | null;
+    emergencyContactAddress?: string | null;
     addressLine1: string | null;
     addressLine2: string | null;
     city: string | null;
     state: string | null;
     postalCode: string | null;
     country: string | null;
+    permanentAddressLine1?: string | null;
+    permanentAddressLine2?: string | null;
+    permanentCity?: string | null;
+    permanentState?: string | null;
+    permanentPostalCode?: string | null;
+    permanentCountry?: string | null;
+    identityDocumentType?: string | null;
+    identityIssuingCountry?: string | null;
+    identityExpiresOn?: string | null;
+    identityVerificationStatus?: string | null;
+    bankAccountHolderName?: string | null;
+    bankName?: string | null;
+    bankCode?: string | null;
+    bankBranch?: string | null;
+    bankAccountType?: string | null;
+    bankVerificationStatus?: string | null;
     bankAccountNumber: string | null;
     governmentId: string | null;
     taxIdentifier: string | null;
+    uan?: string | null;
+    pfNumber?: string | null;
+    esicNumber?: string | null;
+    phone?: string | null;
   };
   customFields?: Record<string, string>;
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
+  revealRequiresReasonFields?: string[];
+  updatedAt?: string | null;
   canRevealSensitive?: boolean;
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
@@ -362,17 +389,21 @@ export type EmployeeDocument = {
   id: string;
   documentType: string;
   documentTypeLabel: string;
+  category?: string;
   title: string;
   fileName: string;
   mimeType: string;
   fileSize: number;
   uploadedAt: string;
+  expiresOn?: string | null;
+  verificationStatus?: string;
   uploadedBy: { id: string; name: string; email: string } | null;
 };
 
 export type EmployeeDocumentType = {
   key: string;
   label: string;
+  category?: string;
 };
 
 export type LeaveType = {
@@ -384,17 +415,11 @@ export type LeaveType = {
   annualAllowance: number;
   carryForward: boolean;
   maxCarryForward: number | null;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string | null;
+  effectiveOn: string | null;
   status: string;
-};
-
-export type HolidayCalendar = {
-  id: string;
-  name: string;
-  year: number;
-  country: string | null;
-  status: string;
-  company: { id: string; name: string } | null;
-  holidays: Array<{ id: string; name: string; date: string; optional: boolean }>;
 };
 
 export type ShiftType = {
@@ -405,7 +430,36 @@ export type ShiftType = {
   endTime: string;
   workingDays: number[];
   breakMinutes: number;
+  lateMarkRule?: unknown;
+  overtimeRule?: unknown;
   status: string;
+};
+
+export type LeaveRequest = {
+  id: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: string | null;
+  endHalfDay: string | null;
+  dayCount: string;
+  status: string;
+  balanceAtSubmit: string;
+  reason: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  leaveType?: { id: string; name: string; code: string };
+  membership?: { id: string; employeeNumber: string | null; name: string | null };
+};
+
+export type LeaveBalance = {
+  leaveTypeId: string;
+  leaveTypeName: string;
+  leaveTypeCode: string;
+  balance: string;
+  annualAllowance?: number | null;
+  status?: string;
 };
 
 export type FieldSensitivityPolicy = {
@@ -430,11 +484,24 @@ export type EmployeeCustomFieldDefinition = {
   revealRequiresReason: boolean;
 };
 
+export type EmployeeType = {
+  id: string;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type Level = SalaryGrade;
+
 export type PeopleOptions = {
-  jobPositions: JobPosition[];
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
+  employeeTypes?: EmployeeType[];
+  companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
 };
 
@@ -447,32 +514,28 @@ export type DepartmentHead = {
 
 export type Department = {
   id: string;
+  instanceManaged?: boolean;
   name: string;
   code?: string | null;
   description?: string | null;
   status?: string;
-  companyId?: string;
-  company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
   tools?: string[];
-};
-
-export type JobPosition = {
-  id: string;
-  name: string;
-  departmentId: string;
-  department?: { id: string; name: string } | null;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type SalaryGrade = {
   id: string;
   name: string;
-  code: string | null;
+  code: string;
+  rank: number;
   minAmount: number | null;
   maxAmount: number | null;
   currency: string | null;
   description: string | null;
+  status: string;
 };
 
 export type Designation = {
@@ -480,11 +543,8 @@ export type Designation = {
   name: string;
   description?: string | null;
   departmentId?: string | null;
-  jobPositionId?: string | null;
-  salaryGradeId?: string | null;
+  isActive?: boolean;
   department?: { id: string; name: string } | null;
-  jobPosition?: { id: string; name: string } | null;
-  salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };
 
 export type CompanyAddress = {
@@ -578,4 +638,174 @@ export type AdminOverview = {
           href: string;
         };
   };
+};
+
+export type ExitCaseStatus =
+  "draft" | "acknowledged" | "notice" | "clearance" | "settlement" | "closed";
+export type ExitType = "voluntary" | "offboarding";
+export type ExitFieldType =
+  "text" | "textarea" | "date" | "dropdown" | "file" | "checkbox" | "number";
+export type ExitFieldAppliesTo = "voluntary" | "offboarding" | "both";
+export type ExitFieldVisibility = "employee" | "operations" | "both";
+
+export type ExitFieldDefinition = {
+  id: string;
+  key: string;
+  label: string;
+  fieldType: ExitFieldType;
+  appliesTo: ExitFieldAppliesTo;
+  required: boolean;
+  options: string[] | null;
+  visibility: ExitFieldVisibility;
+  isLocked: boolean;
+  isActive: boolean;
+  displayOrder: number;
+  version: number;
+};
+
+export type ExitFieldValue = {
+  id: string;
+  fieldDefinitionId: string;
+  definition: ExitFieldDefinition;
+  valueText: string | null;
+  valueNumber: number | null;
+  valueDate: string | null;
+  valueBool: boolean | null;
+  documentId: string | null;
+  document?: {
+    id: string;
+    title: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+  } | null;
+};
+
+export type ExitClearanceItem = {
+  id: string;
+  title: string;
+  description?: string | null;
+  required: boolean;
+  status: "pending" | "done" | "waived";
+  actionNote?: string | null;
+  completedAt?: string | null;
+};
+
+export type ExitClearanceRun = {
+  id: string;
+  status: "open" | "completed";
+  items: ExitClearanceItem[];
+  completedAt?: string | null;
+};
+
+export type ExitClearanceTemplateItem = {
+  id?: string;
+  title: string;
+  description?: string | null;
+  required: boolean;
+  displayOrder: number;
+};
+
+export type ExitClearanceTemplate = {
+  id: string;
+  title: string;
+  description?: string | null;
+  items: ExitClearanceTemplateItem[];
+};
+
+export type ExitSettlementAmounts = {
+  severance?: number;
+  gratuity?: number;
+  pendingSalary?: number;
+  leaveEncashment?: number;
+  deductions?: number;
+  netPayable?: number;
+  currency?: string;
+};
+
+export type ExitSettlementCase = {
+  id: string;
+  status: "open" | "completed";
+  notes?: string | null;
+  amounts?: ExitSettlementAmounts | null;
+  completedAt?: string | null;
+};
+
+export type ExitCase = {
+  id: string;
+  organizationId: string;
+  membershipId: string;
+  exitType: ExitType;
+  status: ExitCaseStatus;
+  lastWorkingDay: string | null;
+  noticeApplicable: boolean;
+  noticeDays: number;
+  initiatedByMembershipId: string;
+  acknowledgedByMembershipId?: string | null;
+  acknowledgedAt?: string | null;
+  closedByMembershipId?: string | null;
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  employee?: {
+    id: string;
+    name: string;
+    email: string;
+    employeeNumber?: string | null;
+    employmentStatus: string;
+    department?: string | null;
+    designation?: string | null;
+  } | null;
+  membership?: {
+    id: string;
+    employeeNumber?: string | null;
+    employmentStatus: string;
+    department?: { id: string; name: string } | null;
+    designation?: { id: string; name: string } | null;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  initiatedBy?: {
+    id: string;
+    name?: string | null;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  acknowledgedBy?: {
+    id: string;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  closedBy?: {
+    id: string;
+    user?: {
+      firstName?: string | null;
+      lastName?: string | null;
+      email: string;
+    } | null;
+  } | null;
+  fieldValues?: ExitFieldValue[];
+  clearanceRun?: ExitClearanceRun | null;
+  settlementCase?: ExitSettlementCase | null;
+};
+
+export type ExitNoticePolicyRule = {
+  employeeTypeId: string;
+  noticeDays: number;
+  employeeTypeName?: string;
+};
+
+export type ExitNoticePolicy = {
+  id?: string;
+  defaultNoticeDays: number;
+  rules: ExitNoticePolicyRule[];
 };

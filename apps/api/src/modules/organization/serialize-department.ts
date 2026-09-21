@@ -8,7 +8,7 @@ type HeadRecord = {
 type DepartmentRecord = {
   id: string;
   organizationId: string;
-  companyId: string;
+  instanceDepartmentId?: string | null;
   name: string;
   code: string | null;
   description: string | null;
@@ -16,7 +16,6 @@ type DepartmentRecord = {
   status: string;
   createdAt: Date;
   updatedAt: Date;
-  company?: { id: string; name: string } | null;
   head?: HeadRecord | null;
   toolAccess?: Array<{ moduleId: string; allowed: boolean }>;
 };
@@ -37,8 +36,7 @@ export const serializeHead = (head: HeadRecord | null | undefined) =>
 export const serializeDepartment = (department: DepartmentRecord) => ({
   id: department.id,
   organizationId: department.organizationId,
-  companyId: department.companyId,
-  company: department.company ? { id: department.company.id, name: department.company.name } : null,
+  instanceManaged: Boolean(department.instanceDepartmentId),
   name: department.name,
   code: department.code,
   description: department.description,
@@ -52,7 +50,6 @@ export const serializeDepartment = (department: DepartmentRecord) => ({
 
 export const departmentSnapshot = (department: ReturnType<typeof serializeDepartment>) => ({
   name: department.name,
-  companyId: department.companyId,
   headEmployeeId: department.headEmployeeId,
   status: department.status,
   tools: department.tools,

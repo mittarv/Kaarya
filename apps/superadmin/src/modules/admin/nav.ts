@@ -1,49 +1,89 @@
 import type { ComponentType, SVGProps } from "react";
-import { IconAuthentication, IconEmail, IconGeneral, IconOrganizations } from "./icons";
+import {
+  IconAuthentication,
+  IconBranding,
+  IconCalendars,
+  IconDepartments,
+  IconEmail,
+  IconOrganizations,
+  IconOverview,
+  IconUam,
+} from "./icons";
 
-export type AdminSectionId = "general" | "email" | "authentication" | "organizations";
+export type AdminSectionId =
+  | "overview"
+  | "email"
+  | "authentication"
+  | "branding"
+  | "organizations"
+  | "calendars"
+  | "departments"
+  | "uam";
 
 export type AdminNavItem = {
   id: AdminSectionId;
   path: string;
   label: string;
   description: string;
-  breadcrumb: string;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
 };
 
 export const adminNav: AdminNavItem[] = [
   {
-    id: "general",
-    path: "general",
-    label: "General",
-    description: "Instance overview and key details.",
-    breadcrumb: "General",
-    Icon: IconGeneral,
+    id: "overview",
+    path: "overview",
+    label: "Overview",
+    description: "Organization overview and key details.",
+    Icon: IconOverview,
   },
   {
     id: "email",
     path: "email",
     label: "Email",
-    description: "Configure instance SMTP controls.",
-    breadcrumb: "Email",
+    description: "Configure organization SMTP settings.",
     Icon: IconEmail,
   },
   {
     id: "authentication",
     path: "authentication",
-    label: "Authentication",
-    description: "Google OAuth for organization sign-in.",
-    breadcrumb: "Authentication",
+    label: "Google OAuth",
+    description: "Google OAuth for organization admin and entity sign-in.",
     Icon: IconAuthentication,
+  },
+  {
+    id: "branding",
+    path: "branding",
+    label: "Branding",
+    description: "Platform palette for superadmin and all entity workspaces.",
+    Icon: IconBranding,
   },
   {
     id: "organizations",
     path: "organizations",
-    label: "Organizations",
-    description: "Manage tenants on this instance.",
-    breadcrumb: "Organizations",
+    label: "Entities",
+    description: "Manage entities on this organization.",
     Icon: IconOrganizations,
+  },
+  {
+    id: "calendars",
+    path: "calendars",
+    label: "Calendar settings",
+    description: "Holiday calendars by country and year.",
+    Icon: IconCalendars,
+  },
+  {
+    id: "departments",
+    path: "departments",
+    label: "Departments",
+    description: "Departments for each entity.",
+    Icon: IconDepartments,
+  },
+  {
+    id: "uam",
+    path: "uam",
+    label: "UAM",
+    description: "Invite organization admins and manage panel access.",
+    Icon: IconUam,
   },
 ];
 

@@ -2,6 +2,8 @@
 export const RESERVED_ORG_SLUGS = new Set([
   "god",
   "god-mode",
+  "superadmin",
+  "landingpage",
   "api",
   "uploads",
   "signup",
@@ -15,16 +17,22 @@ export const RESERVED_ORG_SLUGS = new Set([
 export const isReservedOrgSlug = (slug: string) =>
   RESERVED_ORG_SLUGS.has(slug.trim().toLowerCase());
 
+export const SUPERADMIN_BASE = "/superadmin";
+
 export const godPath = (section = "") => {
-  const base = "/god";
-  if (!section) return base;
+  const base = SUPERADMIN_BASE;
+  if (!section) return `${base}/`;
   return `${base}/${section.replace(/^\/+/, "")}`;
 };
 
 /** Alias requested for instance superadmin sign-in. */
 export const GOD_MODE_LOGIN_PATH = "/god-mode";
 
-export const godLoginPath = () => godPath("login");
+export const godLoginPath = (email?: string) => {
+  const path = godPath();
+  if (!email?.trim()) return path;
+  return `${path}?email=${encodeURIComponent(email.trim())}`;
+};
 
 export const orgPath = (slug: string, section = "") => {
   const base = `/${slug}`;

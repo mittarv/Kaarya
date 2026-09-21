@@ -117,6 +117,15 @@ export const resetInstanceTheme = () => {
     "color-secondary",
     "color-accent",
     "color-surface",
+    "admin-primary",
+    "admin-primary-hover",
+    "admin-surface",
+    "admin-bg",
+    "admin-text",
+    "admin-muted",
+    "admin-border",
+    "admin-active",
+    "admin-active-text",
   ].forEach((key) => root.style.removeProperty(`--${key}`));
 };
 
@@ -179,4 +188,28 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
   root.style.setProperty("--magenta", secondary);
   root.style.setProperty("--cream", surface);
   applySemanticTokens(primary, accent, dark);
+  applyAdminShellTokens(primary, accent, surface, ink, muted, root);
+};
+
+const applyAdminShellTokens = (
+  primary: string,
+  accent: string,
+  surface: string,
+  ink: string,
+  muted: string,
+  root: HTMLElement,
+) => {
+  root.style.setProperty("--admin-primary", primary);
+  root.style.setProperty(
+    "--admin-primary-hover",
+    mix(primary, "#000000", isLight(primary) ? 0.14 : 0.08),
+  );
+  root.style.setProperty("--admin-surface", surface);
+  root.style.setProperty("--admin-bg", mix(surface, primary, isLight(surface) ? 0.06 : 0.12));
+  root.style.setProperty("--admin-text", ink);
+  root.style.setProperty("--admin-muted", muted);
+  root.style.setProperty("--admin-border", mix(surface, ink, isLight(surface) ? 0.16 : 0.28));
+  root.style.setProperty("--admin-active", mix(surface, primary, isLight(surface) ? 0.1 : 0.18));
+  root.style.setProperty("--admin-active-text", ink);
+  root.style.setProperty("--focus", accent);
 };

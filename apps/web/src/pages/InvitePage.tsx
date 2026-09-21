@@ -2,15 +2,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { acceptSession } from "../lib/auth";
-import { applyColorScheme } from "../lib/colors";
-import { passwordMeetsAllRules } from "../lib/password-rules";
+import { applyPublicBranding } from "../lib/branding";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { Organization, User } from "../lib/types";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
-import PasswordInput from "../ui/PasswordInput";
-import PasswordRules from "../ui/PasswordRules";
+import TypingLoader from "../ui/TypingLoader";
 
 type InvitePayload = {
   email: string;
@@ -19,7 +17,6 @@ type InvitePayload = {
   lastName?: string;
   phone?: string;
   employeeNumber?: string;
-  passwordLoginEnabled: boolean;
   googleLoginEnabled: boolean;
   organization: Organization;
 };
@@ -31,14 +28,9 @@ export default function InvitePage() {
   const [invite, setInvite] = useState<InvitePayload | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [confirmTouched, setConfirmTouched] = useState(false);
-  const [passwordError, setPasswordError] = useState("");
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
-    password: "",
-    confirmPassword: "",
   });
 
   useEffect(() => {
@@ -52,7 +44,7 @@ export default function InvitePage() {
           return;
         }
         setInvite(body.data);
-        applyColorScheme(body.data.organization.colorScheme);
+        void applyPublicBranding(body.data.organization.colorScheme);
         setForm((current) => ({
           ...current,
           firstName: body.data.firstName || current.firstName,
@@ -65,13 +57,7 @@ export default function InvitePage() {
       });
   }, [token, showError]);
 
-  const passwordsMatch =
-    form.password.length > 0 &&
-    form.confirmPassword.length > 0 &&
-    form.password === form.confirmPassword;
-  const passwordReady = passwordMeetsAllRules(form.password) && passwordsMatch;
-  const confirmMismatch =
-    confirmTouched && form.confirmPassword.length > 0 && form.password !== form.confirmPassword;
+  const namesReady = form.firstName.trim().length > 0 && form.lastName.trim().length > 0;
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -79,18 +65,6 @@ export default function InvitePage() {
 
     if (!form.firstName.trim() || !form.lastName.trim()) {
       showError("First and last name are required.");
-      return;
-    }
-    if (!passwordMeetsAllRules(form.password)) {
-      const message = "Password must meet all requirements below.";
-      setPasswordError(message);
-      showError(message);
-      return;
-    }
-    if (!passwordsMatch) {
-      const message = "Passwords do not match.";
-      setPasswordError(message);
-      showError(message);
       return;
     }
 
@@ -103,16 +77,13 @@ export default function InvitePage() {
           body: JSON.stringify({
             firstName: form.firstName.trim(),
             lastName: form.lastName.trim(),
-            password: form.password,
           }),
         },
       );
       showSuccess("Welcome aboard.");
       navigate(acceptSession(body.data.token, body.data.user));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Something went wrong.";
-      setPasswordError(message);
-      showError(message);
+      showError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
@@ -120,8 +91,8 @@ export default function InvitePage() {
 
   if (!invite && !loadFailed) {
     return (
-      <div className="boot-screen is-loading">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" />
+      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+        <TypingLoader decorative />
         <p>Loading invite</p>
       </div>
     );
@@ -143,8 +114,8 @@ export default function InvitePage() {
       subtitle={
         invite
           ? isEmployee
-            ? "Create a password to activate your account."
-            : "Create your admin password to finish setup."
+            ? "Confirm your details to activate your account. Later sign-ins use a one-time code emailed to you."
+            : "Confirm your details to finish setup. Later sign-ins use a one-time code emailed to you."
           : "This invite could not be loaded."
       }
     >
@@ -173,7 +144,7 @@ export default function InvitePage() {
                 </div>
               ) : null}
               <div>
-                <dt>Organization</dt>
+                <dt>Entity</dt>
                 <dd>{invite.organization.name}</dd>
               </div>
             </dl>
@@ -190,6 +161,7 @@ export default function InvitePage() {
                     onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                     required
                     autoComplete="given-name"
+                    autoFocus
                   />
                 </label>
                 <label>
@@ -205,64 +177,7 @@ export default function InvitePage() {
             </section>
           ) : null}
 
-          <section className="invite-panel">
-            <h2 className="invite-panel-title">Set your password</h2>
-            <div className="invite-password-fields">
-              <label htmlFor="invite-password">
-                <FieldLabel required>Password</FieldLabel>
-                <PasswordInput
-                  id="invite-password"
-                  revealed={showPassword}
-                  onRevealedChange={setShowPassword}
-                  value={form.password}
-                  onChange={(e) => {
-                    setForm({ ...form, password: e.target.value });
-                    setPasswordError("");
-                  }}
-                  autoComplete="new-password"
-                  placeholder="Create a strong password"
-                  aria-describedby="invite-password-rules"
-                  required
-                  autoFocus={nameLocked}
-                />
-                {passwordError ? (
-                  <span className="field-error" role="alert">
-                    {passwordError}
-                  </span>
-                ) : null}
-              </label>
-
-              <label htmlFor="invite-confirm-password">
-                <FieldLabel required>Confirm password</FieldLabel>
-                <PasswordInput
-                  id="invite-confirm-password"
-                  revealed={showPassword}
-                  onRevealedChange={setShowPassword}
-                  value={form.confirmPassword}
-                  onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                  onBlur={() => setConfirmTouched(true)}
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                  aria-invalid={confirmMismatch}
-                  aria-describedby={
-                    confirmMismatch ? "invite-confirm-error" : "invite-password-rules"
-                  }
-                  required
-                />
-                {confirmMismatch ? (
-                  <span id="invite-confirm-error" className="field-error" role="alert">
-                    Passwords do not match.
-                  </span>
-                ) : passwordsMatch ? (
-                  <span className="field-ok">Passwords match.</span>
-                ) : null}
-              </label>
-            </div>
-
-            <PasswordRules password={form.password} id="invite-password-rules" />
-          </section>
-
-          <Button type="submit" disabled={busy || !passwordReady}>
+          <Button type="submit" disabled={busy || !namesReady}>
             {busy ? "Joining…" : isEmployee ? "Join team" : "Create account"}
           </Button>
         </form>

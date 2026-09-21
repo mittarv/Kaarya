@@ -29,6 +29,8 @@ export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 export const SENSITIVE_AUDIT_KEYS = new Set([
   "password",
   "passwordhash",
+  "otp",
+  "codehash",
   "token",
   "accesstoken",
   "refreshtoken",
@@ -41,9 +43,17 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "apikey",
   "databaseurl",
   "cookie",
+  "governmentid",
+  "bankaccountnumber",
+  "bankcode",
+  "taxidentifier",
+  "uan",
+  "pfnumber",
+  "esicnumber",
 ]);
 
-const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;
+const SENSITIVE_KEY_PATTERN =
+  /password|secret|token|authorization|apikey|cookie|jwt|databaseurl|\botp\b/i;
 
 const normalizeAuditKey = (key: string) => key.trim().toLowerCase().replaceAll("_", "");
 
@@ -104,8 +114,47 @@ export const humanAuditDescription = (input: {
   if (input.description?.trim()) {
     return input.description.trim();
   }
-  const fields = input.changedFields?.length ? ` (${input.changedFields.join(", ")})` : "";
-  return `${input.action.replaceAll("_", " ").toLowerCase()} ${input.entityType.replaceAll("_", " ")}${fields}`;
+  const entityLabels: Record<string, string> = {
+    company: "company",
+    department: "department",
+    job_role: "job title",
+    job_position: "job title",
+    access_role: "access role",
+    audit_settings: "activity log settings",
+    audit_log: "activity log",
+    membership: "employee",
+    invite: "invite",
+    employee_profile: "profile",
+    employee_field: "sensitive field",
+    employee_document: "document",
+  };
+  const actionLabels: Record<string, string> = {
+    CREATE: "Created",
+    UPDATE: "Updated",
+    DELETE: "Deleted",
+    EXPORT: "Exported",
+    CONFIGURATION_CHANGE: "Updated",
+    JOB_ROLE_CREATED: "Created",
+    JOB_ROLE_UPDATED: "Updated",
+    JOB_ROLE_DELETED: "Deleted",
+    DEPARTMENT_CREATED: "Created",
+    DEPARTMENT_UPDATED: "Updated",
+    DEPARTMENT_DELETED: "Deleted",
+    MEMBERSHIP_UPDATED: "Updated",
+    INVITE_CREATED: "Sent",
+    INVITE_REVOKED: "Cancelled",
+  };
+  const entity = entityLabels[input.entityType] || input.entityType.replaceAll("_", " ");
+  const verb =
+    actionLabels[input.action] ||
+    input.action
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase());
+  const fields = input.changedFields?.length
+    ? ` (${input.changedFields.map((field) => field.replaceAll("_", " ")).join(", ")})`
+    : "";
+  return `${verb} ${entity}${fields}`;
 };
 
 const moduleForEntity = (entityType: string) => {
@@ -134,6 +183,8 @@ const featureForEntity = (entityType: string) => {
     case "membership":
     case "invite":
       return "employee_records";
+    case "employee_profile":
+      return "my_profile";
     default:
       return "general";
   }

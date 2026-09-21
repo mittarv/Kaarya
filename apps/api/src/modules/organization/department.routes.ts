@@ -10,7 +10,6 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
-import { ensureDefaultCompany } from "./company.provision.js";
 import { DEPARTMENT_MESSAGES, validateDepartment } from "./department.validation.js";
 import { departmentSnapshot, serializeDepartment } from "./serialize-department.js";
 
@@ -22,7 +21,6 @@ const departmentRead = [
 const departmentWrite = [requireAuth, requirePermission("structure.manage")] as const;
 
 const departmentInclude = {
-  company: { select: { id: true, name: true } },
   head: {
     select: {
       id: true,
@@ -43,46 +41,6 @@ const loadDepartment = (organizationId: string, departmentId: string) =>
     where: { id: departmentId, organizationId },
     include: departmentInclude,
   });
-
-const ensureOrgCompany = async (organizationId: string) => {
-  const organization = await prisma.organization.findUnique({ where: { id: organizationId } });
-  if (!organization) {
-    return null;
-  }
-  return ensureDefaultCompany(prisma, {
-    organizationId: organization.id,
-    name: organization.legalName || organization.name,
-    logoUrl: organization.logoUrl,
-    createdByUserId: organization.createdByUserId,
-    addressLine1: organization.addressLine1,
-    addressLine2: organization.addressLine2,
-    city: organization.city,
-    country: organization.country,
-    postalCode: organization.postalCode,
-  });
-};
-
-const resolveCompanyId = async (organizationId: string, requestedId: string | null) => {
-  if (requestedId) {
-    const company = await prisma.company.findFirst({
-      where: { id: requestedId, organizationId },
-    });
-    if (!company || company.status !== "ACTIVE") {
-      return { ok: false as const };
-    }
-    return { ok: true as const, companyId: company.id };
-  }
-
-  await ensureOrgCompany(organizationId);
-  const company = await prisma.company.findFirst({
-    where: { organizationId, status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
-  });
-  if (!company) {
-    return { ok: false as const };
-  }
-  return { ok: true as const, companyId: company.id };
-};
 
 const resolveHead = async (
   organizationId: string,
@@ -119,13 +77,44 @@ const nameTaken = async (organizationId: string, nameKey: string, excludeId?: st
   return Boolean(existing);
 };
 
+const parseStatusFilter = (raw: unknown): "active" | "inactive" | "all" => {
+  if (typeof raw !== "string") {
+    return "all";
+  }
+  const value = raw.trim().toLowerCase();
+  if (value === "active" || value === "inactive" || value === "all") {
+    return value;
+  }
+  return "all";
+};
+
 departmentRouter.get("/", ...departmentRead, async (req: AuthedRequest, res) => {
-  await ensureOrgCompany(req.organizationId!);
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const status = parseStatusFilter(req.query.status);
   const rows = await prisma.department.findMany({
     where: {
       organizationId: req.organizationId,
-      ...(search ? { name: { contains: search } } : {}),
+      ...(status === "all" ? {} : { status }),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search } },
+              // Optional head: only match departments that have a head assigned.
+              {
+                headMembershipId: { not: null },
+                head: {
+                  user: {
+                    OR: [
+                      { firstName: { contains: search } },
+                      { lastName: { contains: search } },
+                      { email: { contains: search } },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
     },
     include: departmentInclude,
     orderBy: { name: "asc" },
@@ -134,13 +123,7 @@ departmentRouter.get("/", ...departmentRead, async (req: AuthedRequest, res) => 
 });
 
 departmentRouter.get("/options", ...departmentRead, async (req: AuthedRequest, res) => {
-  await ensureOrgCompany(req.organizationId!);
-  const [companies, heads, orgModules] = await Promise.all([
-    prisma.company.findMany({
-      where: { organizationId: req.organizationId, status: "ACTIVE" },
-      select: { id: true, name: true },
-      orderBy: { createdAt: "asc" },
-    }),
+  const [heads, orgModules] = await Promise.all([
     prisma.membership.findMany({
       where: { organizationId: req.organizationId, employmentStatus: { not: "exited" } },
       select: {
@@ -157,7 +140,6 @@ departmentRouter.get("/options", ...departmentRead, async (req: AuthedRequest, r
   res.json({
     success: true,
     data: {
-      companies,
       heads: heads.map((row) => ({
         id: row.id,
         name: `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email,
@@ -186,27 +168,41 @@ departmentRouter.get("/:departmentId", ...departmentRead, async (req: AuthedRequ
 
 type DepartmentRow = NonNullable<Awaited<ReturnType<typeof loadDepartment>>>;
 
+const INSTANCE_MANAGED_MESSAGE =
+  "Department names are set by your platform administrator. You can assign a head and update status here.";
+
 const saveDepartment = async (
   req: AuthedRequest,
   res: Parameters<typeof notFound>[0],
   existing?: DepartmentRow,
 ) => {
+  if (!existing) {
+    res.status(403).json({
+      success: false,
+      code: "instance_managed",
+      message: "New departments are created in the platform Departments settings.",
+    });
+    return;
+  }
+
+  if (existing.instanceDepartmentId) {
+    const requestedName = typeof req.body?.name === "string" ? req.body.name.trim() : existing.name;
+    if (requestedName !== existing.name) {
+      res.status(403).json({
+        success: false,
+        code: "instance_managed",
+        message: INSTANCE_MANAGED_MESSAGE,
+      });
+      return;
+    }
+  }
+
   const parsed = validateDepartment(req.body ?? {});
   if (!parsed.values) {
     res.status(400).json({
       success: false,
       message: DEPARTMENT_MESSAGES.fieldsInvalid,
       fields: parsed.fields,
-    });
-    return;
-  }
-
-  const company = await resolveCompanyId(req.organizationId!, parsed.values.companyId);
-  if (!company.ok) {
-    res.status(400).json({
-      success: false,
-      message: DEPARTMENT_MESSAGES.fieldsInvalid,
-      fields: { companyId: DEPARTMENT_MESSAGES.companyInvalid },
     });
     return;
   }
@@ -246,10 +242,10 @@ const saveDepartment = async (
         ? await tx.department.update({
             where: { id: existing.id },
             data: {
-              name: parsed.values!.name,
-              nameKey: parsed.values!.nameKey,
-              companyId: company.companyId,
+              name: existing.instanceDepartmentId ? existing.name : parsed.values!.name,
+              nameKey: existing.instanceDepartmentId ? existing.nameKey : parsed.values!.nameKey,
               headMembershipId: head.id,
+              status: parsed.values!.status,
               updatedByUserId: req.user!.id,
             },
             include: departmentInclude,
@@ -259,8 +255,8 @@ const saveDepartment = async (
               organizationId: req.organizationId!,
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
-              companyId: company.companyId,
               headMembershipId: head.id,
+              status: parsed.values!.status,
               createdByUserId: req.user!.id,
               updatedByUserId: req.user!.id,
             },
@@ -377,16 +373,35 @@ departmentRouter.delete("/:departmentId", ...departmentWrite, async (req: Authed
     return;
   }
 
+  if (department.instanceDepartmentId) {
+    res.status(403).json({
+      success: false,
+      code: "instance_managed",
+      message:
+        "This department is managed in the platform Departments settings and cannot be deleted here.",
+    });
+    return;
+  }
+
   const dependencies = await countDepartmentDependencies(
     prisma,
     req.organizationId!,
     department.id,
   );
   if (dependencies.total > 0) {
+    const parts: string[] = [];
+    if (dependencies.employees > 0) {
+      parts.push(`${dependencies.employees} ${dependencies.employees === 1 ? "person" : "people"}`);
+    }
+    if (dependencies.jobRoles > 0) {
+      parts.push(`${dependencies.jobRoles} job title${dependencies.jobRoles === 1 ? "" : "s"}`);
+    }
     res.status(409).json({
       success: false,
       code: "department_in_use",
-      message: DEPARTMENT_MESSAGES.dependency,
+      message: parts.length
+        ? `This department is linked to ${parts.join(" and ")}. Reassign or remove those links before deleting.`
+        : DEPARTMENT_MESSAGES.dependency,
       dependencies,
     });
     return;

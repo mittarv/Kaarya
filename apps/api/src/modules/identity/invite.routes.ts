@@ -2,15 +2,20 @@ import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
-import { buildColorScheme, DEFAULT_ORG_COLORS } from "../../lib/colors.js";
 import { hashInviteToken } from "../../lib/crypto.js";
-import { hashPassword } from "../../lib/password.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
+import { actorDisplayName } from "../../lib/audit.js";
+import {
+  cancelPendingAdminInvites,
+  demoteOtherOrgAdmins,
+  listOrgAdmins,
+  writeAdminTransferAudit,
+} from "../../lib/org-admin-transfer.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
-import { SIGNUP_MESSAGES, passwordMeetsRules } from "./register.validation.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 
 const inviteRouter = Router();
 
@@ -18,23 +23,7 @@ const acceptSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().optional(),
-  password: z.string().min(1),
-  colors: z.record(z.string(), z.string()).optional(),
 });
-
-const defaultInviteColors = (scheme: unknown) => {
-  const tokens = (scheme as { tokens?: Array<{ key: string; value: string; source: string }> })
-    ?.tokens;
-  const picked = Object.fromEntries(
-    (tokens ?? [])
-      .filter((token) => token.source === "picked")
-      .map((token) => [token.key, token.value]),
-  );
-  if (Object.keys(picked).length >= 3) {
-    return picked;
-  }
-  return { ...DEFAULT_ORG_COLORS };
-};
 
 inviteRouter.get("/:token", async (req, res) => {
   const invite = await findOpenInvite(req.params.token);
@@ -44,6 +33,7 @@ inviteRouter.get("/:token", async (req, res) => {
   }
 
   const draft = parseDraft(invite.draft);
+  const colorScheme = await getInstanceColorScheme();
   res.json({
     success: true,
     data: {
@@ -54,12 +44,11 @@ inviteRouter.get("/:token", async (req, res) => {
       lastName: draft.lastName || "",
       phone: draft.phone || "",
       employeeNumber: draft.employeeNumber || "",
-      passwordLoginEnabled: invite.organization.passwordLoginEnabled,
       googleLoginEnabled: invite.organization.googleLoginEnabled,
       organization: {
         id: invite.organization.id,
         name: invite.organization.name,
-        colorScheme: invite.organization.colorScheme,
+        colorScheme,
       },
     },
   });
@@ -80,20 +69,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  if (!invite.organization.passwordLoginEnabled) {
-    res.status(400).json({
-      success: false,
-      message: "This organization signs in with Google. Use Continue with Google.",
-    });
-    return;
-  }
-
   const email = invite.email.toLowerCase();
-  if (!passwordMeetsRules(parsed.data.password)) {
-    res.status(400).json({ success: false, message: SIGNUP_MESSAGES.passwordShort });
-    return;
-  }
-
   const draft = parseDraft(invite.draft);
   const firstName = (draft.firstName || parsed.data.firstName).trim();
   const lastName = (draft.lastName || parsed.data.lastName).trim();
@@ -102,53 +78,109 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     return;
   }
 
-  const colorScheme = buildColorScheme(
-    parsed.data.colors ?? defaultInviteColors(invite.organization.colorScheme),
+  const colorScheme = await getInstanceColorScheme();
+
+  const userId = await prisma.$transaction(
+    async (tx) => {
+      const current = await tx.user.findUnique({ where: { email } });
+      const account =
+        current ??
+        (await tx.user.create({
+          data: {
+            email,
+            passwordHash: null,
+            firstName,
+            lastName,
+            phone: parsed.data.phone?.trim() || draft.phone || null,
+            colorScheme: colorScheme as Prisma.InputJsonValue,
+          },
+        }));
+
+      if (current) {
+        await tx.user.update({
+          where: { id: current.id },
+          data: {
+            firstName,
+            lastName,
+            phone: parsed.data.phone?.trim() || draft.phone || current.phone,
+          },
+        });
+      }
+
+      await provisionMembership(tx, {
+        userId: account.id,
+        organizationId: invite.organizationId,
+        roleSlug: invite.roleSlug,
+        draft,
+      });
+
+      if (invite.kind === "ORG_ADMIN") {
+        const addAdmin =
+          Boolean(invite.draft) &&
+          typeof invite.draft === "object" &&
+          !Array.isArray(invite.draft) &&
+          (invite.draft as { addAdmin?: unknown }).addAdmin === true;
+        if (addAdmin) {
+          await tx.invite.update({
+            where: { id: invite.id },
+            data: { acceptedAt: new Date() },
+          });
+          await writeAdminTransferAudit(tx, {
+            organizationId: invite.organizationId,
+            actorUserId: account.id,
+            actorName: actorDisplayName({ firstName, lastName, email }),
+            previousAdmins: [],
+            nextAdmin: {
+              id: account.id,
+              email,
+              firstName,
+              lastName,
+            },
+            applyToAll: false,
+            affectedOrganizationIds: [invite.organizationId],
+            description:
+              "Accepted organization administrator invitation and joined existing administrators",
+          });
+        } else {
+          const previous = await listOrgAdmins(tx, invite.organizationId);
+          await demoteOtherOrgAdmins(tx, invite.organizationId, account.id);
+          await tx.invite.update({
+            where: { id: invite.id },
+            data: { acceptedAt: new Date() },
+          });
+          await cancelPendingAdminInvites(tx, invite.organizationId);
+          await writeAdminTransferAudit(tx, {
+            organizationId: invite.organizationId,
+            actorUserId: account.id,
+            actorName: actorDisplayName({ firstName, lastName, email }),
+            previousAdmins: previous.filter((row) => row.userId !== account.id),
+            nextAdmin: {
+              id: account.id,
+              email,
+              firstName,
+              lastName,
+            },
+            applyToAll: false,
+            affectedOrganizationIds: [invite.organizationId],
+            description:
+              "Accepted organization administrator invitation and replaced previous administrators",
+          });
+        }
+      } else {
+        await tx.invite.update({
+          where: { id: invite.id },
+          data: { acceptedAt: new Date() },
+        });
+      }
+
+      return account.id;
+    },
+    { timeout: 15000 },
   );
 
-  const user = await prisma.$transaction(async (tx) => {
-    const current = await tx.user.findUnique({ where: { email } });
-    const account =
-      current ??
-      (await tx.user.create({
-        data: {
-          email,
-          passwordHash: await hashPassword(parsed.data.password),
-          firstName,
-          lastName,
-          phone: parsed.data.phone?.trim() || draft.phone || null,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-        },
-      }));
-
-    if (current) {
-      await tx.user.update({
-        where: { id: current.id },
-        data: {
-          passwordHash: await hashPassword(parsed.data.password),
-          firstName,
-          lastName,
-          phone: parsed.data.phone?.trim() || draft.phone || current.phone,
-        },
-      });
-    }
-
-    await provisionMembership(tx, {
-      userId: account.id,
-      organizationId: invite.organizationId,
-      roleSlug: invite.roleSlug,
-      draft,
-    });
-
-    await tx.invite.update({
-      where: { id: invite.id },
-      data: { acceptedAt: new Date() },
-    });
-
-    return tx.user.findUniqueOrThrow({
-      where: { id: account.id },
-      include: { memberships: { include: { organization: true } } },
-    });
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: { memberships: { include: { organization: true } } },
   });
 
   if (invite.kind === "ORG_ADMIN") {
@@ -163,6 +195,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     sub: user.id,
     email: user.email,
     isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
   });
 
   res.status(201).json({
@@ -170,7 +203,7 @@ inviteRouter.post("/:token/accept", async (req, res) => {
     message: "Account created.",
     data: {
       token,
-      user: serializeUser(user),
+      user: await serializeSessionUser(user),
     },
   });
 });

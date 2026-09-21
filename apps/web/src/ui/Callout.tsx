@@ -1,15 +1,18 @@
-import { AlertCircle, AlertTriangle, Info } from "lucide-react";
-import type { ReactNode } from "react";
+import { AlertCircle, AlertTriangle, Info, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 type Tone = "warning" | "info" | "danger";
 
 type Props = {
   tone?: Tone;
-  title: string;
+  title?: string;
   children?: ReactNode;
   items?: string[];
   action?: { label: string; to?: string; href?: string };
+  /** Show a small X to dismiss. Defaults to true. */
+  dismissible?: boolean;
+  onDismiss?: () => void;
 };
 
 const ICONS = {
@@ -18,15 +21,29 @@ const ICONS = {
   danger: AlertCircle,
 } as const;
 
-export default function Callout({ tone = "warning", title, children, items, action }: Props) {
+export default function Callout({
+  tone = "warning",
+  title,
+  children,
+  items,
+  action,
+  dismissible = true,
+  onDismiss,
+}: Props) {
+  const [open, setOpen] = useState(true);
   const Icon = ICONS[tone];
+
+  if (!open) {
+    return null;
+  }
+
   return (
     <div className={`app-callout is-${tone}`} role="status">
       <span className="app-callout-icon" aria-hidden>
         <Icon size={18} strokeWidth={2.2} />
       </span>
       <div className="app-callout-body">
-        <strong className="app-callout-title">{title}</strong>
+        {title ? <strong className="app-callout-title">{title}</strong> : null}
         {children ? <p className="app-callout-copy">{children}</p> : null}
         {items?.length ? (
           <ul className="app-callout-chips">
@@ -45,6 +62,19 @@ export default function Callout({ tone = "warning", title, children, items, acti
           </a>
         ) : null}
       </div>
+      {dismissible ? (
+        <button
+          type="button"
+          className="app-callout-close"
+          aria-label="Dismiss"
+          onClick={() => {
+            setOpen(false);
+            onDismiss?.();
+          }}
+        >
+          <X size={14} strokeWidth={2.2} aria-hidden />
+        </button>
+      ) : null}
     </div>
   );
 }

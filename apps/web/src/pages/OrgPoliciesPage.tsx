@@ -1,14 +1,36 @@
-import { CalendarOff, Clock3, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Ban,
+  BriefcaseBusiness,
+  CalendarClock,
+  CalendarDays,
+  CalendarOff,
+  CircleCheck,
+  ClipboardList,
+  Clock3,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { HolidayCalendar, LeaveType, ShiftType } from "../lib/types";
+import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
-import CountrySelect from "../ui/CountrySelect";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
-import LoadingMark from "../ui/LoadingMark";
 
 type Tab = "leave" | "holidays" | "shifts";
+type PoliciesView = "leaves" | "attendance";
+
+type AttachedHolidayCalendar = {
+  id: string;
+  name: string;
+  year: number;
+  country: string;
+  status: string;
+  isDefault: boolean;
+  holidays?: Array<{ id: string; name: string; date: string; holidayType: string }>;
+};
 
 type LeaveForm = {
   name: string;
@@ -18,18 +40,10 @@ type LeaveForm = {
   annualAllowance: string;
   carryForward: boolean;
   maxCarryForward: string;
-};
-
-type CalendarForm = {
-  name: string;
-  year: string;
-  country: string;
-};
-
-type HolidayForm = {
-  name: string;
-  date: string;
-  optional: boolean;
+  negativeBalanceAllowed: boolean;
+  halfDayAllowed: boolean;
+  accrualFrequency: string;
+  effectiveOn: string;
 };
 
 type ShiftForm = {
@@ -49,18 +63,10 @@ const emptyLeave = (): LeaveForm => ({
   annualAllowance: "12",
   carryForward: false,
   maxCarryForward: "",
-});
-
-const emptyCalendar = (): CalendarForm => ({
-  name: "",
-  year: String(new Date().getFullYear()),
-  country: "",
-});
-
-const emptyHoliday = (): HolidayForm => ({
-  name: "",
-  date: "",
-  optional: false,
+  negativeBalanceAllowed: false,
+  halfDayAllowed: true,
+  accrualFrequency: "",
+  effectiveOn: "",
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -82,45 +88,75 @@ const WEEKDAYS = [
   { value: 0, label: "Sun" },
 ];
 
-export default function OrgPoliciesPage({ permissions }: { permissions: string[] }) {
+const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
+  { id: "leave", label: "Leave types", icon: ClipboardList },
+  { id: "holidays", label: "Holidays", icon: CalendarDays },
+  { id: "shifts", label: "Shift types", icon: BriefcaseBusiness },
+];
+
+const configuredLabel = (count: number) => `${count} configured`;
+
+const allowanceLabel = (row: LeaveType) =>
+  row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
+
+const carryForwardLabel = (row: LeaveType) =>
+  row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No";
+
+export default function OrgPoliciesPage({
+  permissions,
+  view = "leaves",
+}: {
+  permissions: string[];
+  view?: PoliciesView;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canEdit = permissions.includes("leave.edit");
-  const [tab, setTab] = useState<Tab>("leave");
+  const canEdit = permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const canEditShifts =
+    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
+  const visibleTabs: typeof TABS = view === "attendance" ? [TABS[2]] : [TABS[0], TABS[1]];
+  const defaultTab: Tab = view === "attendance" ? "shifts" : "leave";
+  const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
-  const [calendars, setCalendars] = useState<HolidayCalendar[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
+  const [holidayCalendars, setHolidayCalendars] = useState<AttachedHolidayCalendar[]>([]);
   const [leaveModal, setLeaveModal] = useState(false);
   const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null);
-  const [calendarModal, setCalendarModal] = useState(false);
-  const [holidayModal, setHolidayModal] = useState<{
-    calendarId: string;
-    calendarName: string;
-  } | null>(null);
   const [shiftModal, setShiftModal] = useState(false);
+  const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
   const [leaveForm, setLeaveForm] = useState<LeaveForm>(emptyLeave);
-  const [calendarForm, setCalendarForm] = useState<CalendarForm>(emptyCalendar);
-  const [holidayForm, setHolidayForm] = useState<HolidayForm>(emptyHoliday);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(emptyShift);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteLeave, setPendingDeleteLeave] = useState<LeaveType | null>(null);
+  const [deletingLeave, setDeletingLeave] = useState(false);
 
   const load = async () => {
-    const [leaveBody, calendarBody, shiftBody] = await Promise.all([
+    const [leaveBody, shiftBody, calendarBody] = await Promise.all([
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-      api<{ success: true; data: HolidayCalendar[] }>("/api/org/policies/holiday-calendars"),
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
+      api<{ success: true; data: AttachedHolidayCalendar[] }>(
+        "/api/org/holiday-calendars?includeHolidays=false",
+      ).catch(() => ({ success: true as const, data: [] as AttachedHolidayCalendar[] })),
     ]);
     setLeaveTypes(leaveBody.data);
-    setCalendars(calendarBody.data);
     setShifts(shiftBody.data);
+    setHolidayCalendars(calendarBody.data);
   };
 
   useEffect(() => {
     setLoading(true);
     void load()
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load policies."))
+      .catch((err) =>
+        showError(err instanceof Error ? err.message : "Could not load leave types and shifts."),
+      )
       .finally(() => setLoading(false));
   }, [showError]);
+
+  const openCreateLeave = () => {
+    setLeaveForm(emptyLeave());
+    setEditingLeaveId(null);
+    setLeaveModal(true);
+  };
 
   const saveLeaveType = async () => {
     if (!leaveForm.name.trim() || !leaveForm.code.trim()) {
@@ -139,6 +175,10 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         maxCarryForward: leaveForm.carryForward
           ? Number.parseInt(leaveForm.maxCarryForward, 10) || null
           : null,
+        negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
+        halfDayAllowed: leaveForm.halfDayAllowed,
+        accrualFrequency: leaveForm.accrualFrequency || null,
+        effectiveOn: leaveForm.effectiveOn || null,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -153,7 +193,7 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
         const next = editingLeaveId
           ? rows.map((item) => (item.id === editingLeaveId ? body.data : item))
           : [...rows, body.data];
-        return next.sort((a, b) => a.name.localeCompare(b.name));
+        return next.toSorted((a, b) => a.name.localeCompare(b.name));
       });
       setLeaveModal(false);
       setEditingLeaveId(null);
@@ -176,20 +216,37 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       annualAllowance: String(row.annualAllowance),
       carryForward: row.carryForward,
       maxCarryForward: row.maxCarryForward !== null ? String(row.maxCarryForward) : "",
+      negativeBalanceAllowed: row.negativeBalanceAllowed ?? false,
+      halfDayAllowed: row.halfDayAllowed ?? true,
+      accrualFrequency: row.accrualFrequency || "",
+      effectiveOn: row.effectiveOn || "",
     });
     setLeaveModal(true);
   };
 
-  const deleteLeaveType = async (row: LeaveType) => {
-    if (!window.confirm(`Delete leave type "${row.name}"?`)) {
+  const deleteLeaveType = async () => {
+    if (!pendingDeleteLeave || deletingLeave) {
       return;
     }
+    const row = pendingDeleteLeave;
+    setDeletingLeave(true);
     try {
-      await api(`/api/org/policies/leave-types/${row.id}`, { method: "DELETE" });
-      setLeaveTypes((rows) => rows.filter((item) => item.id !== row.id));
-      showSuccess("Leave type deleted.");
+      const body = await api<{ success: true; message?: string; data?: LeaveType }>(
+        `/api/org/policies/leave-types/${row.id}`,
+        { method: "DELETE" },
+      );
+      if (body.data?.status === "inactive") {
+        setLeaveTypes((rows) => rows.map((item) => (item.id === row.id ? body.data! : item)));
+        showSuccess(body.message || "Leave type deactivated.");
+      } else {
+        setLeaveTypes((rows) => rows.filter((item) => item.id !== row.id));
+        showSuccess(body.message || "Leave type deleted.");
+      }
+      setPendingDeleteLeave(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete leave type.");
+    } finally {
+      setDeletingLeave(false);
     }
   };
 
@@ -207,74 +264,23 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
     }
   };
 
-  const saveCalendar = async () => {
-    if (!calendarForm.name.trim()) {
-      showError("Calendar name is required.");
-      return;
-    }
-    const year = Number.parseInt(calendarForm.year, 10);
-    if (!year) {
-      showError("Enter a valid year.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api("/api/org/policies/holiday-calendars", {
-        method: "POST",
-        body: JSON.stringify({
-          name: calendarForm.name.trim(),
-          year,
-          country: calendarForm.country.trim() || null,
-        }),
-      });
-      await load();
-      setCalendarModal(false);
-      setCalendarForm(emptyCalendar());
-      showSuccess("Holiday calendar created.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not create calendar.");
-    } finally {
-      setSaving(false);
-    }
+  const openCreateShift = () => {
+    setShiftForm(emptyShift());
+    setEditingShiftId(null);
+    setShiftModal(true);
   };
 
-  const saveHoliday = async () => {
-    if (!holidayModal || !holidayForm.name.trim() || !holidayForm.date.trim()) {
-      showError("Holiday name and date are required.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/api/org/policies/holiday-calendars/${holidayModal.calendarId}/holidays`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: holidayForm.name.trim(),
-          date: holidayForm.date,
-          optional: holidayForm.optional,
-        }),
-      });
-      await load();
-      setHolidayModal(null);
-      setHolidayForm(emptyHoliday());
-      showSuccess("Holiday added.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not add holiday.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const removeHoliday = async (holidayId: string) => {
-    if (!window.confirm("Remove this holiday?")) {
-      return;
-    }
-    try {
-      await api(`/api/org/policies/holidays/${holidayId}`, { method: "DELETE" });
-      await load();
-      showSuccess("Holiday removed.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not remove holiday.");
-    }
+  const openEditShift = (row: ShiftType) => {
+    setEditingShiftId(row.id);
+    setShiftForm({
+      name: row.name,
+      code: row.code,
+      startTime: row.startTime,
+      endTime: row.endTime,
+      breakMinutes: String(row.breakMinutes),
+      workingDays: row.workingDays,
+    });
+    setShiftModal(true);
   };
 
   const saveShift = async () => {
@@ -288,23 +294,35 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
     }
     setSaving(true);
     try {
-      const body = await api<{ success: true; data: ShiftType }>("/api/org/policies/shift-types", {
-        method: "POST",
-        body: JSON.stringify({
-          name: shiftForm.name.trim(),
-          code: shiftForm.code.trim().toUpperCase(),
-          startTime: shiftForm.startTime,
-          endTime: shiftForm.endTime,
-          workingDays: shiftForm.workingDays,
-          breakMinutes: Number.parseInt(shiftForm.breakMinutes, 10) || 0,
-        }),
+      const payload = {
+        name: shiftForm.name.trim(),
+        code: shiftForm.code.trim().toUpperCase(),
+        startTime: shiftForm.startTime,
+        endTime: shiftForm.endTime,
+        workingDays: shiftForm.workingDays,
+        breakMinutes: Number.parseInt(shiftForm.breakMinutes, 10) || 0,
+      };
+      const body = await api<{ success: true; data: ShiftType }>(
+        editingShiftId
+          ? `/api/org/policies/shift-types/${editingShiftId}`
+          : "/api/org/policies/shift-types",
+        {
+          method: editingShiftId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
+      setShifts((rows) => {
+        const next = editingShiftId
+          ? rows.map((item) => (item.id === editingShiftId ? body.data : item))
+          : [...rows, body.data];
+        return next.toSorted((a, b) => a.name.localeCompare(b.name));
       });
-      setShifts((rows) => [...rows, body.data].sort((a, b) => a.name.localeCompare(b.name)));
       setShiftModal(false);
+      setEditingShiftId(null);
       setShiftForm(emptyShift());
-      showSuccess("Shift type created.");
+      showSuccess(editingShiftId ? "Shift type updated." : "Shift type created.");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not create shift.");
+      showError(err instanceof Error ? err.message : "Could not save shift.");
     } finally {
       setSaving(false);
     }
@@ -329,75 +347,79 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       ...current,
       workingDays: current.workingDays.includes(day)
         ? current.workingDays.filter((value) => value !== day)
-        : [...current.workingDays, day].sort((a, b) => a - b),
+        : [...current.workingDays, day].toSorted((a, b) => a - b),
     }));
   };
 
-  if (loading) {
-    return <LoadingMark label="Loading policies" />;
-  }
-
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Attendance &amp; leave policies</h1>
-        <p className="lede">
-          Leave types, holiday calendars, and shift types used when people request time off and
-          record attendance.
-        </p>
+    <div className="org-stack policies-page">
+      <header className="policies-hero">
+        <div className="policies-hero-icon" aria-hidden>
+          <CalendarClock size={20} strokeWidth={2} />
+        </div>
+        <div className="policies-hero-copy">
+          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves & Holidays"}</h1>
+          <p className="lede">
+            {view === "attendance"
+              ? "Configure shift types and attendance rules."
+              : "Configure Leave Types & View Holiday Calendar"}
+          </p>
+        </div>
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Policy sections">
-        {(["leave", "holidays", "shifts"] as Tab[]).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={tab === item}
-            className={`policy-tab${tab === item ? " is-active" : ""}`}
-            onClick={() => setTab(item)}
-          >
-            {item === "leave" ? "Leave types" : item === "holidays" ? "Holidays" : "Shift types"}
-          </button>
-        ))}
+      <div
+        className="policies-tabs"
+        role="tablist"
+        aria-label={
+          view === "attendance" ? "Attendance policy sections" : "Leaves and holidays sections"
+        }
+      >
+        {visibleTabs.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`policies-tab${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon size={16} strokeWidth={2} aria-hidden />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {tab === "leave" ? (
-        <section className="card card-compact">
-          {leaveTypes.length ? (
-            <div className="section-head">
-              <div className="section-head-copy">
-                <h2>Leave types</h2>
-              </div>
-              {canEdit ? (
-                <div className="section-head-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setLeaveForm(emptyLeave());
-                      setEditingLeaveId(null);
-                      setLeaveModal(true);
-                    }}
-                  >
-                    Add leave type
-                  </Button>
-                </div>
-              ) : null}
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
+              <h2>Leave types</h2>
+              <span>{configuredLabel(leaveTypes.length)}</span>
             </div>
-          ) : null}
-          {leaveTypes.length ? (
+            {canEdit ? (
+              <Button type="button" onClick={openCreateLeave}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add leave type
+              </Button>
+            ) : null}
+          </div>
+          {loading ? (
+            <PoliciesSkeleton columns={canEdit ? 7 : 6} label="Loading leave types" />
+          ) : leaveTypes.length ? (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <table className="data-table policies-table">
                 <thead>
                   <tr>
                     <th>Name</th>
                     <th>Code</th>
                     <th>Paid</th>
-                    <th>Allowance</th>
-                    <th>Carry forward</th>
+                    <th className="is-numeric">Allowance</th>
+                    <th className="is-numeric">Carry forward</th>
                     <th>Status</th>
-                    {canEdit ? <th /> : null}
+                    {canEdit ? <th className="is-actions">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -406,42 +428,48 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                       key={row.id}
                       className={row.status !== "active" ? "is-muted-row" : undefined}
                     >
-                      <td>{row.name}</td>
-                      <td>{row.code}</td>
-                      <td>{row.paid ? "Yes" : "No"}</td>
-                      <td>{row.annualAllowance} days</td>
-                      <td>{row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No"}</td>
+                      <td className="is-strong">{row.name}</td>
+                      <td className="is-muted-cell">{row.code}</td>
                       <td>
-                        <span
-                          className={`status-pill${row.status !== "active" ? " is-attention" : ""}`}
-                        >
-                          {row.status === "active" ? "Active" : "Inactive"}
+                        <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
+                          {row.paid ? "Paid" : "Unpaid"}
                         </span>
                       </td>
+                      <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                      <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
+                      <td>
+                        <StatusPill active={row.status === "active"} />
+                      </td>
                       {canEdit ? (
-                        <td>
-                          <div className="row-actions">
-                            <button
-                              type="button"
-                              className="text-btn"
+                        <td className="is-actions">
+                          <div className="policies-row-actions">
+                            <IconAction
+                              label={`Edit ${row.name}`}
                               onClick={() => openEditLeave(row)}
                             >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
+                              <Pencil size={16} strokeWidth={2} />
+                            </IconAction>
+                            <IconAction
+                              label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
                               onClick={() => void toggleLeaveStatus(row)}
                             >
-                              {row.status === "active" ? "Deactivate" : "Reactivate"}
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn is-danger-text"
-                              onClick={() => void deleteLeaveType(row)}
+                              {row.status === "active" ? (
+                                <Ban size={16} strokeWidth={2} />
+                              ) : (
+                                <CircleCheck size={16} strokeWidth={2} />
+                              )}
+                            </IconAction>
+                            <IconAction
+                              danger
+                              label={`Delete ${row.name}`}
+                              onClick={() => setPendingDeleteLeave(row)}
                             >
-                              Delete
-                            </button>
+                              <Trash2 size={16} strokeWidth={2} />
+                            </IconAction>
                           </div>
                         </td>
                       ) : null}
@@ -451,22 +479,15 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               </table>
             </div>
           ) : (
-            <div className="struct-empty-panel">
-              <CalendarOff size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No leave types yet</h3>
-              <p>
-                Add paid or unpaid leave types with annual allowances to start managing employee
-                time off.
-              </p>
+            <div className="policies-empty">
+              <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No leave types yet</h3>
+                <p>Create your first leave type to start managing time off.</p>
+              </div>
               {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setLeaveForm(emptyLeave());
-                    setEditingLeaveId(null);
-                    setLeaveModal(true);
-                  }}
-                >
+                <Button type="button" onClick={openCreateLeave}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
                   Add leave type
                 </Button>
               ) : null}
@@ -476,142 +497,82 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
       ) : null}
 
       {tab === "holidays" ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
               <h2>Holiday calendars</h2>
+              <span>{configuredLabel(holidayCalendars.length)}</span>
             </div>
-            {canEdit && calendars.length ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setCalendarForm(emptyCalendar());
-                    setCalendarModal(true);
-                  }}
-                >
-                  Add calendar
-                </Button>
-              </div>
-            ) : null}
           </div>
-          {calendars.length ? (
-            calendars.map((calendar) => (
-              <div key={calendar.id} className="policy-calendar">
-                <div className="policy-calendar-head">
-                  <div>
-                    <strong>{calendar.name}</strong>
-                    <p className="hint">
-                      {calendar.year}
-                      {calendar.country ? ` · ${calendar.country}` : ""}
-                    </p>
-                  </div>
-                  {canEdit ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setHolidayForm(emptyHoliday());
-                        setHolidayModal({ calendarId: calendar.id, calendarName: calendar.name });
-                      }}
-                    >
-                      Add holiday
-                    </Button>
-                  ) : null}
-                </div>
-                {calendar.holidays.length ? (
-                  <div className="data-table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Date</th>
-                          <th>Name</th>
-                          <th>Optional</th>
-                          {canEdit ? <th /> : null}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {calendar.holidays.map((holiday) => (
-                          <tr key={holiday.id}>
-                            <td>{holiday.date}</td>
-                            <td>{holiday.name}</td>
-                            <td>{holiday.optional ? "Yes" : "No"}</td>
-                            {canEdit ? (
-                              <td>
-                                <button
-                                  type="button"
-                                  className="text-btn is-danger"
-                                  onClick={() => void removeHoliday(holiday.id)}
-                                >
-                                  Remove
-                                </button>
-                              </td>
-                            ) : null}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="hint">No holidays in this calendar yet.</p>
-                )}
-              </div>
-            ))
+          {loading ? (
+            <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
+          ) : holidayCalendars.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table policies-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Country</th>
+                    <th>Year</th>
+                    <th>Status</th>
+                    <th>Default</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {holidayCalendars.map((row) => (
+                    <tr key={row.id}>
+                      <td className="is-strong">{row.name}</td>
+                      <td className="is-muted-cell">{row.country}</td>
+                      <td className="is-muted-cell">{row.year}</td>
+                      <td>
+                        <StatusPill active={row.status === "active"} />
+                      </td>
+                      <td className="is-muted-cell">{row.isDefault ? "Yes" : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="struct-empty-panel">
-              <Sun size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No holiday calendars yet</h3>
-              <p>Create a calendar for each year or region so public holidays are shared.</p>
-              {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setCalendarForm(emptyCalendar());
-                    setCalendarModal(true);
-                  }}
-                >
-                  Add calendar
-                </Button>
-              ) : null}
+            <div className="policies-empty">
+              <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No holiday calendars attached</h3>
+                <p>Attach calendars from superadmin → Entities → Manage.</p>
+              </div>
             </div>
           )}
         </section>
       ) : null}
 
       {tab === "shifts" ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
               <h2>Shift types</h2>
+              <span>{configuredLabel(shifts.length)}</span>
             </div>
-            {canEdit && shifts.length ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setShiftForm(emptyShift());
-                    setShiftModal(true);
-                  }}
-                >
-                  Add shift
-                </Button>
-              </div>
+            {canEditShifts ? (
+              <Button type="button" onClick={openCreateShift}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add shift type
+              </Button>
             ) : null}
           </div>
-          {shifts.length ? (
+          {loading ? (
+            <PoliciesSkeleton columns={canEditShifts ? 7 : 6} label="Loading shift types" />
+          ) : shifts.length ? (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <table className="data-table policies-table">
                 <thead>
                   <tr>
                     <th>Name</th>
                     <th>Code</th>
                     <th>Hours</th>
                     <th>Working days</th>
-                    <th>Break</th>
+                    <th className="is-numeric">Break</th>
                     <th>Status</th>
-                    {canEdit ? <th /> : null}
+                    {canEditShifts ? <th className="is-actions">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -620,29 +581,40 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
                       key={row.id}
                       className={row.status !== "active" ? "is-muted-row" : undefined}
                     >
-                      <td>{row.name}</td>
-                      <td>{row.code}</td>
-                      <td>
+                      <td className="is-strong">{row.name}</td>
+                      <td className="is-muted-cell">{row.code}</td>
+                      <td className="is-muted-cell">
                         {row.startTime} – {row.endTime}
                       </td>
                       <td>{formatWorkingDays(row.workingDays)}</td>
-                      <td>{row.breakMinutes} min</td>
+                      <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
                       <td>
-                        <span
-                          className={`status-pill${row.status !== "active" ? " is-attention" : ""}`}
-                        >
-                          {row.status === "active" ? "Active" : "Inactive"}
-                        </span>
+                        <StatusPill active={row.status === "active"} />
                       </td>
-                      {canEdit ? (
-                        <td>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void toggleShiftStatus(row)}
-                          >
-                            {row.status === "active" ? "Deactivate" : "Reactivate"}
-                          </button>
+                      {canEditShifts ? (
+                        <td className="is-actions">
+                          <div className="policies-row-actions">
+                            <IconAction
+                              label={`Edit ${row.name}`}
+                              onClick={() => openEditShift(row)}
+                            >
+                              <Pencil size={16} strokeWidth={2} />
+                            </IconAction>
+                            <IconAction
+                              label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Reactivate ${row.name}`
+                              }
+                              onClick={() => void toggleShiftStatus(row)}
+                            >
+                              {row.status === "active" ? (
+                                <Ban size={16} strokeWidth={2} />
+                              ) : (
+                                <CircleCheck size={16} strokeWidth={2} />
+                              )}
+                            </IconAction>
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -651,19 +623,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
               </table>
             </div>
           ) : (
-            <div className="struct-empty-panel">
-              <Clock3 size={28} strokeWidth={1.6} aria-hidden />
-              <h3>No shift types yet</h3>
-              <p>Define standard working hours and break times for attendance.</p>
-              {canEdit ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setShiftForm(emptyShift());
-                    setShiftModal(true);
-                  }}
-                >
-                  Add shift
+            <div className="policies-empty">
+              <Clock3 size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No shift types yet</h3>
+                <p>Define standard working hours and break times for attendance.</p>
+              </div>
+              {canEditShifts ? (
+                <Button type="button" onClick={openCreateShift}>
+                  <Plus size={16} strokeWidth={2.2} aria-hidden />
+                  Add shift type
                 </Button>
               ) : null}
             </div>
@@ -673,11 +642,16 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 
       <FormModal
         open={leaveModal}
-        title="Add leave type"
+        title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."
         busy={saving}
-        submitLabel="Create leave type"
-        onClose={() => setLeaveModal(false)}
+        submitLabel={editingLeaveId ? "Save leave type" : "Create leave type"}
+        onClose={() => {
+          if (!saving) {
+            setLeaveModal(false);
+            setEditingLeaveId(null);
+          }
+        }}
         onSubmit={saveLeaveType}
       >
         <div className="grid-2">
@@ -767,104 +741,72 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
             />
           </label>
         ) : null}
-      </FormModal>
-
-      <FormModal
-        open={calendarModal}
-        title="Add holiday calendar"
-        description="Group public holidays by year or region."
-        busy={saving}
-        submitLabel="Create calendar"
-        onClose={() => setCalendarModal(false)}
-        onSubmit={saveCalendar}
-      >
-        <label>
-          Calendar name
-          <input
-            value={calendarForm.name}
-            onChange={(event) =>
-              setCalendarForm((current) => ({ ...current, name: event.target.value }))
-            }
-            placeholder="India — 2026"
-            required
-          />
-        </label>
         <div className="grid-2">
-          <label>
-            Year
+          <label className="checkbox-row">
             <input
-              type="number"
-              min={2000}
-              max={2100}
-              value={calendarForm.year}
+              type="checkbox"
+              checked={leaveForm.halfDayAllowed}
               onChange={(event) =>
-                setCalendarForm((current) => ({ ...current, year: event.target.value }))
+                setLeaveForm((current) => ({ ...current, halfDayAllowed: event.target.checked }))
               }
-              required
             />
-          </label>
-          <label>
-            Country / region
-            <CountrySelect
-              value={calendarForm.country}
-              onChange={(next) => setCalendarForm((current) => ({ ...current, country: next }))}
-              placeholder="Optional"
-            />
-          </label>
-        </div>
-      </FormModal>
-
-      <FormModal
-        open={Boolean(holidayModal)}
-        title={`Add holiday${holidayModal ? ` · ${holidayModal.calendarName}` : ""}`}
-        busy={saving}
-        submitLabel="Add holiday"
-        onClose={() => setHolidayModal(null)}
-        onSubmit={saveHoliday}
-      >
-        <label>
-          Holiday name
-          <input
-            value={holidayForm.name}
-            onChange={(event) =>
-              setHolidayForm((current) => ({ ...current, name: event.target.value }))
-            }
-            placeholder="Republic Day"
-            required
-          />
-        </label>
-        <div className="grid-2">
-          <label>
-            Date
-            <input
-              type="date"
-              value={holidayForm.date}
-              onChange={(event) =>
-                setHolidayForm((current) => ({ ...current, date: event.target.value }))
-              }
-              required
-            />
+            Allow half-day requests
           </label>
           <label className="checkbox-row">
             <input
               type="checkbox"
-              checked={holidayForm.optional}
+              checked={leaveForm.negativeBalanceAllowed}
               onChange={(event) =>
-                setHolidayForm((current) => ({ ...current, optional: event.target.checked }))
+                setLeaveForm((current) => ({
+                  ...current,
+                  negativeBalanceAllowed: event.target.checked,
+                }))
               }
             />
-            Optional holiday
+            Allow negative balance
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            Accrual frequency
+            <select
+              value={leaveForm.accrualFrequency}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, accrualFrequency: event.target.value }))
+              }
+            >
+              <option value="">None / not set</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annually">Annually</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label>
+            Effective on
+            <input
+              type="date"
+              value={leaveForm.effectiveOn}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, effectiveOn: event.target.value }))
+              }
+            />
           </label>
         </div>
       </FormModal>
 
       <FormModal
         open={shiftModal}
-        title="Add shift type"
+        title={editingShiftId ? "Edit shift type" : "Add shift type"}
         description="Standard hours used for attendance rules."
         busy={saving}
-        submitLabel="Create shift"
-        onClose={() => setShiftModal(false)}
+        submitLabel={editingShiftId ? "Save shift" : "Create shift"}
+        onClose={() => {
+          if (!saving) {
+            setShiftModal(false);
+            setEditingShiftId(null);
+          }
+        }}
         onSubmit={saveShift}
       >
         <div className="grid-2">
@@ -946,6 +888,21 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
           </div>
         </fieldset>
       </FormModal>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteLeave)}
+        title="Remove leave type?"
+        description={
+          pendingDeleteLeave
+            ? `Remove “${pendingDeleteLeave.name}”? If it is already used by requests or balances, it will be deactivated instead of deleted.`
+            : undefined
+        }
+        confirmLabel="Remove leave type"
+        danger
+        busy={deletingLeave}
+        onClose={() => !deletingLeave && setPendingDeleteLeave(null)}
+        onConfirm={() => void deleteLeaveType()}
+      />
     </div>
   );
 }
@@ -953,8 +910,58 @@ export default function OrgPoliciesPage({ permissions }: { permissions: string[]
 const formatWorkingDays = (days: number[]) => {
   const labels = new Map(WEEKDAYS.map((row) => [row.value, row.label]));
   return days
-    .slice()
-    .sort((a, b) => a - b)
+    .toSorted((a, b) => a - b)
     .map((day) => labels.get(day) || String(day))
     .join(", ");
 };
+
+function StatusPill({ active }: { active: boolean }) {
+  return (
+    <span className={`policies-status${active ? "" : " is-inactive"}`}>
+      {active ? "ACTIVE" : "INACTIVE"}
+    </span>
+  );
+}
+
+function IconAction({
+  label,
+  danger = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  danger?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`policies-icon-btn${danger ? " is-danger" : ""}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PoliciesSkeleton({ columns, label }: { columns: number; label: string }) {
+  return (
+    <div className="policies-skeleton" role="status" aria-live="polite">
+      <p className="sr-only">{label}</p>
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="policies-skeleton-row">
+          {[0, 1, 2, 3].slice(0, Math.min(columns, 4)).map((col) => (
+            <span
+              key={col}
+              className="policies-skeleton-bar"
+              style={{ width: col === 0 ? "7.5rem" : col === 1 ? "2.5rem" : "4.5rem" }}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

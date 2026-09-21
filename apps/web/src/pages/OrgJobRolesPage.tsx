@@ -1,28 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ChevronDown, Info, Pencil, Plus, Search, Shield, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { orgPath } from "../lib/paths";
 import type { Designation } from "../lib/types";
-import RoleTypesExplainer from "../ui/RoleTypesExplainer";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
 type RoleOptions = {
-  usesJobPositions: boolean;
   departments: Array<{ id: string; name: string }>;
-  positions: Array<{ id: string; name: string; departmentId: string }>;
-};
-
-type Parent = {
-  department: { id: string; name: string };
-  position?: { id: string; name: string } | null;
 };
 
 const mapError = (err: unknown, fallback: string) => {
   if (err instanceof ApiError) {
     if (err.status === 403) {
-      return "You do not have permission to manage job roles.";
+      return "You do not have permission to manage job titles.";
     }
     if (err.status >= 500 || err.code === "network_error") {
       return "Something went wrong. Please try again.";
@@ -35,26 +30,22 @@ const mapError = (err: unknown, fallback: string) => {
 export default function OrgJobRolesPage({
   permissions,
   onConfigureDepartments,
-  onConfigurePositions,
   onChanged,
 }: {
   permissions: string[];
-  onConfigureDepartments: () => void;
-  onConfigurePositions: () => void;
+  onConfigureDepartments?: () => void;
   onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("structure.manage");
+  const { orgSlug = "" } = useParams<{ orgSlug: string }>();
   const [options, setOptions] = useState<RoleOptions | null>(null);
   const [roles, setRoles] = useState<Designation[] | null>(null);
   const [search, setSearch] = useState("");
   const [expandedDepartments, setExpandedDepartments] = useState<Record<string, boolean>>({});
-  const [expandedPositions, setExpandedPositions] = useState<Record<string, boolean>>({});
-  const [modal, setModal] = useState<{ mode: "create" | "edit"; parent: Parent | null } | null>(
+  const [modal, setModal] = useState<{ mode: "create" | "edit"; departmentId: string } | null>(
     null,
   );
-  const [createDepartmentId, setCreateDepartmentId] = useState("");
-  const [createPositionId, setCreatePositionId] = useState("");
   const [editing, setEditing] = useState<Designation | null>(null);
   const [name, setName] = useState("");
   const [baseline, setBaseline] = useState("");
@@ -63,6 +54,7 @@ export default function OrgJobRolesPage({
   const [confirmClose, setConfirmClose] = useState(false);
   const [removing, setRemoving] = useState<Designation | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [introOpen, setIntroOpen] = useState(true);
 
   const load = async () => {
     const [optionBody, roleBody] = await Promise.all([
@@ -72,22 +64,10 @@ export default function OrgJobRolesPage({
     setOptions(optionBody.data);
     setRoles(roleBody.data);
     setExpandedDepartments((current) => {
-      const many = optionBody.data.departments.length > 5;
-      const hasRoles = roleBody.data.length > 0;
       const next = { ...current };
       for (const department of optionBody.data.departments) {
-        if (next[department.id] !== undefined) {
-          continue;
-        }
-        const deptRoleCount = roleBody.data.filter(
-          (role) => role.departmentId === department.id,
-        ).length;
-        if (!hasRoles) {
+        if (next[department.id] === undefined) {
           next[department.id] = false;
-        } else if (many) {
-          next[department.id] = deptRoleCount > 0;
-        } else {
-          next[department.id] = true;
         }
       }
       return next;
@@ -95,32 +75,25 @@ export default function OrgJobRolesPage({
   };
 
   useEffect(() => {
-    void load().catch((err) => showError(mapError(err, "Could not load job roles.")));
+    void load().catch((err) => showError(mapError(err, "Could not load job titles.")));
   }, [showError]);
 
   const needle = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     const list = roles || [];
-    if (!needle) {
-      return list;
-    }
+    if (!needle) return list;
     return list.filter((row) => row.name.toLowerCase().includes(needle));
   }, [roles, needle]);
 
   const dirty = name.trim() !== baseline;
   const searching = Boolean(needle);
-  const usesPositions = Boolean(options?.usesJobPositions);
-  const orphanRoles = filtered.filter((role) => !role.departmentId);
-
   const totalRoles = roles?.length ?? 0;
   const showGlobalEmpty = Boolean(
     options && options.departments.length > 0 && totalRoles === 0 && !searching,
   );
 
-  const openCreate = (parent: Parent) => {
-    setModal({ mode: "create", parent });
-    setCreateDepartmentId(parent.department.id);
-    setCreatePositionId(parent.position?.id || "");
+  const openCreate = (departmentId: string) => {
+    setModal({ mode: "create", departmentId });
     setEditing(null);
     setName("");
     setBaseline("");
@@ -129,37 +102,26 @@ export default function OrgJobRolesPage({
   };
 
   const openCreateFirst = () => {
-    if (!options?.departments.length) {
-      return;
-    }
-    setModal({ mode: "create", parent: null });
-    setCreateDepartmentId(options.departments[0]?.id ?? "");
-    setCreatePositionId("");
-    setEditing(null);
-    setName("");
-    setBaseline("");
-    setFields({});
-    setConfirmClose(false);
+    if (!options?.departments.length) return;
+    openCreate(options.departments[0]?.id ?? "");
   };
 
-  const openEdit = async (role: Designation, parent: Parent) => {
+  const openEdit = async (role: Designation) => {
     try {
       const body = await api<{ success: true; data: Designation }>(`/api/org/job-roles/${role.id}`);
-      setModal({ mode: "edit", parent });
+      setModal({ mode: "edit", departmentId: role.departmentId || "" });
       setEditing(body.data);
       setName(body.data.name);
       setBaseline(body.data.name.trim());
       setFields({});
       setConfirmClose(false);
     } catch (err) {
-      showError(mapError(err, "Job role not found."));
+      showError(mapError(err, "Job title not found."));
     }
   };
 
   const closeModal = () => {
-    if (saving) {
-      return;
-    }
+    if (saving) return;
     if (dirty) {
       setConfirmClose(true);
       return;
@@ -169,13 +131,9 @@ export default function OrgJobRolesPage({
   };
 
   useEffect(() => {
-    if (!modal) {
-      return;
-    }
+    if (!modal) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") {
-        return;
-      }
+      if (event.key !== "Escape") return;
       if (confirmClose) {
         setConfirmClose(false);
         return;
@@ -187,28 +145,15 @@ export default function OrgJobRolesPage({
   }, [modal, confirmClose, dirty, saving]);
 
   const onSave = async () => {
-    if (saving || !modal || !options) {
-      return;
-    }
+    if (saving || !modal || !options) return;
     if (!name.trim()) {
-      setFields({ name: "Job role name is required." });
-      showError("Please correct the highlighted fields.");
+      setFields({ name: "Job title name is required." });
+      showError("Please enter a valid job title name.");
       return;
     }
-    const departmentId =
-      modal.mode === "create" ? modal.parent?.department.id || createDepartmentId : null;
-    const jobPositionId =
-      modal.mode === "create"
-        ? modal.parent?.position?.id || (usesPositions ? createPositionId : null)
-        : null;
-    if (modal.mode === "create" && !departmentId) {
-      setFields({ departmentId: "Pick a department for this job role." });
-      showError("Please correct the highlighted fields.");
-      return;
-    }
-    if (modal.mode === "create" && usesPositions && !jobPositionId) {
-      setFields({ jobPositionId: "Pick a job position for this role." });
-      showError("Please correct the highlighted fields.");
+    if (modal.mode === "create" && !modal.departmentId) {
+      setFields({ departmentId: "Pick a department for this job title." });
+      showError("Please pick a department.");
       return;
     }
     setSaving(true);
@@ -221,21 +166,10 @@ export default function OrgJobRolesPage({
         method: modal.mode === "edit" ? "PUT" : "POST",
         body: JSON.stringify({
           name: name.trim(),
-          ...(modal.mode === "create"
-            ? {
-                departmentId,
-                jobPositionId,
-              }
-            : {}),
+          departmentId: modal.departmentId,
         }),
       });
       showSuccess(body.message);
-      if (departmentId) {
-        setExpandedDepartments((current) => ({ ...current, [departmentId]: true }));
-      }
-      if (modal.parent?.position) {
-        setExpandedPositions((current) => ({ ...current, [modal.parent!.position!.id]: true }));
-      }
       setModal(null);
       setEditing(null);
       await load();
@@ -244,424 +178,371 @@ export default function OrgJobRolesPage({
       if (err instanceof ApiError && err.fields) {
         setFields(err.fields);
       }
-      showError(mapError(err, "Please correct the highlighted fields."));
+      showError(mapError(err, "Could not save job title."));
     } finally {
       setSaving(false);
     }
   };
 
   const onRemove = async () => {
-    if (!removing || removeBusy) {
-      return;
-    }
+    if (!removing) return;
     setRemoveBusy(true);
     try {
       const body = await api<{ success: true; message: string }>(
         `/api/org/job-roles/${removing.id}`,
-        {
-          method: "DELETE",
-        },
+        { method: "DELETE" },
       );
       showSuccess(body.message);
       setRemoving(null);
       await load();
       onChanged?.();
     } catch (err) {
-      showError(mapError(err, "Could not remove job role."));
-      setRemoving(null);
+      showError(mapError(err, "Could not remove job title."));
     } finally {
       setRemoveBusy(false);
     }
   };
 
-  const roleRow = (role: Designation, parent: Parent) => (
-    <li key={role.id}>
-      <strong>{role.name}</strong>
-      {canManage ? (
-        <div className="row-actions">
+  const roleRow = (role: Designation) => {
+    const initials = role.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("");
+
+    return (
+      <li key={role.id} className="job-title-row">
+        <div className="job-title-main">
+          <span className="job-title-avatar" aria-hidden>
+            {initials || "JT"}
+          </span>
+          <span>{role.name}</span>
+        </div>
+        <div className="structure-row-actions">
+          <Link
+            to={orgPath(orgSlug, `access?jobRole=${role.id}`)}
+            className="btn btn-ghost btn-sm"
+            title="Configure access permissions for this title"
+          >
+            <Shield size={14} aria-hidden />
+            Access
+          </Link>
+          {canManage && (
+            <>
+              <button
+                type="button"
+                className="structure-icon-btn"
+                onClick={() => openEdit(role)}
+                aria-label={`Edit ${role.name}`}
+                title={`Edit ${role.name}`}
+              >
+                <Pencil size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                className="structure-icon-btn is-danger"
+                onClick={() => setRemoving(role)}
+                aria-label={`Delete ${role.name}`}
+                title={`Delete ${role.name}`}
+              >
+                <Trash2 size={16} strokeWidth={2} />
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <div className="structure-pane-stack">
+      {introOpen ? (
+        <div className="structure-callout">
+          <Info size={16} strokeWidth={2.2} aria-hidden />
+          <p>
+            Job Titles define an employee&apos;s role within a department and help manage their
+            access across Karya.
+          </p>
           <button
             type="button"
-            className="text-btn is-edit"
-            onClick={() => void openEdit(role, parent)}
+            className="structure-icon-btn"
+            aria-label="Dismiss"
+            onClick={() => setIntroOpen(false)}
           >
-            Edit
-          </button>
-          <button type="button" className="text-btn is-danger" onClick={() => setRemoving(role)}>
-            Remove
+            <X size={14} strokeWidth={2.2} aria-hidden />
           </button>
         </div>
       ) : null}
-    </li>
-  );
 
-  return (
-    <>
-      <RoleTypesExplainer variant="job-roles" />
-
-      {!showGlobalEmpty ? (
-        <div className="struct-toolbar">
-          <label className="struct-search">
-            <span className="sr-only">Search job roles</span>
+      {!showGlobalEmpty && (
+        <div className="structure-toolbar">
+          <label className="structure-search">
+            <Search size={16} strokeWidth={2} aria-hidden />
+            <span className="sr-only">Search job titles</span>
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search job roles…"
+              placeholder="Search job titles…"
             />
           </label>
-          {canManage && options && options.departments.length > 0 ? (
-            <Button onClick={openCreateFirst}>Add job role</Button>
+          <div className="structure-toolbar-actions">
+            {canManage && options && options.departments.length > 0 && (
+              <Button onClick={openCreateFirst}>
+                <Plus size={16} strokeWidth={2.2} aria-hidden />
+                Add job title
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!options || !roles ? <LoadingMark label="Loading job titles" /> : null}
+
+      {options && options.departments.length === 0 && (
+        <div className="structure-empty">
+          <h3>No departments yet</h3>
+          <p>
+            Job titles belong to a department. Your platform administrator has not added departments
+            yet — ask them to create departments in platform settings, then return here to add
+            titles.
+          </p>
+          {onConfigureDepartments ? (
+            <Button onClick={onConfigureDepartments}>View departments</Button>
           ) : null}
         </div>
-      ) : null}
+      )}
 
-      {!options || !roles ? <LoadingMark label="Loading job roles" /> : null}
-      {options && options.departments.length === 0 ? (
-        <div className="struct-empty-panel">
-          <h3>Add departments first</h3>
-          <p className="hint">
-            Job roles belong to a department. Create at least one department, then come back here to
-            add titles like Engineer or Analyst.
-          </p>
-          <Button onClick={onConfigureDepartments}>Go to departments</Button>
-        </div>
-      ) : null}
-
-      {showGlobalEmpty ? (
-        <div className="struct-empty-panel">
-          <h3>No job roles yet</h3>
+      {showGlobalEmpty && (
+        <div className="structure-empty">
+          <h3>No job titles yet</h3>
           <p>
             You have {options!.departments.length} department
-            {options!.departments.length === 1 ? "" : "s"} (
-            {options!.departments.map((d) => d.name).join(", ")}) but no job roles yet. Create a
-            role under a job position, then configure its access under Administration → Access
-            before inviting people.
+            {options!.departments.length === 1 ? "" : "s"}, but no job titles yet. Add job titles
+            under your departments, then configure their access before inviting team members.
           </p>
-          <p className="hint">
-            Job positions are structural slots; job roles under them control what people can open in
-            HRMS.
-          </p>
-          {canManage ? <Button onClick={openCreateFirst}>Add first job role</Button> : null}
+          {canManage && (
+            <Button onClick={openCreateFirst}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden />
+              Add first job title
+            </Button>
+          )}
         </div>
-      ) : null}
+      )}
 
-      {options && options.departments.length > 0 && searching && filtered.length === 0 ? (
-        <p className="empty-state">No job roles match your search.</p>
-      ) : null}
+      {options && options.departments.length > 0 && searching && filtered.length === 0 && (
+        <p className="empty-state">No job titles match your search.</p>
+      )}
+
       {options &&
-      options.departments.length > 0 &&
-      totalRoles > 0 &&
-      (!searching || filtered.length > 0) ? (
-        <div className="struct-card-grid">
-          {options.departments
-            .filter((department) => {
-              if (!searching) {
-                return true;
-              }
-              return filtered.some((role) => role.departmentId === department.id);
-            })
-            .map((department) => {
-              const departmentRoleCount = filtered.filter(
-                (role) => role.departmentId === department.id,
-              ).length;
-              const departmentOpen = searching || expandedDepartments[department.id];
-              const departmentRoles = filtered.filter(
-                (role) => role.departmentId === department.id && !role.jobPositionId,
-              );
-              const departmentPositions = options.positions.filter(
-                (position) => position.departmentId === department.id,
-              );
-              const parentForDepartment: Parent = { department };
-              return (
-                <section key={department.id} className="struct-accordion">
-                  <button
-                    type="button"
-                    className="struct-accordion-head"
-                    onClick={() =>
-                      setExpandedDepartments((current) => ({
-                        ...current,
-                        [department.id]: !departmentOpen,
-                      }))
-                    }
-                    aria-expanded={departmentOpen}
-                  >
-                    <strong>{department.name}</strong>
-                    <span>
-                      {departmentOpen ? "Hide" : "Show"} ·{" "}
-                      {departmentRoleCount === 0
-                        ? "No roles"
-                        : `${departmentRoleCount} job role${departmentRoleCount === 1 ? "" : "s"}`}
-                    </span>
-                  </button>
-                  {departmentOpen ? (
-                    <div className="struct-accordion-body">
-                      {usesPositions ? (
-                        <>
-                          {departmentRoles.length ? (
-                            <>
-                              <p className="hint">Department-level roles</p>
-                              <ul className="struct-child-list">
-                                {departmentRoles.map((role) => roleRow(role, parentForDepartment))}
-                              </ul>
-                            </>
-                          ) : null}
-                          {departmentPositions.length === 0 ? (
+        options.departments.length > 0 &&
+        totalRoles > 0 &&
+        (!searching || filtered.length > 0) && (
+          <>
+            <div className="structure-groups">
+              {options.departments
+                .filter((department) => {
+                  if (!searching) return true;
+                  return filtered.some((role) => role.departmentId === department.id);
+                })
+                .map((department) => {
+                  const departmentRoles = filtered.filter(
+                    (role) => role.departmentId === department.id,
+                  );
+                  const departmentOpen = searching || expandedDepartments[department.id];
+
+                  return (
+                    <section key={department.id} className="structure-accordion">
+                      <button
+                        type="button"
+                        className="structure-accordion-head"
+                        onClick={() =>
+                          setExpandedDepartments((current) => ({
+                            ...current,
+                            [department.id]: !departmentOpen,
+                          }))
+                        }
+                        aria-expanded={departmentOpen}
+                        aria-label={`${departmentOpen ? "Collapse" : "Expand"} ${department.name}`}
+                      >
+                        <strong>
+                          {department.name}
+                          <span className="job-role-dept-count">
+                            {departmentRoles.length === 0
+                              ? "No titles"
+                              : `${departmentRoles.length} job title${departmentRoles.length === 1 ? "" : "s"}`}
+                          </span>
+                        </strong>
+                        <ChevronDown
+                          size={16}
+                          aria-hidden
+                          style={{
+                            transform: departmentOpen ? "rotate(180deg)" : undefined,
+                            transition: "transform 0.15s ease",
+                          }}
+                        />
+                      </button>
+                      {departmentOpen && (
+                        <div className="structure-accordion-body">
+                          {departmentRoles.length === 0 ? (
                             <div className="empty-state">
-                              <p>No job positions configured for this department.</p>
-                              {canManage ? (
-                                <Button variant="ghost" onClick={onConfigurePositions}>
-                                  Configure job positions
+                              <p>No job titles in this department.</p>
+                              {canManage && (
+                                <Button variant="ghost" onClick={() => openCreate(department.id)}>
+                                  Add title to {department.name}
                                 </Button>
-                              ) : null}
+                              )}
                             </div>
                           ) : (
-                            departmentPositions
-                              .filter((position) => {
-                                if (!searching) {
-                                  return true;
-                                }
-                                return filtered.some((role) => role.jobPositionId === position.id);
-                              })
-                              .map((position) => {
-                                const positionOpen = searching || expandedPositions[position.id];
-                                const positionRoles = filtered.filter(
-                                  (role) => role.jobPositionId === position.id,
-                                );
-                                const parent: Parent = { department, position };
-                                return (
-                                  <section key={position.id} className="struct-accordion">
-                                    <button
-                                      type="button"
-                                      className="struct-accordion-head"
-                                      onClick={() =>
-                                        setExpandedPositions((current) => ({
-                                          ...current,
-                                          [position.id]: !positionOpen,
-                                        }))
-                                      }
-                                      aria-expanded={positionOpen}
-                                    >
-                                      <strong>
-                                        {position.name} ({positionRoles.length})
-                                      </strong>
-                                      <span>{positionOpen ? "Hide" : "Show"}</span>
-                                    </button>
-                                    {positionOpen ? (
-                                      <div className="struct-accordion-body">
-                                        {positionRoles.length === 0 ? (
-                                          <p className="hint">
-                                            No job roles for this position yet.
-                                          </p>
-                                        ) : (
-                                          <ul className="struct-child-list">
-                                            {positionRoles.map((role) => roleRow(role, parent))}
-                                          </ul>
-                                        )}
-                                        {canManage ? (
-                                          <Button
-                                            variant="ghost"
-                                            onClick={() => openCreate(parent)}
-                                          >
-                                            Create job role
-                                          </Button>
-                                        ) : null}
-                                      </div>
-                                    ) : null}
-                                  </section>
-                                );
-                              })
+                            <ul className="structure-child-list">{departmentRoles.map(roleRow)}</ul>
                           )}
-                        </>
-                      ) : (
-                        <>
-                          {departmentRoles.length === 0 ? (
-                            <p className="hint">No job roles in this department yet.</p>
-                          ) : (
-                            <ul className="struct-child-list">
-                              {departmentRoles.map((role) => roleRow(role, parentForDepartment))}
-                            </ul>
-                          )}
-                          {canManage ? (
-                            <Button variant="ghost" onClick={() => openCreate(parentForDepartment)}>
-                              Add job role to {department.name}
-                            </Button>
-                          ) : null}
-                        </>
+                        </div>
                       )}
-                    </div>
-                  ) : null}
-                </section>
-              );
-            })}
-        </div>
-      ) : null}
+                    </section>
+                  );
+                })}
+            </div>
+            <p className="structure-meta">
+              Total: {filtered.length} job title{filtered.length === 1 ? "" : "s"}
+              {searching ? " matching search" : ""}
+            </p>
+          </>
+        )}
 
-      {orphanRoles.length ? (
-        <section className="struct-accordion">
-          <div className="struct-accordion-head">
-            <strong>Unassigned job roles</strong>
-          </div>
-          <div className="struct-accordion-body">
-            <ul className="struct-child-list">
-              {orphanRoles.map((role) =>
-                roleRow(role, { department: { id: "", name: "Unassigned" } }),
-              )}
-            </ul>
-          </div>
-        </section>
-      ) : null}
-
-      {modal ? (
-        <div className="guide-overlay" role="presentation" onClick={closeModal}>
-          <div
+      {modal && (
+        <div className="guide-overlay" role="presentation">
+          <form
             className="guide-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="role-modal-title"
-            onClick={(event) => event.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void onSave();
+            }}
           >
             <div className="guide-modal-head">
-              <h2 id="role-modal-title">
-                {modal.mode === "edit" ? "Edit job role" : "Create job role"}
-              </h2>
-              <button type="button" className="text-btn" onClick={closeModal}>
-                Close
+              <h2>{modal.mode === "create" ? "Add Job Title" : "Edit Job Title"}</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={closeModal}
+                disabled={saving}
+              >
+                <X size={16} />
               </button>
             </div>
-            <form
-              className="department-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void onSave();
-              }}
-            >
-              {modal.mode === "create" && !modal.parent ? (
-                <>
-                  <label>
-                    <FieldLabel required>Department</FieldLabel>
-                    <Select
-                      value={createDepartmentId}
-                      onChange={(next) => {
-                        setCreateDepartmentId(next);
-                        setCreatePositionId("");
-                      }}
-                      required
-                      placeholder="Select department"
-                      options={[
-                        { value: "", label: "Select department" },
-                        ...(options?.departments || []).map((department) => ({
-                          value: department.id,
-                          label: department.name,
-                        })),
-                      ]}
-                    />
-                    {fields.departmentId ? (
-                      <span className="field-error">{fields.departmentId}</span>
-                    ) : null}
-                  </label>
-                  {usesPositions ? (
-                    <label>
-                      <FieldLabel required>Job position</FieldLabel>
-                      <Select
-                        value={createPositionId}
-                        onChange={setCreatePositionId}
-                        required
-                        placeholder="Select job position"
-                        options={[
-                          { value: "", label: "Select job position" },
-                          ...(options?.positions || [])
-                            .filter((row) => row.departmentId === createDepartmentId)
-                            .map((position) => ({
-                              value: position.id,
-                              label: position.name,
-                            })),
-                        ]}
-                      />
-                      {fields.jobPositionId ? (
-                        <span className="field-error">{fields.jobPositionId}</span>
-                      ) : null}
-                    </label>
-                  ) : null}
-                </>
-              ) : (
-                <p className="hint">
-                  Department · {modal.parent?.department.name}
-                  {modal.parent?.position ? ` · ${modal.parent.position.name}` : ""}
-                </p>
+            <fieldset className="grid-stack is-borderless" disabled={saving}>
+              {modal.mode === "create" && (
+                <label>
+                  <FieldLabel required>Department</FieldLabel>
+                  <Select
+                    value={modal.departmentId}
+                    onChange={(next) => setModal({ ...modal, departmentId: next })}
+                    options={[
+                      { value: "", label: "Select department" },
+                      ...(options?.departments || []).map((d) => ({
+                        value: d.id,
+                        label: d.name,
+                      })),
+                    ]}
+                    required
+                  />
+                  {fields.departmentId && (
+                    <span className="field-error">{fields.departmentId}</span>
+                  )}
+                </label>
               )}
               <label>
-                Job title
+                <FieldLabel required>Job title name</FieldLabel>
                 <input
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="e.g. Software Engineer"
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Software Engineer or Marketing Lead"
                   required
-                  aria-invalid={Boolean(fields.name)}
                 />
-                {fields.name ? <span className="field-error">{fields.name}</span> : null}
+                {fields.name && <span className="field-error">{fields.name}</span>}
               </label>
-              <div className="hero-actions">
-                <Button variant="ghost" type="button" onClick={closeModal} disabled={saving}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Save"}
-                </Button>
-              </div>
-            </form>
+            </fieldset>
+            <div className="form-save-actions">
+              <Button type="button" variant="ghost" disabled={saving} onClick={closeModal}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : modal.mode === "create" ? "Create job title" : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {removing && (
+        <div className="guide-overlay" role="presentation">
+          <div className="guide-modal" role="dialog" aria-modal="true">
+            <div className="guide-modal-head">
+              <h2>Delete Job Title</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => !removeBusy && setRemoving(null)}
+                disabled={removeBusy}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p>Are you sure you want to delete job title &ldquo;{removing.name}&rdquo;?</p>
+            <div className="form-save-actions">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={removeBusy}
+                onClick={() => setRemoving(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="button" variant="primary" disabled={removeBusy} onClick={onRemove}>
+                {removeBusy ? "Deleting…" : "Delete job title"}
+              </Button>
+            </div>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {confirmClose ? (
+      {confirmClose && (
         <div className="guide-overlay" role="presentation">
-          <div
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="discard-role"
-          >
-            <h2 id="discard-role">
-              You have unsaved changes. Are you sure you want to discard them?
-            </h2>
-            <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setConfirmClose(false)}>
+          <div className="guide-modal" role="dialog" aria-modal="true">
+            <div className="guide-modal-head">
+              <h2>Discard unsaved changes?</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setConfirmClose(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p>You have unsaved edits. Are you sure you want to discard them?</p>
+            <div className="form-save-actions">
+              <Button type="button" onClick={() => setConfirmClose(false)}>
                 Continue editing
               </Button>
               <Button
+                type="button"
+                variant="ghost"
                 onClick={() => {
                   setConfirmClose(false);
                   setModal(null);
                   setEditing(null);
                 }}
               >
-                Discard changes
+                Discard
               </Button>
             </div>
           </div>
         </div>
-      ) : null}
-
-      {removing ? (
-        <div className="guide-overlay" role="presentation">
-          <div
-            className="guide-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="remove-role"
-          >
-            <h2 id="remove-role">Are you sure you want to remove this job role?</h2>
-            <p className="hint">{removing.name}</p>
-            <div className="hero-actions">
-              <Button variant="ghost" onClick={() => setRemoving(null)} disabled={removeBusy}>
-                Cancel
-              </Button>
-              <Button onClick={() => void onRemove()} disabled={removeBusy}>
-                {removeBusy ? "Removing…" : "Remove"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </>
+      )}
+    </div>
   );
 }

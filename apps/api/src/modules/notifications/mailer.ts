@@ -17,6 +17,14 @@ const fromEnv = () =>
     fromName: env.smtp.fromName,
   });
 
+export const SMTP_REQUIRED_MESSAGE =
+  "Save SMTP on the Email panel before inviting entity users. Invites and one-time codes need mail.";
+
+export const missingSmtpMessage = async () => {
+  const smtp = await getSmtpConfig();
+  return smtp ? null : SMTP_REQUIRED_MESSAGE;
+};
+
 export const getSmtpConfig = async () => {
   const fromFile = fromEnv();
   if (fromFile) {

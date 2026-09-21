@@ -29,7 +29,7 @@ export default function OrgShell({ orgName, logoUrl, userName, nav = [], childre
               variant="ghost"
               onClick={() => {
                 logout();
-                navigate("/login");
+                navigate("/login", { replace: true });
               }}
             >
               Sign out

@@ -41,15 +41,7 @@ export default function FormModal({
   }
 
   return (
-    <div
-      className="guide-overlay"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) {
-          onClose();
-        }
-      }}
-    >
+    <div className="guide-overlay" role="presentation">
       <form
         className={`guide-modal policy-form-modal${busy ? " is-busy" : ""}`}
         role="dialog"
@@ -59,7 +51,6 @@ export default function FormModal({
           event.preventDefault();
           void onSubmit();
         }}
-        onClick={(event) => event.stopPropagation()}
       >
         <div className="guide-modal-head">
           <div>
@@ -68,7 +59,7 @@ export default function FormModal({
           </div>
           <button
             type="button"
-            className="workspace-icon-btn"
+            className="guide-modal-close"
             aria-label="Close"
             disabled={busy}
             onClick={onClose}
@@ -79,7 +70,7 @@ export default function FormModal({
         <fieldset className="policy-form-fields" disabled={busy}>
           {children}
         </fieldset>
-        <div className="row-actions">
+        <div className="form-save-actions">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

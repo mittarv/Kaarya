@@ -1,8 +1,8 @@
-import { Link } from "react-router-dom";
+import { platformSettingsUrl } from "../lib/paths";
+import { IconInfo } from "../modules/admin/icons";
 import Button from "./Button";
 
 export type AuthMethodValue = {
-  passwordLoginEnabled: boolean;
   googleLoginEnabled: boolean;
   googleClientId: string;
   googleClientSecret: string;
@@ -16,6 +16,7 @@ type Props = {
   redirectUri: string;
   onOpenGoogleGuide: () => void;
   secretHint?: string;
+  layout?: "default" | "stacked";
 };
 
 export default function AuthMethodFields({
@@ -26,59 +27,80 @@ export default function AuthMethodFields({
   redirectUri,
   onOpenGoogleGuide,
   secretHint = "Required if Google is on",
+  layout = "default",
 }: Props) {
   const set = (patch: Partial<AuthMethodValue>) => onChange({ ...value, ...patch });
   const useInstanceGoogle = Boolean(instanceGoogleConfigured);
+  const googleDisabled = !useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured;
+  const authSettingsHref = platformSettingsUrl("authentication");
 
   return (
-    <fieldset className="mod-fieldset auth-method-fieldset">
-      <legend>How this org signs in</legend>
-      <p className="hint">
-        Instance admin always uses email and password. Org admins and employees follow this setting.
-        You can change it later.
+    <fieldset
+      className={`mod-fieldset auth-method-fieldset${layout === "stacked" ? " is-stacked" : ""}`}
+    >
+      <legend>Authentication</legend>
+      <p className="org-edit-section-hint">
+        People sign in with a one-time code sent to their work email. Google is optional when it is
+        configured for this organization.
       </p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.passwordLoginEnabled}
-          onChange={(event) => set({ passwordLoginEnabled: event.target.checked })}
-        />
-        <span>
-          <strong>Email and password</strong>
-          <small>People set a password from their invite.</small>
-        </span>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.googleLoginEnabled}
-          disabled={!useInstanceGoogle && !value.googleLoginEnabled && !googleConfigured}
-          onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
-        />
-        <span>
-          <strong>Google sign-in</strong>
-          <small>
-            {useInstanceGoogle
-              ? "Uses the instance Google OAuth client configured in Authentication."
-              : "Requires instance Google OAuth in Authentication settings first."}
-          </small>
-        </span>
-      </label>
-      {!useInstanceGoogle && !googleConfigured ? (
-        <p className="hint auth-instance-hint">
-          <Link to="../authentication" className="admin-text-link">
-            Set up Google OAuth
-          </Link>{" "}
-          on this instance before enabling Google for organizations.
+      <div className="auth-method-options">
+        <label className="check is-locked">
+          <input type="checkbox" checked disabled readOnly />
+          <span>
+            <strong>Email one-time code</strong>
+            <small>Required. Delivered using organization SMTP.</small>
+          </span>
+        </label>
+        <div className={`auth-google-option${googleDisabled ? " is-disabled" : ""}`}>
+          <label className={`check${googleDisabled ? " is-disabled" : ""}`}>
+            <input
+              type="checkbox"
+              checked={value.googleLoginEnabled}
+              disabled={googleDisabled}
+              onChange={(event) => set({ googleLoginEnabled: event.target.checked })}
+            />
+            <span>
+              <strong>Google</strong>
+              <small>
+                {useInstanceGoogle
+                  ? "Optional. Uses organization-level Google credentials."
+                  : googleDisabled
+                    ? "Configure Google OAuth before enabling this for entities."
+                    : "Optional for this entity."}
+              </small>
+            </span>
+          </label>
+          {googleDisabled ? (
+            <span className="auth-info-tip">
+              <button
+                type="button"
+                className="auth-info-btn"
+                aria-label="Why is Google sign-in unavailable?"
+              >
+                <IconInfo width={16} height={16} />
+              </button>
+              <span className="auth-info-popover" role="tooltip">
+                Set up Google OAuth in Authentication settings, then return here to enable Google
+                for this entity.
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {googleDisabled ? (
+        <p className="auth-settings-link">
+          <a className="admin-text-link" href={authSettingsHref} target="_blank" rel="noreferrer">
+            Open Authentication settings
+          </a>
         </p>
       ) : null}
       {value.googleLoginEnabled && !useInstanceGoogle ? (
         <div className="auth-google-fields">
-          <p className="hint">
-            Redirect URI to add in Google Cloud: <code>{redirectUri}</code>
+          <p className="org-edit-section-hint">
+            Add this redirect URI in Google Cloud: <code>{redirectUri}</code>
           </p>
           <button type="button" className="text-btn" onClick={onOpenGoogleGuide}>
-            How to create Google OAuth credentials
+            How to create Google credentials
           </button>
           <label>
             Google Client ID
@@ -103,9 +125,8 @@ export default function AuthMethodFields({
         </div>
       ) : null}
       {value.googleLoginEnabled && useInstanceGoogle ? (
-        <p className="hint auth-instance-ready">
-          Google credentials are managed at the instance level. This organization only needs the
-          toggle above.
+        <p className="org-edit-section-hint auth-instance-ready">
+          Google is managed at the organization level. This entity only needs the toggle above.
         </p>
       ) : null}
     </fieldset>

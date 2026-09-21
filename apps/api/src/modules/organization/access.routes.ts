@@ -4,6 +4,7 @@ import {
   serializeAccessCatalog,
   trimAccessConfigToCatalog,
 } from "../../lib/access-catalog.js";
+import { filterEmployeeFacingNavigation } from "../../lib/membership-employment.js";
 import { loadAccessStructureContext } from "../../lib/access-structure-context.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -73,12 +74,7 @@ accessRouter.get("/catalog", ...accessAdmin, async (req: AuthedRequest, res) => 
   });
   if (!org?.setupAccessReviewedAt) {
     const signals = await loadOrgSetupSignals(organizationId);
-    if (
-      signals.entityComplete &&
-      signals.departmentCount > 0 &&
-      signals.jobPositionCount > 0 &&
-      signals.jobRoleCount > 0
-    ) {
+    if (signals.entityComplete && signals.departmentCount > 0 && signals.jobRoleCount > 0) {
       await prisma.organization.update({
         where: { id: organizationId },
         data: { setupAccessReviewedAt: new Date() },
@@ -206,7 +202,7 @@ export const currentAccess = async (req: AuthedRequest) => {
     },
     include: {
       designation: {
-        select: { id: true, name: true, jobPosition: { select: { id: true, name: true } } },
+        select: { id: true, name: true },
       },
     },
   });
@@ -247,6 +243,7 @@ export const currentAccess = async (req: AuthedRequest) => {
         })
       : null;
   const permissions = [...new Set(["space.view", ...permissionIds])];
+  const isEmployed = membership ? membership.isEmployed !== false : true;
   return serializeMeAccess({
     role: {
       id: role?.id || membership?.designation?.id || membership?.roleSlug || "member",
@@ -260,7 +257,7 @@ export const currentAccess = async (req: AuthedRequest) => {
       ? grants
       : permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
     enabledProductModuleIds: enabled,
-    navigation: buildNavigation(permissions, enabled),
+    navigation: filterEmployeeFacingNavigation(buildNavigation(permissions, enabled), isEmployed),
   });
 };
 

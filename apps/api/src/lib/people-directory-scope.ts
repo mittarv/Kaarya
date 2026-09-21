@@ -4,6 +4,7 @@ import {
   isAccessScope,
   type AccessScope,
 } from "./access-catalog.js";
+import type { Permission } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
@@ -25,7 +26,7 @@ export type DirectoryMember = {
 export const resolvePermissionScope = async (
   organizationId: string,
   viewer: Pick<DirectoryViewer, "roleSlug" | "designationId">,
-  permission: string,
+  permission: Permission,
 ): Promise<AccessScope> => {
   if (viewer.roleSlug === "org_admin") {
     return "ORGANIZATION";
@@ -58,10 +59,18 @@ export const resolvePermissionScope = async (
   return defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
 };
 
-export const directoryScopeFilter = (
+/**
+ * Tenant-scoped membership filter for directory / people access.
+ *
+ * After HRMS-59, departments are org-wide (no Department.companyId), so ENTITY
+ * cannot be company-scoped and is treated like ORGANIZATION until entity
+ * membership is modeled separately.
+ */
+export const directoryScopeFilter = async (
+  _organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
-): Prisma.MembershipWhereInput | null => {
+): Promise<Prisma.MembershipWhereInput | null> => {
   if (scope === "ORGANIZATION" || scope === "ENTITY") {
     return null;
   }
@@ -82,7 +91,8 @@ export const directoryScopeFilter = (
   return null;
 };
 
-export const memberInDirectoryScope = (
+export const memberInDirectoryScope = async (
+  _organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
   target: DirectoryMember,

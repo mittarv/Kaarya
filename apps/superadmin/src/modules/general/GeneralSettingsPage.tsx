@@ -9,17 +9,18 @@ export default function GeneralSettingsPage() {
   return (
     <>
       <AdminPageHeader
-        title="General settings"
-        description="Overview of this HRMS instance. Instance administrators always sign in with email and password."
+        title="Overview"
+        description="Overview of this Karya organization. Organization administrators sign in with Google."
         showStats
       />
 
       <div className="admin-page-body">
-        {loading ? <p className="admin-loading">Loading instance details…</p> : null}
+        {loading ? <p className="admin-loading">Loading organization details…</p> : null}
 
         <div className="admin-card admin-form-card">
           <div className="admin-form-section">
-            <h2>Instance details</h2>
+            {/* <h2>Instance details</h2> */}
+            <h2>Organization details</h2>
             <div className="admin-field-grid">
               <label className="admin-field">
                 <span>Signed in as</span>
@@ -37,12 +38,16 @@ export default function GeneralSettingsPage() {
           </div>
 
           <div className="admin-form-section">
-            <h2>How this instance is organized</h2>
+            {/* <h2>How this instance is organized</h2> */}
+            <h2>How this organization is structured</h2>
             <p className="admin-help">
-              An <strong>instance</strong> is the server you are on now. Each{" "}
+              {/* An <strong>instance</strong> is the server you are on now. Each{" "}
               <strong>organization</strong> is a tenant with its own admins, employees, and
               settings. Organizations can have multiple <strong>entities</strong> (legal companies)
-              under one account.
+              under one account. */}
+              An <strong>organization</strong> is this Karya workspace. Each <strong>entity</strong>{" "}
+              is a separate tenant with its own people, settings, and administrator. One
+              administrator can manage every entity, or each entity can have its own administrator.
             </p>
           </div>
         </div>

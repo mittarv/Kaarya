@@ -1,26 +1,29 @@
 import { usePlatform } from "../admin/PlatformContext";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import { IconArrowUpRight, IconPencil, IconTrash } from "../admin/icons";
 import Button from "../../ui/Button";
 import {
-  authLabelForOrg,
+  adminLine,
   initials,
   orgStatusLabel,
-  schemeColor,
+  uniqueEntityAdmins,
   type OrgRow,
 } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
-import { brandAsset } from "../../lib/brand";
-import { useState } from "react";
+import { orgPath } from "../../lib/paths";
+import { useEffect, useState } from "react";
 
 export default function OrganizationsPage() {
   const {
     orgs,
     modules,
     redirectUri,
+    instanceRedirectUri,
     instanceGoogleConfigured,
+    smtp,
     loading,
     reloadOrgs,
     setNotice,
@@ -31,6 +34,16 @@ export default function OrganizationsPage() {
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const smtpReady = Boolean(smtp.passwordSet);
+  const smtpBlock =
+    "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+
+  useEffect(() => {
+    setEditing((current) => {
+      if (!current) return current;
+      return orgs.find((row) => row.id === current.id) ?? current;
+    });
+  }, [orgs]);
 
   const onStopOrg = async () => {
     if (!confirmStop) return;
@@ -45,7 +58,8 @@ export default function OrganizationsPage() {
       setConfirmStop(null);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not stop organization.");
+      // setError(err instanceof Error ? err.message : "Could not stop organization.");
+      setError(err instanceof Error ? err.message : "Could not pause the access.");
     } finally {
       setActionBusy(false);
     }
@@ -62,7 +76,8 @@ export default function OrganizationsPage() {
       setNotice(body.message);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+      // setError(err instanceof Error ? err.message : "Could not re-enable organization.");
+      setError(err instanceof Error ? err.message : "Could not restore entity access.");
     } finally {
       setActionBusy(false);
     }
@@ -81,7 +96,8 @@ export default function OrganizationsPage() {
       setConfirmDelete(null);
       await reloadOrgs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete organization.");
+      // setError(err instanceof Error ? err.message : "Could not delete organization.");
+      setError(err instanceof Error ? err.message : "Could not delete entity.");
     } finally {
       setActionBusy(false);
     }
@@ -90,38 +106,45 @@ export default function OrganizationsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Organizations on this instance"
-        description="See all tenants and control how each one signs in. Each organization is a separate workspace with its own admins and employees."
+        title="Entities"
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={() => setOnboardOpen(true)}>
-            Onboard organization
+          <Button
+            type="button"
+            className="admin-btn-primary"
+            disabled={!smtpReady}
+            title={!smtpReady ? smtpBlock : undefined}
+            onClick={() => setOnboardOpen(true)}
+          >
+            {/* Onboard organization */}
+            Onboard entity
           </Button>
         }
         showStats
       />
 
       <div className="admin-page-body">
-        <div className="admin-section-intro">
-          <h2>All organizations · {orgs.length}</h2>
-          <p>
-            Open an organization to review details and sign-in settings, stop access, or delete when
-            needed.
+        {!smtpReady ? (
+          <p className="admin-inline-note">
+            Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes
+            need mail.
           </p>
-        </div>
-
-        {loading ? <p className="admin-loading">Loading organizations…</p> : null}
+        ) : null}
+        {loading ? <p className="admin-loading">Loading entities…</p> : null}
 
         {!loading && orgs.length === 0 ? (
           <div className="admin-card admin-empty">
-            <img src={brandAsset("hero-illustration.svg")} alt="" />
-            <h3>No organizations yet</h3>
-            <p>Onboard the first company to send an admin invite and start tenant setup.</p>
+            {/* <h3>No organizations yet</h3> */}
+            <h3>No entities yet</h3>
+            <p>Onboard the first entity to assign an administrator and start setup.</p>
             <Button
               type="button"
               className="admin-btn-primary"
+              disabled={!smtpReady}
+              title={!smtpReady ? smtpBlock : undefined}
               onClick={() => setOnboardOpen(true)}
             >
-              Onboard organization
+              {/* Onboard organization */}
+              Onboard entity
             </Button>
           </div>
         ) : null}
@@ -130,82 +153,96 @@ export default function OrganizationsPage() {
           <div className="admin-card">
             <ul className="org-table">
               {orgs.map((org) => {
-                const admin = org.memberships?.[0]?.user;
-                const pending = org.invites?.[0]?.email;
+                const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
+                const pendingInvites = org.invites ?? [];
+                const canOpenEntity = admins.length > 0;
                 const enabled = new Set(
                   org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
                 );
                 const moduleNames = modules
                   .filter((module) => enabled.has(module.id))
                   .map((module) => module.name);
+                void moduleNames;
 
                 return (
                   <li key={org.id} className="org-table-row">
                     <div className="org-table-main">
-                      <div
-                        className="org-table-mark"
-                        style={{ background: schemeColor(org, "primary", "#033348") }}
-                      >
+                      <div className="org-table-mark" style={{ background: "var(--primary)" }}>
                         {initials(org.name)}
                       </div>
                       <div className="org-table-copy">
                         <div className="org-table-title">
                           <strong>{org.name}</strong>
+                          <span
+                            className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}
+                          >
+                            {orgStatusLabel(org.status)}
+                          </span>
+                          {canOpenEntity ? (
+                            <a
+                              className="org-table-open"
+                              href={`${orgPath(org.slug || org.subdomain)}?signin=1`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`Open ${org.name} entity sign-in`}
+                              aria-label={`Open ${org.name} entity sign-in`}
+                            >
+                              <IconArrowUpRight width={14} height={14} />
+                            </a>
+                          ) : (
+                            <span
+                              className="org-table-open is-disabled"
+                              title={
+                                pendingInvites.length
+                                  ? "Entity sign-in unlocks after the administrator accepts their invitation"
+                                  : "Assign an administrator before opening this entity"
+                              }
+                              aria-disabled="true"
+                            >
+                              <IconArrowUpRight width={14} height={14} />
+                            </span>
+                          )}
+                          {/* Duplicate name/slug — keep slug commented
                           <span className="org-table-slug">{org.subdomain}</span>
+                          */}
                         </div>
-                        <p className="org-table-meta">
-                          {admin
-                            ? `${admin.firstName} ${admin.lastName} · ${admin.email}`
-                            : pending
-                              ? `Invite sent to ${pending}`
-                              : "No admin yet"}
-                        </p>
+                        {admins.length ? (
+                          admins.map((item) => (
+                            <p key={item.id || item.email} className="org-table-meta">
+                              {adminLine(item)}
+                            </p>
+                          ))
+                        ) : pendingInvites.length ? null : (
+                          <p className="org-table-meta">No administrator assigned</p>
+                        )}
+                        {pendingInvites.map((invite) => (
+                          <p key={invite.email} className="org-table-meta">
+                            Admin invitation pending · {invite.email}
+                          </p>
+                        ))}
+                        {/* Modules in catalog — commented, do not delete
                         {moduleNames.length ? (
                           <p className="org-table-modules">{moduleNames.join(" · ")}</p>
                         ) : null}
+                        */}
                       </div>
                     </div>
-                    <div className="org-table-badges">
-                      <span
-                        className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}
-                      >
-                        {orgStatusLabel(org.status)}
-                      </span>
-                      <span className="admin-badge is-neutral">{authLabelForOrg(org)}</span>
-                    </div>
-                    <div className="org-table-actions">
-                      <button
-                        type="button"
-                        className="admin-link-btn"
-                        onClick={() => setEditing(org)}
-                      >
+                    <div
+                      className="org-action-group"
+                      role="group"
+                      aria-label={`${org.name} actions`}
+                    >
+                      <button type="button" onClick={() => setEditing(org)}>
+                        <IconPencil width={15} height={15} />
                         Manage
                       </button>
-                      {org.status === "ACTIVE" ? (
-                        <button
-                          type="button"
-                          className="admin-link-btn"
-                          disabled={actionBusy}
-                          onClick={() => setConfirmStop(org)}
-                        >
-                          Stop
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="admin-link-btn"
-                          disabled={actionBusy}
-                          onClick={() => void onEnableOrg(org)}
-                        >
-                          Re-enable
-                        </button>
-                      )}
                       <button
                         type="button"
-                        className="admin-link-btn is-danger"
+                        className="is-danger"
                         disabled={actionBusy}
                         onClick={() => setConfirmDelete(org)}
                       >
+                        <IconTrash width={15} height={15} />
                         Delete
                       </button>
                     </div>
@@ -221,7 +258,9 @@ export default function OrganizationsPage() {
         <OnboardOrgModal
           modules={modules}
           redirectUri={redirectUri}
+          instanceRedirectUri={instanceRedirectUri}
           instanceGoogleConfigured={instanceGoogleConfigured}
+          existingAdmins={uniqueEntityAdmins(orgs)}
           onClose={() => setOnboardOpen(false)}
           onCreated={async (message) => {
             setNotice(message);
@@ -234,9 +273,22 @@ export default function OrganizationsPage() {
       {editing ? (
         <EditOrganizationModal
           org={editing}
+          orgs={orgs}
           modules={modules}
+          actionBusy={actionBusy}
           instanceGoogleConfigured={instanceGoogleConfigured}
+          redirectUri={redirectUri}
+          instanceRedirectUri={instanceRedirectUri}
           onClose={() => setEditing(null)}
+          onPauseAccess={() => {
+            setConfirmStop(editing);
+            setEditing(null);
+          }}
+          onRestoreAccess={() => {
+            const current = editing;
+            setEditing(null);
+            void onEnableOrg(current);
+          }}
           onSaved={async (message) => {
             setNotice(message);
             await reloadOrgs();
@@ -247,13 +299,17 @@ export default function OrganizationsPage() {
 
       {confirmStop ? (
         <GuideModal
-          title={`Stop ${confirmStop.name}?`}
+          // title={`Stop ${confirmStop.name}?`}
+          // title={`Pause Entity`}
+          title="Pause access"
           onClose={() => setConfirmStop(null)}
           confirmLabel={null}
         >
           <p>
-            Members will not be able to sign in or use this organization until you re-enable it.
-            Data is kept on the instance.
+            {/* Members will not be able to sign in or use this organization until you re-enable it.
+            Data is kept on the instance. */}
+            Members of {confirmStop.name} will not be able to sign in until you restore access.
+            Their records stay in this entity.
           </p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmStop(null)}>
@@ -261,11 +317,12 @@ export default function OrganizationsPage() {
             </Button>
             <Button
               type="button"
-              className="admin-btn-primary"
+              className="admin-btn-danger"
               disabled={actionBusy}
               onClick={() => void onStopOrg()}
             >
-              {actionBusy ? "Stopping…" : "Stop organization"}
+              {/* {actionBusy ? "Stopping…" : "Stop organization"} */}
+              {actionBusy ? "Pausing…" : "Pause access"}
             </Button>
           </div>
         </GuideModal>
@@ -278,8 +335,10 @@ export default function OrganizationsPage() {
           confirmLabel={null}
         >
           <p>
-            This permanently removes the organization, all members, departments, and records. This
-            cannot be undone.
+            {/* This permanently removes the organization, all members, departments, and records. This
+            cannot be undone. */}
+            This permanently removes the entity, all members, departments, and records. This cannot
+            be undone.
           </p>
           <div className="admin-form-actions">
             <Button type="button" variant="ghost" onClick={() => setConfirmDelete(null)}>

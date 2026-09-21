@@ -1,5 +1,14 @@
 import type { Organization, User } from "./types";
-import { api, clearToken, getToken, setToken } from "./api";
+import {
+  api,
+  clearStoredUser,
+  clearToken,
+  getStoredUserRaw,
+  getToken,
+  setStoredUserRaw,
+  setToken,
+} from "./api";
+import { applyPublicBranding } from "./branding";
 import { applyColorScheme } from "./colors";
 import { orgPath } from "./paths";
 
@@ -19,18 +28,11 @@ type MeResponse = {
 
 export const saveSession = (token: string, user: User) => {
   setToken(token);
-  localStorage.setItem(
-    "hrms_user",
-    JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
-  );
-  const firstOrg = user.memberships?.[0]?.organization.id;
-  if (firstOrg) {
-    localStorage.setItem("hrms_org", firstOrg);
-  }
+  setStoredUserRaw(JSON.stringify({ ...user, memberships: user.memberships ?? [] }));
 };
 
 export const readUser = (): User | null => {
-  const raw = localStorage.getItem("hrms_user");
+  const raw = getStoredUserRaw();
   if (!raw) return null;
   try {
     return JSON.parse(raw) as User;
@@ -41,8 +43,7 @@ export const readUser = (): User | null => {
 
 export const logout = () => {
   clearToken();
-  localStorage.removeItem("hrms_user");
-  localStorage.removeItem("hrms_org");
+  clearStoredUser();
 };
 
 export const loginRequest = (email: string, password: string) =>
@@ -51,8 +52,21 @@ export const loginRequest = (email: string, password: string) =>
     body: JSON.stringify({ email, password }),
   });
 
+export const createSetupOwner = (input: {
+  email: string;
+  password: string;
+  organizationName: string;
+  firstName?: string;
+  lastName?: string;
+}) =>
+  api<AuthResponse>("/api/setup/owner", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
 export type AuthMethods = {
   role: "instance" | "member";
+  otp: boolean;
   password: boolean;
   google: boolean;
   organizationId?: string;
@@ -83,24 +97,34 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
+export const startInstanceGoogleLogin = async () => {
+  const body = await api<{ success: true; data: { url: string } }>(
+    "/api/auth/google/instance/start",
+  );
+  return body.data.url;
+};
+
+export const completeInstanceGoogleLogin = (code: string, state: string) =>
+  api<AuthResponse>("/api/auth/google/instance", {
+    method: "POST",
+    body: JSON.stringify({ code, state }),
+  });
+
 export const orgSlugFromUser = (user: User | null | undefined) =>
   user?.memberships?.[0]?.organization.slug ?? "";
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform/general";
+    const first = user.instancePanels?.[0] || "overview";
+    return first === "uam" ? "/platform/uam" : `/platform/${first}`;
   }
   const slug = orgSlugFromUser(user);
-  const membership = user.memberships?.[0];
-  if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return orgPath(slug, "onboard");
-  }
   return orgPath(slug);
 };
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme || user.memberships?.[0]?.organization.colorScheme);
+  void applyPublicBranding(user.colorScheme);
   return homePath(user);
 };
 
@@ -115,7 +139,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
         : membership,
     ),
   };
-  localStorage.setItem("hrms_user", JSON.stringify(next));
+  setStoredUserRaw(JSON.stringify(next));
 };
 
 export const refreshSession = async () => {
@@ -123,7 +147,7 @@ export const refreshSession = async () => {
   const me = await loadMe();
   if (token && me) {
     saveSession(token, me);
-    applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+    applyColorScheme(me.colorScheme);
   }
   return me;
 };

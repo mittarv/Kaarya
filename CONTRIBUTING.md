@@ -83,9 +83,18 @@ Where uniqueness genuinely depends on a condition — "one pending invitation pe
 email" — it is enforced inside a transaction, because MySQL has no partial
 indexes.
 
-**No soft deletes.** A nullable `deleted_at` hits exactly the problem above, and
-business codes should not be reusable anyway. Records are archived via a `status`
-enum, and codes are retired permanently.
+**Soft deletes for organizational records.** Anything other records reference —
+job titles today — is removed by stamping `is_active`, `deleted_at` and
+`deleted_by` rather than deleting the row, so historical employee records keep
+resolving. Reads filter on `deleted_at IS NULL`.
+
+This runs straight into the problem above: a unique index cannot be restricted
+to live rows, and putting `deleted_at` in the key would not help because MySQL
+treats NULLs as distinct and would then permit duplicate live names. So the
+uniqueness scope lives in its own column instead. `hrms_ce_designations.parentKey`
+holds `department:<id>` while a title is live and is rewritten to `deleted:<id>`
+on soft delete, which drops the row out of the live namespace and frees the name
+for reuse. Tables with no dependents still use plain deletes.
 
 **Primary keys are UUIDv7 in `CHAR(36)`,** except `audit_logs`, which uses
 `BIGINT AUTO_INCREMENT`. UUIDv7 is time-ordered, so InnoDB keeps appending to the

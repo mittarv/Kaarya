@@ -2,16 +2,19 @@ import { Router } from "express";
 import { getOrgSetupProgress, markOrgAccessReviewed } from "../../lib/org-setup-progress.js";
 import {
   requireAuth,
-  requireOrgMember,
+  requireAnyPermission,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
 
 const setupProgressRouter = Router();
-const member = [requireAuth, requireOrgMember] as const;
+const setupViewer = [
+  requireAuth,
+  requireAnyPermission("company.manage", "structure.manage", "roles.manage", "people.invite"),
+] as const;
 const accessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
 
-setupProgressRouter.get("/", ...member, async (req: AuthedRequest, res) => {
+setupProgressRouter.get("/", ...setupViewer, async (req: AuthedRequest, res) => {
   const progress = await getOrgSetupProgress(req.organizationId!);
   res.json({ success: true, data: progress });
 });

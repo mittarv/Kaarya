@@ -18,22 +18,17 @@ export const resolveOrgStructureIds = async (
   organizationId: string,
   ids: {
     departmentId?: string | null;
-    jobPositionId?: string | null;
     designationId?: string | null;
     salaryGradeId?: string | null;
   },
 ) => {
   const departmentId = normalizeOptionalId(ids.departmentId);
-  const jobPositionId = normalizeOptionalId(ids.jobPositionId);
   const designationId = normalizeOptionalId(ids.designationId);
   const salaryGradeId = normalizeOptionalId(ids.salaryGradeId);
-  const [department, jobPosition, designation, salaryGrade] = await Promise.all([
+  const [department, designation, salaryGrade] = await Promise.all([
     departmentId ? db.department.findFirst({ where: { id: departmentId, organizationId } }) : null,
-    jobPositionId
-      ? db.jobPosition.findFirst({ where: { id: jobPositionId, organizationId } })
-      : null,
     designationId
-      ? db.designation.findFirst({ where: { id: designationId, organizationId } })
+      ? db.designation.findFirst({ where: { id: designationId, organizationId, deletedAt: null } })
       : null,
     salaryGradeId
       ? db.salaryGrade.findFirst({ where: { id: salaryGradeId, organizationId } })
@@ -42,40 +37,33 @@ export const resolveOrgStructureIds = async (
   if (departmentId && !department) {
     return { ok: false as const, message: "That department is not in this organization." };
   }
-  if (jobPositionId && !jobPosition) {
-    return { ok: false as const, message: "That job position is not in this organization." };
+  if (designationId && !designation) {
+    return { ok: false as const, message: "That job title is not in this organization." };
   }
-  if (jobPosition?.departmentId && departmentId && jobPosition.departmentId !== departmentId) {
+  if (designation && !designation.isActive) {
     return {
       ok: false as const,
-      message: "That job position does not belong to the selected department.",
+      message: "That job title is inactive, so it cannot be assigned.",
     };
-  }
-  if (designationId && !designation) {
-    return { ok: false as const, message: "That job role is not in this organization." };
   }
   if (designation?.departmentId && departmentId && designation.departmentId !== departmentId) {
     return {
       ok: false as const,
-      message: "That job role does not belong to the selected department.",
-    };
-  }
-  if (designation?.jobPositionId && jobPositionId && designation.jobPositionId !== jobPositionId) {
-    return {
-      ok: false as const,
-      message: "That job role does not belong to the selected job position.",
+      message: "That job title does not belong to the selected department.",
     };
   }
   if (salaryGradeId && !salaryGrade) {
     return { ok: false as const, message: "That salary level is not in this organization." };
   }
-  const resolvedDepartmentId =
-    departmentId ?? jobPosition?.departmentId ?? designation?.departmentId ?? null;
-  const resolvedJobPositionId = jobPositionId ?? designation?.jobPositionId ?? null;
+  if (salaryGrade && "status" in salaryGrade && salaryGrade.status !== "active") {
+    return {
+      ok: false as const,
+      message: "That job level is inactive, so it cannot be assigned.",
+    };
+  }
   return {
     ok: true as const,
-    departmentId: resolvedDepartmentId,
-    jobPositionId: resolvedJobPositionId,
+    departmentId: departmentId ?? designation?.departmentId ?? null,
     designationId,
     salaryGradeId,
   };

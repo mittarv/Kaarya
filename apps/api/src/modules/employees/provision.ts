@@ -1,5 +1,6 @@
 import { badRequest } from "../../lib/errors.js";
 import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
+import { resolveIsEmployed } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import { ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
@@ -14,7 +15,6 @@ export type InviteDraft = {
   phone?: string | null;
   employeeNumber?: string | null;
   departmentId?: string | null;
-  jobPositionId?: string | null;
   designationId?: string | null;
   salaryGradeId?: string | null;
   employmentType?: string | null;
@@ -59,7 +59,6 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     phone: text(raw.phone),
     employeeNumber: text(raw.employeeNumber),
     departmentId: text(raw.departmentId),
-    jobPositionId: text(raw.jobPositionId),
     designationId: text(raw.designationId),
     salaryGradeId: text(raw.salaryGradeId),
     employmentType: text(raw.employmentType),
@@ -114,24 +113,8 @@ export const provisionMembership = async (
     },
   });
 
-  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
-  if (employeeNumber) {
-    const clash = await db.membership.findFirst({
-      where: {
-        organizationId: input.organizationId,
-        employeeNumber,
-        ...(existing ? { id: { not: existing.id } } : {}),
-      },
-    });
-    if (clash) employeeNumber = null;
-  }
-  if (!employeeNumber) {
-    employeeNumber = await nextEmployeeNumber(db, input.organizationId);
-  }
-
   const structure = await resolveOrgStructureIds(db, input.organizationId, {
     departmentId: draft.departmentId,
-    jobPositionId: draft.jobPositionId,
     designationId: draft.designationId,
     salaryGradeId: draft.salaryGradeId,
   });
@@ -139,7 +122,6 @@ export const provisionMembership = async (
     throw badRequest(structure.message);
   }
   const departmentId = structure.departmentId || existing?.departmentId || null;
-  const jobPositionId = structure.jobPositionId || existing?.jobPositionId || null;
   const designationId = structure.designationId || existing?.designationId || null;
   const salaryGradeId = structure.salaryGradeId || existing?.salaryGradeId || null;
 
@@ -147,19 +129,55 @@ export const provisionMembership = async (
     throw badRequest("Select a job role so access can be applied.");
   }
 
+  // Org admins operate the entity; they join the employee roster only when onboarded
+  // (or when promoting someone who was already employed).
+  const isEmployed = resolveIsEmployed({
+    roleSlug: input.roleSlug,
+    existingIsEmployed: existing?.isEmployed,
+    designationId,
+    employeeNumber: draft.employeeNumber ?? existing?.employeeNumber,
+    joinedOn: draft.joinedOn ?? existing?.joinedOn,
+    employmentType: draft.employmentType ?? existing?.employmentType,
+  });
+
+  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
+  if (isEmployed) {
+    if (employeeNumber) {
+      const clash = await db.membership.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          employeeNumber,
+          ...(existing ? { id: { not: existing.id } } : {}),
+        },
+      });
+      if (clash) employeeNumber = null;
+    }
+    if (!employeeNumber) {
+      employeeNumber = await nextEmployeeNumber(db, input.organizationId);
+    }
+  } else {
+    employeeNumber = null;
+  }
+
+  const joinedOn = isEmployed
+    ? draft.joinedOn
+      ? toDate(draft.joinedOn)
+      : existing?.joinedOn || new Date()
+    : null;
+
   const membership = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
+          isEmployed,
           employeeNumber,
           departmentId,
-          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
           employmentStatus: draft.employmentStatus || existing.employmentStatus || "active",
-          joinedOn: draft.joinedOn ? toDate(draft.joinedOn) : existing.joinedOn,
+          joinedOn,
           workLocation: draft.workLocation ?? existing.workLocation,
         },
       })
@@ -168,14 +186,14 @@ export const provisionMembership = async (
           userId: input.userId,
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
+          isEmployed,
           employeeNumber,
           departmentId,
-          jobPositionId,
           designationId,
           salaryGradeId,
           employmentType: draft.employmentType || null,
           employmentStatus: draft.employmentStatus || "active",
-          joinedOn: toDate(draft.joinedOn) || new Date(),
+          joinedOn,
           workLocation: draft.workLocation || null,
         },
       });
@@ -244,7 +262,7 @@ export const provisionMembership = async (
   });
   const userRow = await db.user.findUnique({ where: { id: input.userId } });
   const profileComplete =
-    input.roleSlug === "org_admin" ||
+    (input.roleSlug === "org_admin" && !isEmployed) ||
     isEmployeeProfileComplete({
       phone: userRow?.phone,
       dateOfBirth: profileRow?.dateOfBirth,
@@ -275,4 +293,4 @@ export const permissionsForRole = async (
 
 export const roleLabel = (slug: string) =>
   ROLE_TEMPLATES.find((role) => role.slug === slug)?.name ||
-  (slug === MEMBER_ROLE_SLUG ? "Team member" : slug);
+  (slug === MEMBER_ROLE_SLUG || slug === "user" ? "User" : slug);

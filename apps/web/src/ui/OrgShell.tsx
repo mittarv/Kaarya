@@ -58,20 +58,22 @@ type SidebarLink = {
 };
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access",
-  people_directory: "People",
-  org_structure: "Structure",
-  leave_management: "Leave",
+  access_permissions: "UAM",
+  people_directory: "Employee Management",
+  org_structure: "Entity structure",
+  leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
-  company_profile: "Company",
+  company_profile: "Entity",
   audit_trail: "Audit",
   org_settings: "Settings",
   admin_overview: "Overview",
   my_space: "My Space",
   my_space_home: "My Space",
-  my_profile: "Profile settings",
+  my_profile: "Profile",
+  voluntary_exit: "Exit & Resignation",
+  exit_management: "Exit and Resignation",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -89,9 +91,17 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   knowledge_base: BookOpen,
   team_attendance: Clock3,
   payroll_admin: Wallet,
+  voluntary_exit: LogOut,
+  exit_management: LogOut,
 };
 
-const ADMIN_IDS = new Set(["company_profile", "access_permissions", "audit_trail", "org_settings"]);
+const ADMIN_IDS = new Set([
+  "admin_overview",
+  "company_profile",
+  "access_permissions",
+  "audit_trail",
+  "org_settings",
+]);
 
 const iconFor = (id: string, to: string): LucideIcon => {
   if (ICON_BY_ID[id]) return ICON_BY_ID[id];
@@ -107,6 +117,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
+  if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
 };
 
@@ -114,6 +125,9 @@ const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
 
 const isSettingsLink = (item: SidebarLink) =>
   item.id === "org_settings" || /(^|\/)settings\/?$/.test(item.to);
+
+const isProfileLink = (item: SidebarLink) =>
+  item.id === "my_profile" || /(^|\/)profile\/?$/.test(item.to);
 
 const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
   const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
@@ -128,6 +142,7 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
   }
   if (
     ADMIN_IDS.has(id) ||
+    to.startsWith(`${orgBase}/overview`) ||
     to.startsWith(`${orgBase}/settings`) ||
     to.startsWith(`${orgBase}/access`)
   ) {
@@ -144,7 +159,7 @@ export default function OrgShell({
   nav = [],
   mySpace,
   orgBase = "",
-  profilePath = "/profile",
+  profilePath,
   onNavigate,
   children,
 }: Props) {
@@ -156,7 +171,12 @@ export default function OrgShell({
   );
   const [sessionUser, setSessionUser] = useState(readUser);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
+  const [logoFailed, setLogoFailed] = useState(false);
   const themeResolved = resolvedTheme(themePref);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
 
   const links = useMemo<SidebarLink[]>(() => {
     const fromMySpace: SidebarLink[] = mySpace
@@ -168,14 +188,12 @@ export default function OrgShell({
             end: true,
             group: "space",
           },
-          ...(mySpace.children ?? [])
-            .filter((child) => child.id !== "my_profile")
-            .map((child) => ({
-              id: child.id,
-              to: child.to,
-              name: displayName(child.id, child.name),
-              group: groupFor(child.id, child.to, orgBase),
-            })),
+          ...(mySpace.children ?? []).map((child) => ({
+            id: child.id,
+            to: child.to,
+            name: displayName(child.id, child.name),
+            group: groupFor(child.id, child.to, orgBase),
+          })),
         ]
       : [];
     const fromNav: SidebarLink[] = nav.map((item) => ({
@@ -196,19 +214,19 @@ export default function OrgShell({
   const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
 
   const groups = useMemo(() => {
-    const rest = links.filter((item) => !isSettingsLink(item));
+    const rest = links.filter((item) => !isSettingsLink(item) && !isProfileLink(item));
     const space = rest.filter((item) => item.group === "space");
-    const work = rest
-      .filter((item) => item.group === "work")
+    const work = rest.filter((item) => item.group === "work");
+    const admin = rest
+      .filter((item) => item.group === "admin")
       .sort((a, b) => {
         const score = (item: typeof a) =>
           item.id === "admin_overview" || item.to.includes("/overview") ? 1 : 0;
         return score(b) - score(a);
       });
-    const admin = rest.filter((item) => item.group === "admin");
     return [
       { id: "space", label: null as string | null, items: space },
-      { id: "work", label: work.length ? "Work" : null, items: work },
+      { id: "work", label: work.length ? "Operations" : null, items: work },
       { id: "admin", label: admin.length ? "Admin" : null, items: admin },
     ].filter((group) => group.items.length);
   }, [links]);
@@ -295,8 +313,14 @@ export default function OrgShell({
 
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
-          {logoUrl ? (
-            <img className="workspace-org-logo is-lead" src={logoUrl} alt="" title={orgName} />
+          {logoUrl && !logoFailed ? (
+            <img
+              className="workspace-org-logo is-lead"
+              src={logoUrl}
+              alt=""
+              title={orgName}
+              onError={() => setLogoFailed(true)}
+            />
           ) : (
             <span className="workspace-org-mark" aria-hidden title={orgName}>
               {orgName
@@ -309,7 +333,7 @@ export default function OrgShell({
           )}
           <div className="workspace-brand-copy">
             <strong title={orgName}>{orgName}</strong>
-            <span>Mitt Arv HRMS</span>
+            <span>Karya</span>
           </div>
           <button
             type="button"
@@ -394,25 +418,27 @@ export default function OrgShell({
                 ) : null}
               </button>
               <div className="workspace-account-menu" role="menu" aria-label="Account">
-                <NavLink
-                  to={profilePath}
-                  role="menuitem"
-                  onClick={(event) => {
-                    if (onNavigate && !onNavigate(profilePath)) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  Profile settings
-                </NavLink>
+                {profilePath ? (
+                  <NavLink
+                    to={profilePath}
+                    role="menuitem"
+                    onClick={(event) => {
+                      if (onNavigate && !onNavigate(profilePath)) {
+                        event.preventDefault();
+                      }
+                    }}
+                  >
+                    Profile
+                  </NavLink>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
                   className="is-signout"
                   onClick={() =>
-                    go("/", () => {
+                    go("/login", () => {
                       logout();
-                      navigate("/", { replace: true });
+                      navigate("/login", { replace: true });
                     })
                   }
                 >
