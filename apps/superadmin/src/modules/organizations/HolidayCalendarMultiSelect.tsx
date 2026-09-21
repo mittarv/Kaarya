@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { platformSettingsUrl } from "../../lib/paths";
+import Button from "../../ui/Button";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -97,7 +98,7 @@ export default function HolidayCalendarMultiSelect({
             target="_blank"
             rel="noreferrer"
           >
-            Open Calendar settings
+            Open Holiday Calendars
           </a>
         </p>
       ) : null}
@@ -110,9 +111,31 @@ export default function HolidayCalendarMultiSelect({
             target="_blank"
             rel="noreferrer"
           >
-            Create one in Calendar settings
+            Create one in Holiday Calendars
           </a>
         </p>
+      ) : null}
+      {!loading ? (
+        <div className="org-calendar-add">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              window.open(calendarSettingsHref, "_blank", "noopener,noreferrer");
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path
+                d="M12 5v14M5 12h14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+            Add new calendar
+          </Button>
+        </div>
       ) : null}
       {!loading && mergedOptions.length > 0 ? (
         <div className="org-calendar-list">

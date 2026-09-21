@@ -332,7 +332,7 @@ export default function CalendarSettingsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Calendar settings"
+        title="Holiday Calendars"
         actions={
           <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
             Add holiday calendar

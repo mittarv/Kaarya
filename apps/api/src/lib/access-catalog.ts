@@ -45,7 +45,7 @@ export const ACCESS_MODULES: AccessModuleDefinition[] = [
   },
   {
     id: "people_structure",
-    name: "Employee Management",
+    name: "People",
     description: "Directory, onboarding, offboarding, departments, and job titles.",
     locked: false,
     productModuleId: "employees",
@@ -104,7 +104,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "people_directory",
     moduleId: "people_structure",
-    name: "Employee Management",
+    name: "People",
     description: "Onboarded people, onboarding, offboarding, and employee exits.",
     locked: false,
     route: "/app/people",
@@ -165,7 +165,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "admin_overview",
     moduleId: "administration",
-    name: "Admin Overview",
+    name: "Dashboard",
     description: "Centralized snapshot of users, activity, and admin tasks.",
     locked: false,
     route: "/app/overview",
@@ -185,7 +185,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "access_permissions",
     moduleId: "administration",
-    name: "User Access Management",
+    name: "Access & Permissions",
     description: "System access roles and what features each role can open.",
     locked: false,
     route: "/app/access",
@@ -195,7 +195,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "audit_trail",
     moduleId: "administration",
-    name: "Audit",
+    name: "Activity Log",
     description: "Searchable history of who changed what and when.",
     locked: false,
     route: "/app/audit",

@@ -26,16 +26,30 @@ const emptyForm = (): RequestForm => ({
   reason: "",
 });
 
-export default function OrgLeaveOpsPage({ permissions }: { permissions: string[] }) {
+export default function OrgLeaveOpsPage({
+  permissions,
+  mode = "all",
+  applyOpen,
+  onApplyOpenChange,
+}: {
+  permissions: string[];
+  mode?: "all" | "request" | "requests";
+  applyOpen?: boolean;
+  onApplyOpenChange?: (open: boolean) => void;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = permissions.includes("leave.create");
-  const canApprove = permissions.includes("leave.approve");
+  const canApprove = permissions.includes("leave.approve") && mode === "all";
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [pending, setPending] = useState<LeaveRequest[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const setApplyModal = (open: boolean) => {
+    setModalOpen(open);
+    onApplyOpenChange?.(open);
+  };
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [searchParams] = useSearchParams();
@@ -67,7 +81,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
     if (!canCreate || loading) return;
     if (searchParams.get("action") === "request") {
       setForm(emptyForm());
-      setModalOpen(true);
+      setApplyModal(true);
     }
     if (searchParams.get("focus") === "requests") {
       window.requestAnimationFrame(() => {
@@ -77,6 +91,16 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
       });
     }
   }, [canCreate, loading, searchParams]);
+
+  useEffect(() => {
+    if (applyOpen === undefined) return;
+    if (applyOpen) {
+      setForm(emptyForm());
+      setModalOpen(true);
+    } else {
+      setModalOpen(false);
+    }
+  }, [applyOpen]);
 
   const submitRequest = async () => {
     if (!form.leaveTypeId || !form.startDate || !form.endDate) {
@@ -96,7 +120,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
           reason: form.reason.trim() || null,
         }),
       });
-      setModalOpen(false);
+      setApplyModal(false);
       setForm(emptyForm());
       showSuccess("Leave request submitted.");
       await load();
@@ -156,67 +180,84 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
     return <LoadingMark label="Loading leave" />;
   }
 
+  const showBalances = mode === "all" || mode === "request";
+  const showRequests = mode === "all" || mode === "requests";
+  const showHero = mode === "all";
+
   return (
     <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>{canApprove ? "Leave Approvals" : "My Leave"}</h1>
-        <p className="lede">
-          {canApprove
-            ? "Review pending approvals, and request or track your own leave."
-            : "Submit time off requests and check your balances."}
-        </p>
-      </header>
+      {showHero ? (
+        <header className="app-hero">
+          <h1>{canApprove ? "Leave Approvals" : "My Leave"}</h1>
+          <p className="lede">
+            {canApprove
+              ? "Review pending approvals, and request or track your own leave."
+              : "Submit time off requests and check your balances."}
+          </p>
+        </header>
+      ) : null}
 
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>Balances</h2>
-          </div>
-          {canCreate ? (
-            <div className="section-head-actions">
-              <Button
-                type="button"
-                onClick={() => {
-                  setForm(emptyForm());
-                  setModalOpen(true);
-                }}
-              >
-                Request leave
-              </Button>
+      {showBalances ? (
+        <section className="card card-compact leave-balances-card">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>{mode === "request" ? "Leaves Available" : "Balances"}</h2>
             </div>
-          ) : null}
-        </div>
-        {balances.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Code</th>
-                  <th>Allowance</th>
-                  <th>Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {balances.map((row) => (
-                  <tr key={row.leaveTypeId}>
-                    <td>{row.leaveTypeName}</td>
-                    <td>{row.leaveTypeCode}</td>
-                    <td>
-                      {row.annualAllowance !== null && row.annualAllowance !== undefined
-                        ? `${row.annualAllowance} days`
-                        : "—"}
-                    </td>
-                    <td>{row.balance} days</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {canCreate && mode !== "request" ? (
+              <div className="section-head-actions">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setForm(emptyForm());
+                    setApplyModal(true);
+                  }}
+                >
+                  + Apply for Leave
+                </Button>
+              </div>
+            ) : null}
           </div>
-        ) : (
-          <p className="muted">No leave types configured yet.</p>
-        )}
-      </section>
+          {balances.length ? (
+            <div className="data-table-wrap leave-balances-table-wrap">
+              <table className="data-table leave-balances-table">
+                <thead>
+                  <tr>
+                    <th>Leave Type</th>
+                    <th>Total Leaves</th>
+                    <th>Allotted Leaves</th>
+                    <th>Leaves Taken</th>
+                    <th>Leaves Left</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {balances.map((row) => {
+                    const allotted =
+                      row.annualAllowance !== null && row.annualAllowance !== undefined
+                        ? row.annualAllowance
+                        : null;
+                    const left = Number.parseFloat(row.balance);
+                    const taken =
+                      allotted !== null && Number.isFinite(left)
+                        ? Math.max(0, allotted - left)
+                        : null;
+                    return (
+                      <tr key={row.leaveTypeId}>
+                        <td className="is-strong">{row.leaveTypeName}</td>
+                        <td>{allotted ?? "—"}</td>
+                        <td>{allotted ?? "—"}</td>
+                        <td>{taken !== null ? taken : "—"}</td>
+                        <td>{Number.isFinite(left) ? left : row.balance}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">No leave types configured yet.</p>
+          )}
+        </section>
+      ) : null}
 
       {canApprove ? (
         <section className="card card-compact">
@@ -279,7 +320,7 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
         </section>
       ) : null}
 
-      {canCreate ? (
+      {canCreate && showRequests ? (
         <section className="card card-compact" id="my-leave-requests">
           <div className="section-head">
             <div className="section-head-copy">
@@ -334,13 +375,13 @@ export default function OrgLeaveOpsPage({ permissions }: { permissions: string[]
         </section>
       ) : null}
 
-      <FormModal
+        <FormModal
         open={modalOpen}
-        title="Request leave"
+        title="Apply for Leave"
         description="Choose a leave type and the dates you need off."
         busy={saving}
         submitLabel="Submit request"
-        onClose={() => setModalOpen(false)}
+        onClose={() => setApplyModal(false)}
         onSubmit={submitRequest}
       >
         <label>

@@ -91,7 +91,7 @@ export default function BrandingSettingsPage() {
 
   return (
     <div className="branding-settings">
-      <AdminPageHeader title="Branding" />
+      <AdminPageHeader title="Brand & Appearance" />
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>

@@ -79,7 +79,7 @@ export default function AuthenticationSettingsPage() {
   return (
     <div className="auth-settings">
       <AdminPageHeader
-        title="Google OAuth"
+        title="Google Sign-in"
         description="Configure Google OAuth for organization admin and entity sign-in."
         actions={
           <LearnMoreButton

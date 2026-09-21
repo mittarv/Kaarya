@@ -1,7 +1,5 @@
 import {
-  DEFAULT_ACCESS_SCOPE,
   LOCKED_PERMISSION_IDS,
-  defaultScopeForPermission,
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
 import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
@@ -10,8 +8,8 @@ export { MEMBER_ROLE_SLUG } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
-/** Default access for a new job role — People + Structure view only. */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["people.read", "structure.view"];
+/** Default access for a new job role — employee self-service only (My Space + leave). */
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["leave.view", "leave.create"];
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 
@@ -23,7 +21,8 @@ export const seedJobRolePermissions = async (
     data: DEFAULT_JOB_ROLE_PERMISSIONS.map((permission) => ({
       designationId,
       permission,
-      scope: defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE,
+      // New job roles are employee-facing; keep leave self-service scoped to SELF.
+      scope: "SELF",
     })),
   });
 };

@@ -45,6 +45,8 @@ type Props = {
   mySpace?: NavigationItem | null;
   orgBase?: string;
   profilePath?: string;
+  /** When true, sidebar is a single My Space list (no Operations / Admin headings). */
+  employeeNav?: boolean;
   onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
@@ -58,17 +60,17 @@ type SidebarLink = {
 };
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "UAM",
-  people_directory: "Employee Management",
+  access_permissions: "Access & Permissions",
+  people_directory: "People",
   org_structure: "Entity structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   company_profile: "Entity",
-  audit_trail: "Audit",
+  audit_trail: "Activity Log",
   org_settings: "Settings",
-  admin_overview: "Overview",
+  admin_overview: "Dashboard",
   my_space: "My Space",
   my_space_home: "My Space",
   my_profile: "Profile",
@@ -135,6 +137,7 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
     id === "my_space" ||
     id === "my_space_home" ||
     id === "my_profile" ||
+    id === "voluntary_exit" ||
     to === orgBase ||
     to.startsWith(profilePrefix)
   ) {
@@ -148,6 +151,7 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
   ) {
     return "admin";
   }
+  // Leave, People, Structure, etc. — Operations for admins; employees fold leave into My Space below.
   return "work";
 };
 
@@ -160,6 +164,7 @@ export default function OrgShell({
   mySpace,
   orgBase = "",
   profilePath,
+  employeeNav = false,
   onNavigate,
   children,
 }: Props) {
@@ -214,6 +219,7 @@ export default function OrgShell({
   const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
 
   const groups = useMemo(() => {
+    // Profile lives in the account dropdown only — never in the side panel.
     const rest = links.filter((item) => !isSettingsLink(item) && !isProfileLink(item));
     const space = rest.filter((item) => item.group === "space");
     const work = rest.filter((item) => item.group === "work");
@@ -224,12 +230,25 @@ export default function OrgShell({
           item.id === "admin_overview" || item.to.includes("/overview") ? 1 : 0;
         return score(b) - score(a);
       });
+
+    // Employees: everything under My Space — no Operations / Admin headings.
+    if (employeeNav) {
+      return [
+        {
+          id: "space",
+          label: null as string | null,
+          items: [...space, ...work, ...admin],
+        },
+      ].filter((group) => group.items.length);
+    }
+
+    // Admins / ops: Leave under Operations; Admin tools in Admin.
     return [
       { id: "space", label: null as string | null, items: space },
       { id: "work", label: work.length ? "Operations" : null, items: work },
       { id: "admin", label: admin.length ? "Admin" : null, items: admin },
     ].filter((group) => group.items.length);
-  }, [links]);
+  }, [links, employeeNav]);
 
   useEffect(() => {
     const onTheme = () => setThemePref(readThemePreference());

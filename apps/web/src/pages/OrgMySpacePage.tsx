@@ -10,8 +10,6 @@ import {
   Shield,
   UserRound,
   Users,
-  CalendarCheck,
-  CalendarPlus,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -27,17 +25,17 @@ import Button from "../ui/Button";
 import Select from "../ui/Select";
 
 const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "UAM",
-  people_directory: "Employee Management",
+  access_permissions: "Access & Permissions",
+  people_directory: "People",
   org_structure: "Entity structure",
   leave_management: "Leaves and Attendance",
   knowledge_base: "Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   company_profile: "Entity",
-  audit_trail: "Audit",
+  audit_trail: "Activity Log",
   org_settings: "Settings",
-  admin_overview: "Overview",
+  admin_overview: "Dashboard",
   my_profile: "Profile",
 };
 
@@ -277,103 +275,6 @@ export default function OrgMySpacePage({
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
         />
-      ) : null}
-
-      {!setupInProgress && !operatorOnly && permissions.includes("leave.create") ? (
-        <section className="myspace-stats" aria-label="Leave shortcuts">
-          <Link
-            className="myspace-leave-card"
-            to={rewriteNavRoute(slug, "/app/leave?action=request")}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.85rem",
-              padding: "1rem 1.25rem",
-              background: "var(--color-primary-bg, #eff6ff)",
-              border: "1px solid var(--color-primary-border, #bfdbfe)",
-              borderRadius: "0.85rem",
-              textDecoration: "none",
-              color: "inherit",
-              flex: "1 1 0",
-              minWidth: "14rem",
-            }}
-          >
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "2.5rem",
-                height: "2.5rem",
-                borderRadius: "0.65rem",
-                background: "var(--color-primary, #2563eb)",
-                color: "white",
-                flexShrink: 0,
-              }}
-              aria-hidden
-            >
-              <CalendarPlus size={18} strokeWidth={2.1} />
-            </span>
-            <div>
-              <strong style={{ display: "block", fontSize: "0.95rem" }}>Request a Leave</strong>
-              <p
-                style={{
-                  margin: "0.15rem 0 0",
-                  fontSize: "0.8rem",
-                  color: "var(--text-muted, #6b7280)",
-                }}
-              >
-                Submit time off request
-              </p>
-            </div>
-          </Link>
-          <Link
-            className="myspace-leave-card"
-            to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.85rem",
-              padding: "1rem 1.25rem",
-              background: "var(--bg-card-hover, #f9fafb)",
-              border: "1px solid var(--line, #e5e7eb)",
-              borderRadius: "0.85rem",
-              textDecoration: "none",
-              color: "inherit",
-              flex: "1 1 0",
-              minWidth: "14rem",
-            }}
-          >
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "2.5rem",
-                height: "2.5rem",
-                borderRadius: "0.65rem",
-                background: "var(--color-success-bg, #f0fdf4)",
-                color: "var(--color-success, #16a34a)",
-                flexShrink: 0,
-              }}
-              aria-hidden
-            >
-              <CalendarCheck size={18} strokeWidth={2.1} />
-            </span>
-            <div>
-              <strong style={{ display: "block", fontSize: "0.95rem" }}>My Requests</strong>
-              <p
-                style={{
-                  margin: "0.15rem 0 0",
-                  fontSize: "0.8rem",
-                  color: "var(--text-muted, #6b7280)",
-                }}
-              >
-                View your leave history and status
-              </p>
-            </div>
-          </Link>
-        </section>
       ) : null}
 
       {!setupInProgress && staff && workspace.stats ? (

@@ -4633,6 +4633,19 @@ body.is-instance-admin {
   gap: 0.5rem;
 }
 
+.org-calendar-add {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.org-calendar-add .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+}
+
 .org-calendar-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
