@@ -1282,7 +1282,7 @@ model ExitFieldDefinition {
   values       ExitFieldValue[]
 
   @@unique([organizationId, key])
-  @@index([organizationId, appliesTo, isActive])
+  @@index([organizationId, appliesTo, isActive], map: "exit_field_def_org_applies_idx")
   @@map("hrms_ce_exit_field_definitions")
 }
 
