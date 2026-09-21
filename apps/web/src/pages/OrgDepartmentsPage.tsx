@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  Info,
   Network,
   Pencil,
   Search,
