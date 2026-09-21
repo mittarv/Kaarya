@@ -74,9 +74,7 @@ export const listRecords = async (args: {
   const where: Prisma.AttendanceRecordWhereInput = {
     organizationId: args.organizationId,
     ...membershipFilter,
-    ...(args.status
-      ? { status: args.status as (typeof ATTENDANCE_STATUSES)[number] }
-      : {}),
+    ...(args.status ? { status: args.status as (typeof ATTENDANCE_STATUSES)[number] } : {}),
     ...(args.shiftTypeId ? { shiftTypeId: args.shiftTypeId } : {}),
     ...(args.from || args.to
       ? {
@@ -242,7 +240,8 @@ export const createRegularization = async (args: {
       attendanceRecordId: record.id,
       proposedCheckIn: args.proposedCheckIn ? new Date(args.proposedCheckIn) : null,
       proposedCheckOut: args.proposedCheckOut ? new Date(args.proposedCheckOut) : null,
-      proposedStatus: args.proposedStatus as Prisma.AttendanceRegularizationRequestCreateInput["proposedStatus"],
+      proposedStatus:
+        args.proposedStatus as Prisma.AttendanceRegularizationRequestCreateInput["proposedStatus"],
       reason: args.reason,
     },
     include: regInclude,
@@ -269,8 +268,8 @@ const writeCorrectionHistory = async (
       organizationId: args.organizationId,
       membershipId: args.membershipId,
       attendanceRecordId: args.attendanceRecordId,
-      beforeValues: args.before,
-      afterValues: args.after,
+      beforeValues: args.before as Prisma.InputJsonValue,
+      afterValues: args.after as Prisma.InputJsonValue,
       changedFields: args.changedFields,
       reason: args.reason,
       actorUserId: args.actorUserId,

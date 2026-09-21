@@ -4,9 +4,7 @@ import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
-import PolicyDocumentModal, {
-  type PolicyDocumentPreview,
-} from "./PolicyDocumentModal";
+import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
 
 type HandbookVersion = {
   id: string;
@@ -115,12 +113,7 @@ export default function HandbookPoliciesPage() {
 
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (
-      form.publish &&
-      !form.file &&
-      !form.body.trim() &&
-      !form.externalUrl.trim()
-    ) {
+    if (form.publish && !form.file && !form.body.trim() && !form.externalUrl.trim()) {
       setError("Add a file, a link, or body text before publishing.");
       return;
     }
@@ -257,10 +250,7 @@ export default function HandbookPoliciesPage() {
     link.click();
   };
 
-  const openVersionDocument = async (
-    policy: HandbookPolicy,
-    version: HandbookVersion,
-  ) => {
+  const openVersionDocument = async (policy: HandbookPolicy, version: HandbookVersion) => {
     try {
       if (version.externalUrl && !version.hasFile) {
         setDocumentPreview({
@@ -357,7 +347,9 @@ export default function HandbookPoliciesPage() {
         </div>
         <div>
           <strong>Entity override stays local</strong>
-          <p>If an entity admin customizes or adds a policy, that change applies only to that entity.</p>
+          <p>
+            If an entity admin customizes or adds a policy, that change applies only to that entity.
+          </p>
         </div>
       </div>
 
@@ -632,9 +624,7 @@ export default function HandbookPoliciesPage() {
                 <input
                   type="file"
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  onChange={(event) =>
-                    setForm({ ...form, file: event.target.files?.[0] ?? null })
-                  }
+                  onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
                 />
                 {form.file ? <small>{form.file.name}</small> : null}
               </label>

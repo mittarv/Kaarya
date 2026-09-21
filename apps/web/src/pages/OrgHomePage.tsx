@@ -321,10 +321,7 @@ export default function OrgHomePage() {
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
       {section === "knowledge" ? (
-        <OrgKnowledgePage
-          permissions={permissions}
-          isEmployed={workspace.isEmployed !== false}
-        />
+        <OrgKnowledgePage permissions={permissions} isEmployed={workspace.isEmployed !== false} />
       ) : null}
       {section === "attendance" ? <OrgAttendancePage permissions={permissions} /> : null}
       {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}

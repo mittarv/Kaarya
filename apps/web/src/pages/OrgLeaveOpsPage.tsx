@@ -79,7 +79,10 @@ export default function OrgLeaveOpsPage({
           }>("/api/org/approvals/pending")
         : Promise.resolve({
             success: true as const,
-            data: { leave: [] as LeaveRequest[], regularizations: [] as AttendanceRegularization[] },
+            data: {
+              leave: [] as LeaveRequest[],
+              regularizations: [] as AttendanceRegularization[],
+            },
           }),
       canAdjust
         ? api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100")
@@ -261,113 +264,111 @@ export default function OrgLeaveOpsPage({
 
       {showLeave ? (
         <>
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>Balances</h2>
-          </div>
-          {canCreate ? (
-            <div className="section-head-actions">
-              <Button
-                type="button"
-                onClick={() => {
-                  setForm(emptyForm());
-                  setModalOpen(true);
-                }}
-              >
-                Request leave
-              </Button>
+          <section className="card card-compact">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>Balances</h2>
+              </div>
+              {canCreate ? (
+                <div className="section-head-actions">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setForm(emptyForm());
+                      setModalOpen(true);
+                    }}
+                  >
+                    Request leave
+                  </Button>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
-        {balances.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Code</th>
-                  <th>Allowance</th>
-                  <th>Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {balances.map((row) => (
-                  <tr key={row.leaveTypeId}>
-                    <td>{row.leaveTypeName}</td>
-                    <td>{row.leaveTypeCode}</td>
-                    <td>
-                      {row.annualAllowance !== null && row.annualAllowance !== undefined
-                        ? `${row.annualAllowance} days`
-                        : "—"}
-                    </td>
-                    <td>{row.balance} days</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted">No leave types configured yet.</p>
-        )}
-      </section>
+            {balances.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>Code</th>
+                      <th>Allowance</th>
+                      <th>Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {balances.map((row) => (
+                      <tr key={row.leaveTypeId}>
+                        <td>{row.leaveTypeName}</td>
+                        <td>{row.leaveTypeCode}</td>
+                        <td>
+                          {row.annualAllowance !== null && row.annualAllowance !== undefined
+                            ? `${row.annualAllowance} days`
+                            : "—"}
+                        </td>
+                        <td>{row.balance} days</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">No leave types configured yet.</p>
+            )}
+          </section>
 
-      {canAdjust ? (
-        <section className="card card-compact">
-          <h2>Adjust balance</h2>
-          <div className="grid-2">
-            <label>
-              Employee
-              <select
-                value={adjustForm.membershipId}
-                onChange={(e) =>
-                  setAdjustForm((c) => ({ ...c, membershipId: e.target.value }))
-                }
-              >
-                <option value="">Select…</option>
-                {(directory?.members ?? []).map((m) => (
-                  <option key={m.membershipId ?? m.id} value={m.membershipId ?? m.id}>
-                    {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Leave type
-              <select
-                value={adjustForm.leaveTypeId}
-                onChange={(e) => setAdjustForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
-              >
-                <option value="">Select…</option>
-                {leaveTypes.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Amount (days)
-              <input
-                value={adjustForm.amount}
-                onChange={(e) => setAdjustForm((c) => ({ ...c, amount: e.target.value }))}
-                placeholder="e.g. 1.0 or -0.5"
-              />
-            </label>
-            <label>
-              Note
-              <input
-                value={adjustForm.note}
-                onChange={(e) => setAdjustForm((c) => ({ ...c, note: e.target.value }))}
-                required
-              />
-            </label>
-          </div>
-          <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
-            {adjustSaving ? "Saving…" : "Apply adjustment"}
-          </Button>
-        </section>
-      ) : null}
+          {canAdjust ? (
+            <section className="card card-compact">
+              <h2>Adjust balance</h2>
+              <div className="grid-2">
+                <label>
+                  Employee
+                  <select
+                    value={adjustForm.membershipId}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, membershipId: e.target.value }))}
+                  >
+                    <option value="">Select…</option>
+                    {(directory?.members ?? []).map((m) => (
+                      <option key={m.membershipId ?? m.id} value={m.membershipId ?? m.id}>
+                        {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Leave type
+                  <select
+                    value={adjustForm.leaveTypeId}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
+                  >
+                    <option value="">Select…</option>
+                    {leaveTypes.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Amount (days)
+                  <input
+                    value={adjustForm.amount}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, amount: e.target.value }))}
+                    placeholder="e.g. 1.0 or -0.5"
+                  />
+                </label>
+                <label>
+                  Note
+                  <input
+                    value={adjustForm.note}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, note: e.target.value }))}
+                    required
+                  />
+                </label>
+              </div>
+              <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
+                {adjustSaving ? "Saving…" : "Apply adjustment"}
+              </Button>
+            </section>
+          ) : null}
         </>
       ) : null}
 

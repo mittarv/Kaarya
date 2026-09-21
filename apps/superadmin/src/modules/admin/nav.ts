@@ -77,7 +77,8 @@ export const adminNav: AdminNavItem[] = [
     id: "policies",
     path: "policies",
     label: "Organization policies",
-    description: "Organization handbook defaults applied to every entity (Code of Conduct, POSH, etc.).",
+    description:
+      "Organization handbook defaults applied to every entity (Code of Conduct, POSH, etc.).",
     Icon: IconPolicies,
   },
   {

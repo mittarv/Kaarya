@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
-import {
-  assertPayrollUnlockedForDates,
-  type PayrollWriteContext,
-} from "../../lib/payroll-lock.js";
+import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   ACTIVE_EMPLOYMENT_STATUSES,

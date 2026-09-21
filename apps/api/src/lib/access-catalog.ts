@@ -137,8 +137,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "knowledge_base",
     moduleId: "operations",
     name: "Entity Policies",
-    description:
-      "Organization handbook defaults (with entity override) and entity announcements.",
+    description: "Organization handbook defaults (with entity override) and entity announcements.",
     locked: false,
     route: "/app/knowledge",
     productModuleId: "knowledge",

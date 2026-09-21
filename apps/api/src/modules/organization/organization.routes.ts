@@ -125,8 +125,13 @@ const exposeOrg = <
   org: T,
   instanceGoogleConfigured = false,
 ) => {
-  const { googleClientSecret: _secret, holidayCalendars, handbookPolicies, companies, ...rest } =
-    org;
+  const {
+    googleClientSecret: _secret,
+    holidayCalendars,
+    handbookPolicies,
+    companies,
+    ...rest
+  } = org;
   const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
   return {
     ...rest,

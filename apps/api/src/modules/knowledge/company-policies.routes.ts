@@ -22,10 +22,7 @@ import {
   serializePolicy,
   serializePolicyVersion,
 } from "./serialize-knowledge.js";
-import {
-  isOrgDefaultMode,
-  POLICY_INHERITANCE,
-} from "./policy-inheritance.js";
+import { isOrgDefaultMode, POLICY_INHERITANCE } from "./policy-inheritance.js";
 
 const router = Router();
 
@@ -212,8 +209,7 @@ router.get(
       const subject = req.membershipId
         ? await loadSubject(req.organizationId!, req.membershipId)
         : null;
-      const canSelfAck =
-        Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
+      const canSelfAck = Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
       let ackByVersion = new Map<string, string>();
       if (canSelfAck && subject) {
         const acks = await prisma.companyPolicyAcknowledgement.findMany({
@@ -354,12 +350,16 @@ router.get(
     const subject = req.membershipId
       ? await loadSubject(req.organizationId!, req.membershipId)
       : null;
-    const canSelfAck =
-      Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
+    const canSelfAck = Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
     let acknowledged = false;
     let canAcknowledge = false;
     const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-    if (canSelfAck && subject && current?.status === "published" && current.requiresAcknowledgement) {
+    if (
+      canSelfAck &&
+      subject &&
+      current?.status === "published" &&
+      current.requiresAcknowledgement
+    ) {
       const targets = policy.targets.map((row) => ({
         targetType: row.targetType,
         targetValue: row.targetValue,
@@ -760,7 +760,8 @@ router.post(
     });
     res.json({
       success: true,
-      message: "Policy customized for this entity only. Organization updates will not overwrite it.",
+      message:
+        "Policy customized for this entity only. Organization updates will not overwrite it.",
       data: serializePolicy(updated),
     });
   },

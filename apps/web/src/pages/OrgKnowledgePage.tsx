@@ -7,9 +7,7 @@ import type { PeopleOptions } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
-import PolicyDocumentModal, {
-  type PolicyDocumentPreview,
-} from "../ui/PolicyDocumentModal";
+import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
 
 type TabId = "policies" | "announcements";
@@ -262,7 +260,13 @@ export default function OrgKnowledgePage({
 
   const openVersionDocument = async (
     versionId: string,
-    meta?: { title?: string; fileName?: string | null; mimeType?: string | null; body?: string | null; externalUrl?: string | null },
+    meta?: {
+      title?: string;
+      fileName?: string | null;
+      mimeType?: string | null;
+      body?: string | null;
+      externalUrl?: string | null;
+    },
   ) => {
     try {
       if (meta?.externalUrl && !meta.fileName) {
@@ -375,7 +379,12 @@ export default function OrgKnowledgePage({
       showError("Policy name and category are required.");
       return;
     }
-    if (!policyForm.file && !policyForm.body.trim() && !policyForm.externalUrl.trim() && policyForm.publish) {
+    if (
+      !policyForm.file &&
+      !policyForm.body.trim() &&
+      !policyForm.externalUrl.trim() &&
+      policyForm.publish
+    ) {
       showError("Add a file, a link, or body text before publishing.");
       return;
     }
@@ -399,10 +408,7 @@ export default function OrgKnowledgePage({
       form.append("effectiveOn", policyForm.effectiveOn);
       form.append("requiresAcknowledgement", String(policyForm.requiresAcknowledgement));
       form.append("publish", String(policyForm.publish));
-      form.append(
-        "targets",
-        JSON.stringify([{ targetType: "organization", targetValue: "*" }]),
-      );
+      form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
       if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
       await api("/api/org/company-policies", { method: "POST", body: form });
       setPolicyForm({
@@ -546,10 +552,7 @@ export default function OrgKnowledgePage({
       showError("Title and body are required.");
       return;
     }
-    if (
-      announcementForm.targetType !== "organization" &&
-      !announcementForm.targetValue.trim()
-    ) {
+    if (announcementForm.targetType !== "organization" && !announcementForm.targetValue.trim()) {
       showError("Select a target audience.");
       return;
     }
@@ -560,8 +563,7 @@ export default function OrgKnowledgePage({
           ? new Date(announcementForm.scheduledFor).toISOString()
           : null;
       const targetType = canTargetAnnouncement ? announcementForm.targetType : "organization";
-      const targetValue =
-        targetType === "organization" ? "*" : announcementForm.targetValue.trim();
+      const targetValue = targetType === "organization" ? "*" : announcementForm.targetValue.trim();
       await api("/api/org/announcements", {
         method: "POST",
         body: JSON.stringify({
@@ -958,7 +960,10 @@ export default function OrgKnowledgePage({
 
                     {canUpload ? (
                       <section className="entity-policy-section">
-                        <form className="knowledge-form entity-policy-version-form" onSubmit={addPolicyVersion}>
+                        <form
+                          className="knowledge-form entity-policy-version-form"
+                          onSubmit={addPolicyVersion}
+                        >
                           <h3>
                             {selectedPolicy.inheritanceMode === "org_default"
                               ? "New version (this entity only)"
@@ -1251,9 +1256,7 @@ export default function OrgKnowledgePage({
                   Body (optional)
                   <textarea
                     value={policyForm.body}
-                    onChange={(event) =>
-                      setPolicyForm({ ...policyForm, body: event.target.value })
-                    }
+                    onChange={(event) => setPolicyForm({ ...policyForm, body: event.target.value })}
                     rows={5}
                   />
                 </label>

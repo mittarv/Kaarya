@@ -82,7 +82,7 @@ const payrollFromReq = (req: AuthedRequest, body: { payrollOverrideReason?: stri
   grantedPermissions: req.permissions,
   payrollOverrideReason: body.payrollOverrideReason,
   actorUserId: req.user?.id,
-  actorName: actorDisplayName(req.user),
+  actorName: actorDisplayName(req.user) ?? "Unknown",
 });
 
 /** GET /api/org/attendance — team records (scoped) */
@@ -262,7 +262,7 @@ router.post(
       regularizationId: existing.id,
       approverMembershipId: req.membershipId!,
       approverUserId: req.user!.id,
-      approverName: actorDisplayName(req.user),
+      approverName: actorDisplayName(req.user) ?? "Unknown",
       decision: parsed.values.decision,
       decisionNote: parsed.values.decisionNote,
       payroll: payrollFromReq(req, parsed.values),
@@ -298,7 +298,7 @@ router.post(
     const result = await attendanceService.bulkCorrect({
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
+      actorName: actorDisplayName(req.user) ?? "Unknown",
       reason: parsed.values.reason,
       corrections: parsed.values.corrections,
       payroll: payrollFromReq(req, parsed.values),
@@ -374,7 +374,7 @@ router.post(
     const row = await attendanceService.creditCompOff({
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
+      actorName: actorDisplayName(req.user) ?? "Unknown",
       actorMembershipId: req.membershipId!,
       membershipId: targetMembershipId,
       leaveTypeId: parsed.values.leaveTypeId,

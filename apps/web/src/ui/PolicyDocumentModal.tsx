@@ -56,7 +56,11 @@ export default function PolicyDocumentModal({ document, onClose, onDownload }: P
             <h2 id="policy-document-title">{document.title}</h2>
             <p className="hint">
               {document.fileName ||
-                (document.externalUrl ? "External link" : document.bodyText ? "Text policy" : "Document")}
+                (document.externalUrl
+                  ? "External link"
+                  : document.bodyText
+                    ? "Text policy"
+                    : "Document")}
             </p>
           </div>
           <button type="button" className="guide-modal-close" aria-label="Close" onClick={onClose}>

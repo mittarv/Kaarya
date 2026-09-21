@@ -122,11 +122,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   }, [canApprove]);
 
   const load = useCallback(async () => {
-    await Promise.all([
-      canView ? loadTeam(1) : Promise.resolve(),
-      loadMine(),
-      loadPending(),
-    ]);
+    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadMine(), loadPending()]);
   }, [canView, loadTeam, loadMine, loadPending]);
 
   useEffect(() => {
@@ -394,8 +390,12 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                       <td>
                         <span className="status-pill">{row.status}</span>
                       </td>
-                      <td className="muted">{row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}</td>
-                      <td className="muted">{row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}</td>
+                      <td className="muted">
+                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
+                      </td>
+                      <td className="muted">
+                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}
+                      </td>
                       <td>{row.shiftType?.code ?? "—"}</td>
                     </tr>
                   ))}
@@ -491,7 +491,9 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
           <h2>Bulk correct</h2>
           <p className="muted lede">
             Paste a JSON array of corrections, e.g.{" "}
-            <code>[{"{"}"recordId":"…","status":"present"{"}"}]</code>
+            <code>
+              [{"{"}"recordId":"…","status":"present"{"}"}]
+            </code>
           </p>
           <label>
             Reason
@@ -558,8 +560,12 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                       <td>
                         <span className="status-pill">{row.status}</span>
                       </td>
-                      <td className="muted">{row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}</td>
-                      <td className="muted">{row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}</td>
+                      <td className="muted">
+                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
+                      </td>
+                      <td className="muted">
+                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -584,9 +590,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
           Attendance record
           <select
             value={regForm.attendanceRecordId}
-            onChange={(e) =>
-              setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))
-            }
+            onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
             required
           >
             <option value="">Select day…</option>

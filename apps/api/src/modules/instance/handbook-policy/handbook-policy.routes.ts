@@ -20,7 +20,10 @@ import {
   updateHandbookSchema,
   versionHandbookSchema,
 } from "./handbook-policy.validation.js";
-import { serializeHandbookTemplate, serializeHandbookVersion } from "./serialize-handbook-policy.js";
+import {
+  serializeHandbookTemplate,
+  serializeHandbookVersion,
+} from "./serialize-handbook-policy.js";
 import {
   propagatePublishedTemplateToAllEntities,
   pushPublishedVersionToOrgDefaults,
@@ -130,8 +133,7 @@ const hasPublishableContent = (input: {
   body?: string | null;
   externalUrl?: string | null;
   file?: unknown;
-}) =>
-  Boolean(input.body?.trim()) || Boolean(input.externalUrl?.trim()) || Boolean(input.file);
+}) => Boolean(input.body?.trim()) || Boolean(input.externalUrl?.trim()) || Boolean(input.file);
 
 /** GET /api/platform/handbook-policies */
 router.get(
@@ -150,10 +152,7 @@ router.get(
         ...(status ? { status } : {}),
         ...(search
           ? {
-              OR: [
-                { title: { contains: search } },
-                { category: { contains: search } },
-              ],
+              OR: [{ title: { contains: search } }, { category: { contains: search } }],
             }
           : {}),
       },
@@ -301,9 +300,7 @@ router.put(
         include: versionInclude,
       });
       const synced =
-        data.title || data.category
-          ? await syncOrgDefaultMetadataFromTemplate(id)
-          : { updated: 0 };
+        data.title || data.category ? await syncOrgDefaultMetadataFromTemplate(id) : { updated: 0 };
       res.json({
         success: true,
         message:

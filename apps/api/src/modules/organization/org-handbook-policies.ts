@@ -112,10 +112,7 @@ const copyTemplateFileToEntity = async (
   templateId: string,
   organizationId: string,
   policyId: string,
-  version: Pick<
-    TemplateVersionFile,
-    "storageKey" | "fileName" | "mimeType" | "fileSize"
-  >,
+  version: Pick<TemplateVersionFile, "storageKey" | "fileName" | "mimeType" | "fileSize">,
 ) => {
   if (!version.storageKey) return null;
   const buffer = await getBlobStorage().getObject(
@@ -181,12 +178,7 @@ const materializeTemplate = async (
     },
   });
 
-  const fileMeta = await copyTemplateFileToEntity(
-    template.id,
-    organizationId,
-    policy.id,
-    current,
-  );
+  const fileMeta = await copyTemplateFileToEntity(template.id, organizationId, policy.id, current);
 
   const version = await tx.companyPolicyVersion.create({
     data: {
@@ -310,7 +302,8 @@ export const pushPublishedVersionToOrgDefaults = async (
   let updated = 0;
   for (const row of attachments) {
     const policy = row.companyPolicy;
-    if (!policy || policy.deletedAt || policy.inheritanceMode !== POLICY_INHERITANCE.ORG_DEFAULT) continue;
+    if (!policy || policy.deletedAt || policy.inheritanceMode !== POLICY_INHERITANCE.ORG_DEFAULT)
+      continue;
     if (policy.versions.some((item) => item.versionLabel === version.versionLabel)) continue;
 
     const fileMeta = await copyTemplateFileToEntity(
@@ -434,7 +427,10 @@ export const syncOrganizationHandbookPolicies = async (
   const keep = new Set(uniqueIds);
   for (const row of currentlyAttached) {
     if (keep.has(row.templateId)) continue;
-    if (row.companyPolicyId && row.companyPolicy?.inheritanceMode === POLICY_INHERITANCE.ORG_DEFAULT) {
+    if (
+      row.companyPolicyId &&
+      row.companyPolicy?.inheritanceMode === POLICY_INHERITANCE.ORG_DEFAULT
+    ) {
       await tx.companyPolicy.update({
         where: { id: row.companyPolicyId },
         data: {

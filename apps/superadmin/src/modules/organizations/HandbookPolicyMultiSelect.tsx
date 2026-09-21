@@ -89,8 +89,7 @@ export default function HandbookPolicyMultiSelect({
       ) : null}
       {!loading && !loadError && mergedOptions.length === 0 ? (
         <p className="admin-hint">
-          No organization policies yet.{" "}
-          <a href={policiesHref}>Create Organization policies</a>
+          No organization policies yet. <a href={policiesHref}>Create Organization policies</a>
         </p>
       ) : null}
       {hasPolicies ? (
@@ -100,11 +99,7 @@ export default function HandbookPolicyMultiSelect({
             return (
               <li key={row.id}>
                 <label className="org-calendar-option">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggle(row.id)}
-                  />
+                  <input type="checkbox" checked={checked} onChange={() => toggle(row.id)} />
                   <span>
                     <strong>{row.title}</strong>
                     <span className="hint">

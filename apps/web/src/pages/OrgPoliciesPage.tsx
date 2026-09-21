@@ -123,7 +123,11 @@ export default function OrgPoliciesPage({
         ? [TABS[2]!]
         : [TABS[0]!, TABS[1]!];
   const defaultTab: Tab =
-    view === "attendance" ? "shifts" : view === "all" && !canEdit && canEditShifts ? "shifts" : "leave";
+    view === "attendance"
+      ? "shifts"
+      : view === "all" && !canEdit && canEditShifts
+        ? "shifts"
+        : "leave";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -384,11 +388,7 @@ export default function OrgPoliciesPage({
         </div>
       </header>
 
-      <div
-        className="policies-tabs"
-        role="tablist"
-        aria-label="Policies sections"
-      >
+      <div className="policies-tabs" role="tablist" aria-label="Policies sections">
         {visibleTabs.map((item) => {
           const Icon = item.icon;
           return (
