@@ -46,24 +46,6 @@ export const logout = () => {
   clearStoredUser();
 };
 
-export const loginRequest = (email: string, password: string) =>
-  api<AuthResponse>("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-
-export const createSetupOwner = (input: {
-  email: string;
-  password: string;
-  organizationName: string;
-  firstName?: string;
-  lastName?: string;
-}) =>
-  api<AuthResponse>("/api/setup/owner", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-
 export const completeRelayAuth = (token: string) =>
   api<AuthResponse>("/api/auth/complete", {
     method: "POST",
@@ -103,9 +85,13 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
-export const startInstanceGoogleLogin = async () => {
+export const startInstanceGoogleLogin = async (input?: { organizationName?: string }) => {
   const body = await api<{ success: true; data: { url: string } }>(
     "/api/auth/google/instance/start",
+    {
+      method: "POST",
+      body: JSON.stringify(input ?? {}),
+    },
   );
   return body.data.url;
 };

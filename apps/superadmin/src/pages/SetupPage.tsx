@@ -20,7 +20,7 @@ export default function SetupPage() {
   const navigate = useNavigate();
   const { snackbar, showError, clear } = useSnackbar();
   const [busy, setBusy] = useState(false);
-  const [organizationName, setOrganizationName] = useState("Organization Admin");
+  const [organizationName, setOrganizationName] = useState("");
   const [googleReady, setGoogleReady] = useState(true);
 
   useEffect(() => {
@@ -32,8 +32,9 @@ export default function SetupPage() {
           return;
         }
         void applyPublicBranding(body.data?.colorScheme ?? null);
-        if (body.data?.organizationName?.trim()) {
-          setOrganizationName(body.data.organizationName.trim());
+        const existing = body.data?.organizationName?.trim();
+        if (existing && existing.toLowerCase() !== "organization admin") {
+          setOrganizationName(existing);
         }
         setGoogleReady(body.data?.googleConfigured !== false);
       })
@@ -46,7 +47,9 @@ export default function SetupPage() {
     setBusy(true);
     clear();
     try {
-      const url = await startInstanceGoogleLogin();
+      const url = await startInstanceGoogleLogin({
+        organizationName: organizationName.trim(),
+      });
       window.location.assign(url);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Something went wrong.");
@@ -54,15 +57,31 @@ export default function SetupPage() {
     }
   };
 
+  const nameReady = organizationName.trim().length >= 2;
+
   return (
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Create the Organization Superadmin"
-        subtitle="Sign in with Google to create the first organization administrator. There is no password path — the first Google account wins, then this page locks."
-        productLabel={organizationName}
+        subtitle="Name this organization, then sign in with Google. The first Google account becomes the owner — there is no password path."
+        productLabel={organizationName.trim() || "Organization Admin"}
       >
         <div className="auth-screen-fields">
+          <label className="auth-field">
+            <span>Organization name</span>
+            <input
+              type="text"
+              value={organizationName}
+              onChange={(event) => setOrganizationName(event.target.value)}
+              placeholder="Acme Corp"
+              autoComplete="organization"
+              required
+              minLength={2}
+              maxLength={100}
+              disabled={busy}
+            />
+          </label>
           {!googleReady ? (
             <p className="auth-screen-hint">
               Google auth relay is not configured on this install. Clone
@@ -70,7 +89,11 @@ export default function SetupPage() {
               GOOGLE_AUTH_RELAY_ISSUER_URL, then reload.
             </p>
           ) : null}
-          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
+          <GoogleButton
+            onClick={() => void onGoogle()}
+            busy={busy}
+            disabled={!googleReady || !nameReady}
+          />
         </div>
       </AuthScreen>
     </>

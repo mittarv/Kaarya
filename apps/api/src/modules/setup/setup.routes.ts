@@ -52,27 +52,4 @@ setupRouter.get("/status", async (_req, res) => {
   });
 });
 
-setupRouter.post("/google", async (_req, res) => {
-  res.status(410).json({
-    success: false,
-    message:
-      "Organization admin Google sign-in uses the shared auth relay (or own OAuth after switch-over). Open Sign in with Google.",
-  });
-});
-
-setupRouter.post("/complete", async (_req, res) => {
-  res.status(410).json({
-    success: false,
-    message: "Create the organization admin with Google sign-in at /superadmin.",
-  });
-});
-
-setupRouter.post("/owner", async (_req, res) => {
-  res.status(410).json({
-    success: false,
-    message:
-      "Password setup is disabled. Create the organization admin with Google sign-in at /superadmin.",
-  });
-});
-
 export default setupRouter;

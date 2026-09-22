@@ -1,35 +1,57 @@
 import { env } from "../../config/env.js";
 import { instanceGoogleRedirectUri, signGoogleState } from "../../lib/crypto.js";
 import { getGoogleOAuthConfig } from "../../lib/google-oauth-config.js";
-import { ensureInstance, getGoogleOAuthMode } from "../../lib/instance-identity.js";
+import { parseOrganizationName, saveInstanceName } from "../../lib/instance-branding.js";
+import { ensureInstance, getGoogleOAuthMode, orgAdminExists } from "../../lib/instance-identity.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
 import { orgAdminAuthCompleteUrl } from "./relay-token.js";
 
 export { placeholderNameFromEmail } from "./display-name.js";
 
+export type InstanceGoogleStartInput = {
+  organizationName?: string;
+};
+
 /** Org Admin Google start URL — own OAuth when configured, else shared relay. */
-export const instanceGoogleStartUrl = async () => {
+export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {}) => {
+  const adminExists = await orgAdminExists();
+  if (!adminExists) {
+    const named = parseOrganizationName(input.organizationName ?? "");
+    if (!named.ok) {
+      return { ok: false as const, status: 400 as const, message: named.message };
+    }
+    await saveInstanceName(named.name);
+  }
+
   const mode = await getGoogleOAuthMode();
 
   if (mode === "own") {
     const creds = await getGoogleOAuthConfig();
     if (!creds) {
-      return null;
+      return { ok: false as const, status: 400 as const, message: null as string | null };
     }
     const state = signGoogleState({ audience: "instance" });
-    return googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri());
+    return {
+      ok: true as const,
+      url: googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri()),
+      mode,
+    };
   }
 
   if (!env.googleAuthRelay.url) {
-    return null;
+    return { ok: false as const, status: 400 as const, message: null as string | null };
   }
   const instance = await ensureInstance();
   const params = new URLSearchParams({
     tenant_id: instance.id,
     tenant_callback: orgAdminAuthCompleteUrl(),
   });
-  return `${env.googleAuthRelay.url}/auth/google/start?${params.toString()}`;
+  return {
+    ok: true as const,
+    url: `${env.googleAuthRelay.url}/auth/google/start?${params.toString()}`,
+    mode,
+  };
 };
 
 export const isOrgAdminGoogleAvailable = async () => {
@@ -42,7 +64,7 @@ export const isOrgAdminGoogleAvailable = async () => {
 
 /**
  * Own-OAuth completion path (credentials configured in Google OAuth panel / env).
- * Relays finish via completeOrgAdminRelayLogin → same shared claim helper.
+ * Relays finish via the same shared claim helper.
  */
 export const completeInstanceGoogle = async (code: string) => {
   const mode = await getGoogleOAuthMode();

@@ -365,44 +365,6 @@ identityRouter.post("/methods", async (req, res) => {
   });
 });
 
-identityRouter.post("/login", async (req, res) => {
-  const parsed = z
-    .object({
-      email: z.string().email(),
-      password: z.string().min(1),
-    })
-    .safeParse(req.body);
-
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Email and password are required." });
-    return;
-  }
-
-  const user = await loadUserByEmail(parsed.data.email.toLowerCase().trim());
-
-  if (user && isInstanceAccount(user)) {
-    res.status(403).json({
-      success: false,
-      message: OTP_MESSAGES.instanceAccount,
-    });
-    return;
-  }
-
-  if (user && !isInstanceAccount(user)) {
-    res.status(403).json({
-      success: false,
-      message: "This account signs in with a one-time code sent to your email.",
-    });
-    return;
-  }
-
-  // Org Admin password auth was removed; do not imply password login still exists.
-  res.status(410).json({
-    success: false,
-    message: OTP_MESSAGES.instanceAccount,
-  });
-});
-
 identityRouter.post("/otp/request", otpRequestLimiter, async (req, res) => {
   const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
   if (!parsed.success) {
@@ -760,9 +722,25 @@ identityRouter.post("/google", async (req, res) => {
   });
 });
 
-identityRouter.get("/google/instance/start", async (_req, res) => {
-  const url = await instanceGoogleStartUrl();
-  if (!url) {
+identityRouter.post("/google/instance/start", async (req, res) => {
+  const parsed = z
+    .object({
+      organizationName: z.string().optional(),
+    })
+    .safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Invalid start request." });
+    return;
+  }
+
+  const started = await instanceGoogleStartUrl({
+    organizationName: parsed.data.organizationName,
+  });
+  if (!started.ok) {
+    if (started.message) {
+      res.status(started.status).json({ success: false, message: started.message });
+      return;
+    }
     const mode = await getGoogleOAuthMode();
     res.status(400).json({
       success: false,
@@ -775,7 +753,7 @@ identityRouter.get("/google/instance/start", async (_req, res) => {
   }
   res.json({
     success: true,
-    data: { url, mode: await getGoogleOAuthMode() },
+    data: { url: started.url, mode: started.mode },
   });
 });
 
