@@ -53,9 +53,9 @@ const compensationInclude = {
   },
 };
 
-const buildCalcFromTemplate = async (organizationId: string, templateId: string) => {
+const buildCalcFromTemplate = async (entityId: string, templateId: string) => {
   const template = await prisma.salaryTemplate.findFirst({
-    where: { id: templateId, organizationId },
+    where: { id: templateId, entityId },
     include: {
       lines: {
         include: {
@@ -101,7 +101,7 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
 
   const rows = await prisma.employeeCompensation.findMany({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       ...(status ? { status } : {}),
       ...(membershipId ? { membershipId } : {}),
       membership: {
@@ -151,7 +151,7 @@ router.get("/as-of", ...view, async (req: AuthedRequest, res) => {
 
   const row = await prisma.employeeCompensation.findFirst({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       membershipId,
       effectiveFrom: { lte: onDate },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: onDate } }],
@@ -192,7 +192,7 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
 
   const rows = await prisma.employeeCompensation.findMany({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       membershipId,
       effectiveFrom: { lte: toDate },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: fromDate } }],
@@ -232,7 +232,7 @@ router.get("/members/:membershipId", ...view, async (req: AuthedRequest, res) =>
   if (!(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
 
   const rows = await prisma.employeeCompensation.findMany({
-    where: { organizationId: req.organizationId!, membershipId },
+    where: { entityId: req.organizationId!, membershipId },
     include: compensationInclude,
     orderBy: { effectiveFrom: "desc" },
   });
@@ -244,7 +244,7 @@ router.get("/members/:membershipId", ...view, async (req: AuthedRequest, res) =>
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const row = await prisma.employeeCompensation.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: compensationInclude,
   });
   if (!row) {
@@ -352,7 +352,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     const created = await prisma.$transaction(async (tx) => {
       const versions = await tx.employeeCompensation.findMany({
         where: {
-          organizationId: req.organizationId!,
+          entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
           status: { in: ["current", "scheduled"] },
         },
@@ -416,7 +416,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
 
       return tx.employeeCompensation.create({
         data: {
-          organizationId: req.organizationId!,
+          entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
           templateId: template.id,
           templateNameSnapshot: template.name,

@@ -20,7 +20,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
 
   const row = await prisma.employeeCompensation.findFirst({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       membershipId: req.membershipId,
       status: "current",
     },
@@ -50,7 +50,7 @@ router.get("/history", ...self, async (req: AuthedRequest, res) => {
 
   const rows = await prisma.employeeCompensation.findMany({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       membershipId: req.membershipId,
     },
     include,

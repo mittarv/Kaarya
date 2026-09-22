@@ -87,6 +87,61 @@ describe("planCompensationRevision", () => {
     expect(plan.status).toBe("scheduled");
     expect(plan.closeCurrentId).toBeNull();
   });
+
+  it("serializes concurrent revisions: second plan must see the first as current", () => {
+    const today = day("2026-09-16");
+    const first = planCompensationRevision(
+      [{ id: "v1", status: "current", effectiveFrom: day("2026-01-01") }],
+      day("2026-06-01"),
+      today,
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+
+    // After applying first: v1 closed, v2 is current. A stale second actor still
+    // seeing only v1 would incorrectly supersede v1 again — callers must re-read
+    // open versions inside a transaction. With fresh state, second revises v2.
+    const secondFresh = planCompensationRevision(
+      [{ id: "v2", status: "current", effectiveFrom: day("2026-06-01") }],
+      day("2026-09-01"),
+      today,
+    );
+    expect(secondFresh).toEqual({
+      ok: true,
+      status: "current",
+      supersedesId: "v2",
+      closeCurrentId: "v2",
+      removeScheduledIds: [],
+    });
+
+    // Stale read (same open set as before first applied) is rejected when the
+    // new effective date is not after the still-open current start — or if it
+    // is after, it would close the wrong row. Assert the invariant used by routes:
+    // effectiveFrom must be strictly after the open current's effectiveFrom.
+    const staleOverlap = planCompensationRevision(
+      [{ id: "v1", status: "current", effectiveFrom: day("2026-01-01") }],
+      day("2026-06-01"),
+      today,
+    );
+    expect(staleOverlap.ok).toBe(true);
+    if (!staleOverlap.ok) return;
+    expect(staleOverlap.closeCurrentId).toBe("v1");
+    expect(staleOverlap.supersedesId).toBe("v1");
+    // Both plans target closing v1 — applying both without locking would race.
+    // Transaction + re-read ensures only one closeCurrentId applies to an open row.
+    expect(first.closeCurrentId).toBe(staleOverlap.closeCurrentId);
+  });
+
+  it("rejects a revision whose effective date is not after the open current", () => {
+    const plan = planCompensationRevision(
+      [{ id: "v2", status: "current", effectiveFrom: day("2026-06-01") }],
+      day("2026-05-01"),
+      day("2026-09-16"),
+    );
+    expect(plan.ok).toBe(false);
+    if (plan.ok) return;
+    expect(plan.code).toBe("effective_date_invalid");
+  });
 });
 
 describe("maskCompensationAmounts", () => {

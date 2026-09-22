@@ -3,18 +3,19 @@
 Simple field guide for Salary Structure / CTC.  
 Parent design: `hrms-44-salary-structure-ctc.md`
 
-Flow: **Component** → **Template (+ lines)** → **Employee Compensation (+ lines)**
+Flow: **Component** → **Template (+ lines)** → **Employee Compensation (+ lines)**  
+Scope: **entity** (DB FK column `entityId`).
 
 ---
 
 ## 1. SalaryComponent
 
-Master list of pay pieces (Basic, HRA, PF, etc.). Org configures these — nothing is hardcoded.
+Master list of pay pieces (Basic, HRA, PF, etc.). The entity configures these — nothing is hardcoded.
 
 | Field               | Type     | Why it exists                                                                             |
 | ------------------- | -------- | ----------------------------------------------------------------------------------------- |
 | `id`                | UUID     | Stable identity. Renaming Basic later must not break old templates or history.            |
-| `organizationId`    | UUID     | Keeps every component inside one tenant. Never mix orgs.                                  |
+| `entityId`           | UUID     | Entity id. Keeps every component inside one entity. Never mix entities.                   |
 | `name`              | text     | What people see in UI (“House Rent Allowance”).                                           |
 | `nameKey`           | text     | Normalized name for uniqueness (“house-rent-allowance”). Stops duplicate names.           |
 | `code`              | text?    | Optional short label for reports/exports (e.g. `HRA`).                                    |
@@ -39,12 +40,12 @@ Reusable salary package (e.g. “IC Standard”). Combines components + rules. O
 | Field            | Type     | Why it exists                                                     |
 | ---------------- | -------- | ----------------------------------------------------------------- |
 | `id`             | UUID     | Primary key for the package.                                      |
-| `organizationId` | UUID     | Tenant boundary.                                                  |
+| `entityId`       | UUID     | Entity id. Entity boundary.                                       |
 | `name`           | text     | Human name of the structure.                                      |
-| `nameKey`        | text     | Unique key per org so two templates can’t share the same name.    |
+| `nameKey`        | text     | Unique key per entity so two templates can’t share the same name. |
 | `description`    | text?    | What this package is for (role band, location, etc.).             |
 | `status`         | enum     | `draft` (editing) / `active` (assignable) / `inactive` (retired). |
-| `currency`       | char(3)  | INR/USD/etc. for this structure. Defaults from org currency.      |
+| `currency`       | char(3)  | INR/USD/etc. for this structure. Defaults from entity currency.   |
 | `salaryGradeId`  | UUID?    | Optional link to job level/band. MVP can leave empty.             |
 | `version`        | int      | Bumps when structure changes after first go-live. Helps audit.    |
 | `createdAt`      | datetime | Created time.                                                     |
@@ -76,7 +77,7 @@ One **version** of an employee’s CTC. Revisions add a new row — never overwr
 | Field                  | Type     | Why it exists                                                          |
 | ---------------------- | -------- | ---------------------------------------------------------------------- |
 | `id`                   | UUID     | This version’s id (payroll and history point here).                    |
-| `organizationId`       | UUID     | Tenant boundary.                                                       |
+| `entityId`             | UUID     | Entity id. Entity boundary.                                                |
 | `membershipId`         | UUID     | Which employee (membership) this CTC belongs to.                       |
 | `templateId`           | UUID     | Template used at assign time (reference only; not live-linked).        |
 | `templateNameSnapshot` | text     | Frozen template name so renames don’t confuse history.                 |

@@ -4,14 +4,17 @@
 **Parent epic:** [HRMS-43](https://plane.mittarv.com/mitt-arv/browse/HRMS-43/) · Finance (Payroll & Statutory)  
 **Plane:** `mitt-arv` / HRMS  
 **Branch:** `feat/HRMS-44-salary-structure-ctc`  
-**Status:** Executable design against current `origin/dev` codebase  
+**Status:** Implemented on `feat/HRMS-44-salary-structure-ctc` (polish + `entityId` rename landed; platform-wide `organizationId` rename deferred to HRMS-81)  
 **Schema stance:** **New tables required.** Evolve around existing `SalaryGrade` / `Membership`; do not overload grades into CTC breakup.
 
 **Naming (product):**
 
-- **Organization** = tenant workspace (`Organization` row; `/{orgSlug}`).
-- **Company** = legal entity inside a tenant (`Company` row). Ticket “Legal Entity” maps here.
+- **Instance** = platform install (`/god`, `/api/platform`).
+- **Entity** = customer workspace you select (“Choose an entity”; Prisma `Organization` row; `/{orgSlug}`; `/api/org`). Salary structure is **entity-scoped**.
+- **Entity profile** = legal/company details form inside an entity (Prisma `Company` row). Not a second workspace; not a salary-structure scope.
 - **SalaryGrade** = job level / band (HRMS-36). Not a salary template.
+
+Salary CTC tables use column `entityId` (entity workspace). Auth context remains `req.organizationId` and is written into `entityId`.
 
 ---
 
@@ -63,15 +66,15 @@ No hardcoded components or templates. Source of truth for pay structure is Opera
 
 ### 2.1 Rejected alternatives
 
-| Rejected                                         | Why                                                                                          |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Encode CTC breakup on `SalaryGrade`              | Grades are bands; templates are reusable calculation graphs; ticket requires three layers    |
-| Mutate employee compensation in place            | Violates FR-06/07 and payroll auditability                                                   |
-| Live-link assignment lines to template rows      | Violates FR-08 (template edit must not silently change assigned compensation)                |
-| Single `payroll.edit` for all actions            | Ticket §9 requires independently configurable permissions                                    |
-| Hardcoded India PF/HRA component seeds           | Ticket forbids hardcoded components; orgs configure their own                                |
-| Free-form formula DSL in MVP                     | High risk; defer until Fixed / % CTC / % Component / Remaining cover India-style templates   |
-| `Membership.companyId` for entity scoping in MVP | Same as employee platform: derive entity via department→company when needed; defer if absent |
+| Rejected                                                    | Why                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Encode CTC breakup on `SalaryGrade`                         | Grades are bands; templates are reusable calculation graphs; ticket requires three layers  |
+| Mutate employee compensation in place                       | Violates FR-06/07 and payroll auditability                                                 |
+| Live-link assignment lines to template rows                 | Violates FR-08 (template edit must not silently change assigned compensation)              |
+| Single `payroll.edit` for all actions                       | Ticket §9 requires independently configurable permissions                                  |
+| Hardcoded India PF/HRA component seeds                      | Ticket forbids hardcoded components; entities configure their own                          |
+| Free-form formula DSL in MVP                                | High risk; defer until Fixed / % CTC / % Component / Remaining cover India-style templates |
+| Scope salary templates to entity profile (`Company`) in MVP | Entity workspace is the only product boundary; profile is not a separate scope             |
 
 ---
 
@@ -80,11 +83,9 @@ No hardcoded components or templates. Source of truth for pay structure is Opera
 ```
 apps/web
   Operations (Payroll)
-    SalaryComponentsPage
-    SalaryTemplatesPage (+ builder / validation)
-    EmployeeCompensationPage (assign / revise / history)
+    OrgSalaryStructurePage (tabs: Components / Templates / Employee CTC)
   My Space
-    Compensation read-only (Profile section or /app/compensation)
+    OrgMyCompensationPage (read-only)
 apps/api
   modules/payroll/
     salary-component.routes.ts
@@ -104,7 +105,7 @@ MySQL
   (SalaryGrade unchanged — optional template.suggestedGradeId later)
 ```
 
-**AuthZ:** `requirePermission(...)` only. Never role-name checks. Tenant queries always filter `organizationId` from auth context.
+**AuthZ:** `requirePermission(...)` only. Never role-name checks. Salary queries always filter `entityId` (from auth `req.organizationId`).
 
 **Module enablement:**
 
@@ -116,14 +117,14 @@ MySQL
 
 ## 4. Data model
 
-All new tables: `organizationId`, UUID `id`, `createdAt` / `updatedAt`, `@@map("hrms_ce_*")`. Soft-deactivate where referenced (components, templates); never hard-delete rows that appear on historical compensation.
+All new CTC tables: `entityId`, UUID `id`, `createdAt` / `updatedAt`, `@@map("hrms_ce_*")`. Soft-deactivate where referenced (components, templates); never hard-delete rows that appear on historical compensation.
 
 ### 4.1 `SalaryComponent`
 
 | Column              | Type                   | Notes                                               |
 | ------------------- | ---------------------- | --------------------------------------------------- |
 | `id`                | UUID                   | Stable unique ID (FR-01); rename does not break FKs |
-| `organizationId`    | UUID                   | Tenant scope                                        |
+| `entityId`          | UUID                   | Entity scope                                        |
 | `name`              | VARCHAR(120)           | Display                                             |
 | `nameKey`           | VARCHAR(120)           | Normalized uniqueness key                           |
 | `code`              | VARCHAR(64)?           | Optional short code                                 |
@@ -139,7 +140,7 @@ All new tables: `organizationId`, UUID `id`, `createdAt` / `updatedAt`, `@@map("
 
 **Constraints:**
 
-- `UNIQUE (organizationId, nameKey)`
+- `UNIQUE (entityId, nameKey)`
 - Soft uniqueness for `codeKey` when non-null (application-enforced if MySQL nulls complicate uniqueness)
 
 **Deactivation rule (ticket §3):**  
@@ -147,19 +148,19 @@ If component is referenced by any **active** template line → reject hard delet
 
 ### 4.2 `SalaryTemplate`
 
-| Column           | Type                              | Notes                                                                     |
-| ---------------- | --------------------------------- | ------------------------------------------------------------------------- |
-| `id`             | UUID                              |                                                                           |
-| `organizationId` | UUID                              |                                                                           |
-| `name`           | VARCHAR(120)                      |                                                                           |
-| `nameKey`        | VARCHAR(120)                      |                                                                           |
-| `description`    | VARCHAR(500)?                     |                                                                           |
-| `status`         | `draft` \| `active` \| `inactive` | Only `active` assignable to employees                                     |
-| `currency`       | CHAR(3)                           | Default from org currency; ISO-4217                                       |
-| `salaryGradeId`  | UUID?                             | **Optional** link to job level (MVP: nullable, unused in UI unless cheap) |
-| `version`        | Int                               | Increments on structural edit after first activation (audit aid)          |
+| Column          | Type                              | Notes                                                                     |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------- |
+| `id`            | UUID                              |                                                                           |
+| `entityId`      | UUID                              | Entity scope                                                              |
+| `name`          | VARCHAR(120)                      |                                                                           |
+| `nameKey`       | VARCHAR(120)                      |                                                                           |
+| `description`   | VARCHAR(500)?                     |                                                                           |
+| `status`        | `draft` \| `active` \| `inactive` | Only `active` assignable to employees                                     |
+| `currency`      | CHAR(3)                           | Default from entity currency; ISO-4217                                    |
+| `salaryGradeId` | UUID?                             | **Optional** link to job level (MVP: nullable, unused in UI unless cheap) |
+| `version`       | Int                               | Increments on structural edit after first activation (audit aid)          |
 
-**Constraint:** `UNIQUE (organizationId, nameKey)`.
+**Constraint:** `UNIQUE (entityId, nameKey)`.
 
 ### 4.3 `SalaryTemplateLine`
 
@@ -185,7 +186,7 @@ If component is referenced by any **active** template line → reject hard delet
 | Column                 | Type                                     | Notes                                             |
 | ---------------------- | ---------------------------------------- | ------------------------------------------------- |
 | `id`                   | UUID                                     | Version id                                        |
-| `organizationId`       | UUID                                     |                                                   |
+| `entityId`             | UUID                                     | Entity scope                                      |
 | `membershipId`         | UUID                                     | Employee                                          |
 | `templateId`           | UUID                                     | Template used at assignment time (reference only) |
 | `templateNameSnapshot` | VARCHAR(120)                             | Freeze display name                               |
@@ -231,8 +232,8 @@ Unchanged. Optional `SalaryTemplate.salaryGradeId` for future “default templat
 
 ### 4.7 Indexes
 
-- `(organizationId, status)` on components / templates
-- `(organizationId, membershipId, effectiveFrom)` on compensation
+- `(entityId, status)` on components / templates
+- `(entityId, membershipId, effectiveFrom)` on compensation
 - `(membershipId, status)` on compensation
 - `(templateId, sortOrder)` on template lines
 
@@ -311,9 +312,9 @@ Keep legacy `payroll_admin` + coarse `payroll.*` in catalog for future HRMS-45, 
 | `compensation.view`              | `salary_structure` | View any in-scope employee compensation (Ops)              |
 | `compensation.self.view`         | `my_compensation`  | View own current (and optional history) — **locked: true** |
 
-Map Finance role template to: components.manage, templates.manage, assign, view, export later. Org admin keeps all via `ALL_PERMISSIONS`.
+Map Finance role template to: components.manage, templates.manage, assign, view, export later. Entity admin keeps all via `ALL_PERMISSIONS`.
 
-**Scopes:** `compensation.view` / `assign` honor `SELF | TEAM | DEPARTMENT | ORGANIZATION | ENTITY` using the same directory scope helpers as People (`ensureMemberAccessible` / `directoryScopeFilter`). ENTITY = viewer’s company via department join (employee platform rule).
+**Scopes:** `compensation.view` / `assign` honor `SELF | TEAM | DEPARTMENT | ORGANIZATION | ENTITY` using the same directory scope helpers as People (`ensureMemberAccessible` / `directoryScopeFilter`). Access-scope enum values `ORGANIZATION` / `ENTITY` both mean **this entity workspace** in product terms (platform legacy naming).
 
 ### 6.2 AuthZ matrix
 
@@ -539,7 +540,7 @@ FR-10 coverage: actor, timestamps, previous/new values, effective date, resource
 | Data Sensitivity & Masking        | Exists     | New field keys                       |
 | Audit Trail                       | Exists     | New events                           |
 | Payroll (HRMS-45)                 | Not built  | Provide read contract only           |
-| Entity/Country (Company)          | Partial    | Currency on records; statutory in 50 |
+| Entity profile / country          | Partial    | Currency on records; statutory in 50 |
 | Approval workflow                 | N/A for 44 | Not required for assign in MVP       |
 
 ---
@@ -581,16 +582,16 @@ FR-10 coverage: actor, timestamps, previous/new values, effective date, resource
 
 ### Definition of done
 
-- [ ] No seeded/hardcoded salary components or templates
-- [ ] Components CRUD + deactivate-in-use rules
-- [ ] Templates validate (cycles, allocation, remaining) before activate
-- [ ] Assign/revise creates immutable versions with effective dates
-- [ ] Template edits do not change existing employee compensation
-- [ ] `/for-period` returns correct slices for mid-period changes
-- [ ] My Space read-only current CTC + breakdown + empty state
-- [ ] Granular permissions enforced; Finance template updated
-- [ ] Sensitivity + audit for CTC changes
-- [ ] `pnpm check` + targeted API/engine tests green
+- [x] No seeded/hardcoded salary components or templates
+- [x] Components CRUD + deactivate-in-use rules
+- [x] Templates validate (cycles, allocation, remaining) before activate
+- [x] Assign/revise creates immutable versions with effective dates
+- [x] Template edits do not change existing employee compensation
+- [x] `/for-period` returns correct slices for mid-period changes
+- [x] My Space read-only current CTC + breakdown + empty state
+- [x] Granular permissions enforced; Finance template updated
+- [x] Sensitivity + audit for CTC changes
+- [x] `pnpm check` + targeted API/engine tests green
 
 ---
 
@@ -633,11 +634,11 @@ apps/api/src/modules/payroll/
   *.validation.ts
   *.test.ts
 apps/api/src/app.ts                                    # mount routes
-apps/web/src/pages/OrgSalaryComponentsPage.tsx
-apps/web/src/pages/OrgSalaryTemplatesPage.tsx
-apps/web/src/pages/OrgEmployeeCompensationPage.tsx
+apps/web/src/pages/OrgSalaryStructurePage.tsx          # Ops: Components / Templates / Assignments tabs
 apps/web/src/pages/OrgMyCompensationPage.tsx
 apps/web/src/ui/OrgShell.tsx                           # labels/icons if needed
 apps/web/src/app/App.tsx                               # routes
 docs/technical-designs/hrms-44-salary-structure-ctc.md # this file
 ```
+
+**UI note:** Ops ships as one tabbed page (`OrgSalaryStructurePage`) rather than three separate route files.

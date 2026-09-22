@@ -90,6 +90,20 @@ const money = (value: string | number | null | undefined) => {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
+/** Display-only monthly helper; annual CTC remains the stored source of truth. */
+const monthlyFromAnnual = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return n / 12;
+};
+
+const formatCtc = (currency: string, annual: string | number | null | undefined) => {
+  const monthly = monthlyFromAnnual(annual);
+  if (monthly === null) return `${currency} ${money(annual)}`;
+  return `${currency} ${money(annual)} / Year · ${currency} ${money(monthly)} / Month`;
+};
+
 function LabeledField({
   label,
   required,
@@ -375,6 +389,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
+  const deactivateTemplate = async (row: SalaryTemplate) => {
+    try {
+      await api(`/api/org/payroll/salary-templates/${row.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "inactive" }),
+      });
+      showSuccess("Template deactivated.");
+      await loadTemplates();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not deactivate template.");
+    }
+  };
+
   const openAssign = async () => {
     setAssignForm({
       membershipId: "",
@@ -624,7 +651,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                               >
                                 Activate
                               </button>
-                            ) : null}
+                            ) : (
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => void deactivateTemplate(row)}
+                              >
+                                Deactivate
+                              </button>
+                            )}
                           </>
                         ) : null}
                       </td>
@@ -671,9 +706,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     <tr key={row.id}>
                       <td>{row.employee?.name || row.employee?.email || row.membershipId}</td>
                       <td>{row.templateName}</td>
-                      <td>
-                        {row.currency} {money(row.annualCtc)}
-                      </td>
+                      <td>{formatCtc(row.currency, row.annualCtc)}</td>
                       <td>{row.effectiveFrom}</td>
                       <td>{row.status}</td>
                       <td>
@@ -1004,6 +1037,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   onChange={(e) => setAssignForm((f) => ({ ...f, annualCtc: e.target.value }))}
                   required
                 />
+                {monthlyFromAnnual(assignForm.annualCtc) !== null ? (
+                  <p className="muted">
+                    ≈ {money(monthlyFromAnnual(assignForm.annualCtc))} / Month (display helper;
+                    annual is stored)
+                  </p>
+                ) : null}
               </LabeledField>
               <LabeledField label="Effective from">
                 <input
@@ -1093,9 +1132,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     {history.map((row) => (
                       <tr key={row.id}>
                         <td>{row.status}</td>
-                        <td>
-                          {row.currency} {money(row.annualCtc)}
-                        </td>
+                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
                         <td>{row.effectiveFrom}</td>
                         <td>{row.effectiveTo ?? "—"}</td>
                         <td>{row.templateName}</td>

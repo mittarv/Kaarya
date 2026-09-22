@@ -53,13 +53,13 @@ const templateInclude = {
   },
 };
 
-const loadValidationLines = async (organizationId: string, lines: z.infer<typeof lineSchema>[]) => {
+const loadValidationLines = async (entityId: string, lines: z.infer<typeof lineSchema>[]) => {
   const ids = [...new Set(lines.map((l) => l.componentId))];
   const refIds = [
     ...new Set(lines.map((l) => l.referenceComponentId).filter((id): id is string => Boolean(id))),
   ];
   const components = await prisma.salaryComponent.findMany({
-    where: { organizationId, id: { in: [...ids, ...refIds] } },
+    where: { entityId, id: { in: [...ids, ...refIds] } },
   });
   const byId = new Map(components.map((c) => [c.id, c]));
   return lines.map((line, index) => {
@@ -86,7 +86,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
   const rows = await prisma.salaryTemplate.findMany({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       ...(status ? { status } : {}),
       ...(search ? { name: { contains: search } } : {}),
     },
@@ -114,7 +114,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
   });
   const nameKey = normalizeNameKey(parsed.data.name);
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { organizationId: req.organizationId!, nameKey },
+    where: { entityId: req.organizationId!, nameKey },
   });
   if (existing) {
     res.status(409).json({ success: false, message: "Template name already exists." });
@@ -130,7 +130,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     // ensure all component ids exist
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, organizationId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId! },
       });
       if (!found) {
         res
@@ -153,7 +153,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
   const status = parsed.data.status === "active" ? "draft" : (parsed.data.status ?? "draft");
   const row = await prisma.salaryTemplate.create({
     data: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
       description: parsed.data.description ?? null,
@@ -193,7 +193,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
 
 router.get("/:id", ...read, async (req: AuthedRequest, res) => {
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
   });
   if (!row) {
@@ -212,7 +212,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: { lines: true },
   });
   if (!existing) {
@@ -222,7 +222,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
 
   const nameKey = normalizeNameKey(parsed.data.name);
   const clash = await prisma.salaryTemplate.findFirst({
-    where: { organizationId: req.organizationId!, nameKey, NOT: { id: existing.id } },
+    where: { entityId: req.organizationId!, nameKey, NOT: { id: existing.id } },
   });
   if (clash) {
     res.status(409).json({ success: false, message: "Template name already exists." });
@@ -233,7 +233,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   if (lines) {
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, organizationId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId! },
       });
       if (!found) {
         res
@@ -318,7 +318,7 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
       ? req.body.sampleCtc
       : 100_000;
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
   });
   if (!row) {
@@ -368,7 +368,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
       ? req.body.sampleCtc
       : 100_000;
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
   });
   if (!row) {
@@ -427,7 +427,7 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
   });
   if (!existing) {
@@ -466,7 +466,7 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
   });
   if (!existing) {

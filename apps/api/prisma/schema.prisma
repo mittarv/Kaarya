@@ -554,7 +554,7 @@ model SalaryGrade {
 
 model SalaryComponent {
   id                String   @id @default(uuid())
-  organizationId    String
+  entityId          String
   name              String   @db.VarChar(120)
   nameKey           String   @db.VarChar(120)
   code              String?  @db.VarChar(64)
@@ -570,21 +570,21 @@ model SalaryComponent {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  organization              Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  entity                    Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
   templateLines             SalaryTemplateLine[]       @relation("TemplateLineComponent")
   templateLineReferences    SalaryTemplateLine[]       @relation("TemplateLineReference")
   compensationLines         EmployeeCompensationLine[] @relation("CompensationLineComponent")
   compensationLineReferences EmployeeCompensationLine[] @relation("CompensationLineReference")
 
-  @@unique([organizationId, nameKey])
-  @@index([organizationId, status, sortOrder])
-  @@index([organizationId, componentType])
+  @@unique([entityId, nameKey])
+  @@index([entityId, status, sortOrder])
+  @@index([entityId, componentType])
   @@map("hrms_ce_salary_components")
 }
 
 model SalaryTemplate {
   id             String   @id @default(uuid())
-  organizationId String
+  entityId       String
   name           String   @db.VarChar(120)
   nameKey        String   @db.VarChar(120)
   description    String?  @db.VarChar(500)
@@ -595,13 +595,13 @@ model SalaryTemplate {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  entity        Organization           @relation(fields: [entityId], references: [id], onDelete: Cascade)
   salaryGrade   SalaryGrade?           @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
   lines         SalaryTemplateLine[]
   compensations EmployeeCompensation[]
 
-  @@unique([organizationId, nameKey])
-  @@index([organizationId, status])
+  @@unique([entityId, nameKey])
+  @@index([entityId, status])
   @@map("hrms_ce_salary_templates")
 }
 
@@ -628,7 +628,7 @@ model SalaryTemplateLine {
 
 model EmployeeCompensation {
   id                   String    @id @default(uuid())
-  organizationId       String
+  entityId             String
   membershipId         String
   templateId           String
   templateNameSnapshot String    @db.VarChar(120)
@@ -644,16 +644,16 @@ model EmployeeCompensation {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  entity       Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
   membership   Membership                 @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   template     SalaryTemplate             @relation(fields: [templateId], references: [id], onDelete: Restrict)
   supersedes   EmployeeCompensation?      @relation("CompensationVersion", fields: [supersedesId], references: [id], onDelete: SetNull)
   supersededBy EmployeeCompensation[]     @relation("CompensationVersion")
   lines        EmployeeCompensationLine[]
 
-  @@index([organizationId, membershipId, effectiveFrom], map: "emp_comp_org_member_from_idx")
+  @@index([entityId, membershipId, effectiveFrom], map: "emp_comp_entity_member_from_idx")
   @@index([membershipId, status])
-  @@index([organizationId, status])
+  @@index([entityId, status])
   @@map("hrms_ce_employee_compensations")
 }
 

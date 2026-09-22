@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCESS_PERMISSIONS, SHIPPED_ACCESS_FEATURE_IDS } from "../../lib/access-catalog.js";
 import { ROLE_TEMPLATES } from "../../lib/permissions.js";
+import { directoryScopeFilter, memberInDirectoryScope } from "../../lib/people-directory-scope.js";
 import { calculateCompensation } from "./calculation-engine.js";
 import { compensationOverlapsPeriod } from "./payroll.helpers.js";
 
@@ -110,5 +111,38 @@ describe("compensation period slices (HRMS-45 contract)", () => {
     );
     expect(overlapping[0]?.annualCtc).toBe("800000");
     expect(overlapping[1]?.annualCtc).toBe("1000000");
+  });
+});
+
+describe("compensation list scope (TEAM vs ENTITY)", () => {
+  const viewer = {
+    membershipId: "mgr-1",
+    departmentId: "d1",
+    userId: "u-mgr",
+  };
+  const report = {
+    membershipId: "emp-1",
+    userId: "u-emp",
+    departmentId: "d1",
+    reportsToMembershipId: "mgr-1",
+  };
+  const outsider = {
+    membershipId: "emp-2",
+    userId: "u-other",
+    departmentId: "d2",
+    reportsToMembershipId: null,
+  };
+
+  it("ENTITY scope does not restrict membership filter (entity-wide view)", async () => {
+    expect(await directoryScopeFilter("org-1", "ENTITY", viewer)).toBeNull();
+    expect(await memberInDirectoryScope("org-1", "ENTITY", viewer, outsider)).toBe(true);
+  });
+
+  it("TEAM scope limits compensation visibility to self and direct reports", async () => {
+    expect(await directoryScopeFilter("org-1", "TEAM", viewer)).toEqual({
+      OR: [{ reportsToMembershipId: "mgr-1" }, { userId: "u-mgr" }],
+    });
+    expect(await memberInDirectoryScope("org-1", "TEAM", viewer, report)).toBe(true);
+    expect(await memberInDirectoryScope("org-1", "TEAM", viewer, outsider)).toBe(false);
   });
 });

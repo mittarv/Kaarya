@@ -24,6 +24,19 @@ const money = (value: string) => {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
+/** Display-only monthly helper; annual CTC remains the stored source of truth. */
+const monthlyFromAnnual = (value: string) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return n / 12;
+};
+
+const formatCtc = (currency: string, annual: string) => {
+  const monthly = monthlyFromAnnual(annual);
+  if (monthly === null) return `${currency} ${money(annual)}`;
+  return `${currency} ${money(annual)} / Year · ${currency} ${money(String(monthly))} / Month`;
+};
+
 const groupLabel = (type: string) => {
   if (type === "earning") return "Earnings";
   if (type === "deduction") return "Deductions";
@@ -103,9 +116,7 @@ export default function OrgMyCompensationPage() {
       <section className="stack">
         <div>
           <div className="muted">Current CTC</div>
-          <h2>
-            {data.currency} {money(data.annualCtc)} / Year
-          </h2>
+          <h2>{formatCtc(data.currency, data.annualCtc)}</h2>
           <p className="muted">
             Effective from {data.effectiveFrom}
             {data.templateName ? ` · ${data.templateName}` : ""}
@@ -124,6 +135,7 @@ export default function OrgMyCompensationPage() {
                     <tr>
                       <th>Component</th>
                       <th>Annual amount</th>
+                      <th>Monthly (helper)</th>
                       <th>Taxable</th>
                     </tr>
                   </thead>
@@ -133,6 +145,10 @@ export default function OrgMyCompensationPage() {
                         <td>{line.componentName}</td>
                         <td>
                           {data.currency} {money(line.annualAmount)}
+                        </td>
+                        <td>
+                          {data.currency}{" "}
+                          {money(String(monthlyFromAnnual(line.annualAmount) ?? line.annualAmount))}
                         </td>
                         <td>{line.taxable ? "Yes" : "No"}</td>
                       </tr>
@@ -179,9 +195,7 @@ export default function OrgMyCompensationPage() {
                     {history.map((row) => (
                       <tr key={row.id}>
                         <td>{row.status}</td>
-                        <td>
-                          {row.currency} {money(row.annualCtc)}
-                        </td>
+                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
                         <td>{row.effectiveFrom}</td>
                         <td>{row.templateName}</td>
                       </tr>

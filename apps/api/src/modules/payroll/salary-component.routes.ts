@@ -47,7 +47,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
 
   const rows = await prisma.salaryComponent.findMany({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       ...(status ? { status } : {}),
       ...(componentType ? { componentType } : {}),
       ...(search
@@ -74,7 +74,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
   const codeKey = code ? normalizeNameKey(code) : null;
 
   const existing = await prisma.salaryComponent.findFirst({
-    where: { organizationId: req.organizationId!, nameKey },
+    where: { entityId: req.organizationId!, nameKey },
   });
   if (existing) {
     res
@@ -85,7 +85,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
 
   const row = await prisma.salaryComponent.create({
     data: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
       code,
@@ -118,7 +118,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
 
 router.get("/:id", ...read, async (req: AuthedRequest, res) => {
   const row = await prisma.salaryComponent.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
   });
   if (!row) {
     res.status(404).json({ success: false, message: "Component not found." });
@@ -136,7 +136,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryComponent.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Component not found." });
@@ -146,7 +146,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   const nameKey = normalizeNameKey(parsed.data.name);
   const clash = await prisma.salaryComponent.findFirst({
     where: {
-      organizationId: req.organizationId!,
+      entityId: req.organizationId!,
       nameKey,
       NOT: { id: existing.id },
     },
@@ -213,7 +213,7 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryComponent.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Component not found." });
@@ -239,7 +239,7 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
   const existing = await prisma.salaryComponent.findFirst({
-    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Component not found." });
