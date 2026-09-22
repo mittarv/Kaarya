@@ -21,7 +21,11 @@ const friendlyFailure = (raw: string) => {
       detail: message,
     };
   }
-  if (lower.includes("already been used") || lower.includes("expired") || lower.includes("relay token")) {
+  if (
+    lower.includes("already been used") ||
+    lower.includes("expired") ||
+    lower.includes("relay token")
+  ) {
     return {
       title: "Sign-in link expired",
       subtitle:

@@ -66,8 +66,8 @@ export default function SetupPage() {
           {!googleReady ? (
             <p className="auth-screen-hint">
               Google auth relay is not configured on this install. Clone
-              mittarv/hrms-google-auth-relay, run it locally, and set
-              GOOGLE_AUTH_RELAY_URL / GOOGLE_AUTH_RELAY_ISSUER_URL, then reload.
+              mittarv/hrms-google-auth-relay, run it locally, and set GOOGLE_AUTH_RELAY_URL /
+              GOOGLE_AUTH_RELAY_ISSUER_URL, then reload.
             </p>
           ) : null}
           <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
