@@ -41,21 +41,21 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "email",
     path: "email",
-    label: "Email",
+    label: "Emails & Notifications",
     description: "Configure organization SMTP settings.",
     Icon: IconEmail,
   },
   {
     id: "authentication",
     path: "authentication",
-    label: "Google OAuth",
+    label: "Google Sign-in",
     description: "Google OAuth for organization admin and entity sign-in.",
     Icon: IconAuthentication,
   },
   {
     id: "branding",
     path: "branding",
-    label: "Branding",
+    label: "Brand & Appearance",
     description: "Platform palette for superadmin and all entity workspaces.",
     Icon: IconBranding,
   },
@@ -69,16 +69,15 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "calendars",
     path: "calendars",
-    label: "Calendar settings",
+    label: "Holiday Calendars",
     description: "Holiday calendars by country and year.",
     Icon: IconCalendars,
   },
   {
     id: "policies",
     path: "policies",
-    label: "Organization policies",
-    description:
-      "Organization handbook defaults applied to every entity (Code of Conduct, POSH, etc.).",
+    label: "POLICIES",
+    description: "Configure and manage policies across all entities.",
     Icon: IconPolicies,
   },
   {
@@ -91,7 +90,7 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "uam",
     path: "uam",
-    label: "UAM",
+    label: "Access & Permissions",
     description: "Invite organization admins and manage panel access.",
     Icon: IconUam,
   },

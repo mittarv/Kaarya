@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  Info,
   Network,
   Pencil,
   Search,
@@ -405,13 +404,6 @@ export default function OrgDepartmentsPage({
 
   return (
     <>
-      <div className="structure-callout">
-        <Info size={16} strokeWidth={2.2} aria-hidden />
-        <p>
-          Department names are set by your platform administrator and shared across entities. Here
-          you can assign a department head and update status.
-        </p>
-      </div>
       <div className="structure-toolbar">
         <label className="structure-search">
           <Search size={16} strokeWidth={2} aria-hidden />

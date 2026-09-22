@@ -1,13 +1,13 @@
 export const INSTANCE_PANELS = [
   { id: "overview", label: "Overview" },
-  { id: "email", label: "Email" },
-  { id: "authentication", label: "Google OAuth" },
-  { id: "branding", label: "Branding" },
+  { id: "email", label: "Emails & Notifications" },
+  { id: "authentication", label: "Google Sign-in" },
+  { id: "branding", label: "Brand & Appearance" },
   { id: "organizations", label: "Entities" },
-  { id: "calendars", label: "Calendar settings" },
-  { id: "policies", label: "Organization policies" },
+  { id: "calendars", label: "Holiday Calendars" },
+  { id: "policies", label: "POLICIES" },
   { id: "departments", label: "Departments" },
-  { id: "uam", label: "UAM" },
+  { id: "uam", label: "Access & Permissions" },
 ] as const;
 
 export type InstancePanelId = (typeof INSTANCE_PANELS)[number]["id"];

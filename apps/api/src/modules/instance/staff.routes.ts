@@ -3,7 +3,6 @@ import { z } from "zod";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { INSTANCE_PANELS, parseInstancePanels } from "../../lib/instance-panels.js";
-import { hashPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -12,13 +11,12 @@ import {
   requireSuperadmin,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { placeholderNameFromEmail } from "../identity/instance-google.js";
+import { placeholderNameFromEmail } from "../identity/display-name.js";
 import { serializeUser } from "../identity/serialize-user.js";
 
 const staffRouter = Router();
 const uamGuards = [requireAuth, requireSuperadmin, requireInstancePanel("uam")] as const;
 const uamWriteGuards = [requireAuth, requireSuperadmin, requireInstanceOwner] as const;
-const STAFF_PASSWORD_MIN = 8;
 
 const serializeStaff = (row: {
   id: string;
@@ -79,7 +77,6 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       email: z.string().email(),
-      password: z.string().min(STAFF_PASSWORD_MIN),
       firstName: z.string().optional(),
       lastName: z.string().optional(),
       panels: z.array(z.string()).min(1),
@@ -88,7 +85,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: `Enter an email, a password (at least ${STAFF_PASSWORD_MIN} characters), and choose at least one panel.`,
+      message: "Enter an email and choose at least one panel.",
     });
     return;
   }
@@ -102,7 +99,6 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
   const names = placeholderNameFromEmail(email);
   const firstName = parsed.data.firstName?.trim() || names.firstName;
   const lastName = parsed.data.lastName?.trim() || names.lastName;
-  const passwordHash = await hashPassword(parsed.data.password);
   const instanceColorScheme = await getInstanceColorScheme();
 
   try {
@@ -119,7 +115,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
         (await tx.user.create({
           data: {
             email,
-            passwordHash,
+            passwordHash: null,
             firstName,
             lastName,
             isPlatformSuperadmin: true,
@@ -131,7 +127,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
           where: { id: existing.id },
           data: {
             isPlatformSuperadmin: true,
-            passwordHash,
+            passwordHash: null,
             firstName: existing.firstName || firstName,
             lastName: existing.lastName || lastName,
           },
@@ -158,7 +154,7 @@ staffRouter.post("/", ...uamWriteGuards, async (req: AuthedRequest, res) => {
     }
     res.status(201).json({
       success: true,
-      message: `${email} can sign in at /superadmin with email and password.`,
+      message: `${email} can sign in at /superadmin with Google (same email).`,
       data: serializeStaff(created.staff),
     });
   } catch (error) {

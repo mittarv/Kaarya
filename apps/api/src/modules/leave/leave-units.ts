@@ -60,39 +60,74 @@ const utcDay = (isoDate: string) => {
   );
 };
 
-const daysBetweenInclusive = (startDate: string, endDate: string) => {
-  const start = utcDay(startDate);
+export type DayCountOptions = {
+  /** YYYY-MM-DD dates to skip (holidays, etc.). */
+  excludeDates?: ReadonlySet<string>;
+  /**
+   * UTC weekday numbers that count as working days (0 = Sunday … 6 = Saturday).
+   * When set, non-working days are excluded from the count.
+   */
+  workingDays?: readonly number[];
+};
+
+const eachDateKey = (startDate: string, endDate: string): string[] => {
+  const out: string[] = [];
+  let cursor = utcDay(startDate);
   const end = utcDay(endDate);
-  if (end < start) {
-    throw new Error("endDate must be on or after startDate.");
+  while (cursor <= end) {
+    out.push(new Date(cursor).toISOString().slice(0, 10));
+    cursor += 86_400_000;
   }
-  return Math.floor((end - start) / 86_400_000) + 1;
+  return out;
+};
+
+const isCountableDay = (isoDate: string, options?: DayCountOptions): boolean => {
+  if (options?.excludeDates?.has(isoDate)) {
+    return false;
+  }
+  if (options?.workingDays && options.workingDays.length > 0) {
+    const weekday = new Date(`${isoDate}T00:00:00.000Z`).getUTCDay();
+    if (!options.workingDays.includes(weekday)) {
+      return false;
+    }
+  }
+  return true;
 };
 
 /**
  * Day count with half-day ends:
  * - Single day: am or pm → 0.50; both / neither → 1.00 (or 0.50 if only one half set).
- * - Multi-day: subtract 0.50 for startHalfDay and/or endHalfDay.
+ * - Multi-day: subtract 0.50 for startHalfDay and/or endHalfDay on countable ends.
+ * - Optional holiday / weekend exclusion via `options`.
  */
-export const computeDayCount = (input: LeaveDateRange): string => {
+export const computeDayCount = (input: LeaveDateRange, options?: DayCountOptions): string => {
   const { startDate, endDate } = input;
   const startHalf = input.startHalfDay ?? null;
   const endHalf = input.endHalfDay ?? null;
-  const days = daysBetweenInclusive(startDate, endDate);
+  const dates = eachDateKey(startDate, endDate).filter((d) => isCountableDay(d, options));
 
-  if (days === 1) {
-    if (startHalf && endHalf && startHalf !== endHalf) {
-      return formatUnits(SCALE_FACTOR); // am+pm same day = full day
+  if (dates.length === 0) {
+    return formatUnits(0);
+  }
+
+  if (dates.length === 1) {
+    const only = dates[0]!;
+    const isStart = only === startDate;
+    const isEnd = only === endDate;
+    const half =
+      isStart && isEnd ? startHalf || endHalf : isStart ? startHalf : isEnd ? endHalf : null;
+    if (startHalf && endHalf && startHalf !== endHalf && isStart && isEnd) {
+      return formatUnits(SCALE_FACTOR);
     }
-    if (startHalf || endHalf) {
+    if (half) {
       return formatUnits(SCALE_FACTOR / 2);
     }
     return formatUnits(SCALE_FACTOR);
   }
 
-  let minor = days * SCALE_FACTOR;
-  if (startHalf) minor -= SCALE_FACTOR / 2;
-  if (endHalf) minor -= SCALE_FACTOR / 2;
+  let minor = dates.length * SCALE_FACTOR;
+  if (startHalf && dates[0] === startDate) minor -= SCALE_FACTOR / 2;
+  if (endHalf && dates[dates.length - 1] === endDate) minor -= SCALE_FACTOR / 2;
   return formatUnits(minor);
 };
 

@@ -460,6 +460,9 @@ export type LeaveBalance = {
   leaveTypeName: string;
   leaveTypeCode: string;
   balance: string;
+  used?: string;
+  pending?: string;
+  available?: string;
   annualAllowance?: number | null;
   status?: string;
 };
@@ -473,6 +476,7 @@ export type AttendanceRecord = {
   checkOut: string | null;
   status: string;
   statusNote: string | null;
+  statusSource?: string | null;
   locked: boolean;
   shiftType?: { id: string; name: string; code: string };
   membership?: {

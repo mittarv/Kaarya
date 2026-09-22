@@ -49,8 +49,18 @@ export default function AuthenticationSettingsPage() {
       }),
     });
     setNotice(body.message);
-    setGoogle({ ...draft, clientSecret: "", secretSet: true });
-    setDraft((current) => ({ ...current, clientSecret: "", secretSet: true }));
+    setGoogle({
+      ...draft,
+      clientSecret: "",
+      secretSet: true,
+      googleOAuthMode: "own",
+    });
+    setDraft((current) => ({
+      ...current,
+      clientSecret: "",
+      secretSet: true,
+      googleOAuthMode: "own",
+    }));
     setEditing(false);
     await reloadGoogle();
   }, setError);
@@ -80,7 +90,7 @@ export default function AuthenticationSettingsPage() {
     <div className="auth-settings">
       <AdminPageHeader
         title="Google OAuth"
-        description="Configure Google OAuth for organization admin and entity sign-in."
+        description="Organization admin sign-in uses your own Google Client ID/secret when saved here. If they are not set, it falls back to the shared Google auth relay (entity employee Google stays separate)."
         actions={
           <LearnMoreButton
             onClick={() => setGuideOpen(true)}
@@ -92,10 +102,24 @@ export default function AuthenticationSettingsPage() {
       />
 
       <div className="admin-page-body">
+        <div className="admin-card admin-form-card" style={{ marginBottom: "1rem" }}>
+          <p>
+            Org Admin mode:{" "}
+            <strong>{google.googleOAuthMode === "own" ? "Own OAuth" : "Shared relay"}</strong>
+            {google.googleOAuthMode === "relay" && !google.relayConfigured
+              ? " (relay URL not configured on this server)"
+              : null}
+          </p>
+          <p className="admin-inline-note">
+            Entity employee Google sign-in continues to use per-entity credentials (or these
+            instance credentials as a fallback). It does not use the relay.
+          </p>
+        </div>
+
         <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
-              <h2>Google OAuth</h2>
+              <h2>Own Google OAuth (preferred when set)</h2>
               {canEdit && !editing ? (
                 <Button
                   type="button"

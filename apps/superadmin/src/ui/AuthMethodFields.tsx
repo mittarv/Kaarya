@@ -133,10 +133,24 @@ export default function AuthMethodFields({
   );
 }
 
-export function GoogleButton({ onClick, busy }: { onClick: () => void; busy?: boolean }) {
+export function GoogleButton({
+  onClick,
+  busy,
+  disabled,
+}: {
+  onClick: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
   return (
-    <Button type="button" className="btn-google" onClick={onClick} disabled={busy}>
-      <span className="btn-google-icon" aria-hidden="true">
+    <Button
+      type="button"
+      className="btn-google"
+      onClick={onClick}
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+    >
+      <span className="btn-google-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path
             fill="#4285F4"
@@ -156,7 +170,7 @@ export function GoogleButton({ onClick, busy }: { onClick: () => void; busy?: bo
           />
         </svg>
       </span>
-      <span>{busy ? "Opening Google…" : "Continue with Google"}</span>
+      <span className="btn-google-label">{busy ? "Opening Google…" : "Sign in with Google"}</span>
     </Button>
   );
 }
