@@ -312,9 +312,7 @@ employeesRouter.get(
 
     const viewer = await loadDirectoryViewer(req);
     if (!viewer) {
-      res
-        .status(403)
-        .json({ success: false, message: "You do not have access to this organization." });
+      res.status(403).json({ success: false, message: "You do not have access to this entity." });
       return;
     }
     const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
@@ -611,7 +609,7 @@ employeesRouter.post(
       where: { id: req.organizationId },
     });
     if (!organization) {
-      res.status(404).json({ success: false, message: "Organization not found." });
+      res.status(404).json({ success: false, message: "Entity not found." });
       return;
     }
 
@@ -644,21 +642,7 @@ employeesRouter.post(
       include: { user: true },
     });
     if (existingMember && !isOperatorOnlyAdmin(existingMember)) {
-      res
-        .status(409)
-        .json({ success: false, message: "That person is already in this organization." });
-      return;
-    }
-    // Ensure the email is not used in another organization
-    const otherMember = await prisma.membership.findFirst({
-      where: { user: { email } },
-      include: { organization: true },
-    });
-    if (otherMember && otherMember.organizationId !== req.organizationId) {
-      const orgName = otherMember.organization?.name ?? "another organization";
-      res
-        .status(409)
-        .json({ success: false, message: `User already exists in organization ${orgName}.` });
+      res.status(409).json({ success: false, message: "That person is already in this entity." });
       return;
     }
 
@@ -719,7 +703,7 @@ employeesRouter.post(
           entityId: existingMember.id,
           module: "people_structure",
           feature: "people_directory",
-          description: `Onboarded organization admin ${email} onto the employee roster.`,
+          description: `Onboarded entity admin ${email} onto the employee roster.`,
           changedFields: ["isEmployed", "employeeNumber", "designationId", "departmentId"],
           previousValues: {
             isEmployed: false,
@@ -878,26 +862,12 @@ employeesRouter.patch(
     let email = invite.email;
     if (parsed.data.email) {
       email = parsed.data.email.toLowerCase().trim();
-      // Check if the user already belongs to this organization
+      // Check if the user already belongs to this entity
       const taken = await prisma.membership.findFirst({
         where: { organizationId: req.organizationId, user: { email } },
       });
       if (taken) {
-        res
-          .status(409)
-          .json({ success: false, message: "That person is already in this organization." });
-        return;
-      }
-      // Additionally, ensure the email is not used in another organization
-      const otherMember = await prisma.membership.findFirst({
-        where: { user: { email } },
-        include: { organization: true },
-      });
-      if (otherMember && otherMember.organizationId !== req.organizationId) {
-        const orgName = otherMember.organization?.name ?? "another organization";
-        res
-          .status(409)
-          .json({ success: false, message: `User already exists in organization ${orgName}.` });
+        res.status(409).json({ success: false, message: "That person is already in this entity." });
         return;
       }
     }

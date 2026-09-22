@@ -20,7 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
-type PoliciesView = "leaves" | "attendance";
+type PoliciesView = "leaves" | "attendance" | "all";
 
 type AttachedHolidayCalendar = {
   id: string;
@@ -89,9 +89,9 @@ const WEEKDAYS = [
 ];
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
-  { id: "leave", label: "Leave types", icon: ClipboardList },
-  { id: "holidays", label: "Holidays", icon: CalendarDays },
-  { id: "shifts", label: "Shift types", icon: BriefcaseBusiness },
+  { id: "leave", label: "Leave Types", icon: ClipboardList },
+  { id: "holidays", label: "Holiday Calendars", icon: CalendarDays },
+  { id: "shifts", label: "Shift & Attendance Policies", icon: BriefcaseBusiness },
 ];
 
 const configuredLabel = (count: number) => `${count} configured`;
@@ -113,8 +113,21 @@ export default function OrgPoliciesPage({
   const canEdit = permissions.includes("leave.edit") || permissions.includes("policies.configure");
   const canEditShifts =
     permissions.includes("attendance.configure") || permissions.includes("policies.configure");
-  const visibleTabs: typeof TABS = view === "attendance" ? [TABS[2]] : [TABS[0], TABS[1]];
-  const defaultTab: Tab = view === "attendance" ? "shifts" : "leave";
+  const visibleTabs: typeof TABS =
+    view === "all"
+      ? TABS.filter((item) => {
+          if (item.id === "shifts") return canEditShifts || canEdit;
+          return canEdit || canEditShifts;
+        })
+      : view === "attendance"
+        ? [TABS[2]!]
+        : [TABS[0]!, TABS[1]!];
+  const defaultTab: Tab =
+    view === "attendance"
+      ? "shifts"
+      : view === "all" && !canEdit && canEditShifts
+        ? "shifts"
+        : "leave";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -358,22 +371,24 @@ export default function OrgPoliciesPage({
           <CalendarClock size={20} strokeWidth={2} />
         </div>
         <div className="policies-hero-copy">
-          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves & Holidays"}</h1>
+          <h1>
+            {view === "all"
+              ? "Policies"
+              : view === "attendance"
+                ? "Shift & Attendance Policies"
+                : "Leave Types & Holiday Calendars"}
+          </h1>
           <p className="lede">
-            {view === "attendance"
-              ? "Configure shift types and attendance rules."
-              : "Configure Leave Types & View Holiday Calendar"}
+            {view === "all"
+              ? "Leave types and shift & attendance rules are Entity-level (local labor rules). Holiday calendars are Organization-level and attached from the platform."
+              : view === "attendance"
+                ? "Entity-level shift and attendance rules (working hours, overtime, late marks). Configure per entity — rules differ by country."
+                : "Leave types are Entity-level. Holiday calendars are Organization-level (managed in superadmin, attached to this entity)."}
           </p>
         </div>
       </header>
 
-      <div
-        className="policies-tabs"
-        role="tablist"
-        aria-label={
-          view === "attendance" ? "Attendance policy sections" : "Leaves and holidays sections"
-        }
-      >
+      <div className="policies-tabs" role="tablist" aria-label="Policies sections">
         {visibleTabs.map((item) => {
           const Icon = item.icon;
           return (
@@ -504,6 +519,10 @@ export default function OrgPoliciesPage({
               <span>{configuredLabel(holidayCalendars.length)}</span>
             </div>
           </div>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Organization-level calendars attached from superadmin. Leave types and shift rules on
+            this page are Entity-level.
+          </p>
           {loading ? (
             <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : holidayCalendars.length ? (
@@ -860,6 +879,9 @@ export default function OrgPoliciesPage({
             />
           </label>
         </div>
+        {shiftForm.endTime && shiftForm.startTime && shiftForm.endTime < shiftForm.startTime ? (
+          <p className="muted">Overnight shift — end time is on the next calendar day.</p>
+        ) : null}
         <label>
           Break (minutes)
           <input

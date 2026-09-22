@@ -1,0 +1,676 @@
+import { writeAuditLog } from "../../lib/audit.js";
+import { HttpError } from "../../lib/http.js";
+import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
+import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
+import { formatUnits, parseUnits } from "../leave/leave-units.js";
+import {
+  ATTENDANCE_MESSAGES,
+  ATTENDANCE_SOURCE_PUNCH,
+  ATTENDANCE_STATUSES,
+  COMP_OFF_SOURCE,
+} from "./attendance.constants.js";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
+const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+const todayKey = () => dateKey(new Date());
+
+const recordInclude = {
+  shiftType: { select: { id: true, name: true, code: true } },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      departmentId: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+} as const;
+
+const regInclude = {
+  record: {
+    select: {
+      id: true,
+      workDate: true,
+      status: true,
+      checkIn: true,
+      checkOut: true,
+    },
+  },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+} as const;
+
+const payrollCtx = (ctx?: PayrollWriteContext): PayrollWriteContext => ({
+  ...ctx,
+  feature: "attendance",
+});
+
+export const listRecords = async (args: {
+  organizationId: string;
+  membershipIds?: string[] | null;
+  departmentId?: string;
+  from?: string;
+  to?: string;
+  status?: string;
+  shiftTypeId?: string;
+  skip: number;
+  take: number;
+}) => {
+  const membershipFilter =
+    args.membershipIds === null
+      ? {}
+      : args.membershipIds?.length
+        ? { membershipId: { in: args.membershipIds } }
+        : { membershipId: { in: [] as string[] } };
+
+  const where: Prisma.AttendanceRecordWhereInput = {
+    organizationId: args.organizationId,
+    ...membershipFilter,
+    ...(args.status ? { status: args.status as (typeof ATTENDANCE_STATUSES)[number] } : {}),
+    ...(args.shiftTypeId ? { shiftTypeId: args.shiftTypeId } : {}),
+    ...(args.from || args.to
+      ? {
+          workDate: {
+            ...(args.from ? { gte: toDate(args.from) } : {}),
+            ...(args.to ? { lte: toDate(args.to) } : {}),
+          },
+        }
+      : {}),
+    ...(args.departmentId
+      ? { membership: { departmentId: args.departmentId, organizationId: args.organizationId } }
+      : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    prisma.attendanceRecord.count({ where }),
+    prisma.attendanceRecord.findMany({
+      where,
+      include: recordInclude,
+      orderBy: [{ workDate: "desc" }, { membershipId: "asc" }],
+      skip: args.skip,
+      take: args.take,
+    }),
+  ]);
+
+  return { total, rows };
+};
+
+export const listRecordsForExport = (args: {
+  organizationId: string;
+  membershipIds?: string[] | null;
+  from?: string;
+  to?: string;
+}) => {
+  const membershipFilter =
+    args.membershipIds === null
+      ? {}
+      : args.membershipIds?.length
+        ? { membershipId: { in: args.membershipIds } }
+        : { membershipId: { in: [] as string[] } };
+
+  return prisma.attendanceRecord.findMany({
+    where: {
+      organizationId: args.organizationId,
+      ...membershipFilter,
+      ...(args.from || args.to
+        ? {
+            workDate: {
+              ...(args.from ? { gte: toDate(args.from) } : {}),
+              ...(args.to ? { lte: toDate(args.to) } : {}),
+            },
+          }
+        : {}),
+    },
+    include: recordInclude,
+    orderBy: [{ workDate: "asc" }, { membershipId: "asc" }],
+    take: 10_000,
+  });
+};
+
+export const punchToday = async (args: {
+  organizationId: string;
+  membershipId: string;
+  payroll?: PayrollWriteContext;
+}) => {
+  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+  const workDate = todayKey();
+  await assertPayrollUnlockedForDates(
+    prisma,
+    args.organizationId,
+    workDate,
+    workDate,
+    payrollCtx(args.payroll),
+  );
+
+  const now = new Date();
+  const existing = await prisma.attendanceRecord.findUnique({
+    where: {
+      membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
+    },
+  });
+
+  if (!existing) {
+    return prisma.attendanceRecord.create({
+      data: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        workDate: toDate(workDate),
+        checkIn: now,
+        status: "present",
+        statusSource: ATTENDANCE_SOURCE_PUNCH,
+      },
+      include: recordInclude,
+    });
+  }
+
+  if (existing.locked) {
+    throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+  }
+
+  if (!existing.checkIn) {
+    return prisma.attendanceRecord.update({
+      where: { id: existing.id },
+      data: { checkIn: now, statusSource: ATTENDANCE_SOURCE_PUNCH },
+      include: recordInclude,
+    });
+  }
+
+  if (!existing.checkOut) {
+    return prisma.attendanceRecord.update({
+      where: { id: existing.id },
+      data: { checkOut: now, status: "present", statusSource: ATTENDANCE_SOURCE_PUNCH },
+      include: recordInclude,
+    });
+  }
+
+  throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
+};
+
+export const createRegularization = async (args: {
+  organizationId: string;
+  membershipId: string;
+  attendanceRecordId: string;
+  proposedCheckIn?: string | null;
+  proposedCheckOut?: string | null;
+  proposedStatus?: string | null;
+  reason: string;
+  payroll?: PayrollWriteContext;
+}) => {
+  const record = await prisma.attendanceRecord.findFirst({
+    where: { id: args.attendanceRecordId, organizationId: args.organizationId },
+  });
+  if (!record) {
+    throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+  }
+  if (record.membershipId !== args.membershipId) {
+    throw new HttpError(403, "You can only regularize your own attendance.");
+  }
+  const workDate = dateKey(record.workDate);
+  await assertPayrollUnlockedForDates(
+    prisma,
+    args.organizationId,
+    workDate,
+    workDate,
+    payrollCtx(args.payroll),
+  );
+
+  const pending = await prisma.attendanceRegularizationRequest.findFirst({
+    where: {
+      organizationId: args.organizationId,
+      attendanceRecordId: record.id,
+      status: "pending",
+    },
+  });
+  if (pending) {
+    throw new HttpError(409, "A pending regularization already exists for this day.");
+  }
+
+  return prisma.attendanceRegularizationRequest.create({
+    data: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      attendanceRecordId: record.id,
+      proposedCheckIn: args.proposedCheckIn ? new Date(args.proposedCheckIn) : null,
+      proposedCheckOut: args.proposedCheckOut ? new Date(args.proposedCheckOut) : null,
+      proposedStatus:
+        args.proposedStatus as Prisma.AttendanceRegularizationRequestCreateInput["proposedStatus"],
+      reason: args.reason,
+    },
+    include: regInclude,
+  });
+};
+
+const writeCorrectionHistory = async (
+  tx: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    attendanceRecordId: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+    changedFields: string[];
+    reason: string | null;
+    actorUserId: string | null;
+    actorName: string;
+    source: string;
+  },
+) => {
+  await tx.attendanceCorrectionHistory.create({
+    data: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      attendanceRecordId: args.attendanceRecordId,
+      beforeValues: args.before as Prisma.InputJsonValue,
+      afterValues: args.after as Prisma.InputJsonValue,
+      changedFields: args.changedFields,
+      reason: args.reason,
+      actorUserId: args.actorUserId,
+      actorName: args.actorName,
+      source: args.source,
+    },
+  });
+};
+
+export const decideRegularization = async (args: {
+  organizationId: string;
+  regularizationId: string;
+  approverMembershipId: string;
+  approverUserId: string;
+  approverName: string;
+  decision: "approve" | "reject";
+  decisionNote?: string | null;
+  payroll?: PayrollWriteContext;
+}) =>
+  prisma.$transaction(async (tx) => {
+    const reg = await tx.attendanceRegularizationRequest.findFirst({
+      where: { id: args.regularizationId, organizationId: args.organizationId },
+      include: { record: true },
+    });
+    if (!reg) {
+      throw new HttpError(404, ATTENDANCE_MESSAGES.regularizationNotFound);
+    }
+    if (reg.status !== "pending") {
+      throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotPending);
+    }
+
+    const workDate = dateKey(reg.record.workDate);
+    await assertPayrollUnlockedForDates(
+      tx,
+      args.organizationId,
+      workDate,
+      workDate,
+      payrollCtx(args.payroll),
+    );
+
+    if (args.decision === "reject") {
+      return tx.attendanceRegularizationRequest.update({
+        where: { id: reg.id },
+        data: {
+          status: "rejected",
+          approvedByMembershipId: args.approverMembershipId,
+          approvedAt: new Date(),
+          decisionNote: args.decisionNote ?? null,
+        },
+        include: regInclude,
+      });
+    }
+
+    if (reg.record.locked) {
+      throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+    }
+
+    const before = {
+      checkIn: reg.record.checkIn?.toISOString() ?? null,
+      checkOut: reg.record.checkOut?.toISOString() ?? null,
+      status: reg.record.status,
+    };
+    const data: Prisma.AttendanceRecordUpdateInput = {};
+    const changed: string[] = [];
+    if (reg.proposedCheckIn !== null && reg.proposedCheckIn !== undefined) {
+      data.checkIn = reg.proposedCheckIn;
+      changed.push("checkIn");
+    }
+    if (reg.proposedCheckOut !== null && reg.proposedCheckOut !== undefined) {
+      data.checkOut = reg.proposedCheckOut;
+      changed.push("checkOut");
+    }
+    if (reg.proposedStatus) {
+      data.status = reg.proposedStatus;
+      changed.push("status");
+    }
+
+    const updatedRecord = await tx.attendanceRecord.update({
+      where: { id: reg.record.id },
+      data: { ...data, statusSource: "regularization" },
+    });
+
+    const after = {
+      checkIn: updatedRecord.checkIn?.toISOString() ?? null,
+      checkOut: updatedRecord.checkOut?.toISOString() ?? null,
+      status: updatedRecord.status,
+    };
+
+    await writeCorrectionHistory(tx, {
+      organizationId: args.organizationId,
+      membershipId: reg.membershipId,
+      attendanceRecordId: reg.record.id,
+      before,
+      after,
+      changedFields: changed,
+      reason: reg.reason,
+      actorUserId: args.approverUserId,
+      actorName: args.approverName,
+      source: "regularization",
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.approverUserId,
+      actorName: args.approverName,
+      action: "UPDATE",
+      entityType: "attendance_record",
+      entityId: reg.record.id,
+      feature: "attendance",
+      description: "Applied approved attendance regularization.",
+      metadata: { regularizationId: reg.id, changedFields: changed },
+    });
+
+    await tx.attendanceRegularizationRequest.update({
+      where: { id: reg.id },
+      data: {
+        status: "approved",
+        approvedByMembershipId: args.approverMembershipId,
+        approvedAt: new Date(),
+        decisionNote: args.decisionNote ?? null,
+      },
+    });
+
+    return tx.attendanceRegularizationRequest.findFirstOrThrow({
+      where: { id: reg.id },
+      include: regInclude,
+    });
+  });
+
+export const bulkCorrect = async (args: {
+  organizationId: string;
+  actorUserId: string;
+  actorName: string;
+  reason: string;
+  corrections: Array<{
+    recordId: string;
+    status?: string;
+    checkIn?: string | null;
+    checkOut?: string | null;
+  }>;
+  payroll?: PayrollWriteContext;
+}) =>
+  prisma.$transaction(async (tx) => {
+    const updated: string[] = [];
+    for (const item of args.corrections) {
+      const record = await tx.attendanceRecord.findFirst({
+        where: { id: item.recordId, organizationId: args.organizationId },
+      });
+      if (!record) {
+        throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+      }
+      if (record.locked) {
+        throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+      }
+      const workDate = dateKey(record.workDate);
+      await assertPayrollUnlockedForDates(
+        tx,
+        args.organizationId,
+        workDate,
+        workDate,
+        payrollCtx(args.payroll),
+      );
+
+      const before = {
+        checkIn: record.checkIn?.toISOString() ?? null,
+        checkOut: record.checkOut?.toISOString() ?? null,
+        status: record.status,
+      };
+      const data: Prisma.AttendanceRecordUpdateInput = { statusSource: "manual" };
+      const changed: string[] = [];
+      if (item.status) {
+        data.status = item.status as Prisma.AttendanceRecordUpdateInput["status"];
+        changed.push("status");
+      }
+      if (item.checkIn !== undefined) {
+        data.checkIn = item.checkIn ? new Date(item.checkIn) : null;
+        changed.push("checkIn");
+      }
+      if (item.checkOut !== undefined) {
+        data.checkOut = item.checkOut ? new Date(item.checkOut) : null;
+        changed.push("checkOut");
+      }
+      if (!changed.length) {
+        continue;
+      }
+
+      const updatedRecord = await tx.attendanceRecord.update({
+        where: { id: record.id },
+        data,
+      });
+      updated.push(record.id);
+
+      const after = {
+        checkIn: updatedRecord.checkIn?.toISOString() ?? null,
+        checkOut: updatedRecord.checkOut?.toISOString() ?? null,
+        status: updatedRecord.status,
+      };
+
+      await writeCorrectionHistory(tx, {
+        organizationId: args.organizationId,
+        membershipId: record.membershipId,
+        attendanceRecordId: record.id,
+        before,
+        after,
+        changedFields: changed,
+        reason: args.reason,
+        actorUserId: args.actorUserId,
+        actorName: args.actorName,
+        source: "bulk",
+      });
+    }
+
+    if (updated.length) {
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.actorUserId,
+        actorName: args.actorName,
+        action: "UPDATE",
+        entityType: "attendance_bulk",
+        entityId: updated[0]!,
+        feature: "attendance",
+        description: `Bulk corrected ${updated.length} attendance record(s).`,
+        metadata: { recordIds: updated, reason: args.reason },
+      });
+    }
+
+    return { updatedCount: updated.length, recordIds: updated };
+  });
+
+export const listPendingRegularizations = (args: {
+  organizationId: string;
+  membershipIds?: string[] | null;
+}) => {
+  const membershipFilter =
+    args.membershipIds === null
+      ? {}
+      : args.membershipIds?.length
+        ? { membershipId: { in: args.membershipIds } }
+        : { membershipId: { in: [] as string[] } };
+
+  return prisma.attendanceRegularizationRequest.findMany({
+    where: {
+      organizationId: args.organizationId,
+      status: "pending",
+      ...membershipFilter,
+    },
+    include: regInclude,
+    orderBy: [{ createdAt: "asc" }],
+    take: 200,
+  });
+};
+
+export const creditCompOff = async (args: {
+  organizationId: string;
+  actorUserId: string;
+  actorName: string;
+  actorMembershipId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  sourceWorkDate: string;
+  amount: string;
+  sourceNote?: string | null;
+  attendanceRecordId?: string;
+  payroll?: PayrollWriteContext;
+}) => {
+  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+  await assertPayrollUnlockedForDates(
+    prisma,
+    args.organizationId,
+    args.sourceWorkDate,
+    args.sourceWorkDate,
+    payrollCtx(args.payroll),
+  );
+
+  const leaveType = await prisma.leaveType.findFirst({
+    where: { id: args.leaveTypeId, organizationId: args.organizationId, status: "active" },
+  });
+  if (!leaveType) {
+    throw new HttpError(404, ATTENDANCE_MESSAGES.leaveTypeRequired);
+  }
+
+  if (args.attendanceRecordId) {
+    const record = await prisma.attendanceRecord.findFirst({
+      where: {
+        id: args.attendanceRecordId,
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+      },
+    });
+    if (!record) {
+      throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+    }
+    const allowed = record.status === "holiday" || record.status === "present";
+    if (!allowed && record.statusSource !== "overtime") {
+      throw new HttpError(
+        409,
+        "Comp-off credit requires holiday or overtime attendance for this day.",
+      );
+    }
+  }
+
+  const amount = formatUnits(parseUnits(args.amount));
+
+  return prisma.$transaction(async (tx) => {
+    const credit = await tx.compOffCredit.create({
+      data: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        leaveTypeId: args.leaveTypeId,
+        sourceWorkDate: toDate(args.sourceWorkDate),
+        sourceNote: args.sourceNote ?? null,
+        amount,
+        creditedById: args.actorMembershipId,
+      },
+      include: { leaveType: { select: { id: true, name: true, code: true } } },
+    });
+
+    await tx.leaveBalanceLedger.create({
+      data: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        leaveTypeId: args.leaveTypeId,
+        amount,
+        entryType: "comp_off",
+        sourceType: COMP_OFF_SOURCE,
+        sourceId: credit.id,
+        note: args.sourceNote ?? `Comp-off for ${args.sourceWorkDate}`,
+        effectiveFrom: toDate(args.sourceWorkDate),
+        createdByUserId: args.actorUserId,
+      },
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.actorUserId,
+      actorName: args.actorName,
+      action: "CREATE",
+      entityType: "comp_off_credit",
+      entityId: credit.id,
+      feature: "attendance",
+      description: `Credited ${amount} comp-off day(s).`,
+      metadata: { membershipId: args.membershipId, sourceWorkDate: args.sourceWorkDate },
+    });
+
+    return credit;
+  });
+};
+
+export const consumeCompOffForLeave = async (args: {
+  organizationId: string;
+  leaveRequestId: string;
+  compOffCreditIds?: string[];
+}) => {
+  const request = await prisma.leaveRequest.findFirst({
+    where: { id: args.leaveRequestId, organizationId: args.organizationId },
+    include: { leaveType: { select: { id: true, code: true } } },
+  });
+  if (!request) {
+    throw new HttpError(404, "Leave request not found.");
+  }
+  if (request.status !== "approved") {
+    throw new HttpError(409, "Comp-off can only be consumed for approved leave.");
+  }
+
+  const neededMinor = parseUnits(request.dayCount);
+  const credits = await prisma.compOffCredit.findMany({
+    where: {
+      organizationId: args.organizationId,
+      membershipId: request.membershipId,
+      leaveTypeId: request.leaveTypeId,
+      status: "available",
+      ...(args.compOffCreditIds?.length ? { id: { in: args.compOffCreditIds } } : {}),
+    },
+    orderBy: [{ sourceWorkDate: "asc" }],
+  });
+
+  let remaining = neededMinor;
+  const consumedIds: string[] = [];
+  for (const credit of credits) {
+    if (remaining <= 0) break;
+    const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+    if (available <= 0) continue;
+    const take = Math.min(available, remaining);
+    const newConsumed = formatUnits(parseUnits(credit.consumedAmount) + take);
+    const fullyConsumed = parseUnits(newConsumed) >= parseUnits(credit.amount);
+    await prisma.compOffCredit.update({
+      where: { id: credit.id },
+      data: {
+        consumedAmount: newConsumed,
+        status: fullyConsumed ? "consumed" : "available",
+      },
+    });
+    consumedIds.push(credit.id);
+    remaining -= take;
+  }
+
+  if (remaining > 0) {
+    throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
+  }
+
+  return { consumedCreditIds: consumedIds, leaveRequestId: request.id };
+};
+
+export { assertMembershipInOrg };

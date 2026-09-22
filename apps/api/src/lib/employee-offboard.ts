@@ -89,7 +89,7 @@ export const loadOffboardCheck = async (
   if (membership.roleSlug === "org_admin" && soleAdminCount === 0) {
     blockers.push({
       id: "sole_admin",
-      label: "Sole organization admin",
+      label: "Sole entity admin",
       detail: "Assign another admin before offboarding this account.",
     });
   }

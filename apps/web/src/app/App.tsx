@@ -23,6 +23,7 @@ import {
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
+import { membershipBySlug, needsEntityPicker, SELECT_ENTITY_PATH } from "@/lib/org-routes";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
@@ -31,6 +32,7 @@ import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
+import SelectEntityPage from "@/pages/SelectEntityPage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -75,7 +77,7 @@ function SuperadminHandoff() {
     return (
       <div className="boot-screen">
         <p>
-          Organization admin is not reachable. Confirm the superadmin app is running on port 3001.
+          Platform Superadmin is not reachable. Confirm the superadmin app is running on port 3001.
         </p>
       </div>
     );
@@ -84,7 +86,7 @@ function SuperadminHandoff() {
   return (
     <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
       <TypingLoader decorative />
-      <p>Opening organization admin…</p>
+      <p>Opening platform Superadmin…</p>
     </div>
   );
 }
@@ -95,7 +97,7 @@ function GodRedirect() {
   return (
     <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
       <TypingLoader decorative />
-      <p>Opening organization admin…</p>
+      <p>Opening platform Superadmin…</p>
     </div>
   );
 }
@@ -190,6 +192,14 @@ export default function App() {
             <Route path="/signup" element={<Navigate to="/login" replace />} />
             <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path={SELECT_ENTITY_PATH}
+              element={
+                <Guard allowEntityPicker>
+                  <SelectEntityPage />
+                </Guard>
+              }
+            />
             <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
             <Route path="/reset-password/:token" element={<Navigate to="/login" replace />} />
             <Route path={GOD_MODE_LOGIN_PATH} element={<Navigate to={godPath()} replace />} />
@@ -247,14 +257,22 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
 
   const requireSignIn = forceSignInParam || isEntitySignInRequired(orgSlug);
   const user = requireSignIn ? null : readUser();
+  const membership = membershipBySlug(user, orgSlug);
   const decision = decideOrgSlugRoute({
     orgSlug,
-    userSlug: orgSlugFromUser(user),
+    // Match any of the user's memberships, not only the active/stored org.
+    userSlug: membership?.organization.slug ?? (user ? "__no_access__" : null),
     isAuthenticated: Boolean(user),
   });
 
   if (decision === "not_found") {
-    return <NotFoundPage homeTo={user ? userOrgPath(user) : "/login"} />;
+    return (
+      <NotFoundPage
+        homeTo={
+          user ? (needsEntityPicker(user) ? SELECT_ENTITY_PATH : userOrgPath(user)) : "/login"
+        }
+      />
+    );
   }
   if (decision === "login" || requireSignIn) {
     return <LoginPage />;
@@ -262,10 +280,22 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
   return children;
 }
 
-function Guard({ children }: { children: ReactNode }) {
+function Guard({
+  children,
+  allowEntityPicker = false,
+}: {
+  children: ReactNode;
+  allowEntityPicker?: boolean;
+}) {
   const user = readUser();
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  if (needsEntityPicker(user)) {
+    if (allowEntityPicker) {
+      return children;
+    }
+    return <Navigate to={SELECT_ENTITY_PATH} replace />;
   }
   const slug = orgSlugFromUser(user);
   if (!slug) {

@@ -30,8 +30,9 @@ const SHORT_NAMES: Record<string, string> = {
   access_permissions: "UAM",
   people_directory: "Employee Management",
   org_structure: "Entity structure",
-  leave_management: "Leaves and Attendance",
-  knowledge_base: "Policies",
+  leave_management: "Leave & Attendance",
+  knowledge_base: "Entity Policies",
+  announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   company_profile: "Entity",
@@ -47,6 +48,7 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   org_structure: ClipboardList,
   leave_management: CalendarDays,
   knowledge_base: LayoutDashboard,
+  announcements: ClipboardList,
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
   company_profile: Building2,
@@ -175,11 +177,7 @@ export default function OrgMySpacePage({
       <header className="myspace-head">
         <div>
           <h1>
-            {setupInProgress
-              ? "Getting started"
-              : operatorOnly
-                ? "Organization admin"
-                : "Welcome back"}
+            {setupInProgress ? "Getting started" : operatorOnly ? "Entity admin" : "Welcome back"}
           </h1>
           {operatorOnly ? (
             <p className="hint">
@@ -255,6 +253,10 @@ export default function OrgMySpacePage({
         >
           A few required details are still empty.
         </Callout>
+      ) : null}
+
+      {!operatorOnly && isEmployed ? (
+        <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
       ) : null}
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
@@ -445,5 +447,94 @@ export default function OrgMySpacePage({
         </section>
       ) : null}
     </div>
+  );
+}
+
+function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissions: string[] }) {
+  const canPolicies = permissions.includes("knowledge.view");
+  const canAnnouncements = permissions.includes("announcements.view");
+  const [pendingAcks, setPendingAcks] = useState(0);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        if (canPolicies) {
+          const [list, mine] = await Promise.all([
+            api<{
+              success: true;
+              data: Array<{
+                currentVersionId: string | null;
+                currentVersion?: { requiresAcknowledgement: boolean; status: string } | null;
+                acknowledged?: boolean;
+              }>;
+            }>("/api/org/company-policies"),
+            api<{
+              success: true;
+              data: Array<{ policyVersionId: string; status: string }>;
+            }>("/api/org/company-policies/me/acknowledgements"),
+          ]);
+          if (cancelled) return;
+          const acked = new Set(
+            mine.data
+              .filter((row) => row.status === "acknowledged")
+              .map((row) => row.policyVersionId),
+          );
+          const pending = list.data.filter((policy) => {
+            const version = policy.currentVersion;
+            return (
+              Boolean(policy.currentVersionId) &&
+              version?.requiresAcknowledgement &&
+              version.status === "published" &&
+              !policy.acknowledged &&
+              !acked.has(policy.currentVersionId!)
+            );
+          }).length;
+          setPendingAcks(pending);
+        }
+        if (canAnnouncements) {
+          const count = await api<{ success: true; data: { unread: number } }>(
+            "/api/org/announcements/unread-count",
+          );
+          if (!cancelled) setUnread(count.data.unread);
+        }
+      } catch {
+        /* My Space alerts are best-effort */
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [canPolicies, canAnnouncements]);
+
+  if (!pendingAcks && !unread) return null;
+
+  return (
+    <section className="myspace-knowledge-alerts" aria-label="Company updates">
+      {pendingAcks > 0 ? (
+        <Callout
+          title={`${pendingAcks} policy acknowledgement${pendingAcks === 1 ? "" : "s"} pending`}
+          action={{
+            label: "Review policies",
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
+          }}
+        >
+          Read each required policy and confirm you understand it.
+        </Callout>
+      ) : null}
+      {unread > 0 ? (
+        <Callout
+          title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
+          action={{
+            label: "Open announcements",
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
+          }}
+        >
+          Stay up to date with company notices targeted to you.
+        </Callout>
+      ) : null}
+    </section>
   );
 }

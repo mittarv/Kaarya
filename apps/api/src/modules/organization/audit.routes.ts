@@ -194,7 +194,7 @@ auditRouter.patch("/settings", ...manager, async (req: AuthedRequest, res) => {
     select: { auditRetentionYears: true },
   });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
   const before = { retentionYears: existing.auditRetentionYears };
