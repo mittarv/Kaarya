@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Mail, MapPin, Phone, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Mail, MapPin, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -6,27 +6,11 @@ import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
-import { submitHandler } from "../lib/catalog";
-import { dialCodeForCountry, withCountryDialCode } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
-import SensitiveField, { fieldIsMasked, fieldRequiresRevealReason } from "../ui/SensitiveField";
-import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
+import type { PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
-import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
-import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
-import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import Select, { GENDER_OPTIONS } from "../ui/Select";
-import CountrySelect from "../ui/CountrySelect";
-import SettingsFold from "../ui/SettingsFold";
-import {
-  BANK_ACCOUNT_TYPE_OPTIONS,
-  IDENTITY_DOCUMENT_OPTIONS,
-  VERIFICATION_STATUS_OPTIONS,
-  identityExpiryRule,
-} from "../lib/profile-display";
-import { useCountryCatalog } from "../lib/useCountryCatalog";
 
 type Props = {
   personId?: string;
@@ -41,43 +25,23 @@ const blank = (value: string | null | undefined) => value || "";
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
-export default function OrgEmployeePage({ personId, inviteId, permissions, onClose }: Props) {
-  const { showError, showSuccess } = useAppSnackbar();
+export default function OrgEmployeePage({ personId, inviteId, onClose }: Props) {
+  const { showError } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const [searchParams] = useSearchParams();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
-  const canEdit = permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
-  const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
-  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const roster = searchParams.get("roster");
   const isOffboarding = roster === "offboarding";
   const isOffboarded = roster === "offboarded";
-  const countries = useCountryCatalog();
-
-  const onCountryChange = (next: string) => {
-    const previousDial = dialCodeForCountry(countries, form.country);
-    const nextDial = dialCodeForCountry(countries, next);
-    setForm((current) => ({
-      ...current,
-      country: next,
-      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
-      emergencyContactPhone: withCountryDialCode(
-        current.emergencyContactPhone || "",
-        previousDial,
-        nextDial,
-      ),
-    }));
-  };
 
   const load = async () => {
     const [personBody, optionsBody] = await Promise.all([
@@ -90,7 +54,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setForm(next);
     setSnapshot(next);
     setEditing(false);
-    setRevealedFields(new Set());
   };
 
   useEffect(() => {
@@ -99,141 +62,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     );
   }, [personId, inviteId, showError]);
 
-  useEffect(() => {
-    if (!person?.maskedFields?.length) {
-      setSensitivityPolicies([]);
-      return;
-    }
-    void api<{ success: true; data: { policies: FieldSensitivityPolicy[] } }>(
-      "/api/org/field-sensitivity",
-    )
-      .then((body) => setSensitivityPolicies(body.data.policies))
-      .catch(() => setSensitivityPolicies([]));
-  }, [person?.maskedFields?.length, personId]);
-
-  const masked = person?.maskedFields;
-  const reasonFields = person?.revealRequiresReasonFields;
-  const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
-
-  const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const markRevealed = (key: string) =>
-    setRevealedFields((current) => {
-      if (current.has(key)) {
-        return current;
-      }
-      const next = new Set(current);
-      next.add(key);
-      return next;
-    });
-  const fieldValue = (formKey: string, maskedKey?: string) => {
-    if (maskedKey && fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
-      return undefined;
-    }
-    const value = form[formKey] ?? "";
-    if (value.includes("*")) {
-      return undefined;
-    }
-    return value || null;
-  };
-
-  const onSave = submitHandler(async () => {
-    setSaving(true);
-    try {
-      const body = await api<{ success: true; message: string; data: PersonRecord }>(path, {
-        method: "PATCH",
-        body: JSON.stringify({
-          email: pending ? form.email : undefined,
-          firstName: form.firstName,
-          lastName: form.lastName,
-          phone: fieldValue("phone", "phone"),
-          employeeNumber: form.employeeNumber || null,
-          roleSlug: isAdmin ? form.roleSlug : undefined,
-          departmentId: form.departmentId || null,
-          designationId: isAdmin ? undefined : form.designationId || null,
-          salaryGradeId: form.salaryGradeId || null,
-          reportsToMembershipId: form.reportsToMembershipId || null,
-          employmentType: form.employmentType || null,
-          employmentStatus: form.employmentStatus,
-          joinedOn: toDateOnly(form.joinedOn),
-          confirmedOn: toDateOnly(form.confirmedOn),
-          workLocation: form.workLocation || null,
-          preferredName: form.preferredName || null,
-          alternatePhone: fieldValue("alternatePhone", "profile.alternatePhone"),
-          dateOfBirth: toDateOnly(fieldValue("dateOfBirth", "profile.dateOfBirth")),
-          gender: form.gender || null,
-          nationality: form.nationality || null,
-          maritalStatus: form.maritalStatus || null,
-          personalEmail: fieldValue("personalEmail", "profile.personalEmail"),
-          bloodGroup: form.bloodGroup || null,
-          emergencyContactName: fieldValue("emergencyContactName", "profile.emergencyContactName"),
-          emergencyContactPhone: fieldValue(
-            "emergencyContactPhone",
-            "profile.emergencyContactPhone",
-          ),
-          emergencyContactRelation: form.emergencyContactRelation || null,
-          emergencyContactAddress: form.emergencyContactAddress || null,
-          addressLine1: fieldValue("addressLine1", "profile.addressLine1"),
-          addressLine2: fieldValue("addressLine2", "profile.addressLine2"),
-          city: fieldValue("city", "profile.city"),
-          state: fieldValue("state", "profile.state"),
-          postalCode: fieldValue("postalCode", "profile.postalCode"),
-          country: form.country || null,
-          permanentAddressLine1: form.permanentAddressLine1 || null,
-          permanentAddressLine2: form.permanentAddressLine2 || null,
-          permanentCity: form.permanentCity || null,
-          permanentState: form.permanentState || null,
-          permanentPostalCode: form.permanentPostalCode || null,
-          permanentCountry: form.permanentCountry || null,
-          identityDocumentType: form.identityDocumentType || null,
-          identityIssuingCountry: form.identityIssuingCountry || null,
-          identityExpiresOn:
-            identityExpiryRule(form.identityDocumentType) === "none"
-              ? null
-              : toDateOnly(form.identityExpiresOn),
-          identityVerificationStatus: form.identityVerificationStatus || null,
-          bankAccountHolderName: form.bankAccountHolderName || null,
-          bankName: form.bankName || null,
-          bankCode: fieldValue("bankCode", "profile.bankCode"),
-          bankBranch: form.bankBranch || null,
-          bankAccountType: form.bankAccountType || null,
-          bankVerificationStatus: form.bankVerificationStatus || null,
-          bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
-          governmentId: fieldValue("governmentId", "profile.governmentId"),
-          taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
-          uan: fieldValue("uan", "profile.uan"),
-          pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
-          esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
-          expectedUpdatedAt: person?.updatedAt || undefined,
-          customFields: Object.fromEntries(
-            Object.entries(form)
-              .filter(([key]) => key.startsWith("custom:"))
-              .filter(([key, value]) => {
-                const maskedKey = `custom.${key.slice("custom:".length)}`;
-                if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
-                  return false;
-                }
-                return !value.includes("*");
-              })
-              .map(([key, value]) => [key.slice("custom:".length), value]),
-          ),
-        }),
-      });
-      setPerson(body.data);
-      const next = formFrom(body.data);
-      setForm(next);
-      setSnapshot(next);
-      setEditing(false);
-      setRevealedFields(new Set());
-      showSuccess(body.message);
-    } finally {
-      setSaving(false);
-    }
-  }, showError);
-
   const onCancel = () => {
     setForm({ ...snapshot });
     setEditing(false);
-    setRevealedFields(new Set());
     setConfirmClose(false);
   };
 
@@ -254,7 +85,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
 
-  const locked = !canEdit || !editing;
   const displayName =
     personDisplayName(
       person.firstName,
@@ -262,7 +92,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       readUser()?.memberships?.[0]?.organization.name,
       person.email,
     ) || person.email;
-  const isAdmin = person.roleSlug === "org_admin";
   const titleOptions = (options?.designations ?? []).filter(
     (row) => !form.departmentId || !row.departmentId || row.departmentId === form.departmentId,
   );
@@ -312,10 +141,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     },
     {
       label: "Statutory Detail",
-      complete: hasValues(
-        person.profile.governmentId,
-        person.profile.taxIdentifier,
-      ),
+      complete: hasValues(person.profile.governmentId, person.profile.taxIdentifier),
     },
     { label: "Documents", complete: person.tools.length > 0 },
   ];
@@ -350,7 +176,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           <div className="employee-profile-identity-copy">
             <div className="employee-profile-name-row">
               <h2>{displayName}</h2>
-              <span className={`employee-profile-status${isOffboarding ? " is-progress" : isOffboarded ? " is-offboarded" : ""}`}>
+              <span
+                className={`employee-profile-status${isOffboarding ? " is-progress" : isOffboarded ? " is-offboarded" : ""}`}
+              >
                 {isOffboarding
                   ? "Offboarding In Progress"
                   : isOffboarded
@@ -360,29 +188,54 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       : person.employmentStatus}
               </span>
             </div>
-            <p>{person.employeeNumber || "No employee ID"} | {person.designation?.name || person.roleName} | {person.department?.name || "No department"}</p>
-            <p>Joining: {displayDate(person.joinedOn)} | Manager: {person.reportsTo?.name || "—"}</p>
+            <p>
+              {person.employeeNumber || "No employee ID"} |{" "}
+              {person.designation?.name || person.roleName} |{" "}
+              {person.department?.name || "No department"}
+            </p>
+            <p>
+              Joining: {displayDate(person.joinedOn)} | Manager: {person.reportsTo?.name || "—"}
+            </p>
           </div>
           <div className="employee-profile-contact">
-            <span><Mail size={14} aria-hidden /> {person.email}</span>
-            {person.phone ? <span><Phone size={14} aria-hidden /> {person.phone}</span> : null}
-            {person.workLocation ? <span><MapPin size={14} aria-hidden /> {person.workLocation}</span> : null}
+            <span>
+              <Mail size={14} aria-hidden /> {person.email}
+            </span>
+            {person.phone ? (
+              <span>
+                <Phone size={14} aria-hidden /> {person.phone}
+              </span>
+            ) : null}
+            {person.workLocation ? (
+              <span>
+                <MapPin size={14} aria-hidden /> {person.workLocation}
+              </span>
+            ) : null}
           </div>
         </div>
 
         <div className="employee-profile-progress-card">
           <div className="employee-profile-progress-summary">
             <h3>{isOffboarding ? "Offboarding Progress" : "Onboarding Progress"}</h3>
-            <div className="employee-profile-progress-ring" style={{ "--employee-progress": `${completionPercent * 3.6}deg` } as CSSProperties}>
+            <div
+              className="employee-profile-progress-ring"
+              style={{ "--employee-progress": `${completionPercent * 3.6}deg` } as CSSProperties}
+            >
               <strong>{completionPercent}%</strong>
             </div>
             <b>Profile completion</b>
-            <span>{completedSections} of {completionSections.length} sections completed</span>
+            <span>
+              {completedSections} of {completionSections.length} sections completed
+            </span>
           </div>
           <div className="employee-profile-progress-list">
             {completionSections.map((section) => (
               <div key={section.label}>
-                <CheckCircle2 size={18} aria-hidden className={section.complete ? "is-complete" : ""} />
+                <CheckCircle2
+                  size={18}
+                  aria-hidden
+                  className={section.complete ? "is-complete" : ""}
+                />
                 <span>{section.label}</span>
                 <em>{section.complete ? "Completed" : "Pending"}</em>
               </div>
@@ -395,40 +248,88 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <section className="employee-profile-detail-card">
               <h3>Employment Status</h3>
               <dl>
-                <div><dt>Joining Date</dt><dd>{displayDate(person.joinedOn)}</dd></div>
+                <div>
+                  <dt>Joining Date</dt>
+                  <dd>{displayDate(person.joinedOn)}</dd>
+                </div>
                 {isOffboarding || isOffboarded ? (
-                  <div><dt>Last Working Day</dt><dd>{displayDate(person.lastWorkingDay)}</dd></div>
+                  <div>
+                    <dt>Last Working Day</dt>
+                    <dd>{displayDate(person.lastWorkingDay)}</dd>
+                  </div>
                 ) : null}
-                <div><dt>Reporting Manager</dt><dd>{person.reportsTo?.name || "—"}</dd></div>
-                <div><dt>Work Location</dt><dd>{person.workLocation || "—"}</dd></div>
-                <div><dt>Employment Type</dt><dd>{person.employmentType || "—"}</dd></div>
+                <div>
+                  <dt>Reporting Manager</dt>
+                  <dd>{person.reportsTo?.name || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Work Location</dt>
+                  <dd>{person.workLocation || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Employment Type</dt>
+                  <dd>{person.employmentType || "—"}</dd>
+                </div>
               </dl>
             </section>
             <section className="employee-profile-detail-card">
               <h3>Access Information</h3>
               <dl>
-                <div><dt>Account Status</dt><dd>{person.employmentStatus === "active" ? "Onboarded" : person.employmentStatus}</dd></div>
-                <div><dt>Last Login</dt><dd>—</dd></div>
+                <div>
+                  <dt>Account Status</dt>
+                  <dd>
+                    {person.employmentStatus === "active" ? "Onboarded" : person.employmentStatus}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Last Login</dt>
+                  <dd>—</dd>
+                </div>
               </dl>
             </section>
           </div>
           <section className="employee-profile-detail-card employee-profile-basic-card">
             <h3>Basic Details</h3>
             <dl>
-              <div><dt>Full Name</dt><dd>{displayName}</dd></div>
-              <div><dt>Employee ID</dt><dd>{person.employeeNumber || "—"}</dd></div>
-              <div><dt>Email</dt><dd>{person.email}</dd></div>
-              <div><dt>Phone number</dt><dd>{person.phone || "—"}</dd></div>
-              <div><dt>Departments</dt><dd>{person.department?.name || "—"}</dd></div>
-              <div><dt>Job Role</dt><dd>{person.designation?.name || person.roleName}</dd></div>
-              <div><dt>Job Level/Grade</dt><dd>{person.salaryGrade?.name || "—"}</dd></div>
-              <div><dt>Company/Entity</dt><dd>{person.company?.name || "—"}</dd></div>
+              <div>
+                <dt>Full Name</dt>
+                <dd>{displayName}</dd>
+              </div>
+              <div>
+                <dt>Employee ID</dt>
+                <dd>{person.employeeNumber || "—"}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{person.email}</dd>
+              </div>
+              <div>
+                <dt>Phone number</dt>
+                <dd>{person.phone || "—"}</dd>
+              </div>
+              <div>
+                <dt>Departments</dt>
+                <dd>{person.department?.name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Job Role</dt>
+                <dd>{person.designation?.name || person.roleName}</dd>
+              </div>
+              <div>
+                <dt>Job Level/Grade</dt>
+                <dd>{person.salaryGrade?.name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Company/Entity</dt>
+                <dd>{person.company?.name || "—"}</dd>
+              </div>
             </dl>
           </section>
         </div>
       </section>
 
-      {false ? (/*
+      {onClose && editing
+        ? /*
         <div>
           <form className={editing ? "" : "is-readonly"} onSubmit={onSave}>
         <SettingsFold title="Job Details" openWhen={editing}>
@@ -1366,7 +1267,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             />
           ) : null}
         </div>
-      */ null) : null}
+      */ null
+        : null}
 
       {confirmClose ? (
         <div className="guide-overlay" role="presentation">

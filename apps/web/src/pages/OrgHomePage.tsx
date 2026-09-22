@@ -1,6 +1,5 @@
 import {
   ArrowUpDown,
-  ArrowUpRight,
   BriefcaseBusiness,
   Building2,
   CheckCircle2,
@@ -40,7 +39,6 @@ import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import SensitiveField, { fieldIsMasked, fieldRequiresRevealReason } from "../ui/SensitiveField";
 import OrgShell from "../ui/OrgShell";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -667,81 +665,8 @@ function StructureTab({ permissions }: { permissions: string[] }) {
   );
 }
 
-function PersonDirectoryCard({
-  orgSlug,
-  href,
-  firstName,
-  lastName,
-  email,
-  avatarUrl,
-  employeeNumber,
-  roleName,
-  department,
-  designation,
-  pending = false,
-  employmentStatus,
-  highlighted = false,
-}: {
-  orgSlug: string;
-  href: string;
-  firstName?: string | null;
-  lastName?: string | null;
-  email: string;
-  avatarUrl?: string | null;
-  employeeNumber: string | null;
-  roleName: string;
-  department: string | null;
-  designation?: string | null;
-  pending?: boolean;
-  employmentStatus?: string;
-  highlighted?: boolean;
-}) {
-  const orgName = readUser()?.memberships?.[0]?.organization.name;
-  const displayName = personDisplayName(firstName, lastName, orgName, email) || email;
-  const statusLabel =
-    employmentStatus && employmentStatus !== "ACTIVE" ? employmentStatus.replace(/_/g, " ") : null;
-
-  return (
-    <li>
-      <Link className={`people-card${highlighted ? " is-new" : ""}`} to={orgPath(orgSlug, href)}>
-        <PersonAvatar
-          firstName={firstName}
-          lastName={lastName}
-          email={email}
-          avatarUrl={avatarUrl}
-          size="md"
-        />
-        <div className="people-card-body">
-          <div className="people-card-top">
-            <strong className="people-card-name">{displayName}</strong>
-            <span className={`status-pill${pending ? " is-attention" : ""}`}>
-              {pending ? "Pending" : roleName}
-            </span>
-          </div>
-          <p className="people-card-id">{employeeNumber || "No employee ID"}</p>
-          <p className="people-card-email">{email}</p>
-          <div className="people-card-tags">
-            {department ? <span className="people-tag">{department}</span> : null}
-            {designation ? <span className="people-tag">{designation}</span> : null}
-            {statusLabel ? <span className="people-tag is-muted">{statusLabel}</span> : null}
-          </div>
-        </div>
-      </Link>
-    </li>
-  );
-}
-
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
 type PeopleModuleTab = "employees" | "exit";
-
-const EXIT_STAGE_LABEL: Record<string, string> = {
-  draft: "Draft",
-  acknowledged: "Acknowledged",
-  notice: "Notice Period",
-  clearance: "Clearance",
-  settlement: "Settlement",
-  closed: "Closed",
-};
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
@@ -987,7 +912,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   useEffect(() => {
     const members = people?.members ?? [];
     const pendingInvites = people?.pendingInvites ?? [];
-    if ((!members.length && !pendingInvites.length) || roster === "offboarding" || roster === "offboarded") {
+    if (
+      (!members.length && !pendingInvites.length) ||
+      roster === "offboarding" ||
+      roster === "offboarded"
+    ) {
       return;
     }
     const controller = new AbortController();
@@ -1018,7 +947,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (controller.signal.aborted) return;
       setProfileCompletionById((current) => ({
         ...current,
-        ...Object.fromEntries(entries.filter((entry): entry is readonly [string, number] => entry !== null)),
+        ...Object.fromEntries(
+          entries.filter((entry): entry is readonly [string, number] => entry !== null),
+        ),
       }));
     });
     return () => controller.abort();
@@ -1173,9 +1104,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const resultTotal = people?.pagination?.total ?? 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
-  const canRevealPhone = Boolean(
-    people?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive"),
-  );
   const showSetupLoading = canInvite && !optionsReady;
 
   const changeSort = (nextSortBy: string) => {
@@ -1188,8 +1116,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     }
   };
 
-  const sortIndicator = (value: string) =>
-    sortBy === value ? "⇅" : "⇅";
+  const sortIndicator = (value: string) => (sortBy === value ? "⇅" : "⇅");
 
   const openExitTab = (caseId?: string, initiateOffboard = false) => {
     if (!canViewExit) return;
@@ -1208,9 +1135,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           ) : setupIncomplete ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
-            <p className="lede">
-              Manage and view all employees across your organization.
-            </p>
+            <p className="lede">Manage and view all employees across your organization.</p>
           )}
         </div>
         <div className="people-page-actions">
@@ -1545,9 +1470,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {membersOnPage ? (
                     <div className="people-group">
                       <div className="people-group-head">
-                        <h2>
-                          {`Employees (${people?.pagination?.total ?? membersOnPage})`}
-                        </h2>
+                        <h2>{`Employees (${people?.pagination?.total ?? membersOnPage})`}</h2>
                       </div>
                       <div className="data-table-wrap">
                         <table className="data-table employee-directory-table">
@@ -1570,7 +1493,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   onClick={() => changeSort("employeeNumber")}
                                   aria-label={`Sort by employee ID ${sortBy === "employeeNumber" && sortOrder === "asc" ? "descending" : "ascending"}`}
                                 >
-                                  Employee ID <span aria-hidden>{sortIndicator("employeeNumber")}</span>
+                                  Employee ID{" "}
+                                  <span aria-hidden>{sortIndicator("employeeNumber")}</span>
                                 </button>
                               </th>
                               <th>
@@ -1593,13 +1517,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   Position <span aria-hidden>{sortIndicator("designation")}</span>
                                 </button>
                               </th>
-                              <th>{roster === "offboarded" ? "Last Working Day" : "Profile Completion"}</th>
+                              <th>
+                                {roster === "offboarded"
+                                  ? "Last Working Day"
+                                  : "Profile Completion"}
+                              </th>
                               {canViewEmployeeDetail ? <th>View</th> : null}
                             </tr>
                           </thead>
                           <tbody>
                             {(sortBy === "designation"
-                              ? [...people!.members].sort((left, right) => {
+                              ? people!.members.toSorted((left, right) => {
                                   const leftPosition = left.designation || left.roleName || "";
                                   const rightPosition = right.designation || right.roleName || "";
                                   const result = leftPosition.localeCompare(rightPosition);
@@ -1639,12 +1567,20 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 </td>
                                 <td>
                                   {roster === "offboarded" ? (
-                                    member.lastWorkingDay ? formatPeopleDate(member.lastWorkingDay) : "—"
+                                    member.lastWorkingDay ? (
+                                      formatPeopleDate(member.lastWorkingDay)
+                                    ) : (
+                                      "—"
+                                    )
                                   ) : (
                                     <div className="people-profile-completion">
                                       <span>{profileCompletionById[member.id] ?? 0}%</span>
                                       <span className="people-profile-progress" aria-hidden>
-                                        <span style={{ width: `${profileCompletionById[member.id] ?? 0}%` }} />
+                                        <span
+                                          style={{
+                                            width: `${profileCompletionById[member.id] ?? 0}%`,
+                                          }}
+                                        />
                                       </span>
                                     </div>
                                   )}
@@ -1689,7 +1625,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             {people!.pendingInvites.map((invite) => {
                               const completion = profileCompletionById[invite.id] ?? 0;
                               return (
-                                <tr key={invite.id} className={invite.id === highlightInviteId ? "is-new" : undefined}>
+                                <tr
+                                  key={invite.id}
+                                  className={invite.id === highlightInviteId ? "is-new" : undefined}
+                                >
                                   <td>
                                     <span className="people-table-name">
                                       <PersonAvatar
@@ -1698,7 +1637,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         email={invite.email}
                                         size="sm"
                                       />
-                                      {[invite.firstName, invite.lastName].filter(Boolean).join(" ") || invite.email}
+                                      {[invite.firstName, invite.lastName]
+                                        .filter(Boolean)
+                                        .join(" ") || invite.email}
                                     </span>
                                   </td>
                                   <td>{invite.employeeNumber || "—"}</td>
@@ -1714,7 +1655,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   </td>
                                   {canViewEmployeeDetail ? (
                                     <td>
-                                      <Link className="text-btn" to={orgPath(orgSlug, `people/invite/${invite.id}`)}>
+                                      <Link
+                                        className="text-btn"
+                                        to={orgPath(orgSlug, `people/invite/${invite.id}`)}
+                                      >
                                         View
                                       </Link>
                                     </td>
@@ -2063,7 +2007,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <label style={{ minWidth: 0, fontSize: "0.75rem" }}>
                     <FieldLabel required>First name</FieldLabel>
                     <input
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.25rem", minHeight: 0, borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.25rem",
+                        minHeight: 0,
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       value={firstName}
                       onChange={(e) => {
                         setFirstName(e.target.value);
@@ -2076,7 +2028,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <label style={{ minWidth: 0, fontSize: "0.75rem" }}>
                     <FieldLabel required>Last name</FieldLabel>
                     <input
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.25rem", minHeight: 0, borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.25rem",
+                        minHeight: 0,
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       value={lastName}
                       onChange={(e) => {
                         setLastName(e.target.value);
@@ -2099,7 +2059,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <label style={{ minWidth: 0, fontSize: "0.75rem" }}>
                     <FieldLabel required>Work email</FieldLabel>
                     <input
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.5rem", borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.5rem",
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       type="email"
                       value={email}
                       onChange={(e) => {
@@ -2113,7 +2080,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <label style={{ minWidth: 0, fontSize: "0.75rem" }}>
                     <FieldLabel required>Employee ID</FieldLabel>
                     <input
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.5rem", borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.5rem",
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       value={employeeNumber}
                       onChange={(e) => {
                         setEmployeeNumber(e.target.value);
@@ -2154,7 +2128,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           label: company.name,
                         })),
                         ...(!options?.companies?.some(
-                          (company) => company.name === readUser()?.memberships?.[0]?.organization.name,
+                          (company) =>
+                            company.name === readUser()?.memberships?.[0]?.organization.name,
                         )
                           ? [
                               {
@@ -2279,7 +2254,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     <input
                       name="joiningDate"
                       type="date"
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.5rem", borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.5rem",
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       defaultValue={new Date().toISOString().slice(0, 10)}
                     />
                     {inviteError("joiningDate")}
@@ -2288,9 +2270,18 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     <FieldLabel required>Work Location</FieldLabel>
                     <input
                       name="workLocation"
-                      style={{ width: "100%", minWidth: 0, boxSizing: "border-box", height: "2.5rem", borderRadius: "6px", fontSize: "0.75rem" }}
+                      style={{
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        height: "2.5rem",
+                        borderRadius: "6px",
+                        fontSize: "0.75rem",
+                      }}
                       placeholder="Enter work location"
-                      onChange={() => setInviteErrors((current) => ({ ...current, workLocation: "" }))}
+                      onChange={() =>
+                        setInviteErrors((current) => ({ ...current, workLocation: "" }))
+                      }
                     />
                     {inviteError("workLocation")}
                   </label>
