@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { startInstanceGoogleLogin } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
-import { submitHandler } from "../lib/catalog";
 import type { ColorScheme } from "../lib/colors";
 import { useSnackbar } from "../lib/useSnackbar";
+import { GoogleButton } from "../ui/AuthMethodFields";
 import AuthScreen from "../ui/AuthScreen";
-import Button from "../ui/Button";
 import Snackbar from "../ui/Snackbar";
 
 type SetupStatus = {
@@ -19,7 +18,7 @@ type SetupStatus = {
 
 export default function SetupPage() {
   const navigate = useNavigate();
-  const { snackbar, showError } = useSnackbar();
+  const { snackbar, showError, clear } = useSnackbar();
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [googleReady, setGoogleReady] = useState(true);
@@ -43,15 +42,17 @@ export default function SetupPage() {
       });
   }, [navigate]);
 
-  const onGoogle = submitHandler(async () => {
+  const onGoogle = async () => {
     setBusy(true);
+    clear();
     try {
       const url = await startInstanceGoogleLogin();
       window.location.assign(url);
-    } finally {
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
     }
-  }, showError);
+  };
 
   return (
     <>
@@ -64,13 +65,12 @@ export default function SetupPage() {
         <div className="auth-screen-fields">
           {!googleReady ? (
             <p className="auth-screen-hint">
-              Google auth relay is not configured on this install. Set GOOGLE_AUTH_RELAY_URL and
-              GOOGLE_AUTH_RELAY_ISSUER_URL, then reload.
+              Google auth relay is not configured on this install. Clone
+              mittarv/hrms-google-auth-relay, run it locally, and set
+              GOOGLE_AUTH_RELAY_URL / GOOGLE_AUTH_RELAY_ISSUER_URL, then reload.
             </p>
           ) : null}
-          <Button type="button" disabled={busy || !googleReady} onClick={onGoogle}>
-            {busy ? "Redirecting…" : "Sign in with Google"}
-          </Button>
+          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
         </div>
       </AuthScreen>
     </>

@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { startInstanceGoogleLogin } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
-import { submitHandler } from "../lib/catalog";
 import type { ColorScheme } from "../lib/colors";
 import { useSnackbar } from "../lib/useSnackbar";
+import { GoogleButton } from "../ui/AuthMethodFields";
 import AuthScreen from "../ui/AuthScreen";
-import Button from "../ui/Button";
 import Snackbar from "../ui/Snackbar";
 
 type SetupStatus = {
@@ -18,7 +17,7 @@ type SetupStatus = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { snackbar, showError } = useSnackbar();
+  const { snackbar, showError, clear } = useSnackbar();
   const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [busy, setBusy] = useState(false);
   const [googleReady, setGoogleReady] = useState(true);
@@ -46,15 +45,17 @@ export default function LoginPage() {
       });
   }, [navigate]);
 
-  const onGoogle = submitHandler(async () => {
+  const onGoogle = async () => {
     setBusy(true);
+    clear();
     try {
       const url = await startInstanceGoogleLogin();
       window.location.assign(url);
-    } finally {
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
     }
-  }, showError);
+  };
 
   return (
     <>
@@ -71,9 +72,7 @@ export default function LoginPage() {
               own OAuth credentials.
             </p>
           ) : null}
-          <Button type="button" disabled={busy || !googleReady} onClick={onGoogle}>
-            {busy ? "Redirecting…" : "Sign in with Google"}
-          </Button>
+          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
         </div>
       </AuthScreen>
     </>
