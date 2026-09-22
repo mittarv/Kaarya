@@ -1,4 +1,8 @@
-import { LOCKED_PERMISSION_IDS } from "./access-catalog.js";
+import {
+  DEFAULT_ACCESS_SCOPE,
+  defaultScopeForPermission,
+  LOCKED_PERMISSION_IDS,
+} from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
 import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
 
@@ -9,7 +13,8 @@ import { prisma } from "./prisma.js";
 /**
  * Default access for a new job role — employee self-service:
  * leave request/view, directory + structure read, and company knowledge (#94).
- * Seeded with SELF scope so leave is not organization-wide by default.
+ * Leave stays SELF; other defaults use the access-catalog feature scope
+ * (typically ORGANIZATION so People/knowledge are not limited to self).
  */
 export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
   "leave.view",
@@ -19,6 +24,11 @@ export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
   "knowledge.view",
   "announcements.view",
 ];
+
+const scopeForDefaultJobRolePermission = (permission: Permission) =>
+  permission === "leave.view" || permission === "leave.create"
+    ? "SELF"
+    : defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 
@@ -30,8 +40,7 @@ export const seedJobRolePermissions = async (
     data: DEFAULT_JOB_ROLE_PERMISSIONS.map((permission) => ({
       designationId,
       permission,
-      // New job roles are employee-facing; keep leave self-service scoped to SELF.
-      scope: "SELF",
+      scope: scopeForDefaultJobRolePermission(permission),
     })),
   });
 };
