@@ -68,4 +68,32 @@ export const mailTemplates = {
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Use this code to sign in to <strong style="color:#f8fafc;">${vars.orgName}</strong>. It expires in ${vars.expiresIn}.</p><p style="margin:24px 0;font-size:32px;letter-spacing:0.28em;font-weight:700;color:#f8fafc;">${vars.code}</p><p style="margin:0;color:#94a3b8;font-size:13px;">If you did not request this code, you can ignore this email.</p>`,
     ),
   }),
+  leaveSubmitted: (vars: MailVars) => ({
+    subject: `Leave request submitted · ${vars.orgName}`,
+    html: wrap(
+      "Leave request received",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your <strong style="color:#f8fafc;">${vars.leaveType}</strong> request (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)) was submitted and is pending approval.</p>`,
+    ),
+  }),
+  leavePendingApproval: (vars: MailVars) => ({
+    subject: `Leave to review · ${vars.orgName}`,
+    html: wrap(
+      "Leave pending your review",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.employeeName} requested <strong style="color:#f8fafc;">${vars.leaveType}</strong> (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)). Review it in Leave & Attendance → Approvals.</p>`,
+    ),
+  }),
+  leaveDecision: (vars: MailVars) => ({
+    subject: `Leave ${vars.status} · ${vars.orgName}`,
+    html: wrap(
+      `Leave ${vars.status}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your <strong style="color:#f8fafc;">${vars.leaveType}</strong> request (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)) was <strong style="color:#f8fafc;">${vars.status}</strong>${vars.decisionNote ? `. Note: ${vars.decisionNote}` : "."}</p>`,
+    ),
+  }),
+  regularizationDecision: (vars: MailVars) => ({
+    subject: `Attendance regularization ${vars.status} · ${vars.orgName}`,
+    html: wrap(
+      `Regularization ${vars.status}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your regularization for <strong style="color:#f8fafc;">${vars.workDate}</strong> was <strong style="color:#f8fafc;">${vars.status}</strong>${vars.decisionNote ? `. Note: ${vars.decisionNote}` : "."}</p>`,
+    ),
+  }),
 };

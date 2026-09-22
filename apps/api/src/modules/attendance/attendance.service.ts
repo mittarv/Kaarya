@@ -2,6 +2,7 @@ import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { sendMail } from "../notifications/mailer.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import {
@@ -9,6 +10,7 @@ import {
   ATTENDANCE_SOURCE_PUNCH,
   ATTENDANCE_STATUSES,
   COMP_OFF_SOURCE,
+  DEFAULT_REGULARIZATION_WINDOW_DAYS,
 } from "./attendance.constants.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -16,6 +18,12 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 const todayKey = () => dateKey(new Date());
+
+const notifyQuietly = (promise: Promise<unknown>) => {
+  void promise.catch((err) => {
+    console.warn("[attendance/mail]", err instanceof Error ? err.message : err);
+  });
+};
 
 const recordInclude = {
   shiftType: { select: { id: true, name: true, code: true } },
@@ -197,6 +205,8 @@ export const punchToday = async (args: {
 export const createRegularization = async (args: {
   organizationId: string;
   membershipId: string;
+  actorUserId: string;
+  actorName: string | null;
   attendanceRecordId: string;
   proposedCheckIn?: string | null;
   proposedCheckOut?: string | null;
@@ -214,6 +224,11 @@ export const createRegularization = async (args: {
     throw new HttpError(403, "You can only regularize your own attendance.");
   }
   const workDate = dateKey(record.workDate);
+  const windowEnd = new Date(`${workDate}T00:00:00.000Z`);
+  windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
+  if (new Date() > windowEnd) {
+    throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationWindowClosed);
+  }
   await assertPayrollUnlockedForDates(
     prisma,
     args.organizationId,
@@ -233,7 +248,7 @@ export const createRegularization = async (args: {
     throw new HttpError(409, "A pending regularization already exists for this day.");
   }
 
-  return prisma.attendanceRegularizationRequest.create({
+  const row = await prisma.attendanceRegularizationRequest.create({
     data: {
       organizationId: args.organizationId,
       membershipId: args.membershipId,
@@ -246,6 +261,20 @@ export const createRegularization = async (args: {
     },
     include: regInclude,
   });
+
+  await writeAuditLog(prisma, {
+    organizationId: args.organizationId,
+    actorUserId: args.actorUserId,
+    actorName: args.actorName,
+    action: "CREATE",
+    entityType: "attendance_regularization",
+    entityId: row.id,
+    feature: "attendance",
+    description: `Submitted attendance regularization for ${workDate}.`,
+    metadata: { attendanceRecordId: record.id, workDate },
+  });
+
+  return row;
 };
 
 const writeCorrectionHistory = async (
@@ -397,6 +426,28 @@ export const decideRegularization = async (args: {
       where: { id: reg.id },
       include: regInclude,
     });
+  }).then(async (decided) => {
+    const email = decided.membership?.user?.email;
+    if (email) {
+      const org = await prisma.organization.findFirst({
+        where: { id: args.organizationId },
+        select: { name: true },
+      });
+      const workDate =
+        decided.record?.workDate instanceof Date
+          ? dateKey(decided.record.workDate)
+          : String(decided.record?.workDate ?? "");
+      notifyQuietly(
+        sendMail(email, "regularizationDecision", {
+          firstName: decided.membership?.user?.firstName || "there",
+          orgName: org?.name ?? "your organization",
+          workDate,
+          status: decided.status,
+          decisionNote: args.decisionNote ?? "",
+        }),
+      );
+    }
+    return decided;
   });
 
 export const bulkCorrect = async (args: {
@@ -532,7 +583,7 @@ export const creditCompOff = async (args: {
   sourceWorkDate: string;
   amount: string;
   sourceNote?: string | null;
-  attendanceRecordId?: string;
+  attendanceRecordId: string;
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
@@ -551,24 +602,25 @@ export const creditCompOff = async (args: {
     throw new HttpError(404, ATTENDANCE_MESSAGES.leaveTypeRequired);
   }
 
-  if (args.attendanceRecordId) {
-    const record = await prisma.attendanceRecord.findFirst({
-      where: {
-        id: args.attendanceRecordId,
-        organizationId: args.organizationId,
-        membershipId: args.membershipId,
-      },
-    });
-    if (!record) {
-      throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
-    }
-    const allowed = record.status === "holiday" || record.status === "present";
-    if (!allowed && record.statusSource !== "overtime") {
-      throw new HttpError(
-        409,
-        "Comp-off credit requires holiday or overtime attendance for this day.",
-      );
-    }
+  const record = await prisma.attendanceRecord.findFirst({
+    where: {
+      id: args.attendanceRecordId,
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+    },
+  });
+  if (!record) {
+    throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+  }
+  if (dateKey(record.workDate) !== args.sourceWorkDate) {
+    throw new HttpError(409, "Attendance record date must match the comp-off source work date.");
+  }
+  const allowed = record.status === "holiday" || record.status === "present";
+  if (!allowed && record.statusSource !== "overtime") {
+    throw new HttpError(
+      409,
+      "Comp-off credit requires holiday or overtime attendance for this day.",
+    );
   }
 
   const amount = formatUnits(parseUnits(args.amount));
@@ -611,7 +663,11 @@ export const creditCompOff = async (args: {
       entityId: credit.id,
       feature: "attendance",
       description: `Credited ${amount} comp-off day(s).`,
-      metadata: { membershipId: args.membershipId, sourceWorkDate: args.sourceWorkDate },
+      metadata: {
+        membershipId: args.membershipId,
+        sourceWorkDate: args.sourceWorkDate,
+        attendanceRecordId: args.attendanceRecordId,
+      },
     });
 
     return credit;

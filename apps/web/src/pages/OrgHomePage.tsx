@@ -53,6 +53,8 @@ import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
+import OrgMyLeavePage from "./OrgMyLeavePage";
+import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import LoadingMark from "../ui/LoadingMark";
@@ -243,6 +245,14 @@ export default function OrgHomePage() {
   if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
     return <Navigate to={navTo("")} replace />;
   }
+  // First-login profile setup uses a focused full-page layout (no workspace chrome).
+  if (section === "complete-profile") {
+    return (
+      <OrgCompleteProfilePage
+        orgName={workspace.organization.name || user?.memberships?.[0]?.organization.name || "Karya"}
+      />
+    );
+  }
 
   const org = workspace.organization;
   const navRoot = workspace.access?.navigation || [];
@@ -338,7 +348,6 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
-      {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
@@ -457,6 +466,35 @@ const STRUCTURE_TABS = [
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
 ] as const;
 
+function EmployeeLeaveAttendance({
+  permissions,
+  canAttendance,
+  canLeave,
+}: {
+  permissions: string[];
+  canAttendance: boolean;
+  canLeave: boolean;
+}) {
+  const initial: "leave" | "attendance" = canLeave ? "leave" : "attendance";
+  const [view, setView] = useState<"leave" | "attendance">(initial);
+
+  if (view === "attendance" && canAttendance) {
+    return (
+      <OrgMyAttendancePage
+        permissions={permissions}
+        onOpenLeave={canLeave ? () => setView("leave") : undefined}
+      />
+    );
+  }
+
+  return (
+    <OrgMyLeavePage
+      permissions={permissions}
+      onOpenAttendance={canAttendance ? () => setView("attendance") : undefined}
+    />
+  );
+}
+
 function LeaveSection({ permissions }: { permissions: string[] }) {
   const canConfigurePolicies =
     permissions.includes("leave.edit") ||
@@ -475,8 +513,6 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
     permissions.includes("attendance.approve");
   const canCreate = permissions.includes("leave.create");
   const isLeaveAdmin = canConfigurePolicies || canApprove;
-  const [employeeTab, setEmployeeTab] = useState<"request" | "requests" | "holidays">("request");
-  const [applyOpen, setApplyOpen] = useState(false);
 
   type LeaveTab = "approvals" | "leave" | "attendance" | "policies";
   const initialTab: LeaveTab = canApprove
@@ -488,71 +524,14 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
         : "policies";
   const [tab, setTab] = useState<LeaveTab>(initialTab);
 
-  // Employees without ops/admin leave powers get Request / My requests / Holidays only.
-  if (!isLeaveAdmin && (canCreate || permissions.includes("leave.view"))) {
+  // Employees without ops/admin leave powers get the My Space Leave / Attendance dashboards.
+  if (!isLeaveAdmin && (canCreate || permissions.includes("leave.view") || canAttendance)) {
     return (
-      <div className="org-stack org-stack-compact">
-        <header className="leave-employee-head">
-          <div>
-            <h1>Leaves and Attendance</h1>
-            <p className="lede">View balances, apply for leave, and track your requests.</p>
-          </div>
-          {canCreate ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setEmployeeTab("request");
-                setApplyOpen(true);
-              }}
-            >
-              + Apply for Leave
-            </Button>
-          ) : null}
-        </header>
-        <div className="policy-tabs" role="tablist" aria-label="My leave">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={employeeTab === "request"}
-            className={`policy-tab${employeeTab === "request" ? " is-active" : ""}`}
-            onClick={() => setEmployeeTab("request")}
-          >
-            Request Leave
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={employeeTab === "requests"}
-            className={`policy-tab${employeeTab === "requests" ? " is-active" : ""}`}
-            onClick={() => setEmployeeTab("requests")}
-          >
-            My requests
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={employeeTab === "holidays"}
-            className={`policy-tab${employeeTab === "holidays" ? " is-active" : ""}`}
-            onClick={() => setEmployeeTab("holidays")}
-          >
-            Holidays
-          </button>
-        </div>
-        {employeeTab === "request" ? (
-          <OrgLeaveOpsPage
-            permissions={permissions}
-            mode="request"
-            applyOpen={applyOpen}
-            onApplyOpenChange={setApplyOpen}
-          />
-        ) : null}
-        {employeeTab === "requests" ? (
-          <OrgLeaveOpsPage permissions={permissions} mode="requests" />
-        ) : null}
-        {employeeTab === "holidays" ? (
-          <OrgPoliciesPage permissions={permissions} view="leaves" employeeHolidaysOnly />
-        ) : null}
-      </div>
+      <EmployeeLeaveAttendance
+        permissions={permissions}
+        canAttendance={canAttendance}
+        canLeave={canCreate || permissions.includes("leave.view")}
+      />
     );
   }
 
@@ -600,7 +579,7 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
             className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
             onClick={() => setTab("policies")}
           >
-            Policies
+            Leaves and Holidays
           </button>
         ) : null}
       </div>

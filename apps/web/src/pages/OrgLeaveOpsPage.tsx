@@ -71,6 +71,18 @@ export default function OrgLeaveOpsPage({
   const [cancelling, setCancelling] = useState(false);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const [directory, setDirectory] = useState<PeopleDirectory | null>(null);
+  const [historyFilters, setHistoryFilters] = useState({
+    status: "",
+    leaveTypeId: "",
+    from: "",
+    to: "",
+  });
+  const [teamMonth, setTeamMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
+  const canViewTeam = permissions.includes("leave.view") && mode === "leave";
   const [adjustForm, setAdjustForm] = useState({
     membershipId: "",
     leaveTypeId: "",
@@ -79,8 +91,19 @@ export default function OrgLeaveOpsPage({
   });
   const [adjustSaving, setAdjustSaving] = useState(false);
   const load = useCallback(async () => {
-    const [reqBody, balBody, typesBody, pendingCombined, optionsBody] = await Promise.all([
-      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
+    const historyParams = new URLSearchParams({ mine: "true" });
+    if (historyFilters.status) historyParams.set("status", historyFilters.status);
+    if (historyFilters.leaveTypeId) historyParams.set("leaveTypeId", historyFilters.leaveTypeId);
+    if (historyFilters.from) historyParams.set("from", historyFilters.from);
+    if (historyFilters.to) historyParams.set("to", historyFilters.to);
+
+    const [year, month] = teamMonth.split("-").map(Number);
+    const monthStart = `${teamMonth}-01`;
+    const monthEndDate = new Date(Date.UTC(year!, month!, 0));
+    const monthEnd = monthEndDate.toISOString().slice(0, 10);
+
+    const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all([
+      api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`),
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       canApprove
@@ -98,6 +121,11 @@ export default function OrgLeaveOpsPage({
       canAdjust
         ? api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100")
         : Promise.resolve({ success: true as const, data: null as PeopleDirectory | null }),
+      canViewTeam
+        ? api<{ success: true; data: LeaveRequest[] }>(
+            `/api/org/leave/requests?from=${monthStart}&to=${monthEnd}&status=approved`,
+          ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }))
+        : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
     ]);
     setRequests(reqBody.data);
     setBalances(balBody.data);
@@ -105,7 +133,8 @@ export default function OrgLeaveOpsPage({
     setPending(pendingCombined.data.leave);
     setPendingRegs(pendingCombined.data.regularizations);
     if (optionsBody.data) setDirectory(optionsBody.data);
-  }, [canApprove, canAdjust]);
+    setTeamRequests(teamBody.data);
+  }, [canApprove, canAdjust, canViewTeam, historyFilters, teamMonth]);
 
   useEffect(() => {
     setLoading(true);
@@ -318,6 +347,9 @@ export default function OrgLeaveOpsPage({
                       <th>Leave Type</th>
                       <th>Code</th>
                       <th>Allotted</th>
+                      <th>Used</th>
+                      <th>Pending</th>
+                      <th>Available</th>
                       <th>Balance</th>
                     </tr>
                   </thead>
@@ -331,6 +363,9 @@ export default function OrgLeaveOpsPage({
                             ? `${row.annualAllowance}`
                             : "—"}
                         </td>
+                        <td>{row.used ?? "—"}</td>
+                        <td>{row.pending ?? "—"}</td>
+                        <td>{row.available ?? row.balance}</td>
                         <td>{row.balance}</td>
                       </tr>
                     ))}
@@ -520,6 +555,51 @@ export default function OrgLeaveOpsPage({
               <h2>My requests</h2>
             </div>
           </div>
+          <div className="grid-2 filter-grid" style={{ marginBottom: "1rem" }}>
+            <label>
+              Status
+              <select
+                value={historyFilters.status}
+                onChange={(e) => setHistoryFilters((c) => ({ ...c, status: e.target.value }))}
+              >
+                <option value="">All</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+            <label>
+              Leave type
+              <select
+                value={historyFilters.leaveTypeId}
+                onChange={(e) => setHistoryFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
+              >
+                <option value="">All</option>
+                {leaveTypes.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              From
+              <input
+                type="date"
+                value={historyFilters.from}
+                onChange={(e) => setHistoryFilters((c) => ({ ...c, from: e.target.value }))}
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                value={historyFilters.to}
+                onChange={(e) => setHistoryFilters((c) => ({ ...c, to: e.target.value }))}
+              />
+            </label>
+          </div>
           {requests.length ? (
             <div className="data-table-wrap">
               <table className="data-table">
@@ -528,42 +608,101 @@ export default function OrgLeaveOpsPage({
                     <th>Type</th>
                     <th>Dates</th>
                     <th>Days</th>
+                    <th>Reason</th>
                     <th>Status</th>
                     <th>Decision</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {requests.map((row) => (
+                  {requests.map((row) => {
+                    const today = new Date().toISOString().slice(0, 10);
+                    const started = row.startDate <= today;
+                    const canCancel =
+                      (row.status === "pending" || row.status === "approved") &&
+                      (!started || permissions.includes("leave.edit"));
+                    return (
+                      <tr key={row.id}>
+                        <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                        <td>
+                          {row.startDate}
+                          {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
+                        </td>
+                        <td>{row.dayCount}</td>
+                        <td className="muted">{row.reason?.trim() || "—"}</td>
+                        <td>
+                          <span className="status-pill">{row.status}</span>
+                        </td>
+                        <td className="muted">{row.decisionNote ?? "—"}</td>
+                        <td>
+                          {canCancel ? (
+                            <button
+                              type="button"
+                              className="text-btn is-danger-text"
+                              onClick={() => setPendingCancelId(row.id)}
+                            >
+                              Cancel
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">You have not submitted any leave requests yet.</p>
+          )}
+        </section>
+      ) : null}
+
+      {canViewTeam ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Team leave calendar</h2>
+              <p className="muted">Approved leave in your access scope for the selected month.</p>
+            </div>
+            <div className="section-head-actions">
+              <label>
+                Month
+                <input
+                  type="month"
+                  value={teamMonth}
+                  onChange={(e) => setTeamMonth(e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+          {teamRequests.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Person</th>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {teamRequests.map((row) => (
                     <tr key={row.id}>
+                      <td>{row.membership?.name ?? row.membershipId}</td>
                       <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
                       <td>
                         {row.startDate}
                         {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}
                       </td>
                       <td>{row.dayCount}</td>
-                      <td>
-                        <span className="status-pill">{row.status}</span>
-                      </td>
-                      <td className="muted">{row.decisionNote ?? "—"}</td>
-                      <td>
-                        {row.status === "pending" || row.status === "approved" ? (
-                          <button
-                            type="button"
-                            className="text-btn is-danger-text"
-                            onClick={() => setPendingCancelId(row.id)}
-                          >
-                            Cancel
-                          </button>
-                        ) : null}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <p className="muted">You have not submitted any leave requests yet.</p>
+            <p className="muted">No approved team leave in this month.</p>
           )}
         </section>
       ) : null}
