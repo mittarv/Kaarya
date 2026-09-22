@@ -42,8 +42,9 @@ export const decryptSecret = (value: string) => {
 export const organizationGoogleRedirectUri = () =>
   `${env.appUrl.replace(/\/$/, "")}/login/google/callback`;
 
+/** Org Admin own-OAuth finishes on the same door as the shared relay. */
 export const instanceGoogleRedirectUri = () =>
-  `${env.SUPERADMIN_APP_URL.replace(/\/$/, "")}/login/google/callback`;
+  `${env.SUPERADMIN_APP_URL.replace(/\/$/, "")}/auth/complete`;
 
 export const googleRedirectUri = (audience: "org" | "instance" = "org") =>
   audience === "instance" ? instanceGoogleRedirectUri() : organizationGoogleRedirectUri();

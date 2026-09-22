@@ -22,6 +22,10 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
+  /** Shared MittArv Google auth relay (Org Admin sign-in). Not used for entity Google. */
+  GOOGLE_AUTH_RELAY_URL: z.url().optional(),
+  GOOGLE_AUTH_RELAY_ISSUER_URL: z.url().optional(),
+
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
   SMTP_USERNAME: z.string().optional(),
@@ -90,6 +94,11 @@ export const env = {
   google: {
     clientId: data.GOOGLE_CLIENT_ID?.trim() || "",
     clientSecret: data.GOOGLE_CLIENT_SECRET?.trim() || "",
+  },
+  googleAuthRelay: {
+    url: data.GOOGLE_AUTH_RELAY_URL?.replace(/\/$/, "") || "",
+    issuer:
+      (data.GOOGLE_AUTH_RELAY_ISSUER_URL || data.GOOGLE_AUTH_RELAY_URL)?.replace(/\/$/, "") || "",
   },
 };
 

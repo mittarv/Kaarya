@@ -24,6 +24,8 @@ export type GoogleForm = {
   clientSecret: string;
   secretSet: boolean;
   isEditable: boolean;
+  googleOAuthMode: "relay" | "own";
+  relayConfigured: boolean;
 };
 
 export const emptyGoogle = (): GoogleForm => ({
@@ -31,6 +33,8 @@ export const emptyGoogle = (): GoogleForm => ({
   clientSecret: "",
   secretSet: false,
   isEditable: true,
+  googleOAuthMode: "relay",
+  relayConfigured: false,
 });
 
 export const emptySmtp = (): SmtpForm => ({
