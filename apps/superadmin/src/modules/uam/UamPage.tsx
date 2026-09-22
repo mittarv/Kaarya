@@ -180,7 +180,7 @@ export default function UamPage() {
   return (
     <div className="uam-page">
       <AdminPageHeader
-        title="UAM"
+        title="Access & Permissions"
         actions={
           canManage ? (
             <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>
