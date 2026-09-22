@@ -3,6 +3,7 @@ import { api, getToken } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import { IconInfo } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
 
@@ -204,21 +205,17 @@ export default function HandbookPoliciesPage() {
   };
 
   const remove = async (row: HandbookPolicy) => {
-    if (
-      !window.confirm(
-        `Delete “${row.title}”? Remove it from entities first if it is still applied.`,
-      )
-    ) {
+    if (!window.confirm(`Delete “${row.title}”? This cannot be undone.`)) {
       return;
     }
     setBusy(true);
     try {
       await api(`/api/platform/handbook-policies/${row.id}`, { method: "DELETE" });
-      setNotice("Organization policy deleted.");
+      setNotice("Policy deleted.");
       if (detail?.id === row.id) setDetail(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete organization policy.");
+      setError(err instanceof Error ? err.message : "Could not delete policy.");
     } finally {
       setBusy(false);
     }
@@ -328,8 +325,25 @@ export default function HandbookPoliciesPage() {
   return (
     <div className="admin-panel handbook-policies-page">
       <AdminPageHeader
-        title="Organization policies"
-        description="Code of Conduct, handbook, POSH, and similar defaults. Publishing applies them to every active entity. Entity admins may override for their entity only."
+        title="POLICIES"
+        description={
+          <>
+            Configure and manage policies across all entities.
+            <span className="admin-info-tip">
+              <button
+                type="button"
+                className="admin-info-tip-btn"
+                aria-label="How policies apply to entities"
+              >
+                <IconInfo width={14} height={14} />
+              </button>
+              <span className="admin-info-tip-bubble admin-info-tip-bubble--below" role="tooltip">
+                Policies configured here apply to all entities by default. Entity administrators can
+                add or override policies at the entity level based on their specific requirements.
+              </span>
+            </span>
+          </>
+        }
         actions={
           <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
             Add policy
@@ -337,27 +351,11 @@ export default function HandbookPoliciesPage() {
         }
       />
 
-      <div className="handbook-scope-callout" role="note">
-        <div>
-          <strong>Organization → all entities</strong>
-          <p>
-            New published policies and versions reach every active entity that has not customized
-            them.
-          </p>
-        </div>
-        <div>
-          <strong>Entity override stays local</strong>
-          <p>
-            If an entity admin customizes or adds a policy, that change applies only to that entity.
-          </p>
-        </div>
-      </div>
-
-      {loading ? <p className="admin-loading">Loading organization policies…</p> : null}
+      {loading ? <p className="admin-loading">Loading policies…</p> : null}
 
       {!loading && rows.length === 0 ? (
         <div className="admin-empty">
-          <h3>No organization policies yet</h3>
+          <h3>No policies yet</h3>
           <p>Add Code of Conduct, POSH, or handbook defaults. They will appear on every entity.</p>
           <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
             Add first policy
@@ -663,7 +661,7 @@ export default function HandbookPoliciesPage() {
                   />
                   <span>
                     <strong>Requires acknowledgement</strong>
-                    <em>Employees must confirm they have read this policy.</em>
+                    <em>Employees must acknowledge this policy.</em>
                   </span>
                 </label>
                 <label className="checkbox-row">
@@ -798,7 +796,7 @@ export default function HandbookPoliciesPage() {
                   />
                   <span>
                     <strong>Requires acknowledgement</strong>
-                    <em>Employees must re-confirm for this version.</em>
+                    <em>Employees must acknowledge this policy.</em>
                   </span>
                 </label>
                 <label className="checkbox-row">
@@ -811,7 +809,10 @@ export default function HandbookPoliciesPage() {
                   />
                   <span>
                     <strong>Publish to Organization defaults</strong>
-                    <em>Entity overrides are not overwritten.</em>
+                    <em>
+                      Entity-specific settings remain unchanged when organization-level settings are
+                      updated.
+                    </em>
                   </span>
                 </label>
               </div>

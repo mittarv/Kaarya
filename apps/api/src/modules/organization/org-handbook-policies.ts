@@ -481,6 +481,44 @@ export const syncOrganizationHandbookPolicies = async (
 };
 
 /**
+ * Detach a template from every entity and archive Organization-default copies.
+ * Entity overrides and entity-local policies are left alone.
+ */
+export const detachTemplateFromAllEntities = async (
+  templateId: string,
+): Promise<{ detached: number }> => {
+  const attachments = await prisma.organizationHandbookPolicy.findMany({
+    where: { templateId },
+    select: {
+      id: true,
+      companyPolicyId: true,
+      companyPolicy: { select: { id: true, inheritanceMode: true } },
+    },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    for (const row of attachments) {
+      if (
+        row.companyPolicyId &&
+        row.companyPolicy?.inheritanceMode === POLICY_INHERITANCE.ORG_DEFAULT
+      ) {
+        await tx.companyPolicy.update({
+          where: { id: row.companyPolicyId },
+          data: {
+            deletedAt: new Date(),
+            titleKey: `deleted:${row.companyPolicyId}`,
+            status: "archived",
+          },
+        });
+      }
+      await tx.organizationHandbookPolicy.delete({ where: { id: row.id } });
+    }
+  });
+
+  return { detached: attachments.length };
+};
+
+/**
  * Hide Organization-default copies when a template is deactivated.
  * Entity overrides and entity-local policies are left alone.
  */
