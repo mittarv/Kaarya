@@ -1,0 +1,606 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
+import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import { readUser } from "../lib/auth";
+import type { AttendanceRecord, ShiftType } from "../lib/types";
+import Button from "../ui/Button";
+import FormModal from "../ui/FormModal";
+import LoadingMark from "../ui/LoadingMark";
+
+const ATTENDANCE_STATUSES = [
+  "present",
+  "late",
+  "absent",
+  "on_leave",
+  "weekly_off",
+  "holiday",
+  "half_day",
+] as const;
+
+const formatTime = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+};
+
+const formatHours = (checkIn: string | null, checkOut: string | null) => {
+  if (!checkIn) return "—";
+  const start = new Date(checkIn).getTime();
+  const end = checkOut ? new Date(checkOut).getTime() : Date.now();
+  const mins = Math.max(0, Math.floor((end - start) / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+
+const statusDot = (status: string) => {
+  if (status === "present" || status === "late" || status === "half_day") return "is-present";
+  if (status === "absent") return "is-absent";
+  if (status === "on_leave") return "is-leave";
+  if (status === "holiday") return "is-holiday";
+  if (status === "weekly_off") return "is-off";
+  return "";
+};
+
+const greetingForHour = (hour: number) => {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+};
+
+export default function OrgMyAttendancePage({
+  permissions,
+  onOpenLeave,
+}: {
+  permissions: string[];
+  onOpenLeave?: () => void;
+}) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const canCorrect = permissions.includes("attendance.correct");
+  const user = readUser();
+  const firstName = user?.firstName?.trim() || "there";
+  const [loading, setLoading] = useState(true);
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [shifts, setShifts] = useState<ShiftType[]>([]);
+  const [punchBusy, setPunchBusy] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [calMonth, setCalMonth] = useState(() => {
+    const n = new Date();
+    return { year: n.getFullYear(), month: n.getMonth() };
+  });
+  const [filters, setFilters] = useState({
+    from: "",
+    to: "",
+    status: "",
+    shiftTypeId: "",
+  });
+  const [regModal, setRegModal] = useState(false);
+  const [regSaving, setRegSaving] = useState(false);
+  const [regForm, setRegForm] = useState({
+    attendanceRecordId: "",
+    proposedCheckIn: "",
+    proposedCheckOut: "",
+    proposedStatus: "",
+    reason: "",
+  });
+
+  const load = useCallback(async () => {
+    const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-01`;
+    const monthEnd = new Date(Date.UTC(calMonth.year, calMonth.month + 1, 0))
+      .toISOString()
+      .slice(0, 10);
+    const params = new URLSearchParams({
+      perPage: "100",
+      from: filters.from || monthStart,
+      to: filters.to || monthEnd,
+    });
+    if (filters.status) params.set("status", filters.status);
+    if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
+
+    const [meBody, shiftBody] = await Promise.all([
+      api<{ success: true; data: AttendanceRecord[] }>(`/api/org/attendance/me?${params}`),
+      api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
+    ]);
+    setRecords(meBody.data);
+    setShifts(shiftBody.data.filter((s) => s.status === "active"));
+  }, [calMonth.month, calMonth.year, filters]);
+
+  useEffect(() => {
+    setLoading(true);
+    void load()
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load attendance."))
+      .finally(() => setLoading(false));
+  }, [load, showError]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const todayKey = now.toISOString().slice(0, 10);
+  const todayRecord = records.find((r) => r.workDate === todayKey);
+  const primaryShift = shifts[0];
+  const checkedIn = Boolean(todayRecord?.checkIn);
+  const checkedOut = Boolean(todayRecord?.checkOut);
+  const inProgress = checkedIn && !checkedOut;
+
+  const monthRecordsByDate = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    for (const row of records) map.set(row.workDate, row);
+    return map;
+  }, [records]);
+
+  const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
+  const firstWeekday = new Date(calMonth.year, calMonth.month, 1).getDay();
+
+  const punch = async () => {
+    setPunchBusy(true);
+    try {
+      await api("/api/org/attendance/punch", { method: "POST", body: JSON.stringify({}) });
+      showSuccess(inProgress ? "Checked out." : "Checked in.");
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not record punch.");
+    } finally {
+      setPunchBusy(false);
+    }
+  };
+
+  const submitRegularization = async () => {
+    if (!regForm.attendanceRecordId || !regForm.reason.trim()) {
+      showError("Pick a day and enter a reason.");
+      return;
+    }
+    setRegSaving(true);
+    try {
+      const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
+      await api("/api/org/attendance/regularizations", {
+        method: "POST",
+        body: JSON.stringify({
+          attendanceRecordId: regForm.attendanceRecordId,
+          proposedCheckIn: toIso(regForm.proposedCheckIn),
+          proposedCheckOut: toIso(regForm.proposedCheckOut),
+          proposedStatus: regForm.proposedStatus || null,
+          reason: regForm.reason.trim(),
+        }),
+      });
+      showSuccess("Correction request submitted.");
+      setRegModal(false);
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not submit regularization.");
+    } finally {
+      setRegSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <LoadingMark label="Loading attendance" />;
+  }
+
+  const lateEarlyLabel = (() => {
+    if (!todayRecord?.checkIn || !primaryShift) return "—";
+    const [hh, mm] = primaryShift.startTime.split(":").map(Number);
+    const shiftStart = new Date(todayRecord.checkIn);
+    shiftStart.setHours(hh || 0, mm || 0, 0, 0);
+    const actual = new Date(todayRecord.checkIn);
+    if (actual <= shiftStart) return "On time";
+    return "Late";
+  })();
+
+  return (
+    <div className="la-page att-page">
+      <header className="la-page-head">
+        <div>
+          <h1>Attendance</h1>
+          <p className="lede">Review your workday and attendance records.</p>
+        </div>
+        <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
+          <button
+            type="button"
+            className="la-segment-btn"
+            role="tab"
+            onClick={() => onOpenLeave?.()}
+          >
+            Leave
+          </button>
+          <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+            Attendance
+          </button>
+        </div>
+      </header>
+
+      <section className="att-hero">
+        <div className="att-hero-main">
+          <p className="muted">
+            {now.toLocaleDateString(undefined, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+          <h2>
+            {greetingForHour(now.getHours())}, {firstName}
+          </h2>
+          <div className="att-hero-clock">
+            <strong>
+              {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+            </strong>
+            <span
+              className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
+            >
+              {inProgress ? "In progress" : checkedOut ? "Completed" : "Not checked in"}
+            </span>
+          </div>
+          <div className="att-hero-actions">
+            <Button
+              type="button"
+              disabled={punchBusy || !checkedIn || checkedOut}
+              onClick={() => void punch()}
+            >
+              {punchBusy ? "Saving…" : "Check Out"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={punchBusy || checkedIn}
+              onClick={() => void punch()}
+            >
+              Check In
+            </Button>
+          </div>
+        </div>
+        <div className="att-hero-panel">
+          <div>
+            <span className="muted">Checked in</span>
+            <strong>{formatTime(todayRecord?.checkIn)}</strong>
+          </div>
+          <div>
+            <span className="muted">Elapsed</span>
+            <strong>
+              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+            </strong>
+          </div>
+          <div>
+            <span className="muted">Source</span>
+            <strong>
+              <span className="la-source-pill">{todayRecord?.statusSource ?? "—"}</span>
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      <section className="att-glance">
+        <h2 className="la-section-title">Today at a glance</h2>
+        <div className="att-glance-grid">
+          <article className="card card-compact">
+            <span className="muted">Check-in</span>
+            <strong>{formatTime(todayRecord?.checkIn)}</strong>
+          </article>
+          <article className="card card-compact">
+            <span className="muted">Check-out</span>
+            <strong>{formatTime(todayRecord?.checkOut)}</strong>
+          </article>
+          <article className="card card-compact">
+            <span className="muted">Total hours</span>
+            <strong>
+              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+            </strong>
+          </article>
+          <article className="card card-compact">
+            <span className="muted">Late / Early</span>
+            <strong className="att-ontime">
+              {lateEarlyLabel === "On time" ? <CheckCircle2 size={16} aria-hidden /> : null}
+              {lateEarlyLabel}
+            </strong>
+          </article>
+          <article className="card card-compact">
+            <span className="muted">Overtime</span>
+            <strong>00:00</strong>
+          </article>
+        </div>
+        {primaryShift ? (
+          <p className="att-shift-banner" role="status">
+            Your scheduled shift is {primaryShift.startTime} – {primaryShift.endTime}
+            {primaryShift.breakMinutes ? ` · ${primaryShift.breakMinutes}m break` : ""}.
+          </p>
+        ) : (
+          <p className="att-shift-banner" role="status">
+            No active shift type is configured for this entity yet.
+          </p>
+        )}
+      </section>
+
+      <div className="att-mid-grid">
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Attendance calendar</h2>
+            </div>
+            <div className="la-mini-cal-head">
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() =>
+                  setCalMonth((c) => {
+                    const d = new Date(c.year, c.month - 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  })
+                }
+              >
+                ‹
+              </button>
+              <strong>
+                {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </strong>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() =>
+                  setCalMonth((c) => {
+                    const d = new Date(c.year, c.month + 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  })
+                }
+              >
+                ›
+              </button>
+            </div>
+          </div>
+          <div className="att-cal-grid">
+            {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
+              <span key={d} className="la-mini-cal-dow">
+                {d}
+              </span>
+            ))}
+            {Array.from({ length: firstWeekday }).map((_, i) => (
+              <span key={`pad-${i}`} />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const day = i + 1;
+              const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+              const rec = monthRecordsByDate.get(iso);
+              return (
+                <span key={iso} className={`att-cal-day ${rec ? statusDot(rec.status) : ""}`}>
+                  {day}
+                </span>
+              );
+            })}
+          </div>
+          <ul className="att-cal-legend">
+            <li>
+              <span className="dot is-present" /> Present
+            </li>
+            <li>
+              <span className="dot is-absent" /> Absent
+            </li>
+            <li>
+              <span className="dot is-leave" /> Leave
+            </li>
+            <li>
+              <span className="dot is-holiday" /> Holiday
+            </li>
+            <li>
+              <span className="dot is-off" /> Weekly off
+            </li>
+          </ul>
+        </section>
+
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Shift &amp; roster</h2>
+            </div>
+            <span className="la-source-pill">Read-only</span>
+          </div>
+          {primaryShift ? (
+            <div className="att-shift-box">
+              <strong>{primaryShift.name}</strong>
+              <p>
+                {primaryShift.startTime} – {primaryShift.endTime}
+              </p>
+              <p className="muted">
+                Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
+              </p>
+            </div>
+          ) : (
+            <p className="muted">No shift assigned yet.</p>
+          )}
+          <p className="muted att-roster-note">
+            Weekly roster scheduling is not configured in this release. Your active shift type is
+            shown above.
+          </p>
+        </section>
+      </div>
+
+      <section className="card card-compact">
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>Attendance history</h2>
+          </div>
+        </div>
+        <div className="la-filter-row">
+          <input
+            type="date"
+            value={filters.from}
+            onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+            aria-label="From"
+          />
+          <input
+            type="date"
+            value={filters.to}
+            onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+            aria-label="To"
+          />
+          <select
+            value={filters.status}
+            onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+            aria-label="Status"
+          >
+            <option value="">All statuses</option>
+            {ATTENDANCE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filters.shiftTypeId}
+            onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
+            aria-label="Shift"
+          >
+            <option value="">All shifts</option>
+            {shifts.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        {records.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Check-in</th>
+                  <th>Check-out</th>
+                  <th>Total hours</th>
+                  <th>Shift</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.workDate}</td>
+                    <td>
+                      <span className="status-pill">{row.status}</span>
+                    </td>
+                    <td className="muted">{formatTime(row.checkIn)}</td>
+                    <td className="muted">{formatTime(row.checkOut)}</td>
+                    <td>{formatHours(row.checkIn, row.checkOut)}</td>
+                    <td>{row.shiftType?.code ?? "—"}</td>
+                    <td className="muted">{row.statusSource ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">No attendance records in this range.</p>
+        )}
+      </section>
+
+      <div className="att-bottom-grid">
+        <section className="card card-compact">
+          <h2>Regularization</h2>
+          <p className="lede">Need to correct a missed punch?</p>
+          {canCorrect ? (
+            <Button
+              type="button"
+              onClick={() => {
+                setRegForm({
+                  attendanceRecordId: records[0]?.id ?? "",
+                  proposedCheckIn: "",
+                  proposedCheckOut: "",
+                  proposedStatus: "",
+                  reason: "",
+                });
+                setRegModal(true);
+              }}
+            >
+              Request Correction
+            </Button>
+          ) : (
+            <p className="muted">You don’t have permission to request corrections.</p>
+          )}
+          <ol className="att-reg-steps">
+            <li>Submitted</li>
+            <li className="is-current">Pending Approval</li>
+            <li>Approved / Rejected</li>
+          </ol>
+        </section>
+
+        <section className="card card-compact">
+          <h2>Overtime</h2>
+          <p className="muted">
+            Logged overtime and Comp-Off eligibility will appear here when overtime capture is
+            enabled for your entity. Shift overtime rules are configured under Leaves and Holidays.
+          </p>
+        </section>
+      </div>
+
+      <FormModal
+        open={regModal}
+        title="Request correction"
+        description="Propose corrected times or status for a day you already have on record."
+        busy={regSaving}
+        submitLabel="Submit"
+        onClose={() => setRegModal(false)}
+        onSubmit={submitRegularization}
+      >
+        <label>
+          Attendance record
+          <select
+            value={regForm.attendanceRecordId}
+            onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
+            required
+          >
+            <option value="">Select day…</option>
+            {records.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.workDate} ({row.status})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Proposed status
+          <select
+            value={regForm.proposedStatus}
+            onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
+          >
+            <option value="">No change</option>
+            {ATTENDANCE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid-2">
+          <label>
+            Proposed check-in
+            <input
+              type="datetime-local"
+              value={regForm.proposedCheckIn}
+              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
+            />
+          </label>
+          <label>
+            Proposed check-out
+            <input
+              type="datetime-local"
+              value={regForm.proposedCheckOut}
+              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
+            />
+          </label>
+        </div>
+        <label>
+          Reason
+          <input
+            value={regForm.reason}
+            onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
+            required
+          />
+        </label>
+      </FormModal>
+    </div>
+  );
+}

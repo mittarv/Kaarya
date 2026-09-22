@@ -208,6 +208,8 @@ router.post(
     const row = await attendanceService.createRegularization({
       organizationId: req.organizationId!,
       membershipId: req.membershipId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
       attendanceRecordId: parsed.values.attendanceRecordId,
       proposedCheckIn: parsed.values.proposedCheckIn,
       proposedCheckOut: parsed.values.proposedCheckOut,

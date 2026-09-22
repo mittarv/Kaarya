@@ -377,6 +377,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                     <th>Date</th>
                     <th>Employee</th>
                     <th>Status</th>
+                    <th>Source</th>
                     <th>Check in</th>
                     <th>Check out</th>
                     <th>Shift</th>
@@ -390,6 +391,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                       <td>
                         <span className="status-pill">{row.status}</span>
                       </td>
+                      <td className="muted">{row.statusSource ?? "—"}</td>
                       <td className="muted">
                         {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
                       </td>
@@ -549,6 +551,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                   <tr>
                     <th>Date</th>
                     <th>Status</th>
+                    <th>Source</th>
                     <th>Check in</th>
                     <th>Check out</th>
                   </tr>
@@ -560,6 +563,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
                       <td>
                         <span className="status-pill">{row.status}</span>
                       </td>
+                      <td className="muted">{row.statusSource ?? "—"}</td>
                       <td className="muted">
                         {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
                       </td>

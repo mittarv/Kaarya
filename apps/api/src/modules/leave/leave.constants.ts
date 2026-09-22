@@ -20,6 +20,8 @@ export const LEAVE_MESSAGES = {
   requestNotFound: "Leave request not found.",
   notPending: "Only pending requests can be approved or rejected.",
   notCancellable: "This request cannot be cancelled.",
+  notCancellableStarted:
+    "Leave that has already started or completed cannot be cancelled. Ask HR if you need a correction.",
   amountRequired: "Adjustment amount is required.",
   noteRequired: "A note is required for balance adjustments.",
   rejectNoteRequired: "A reason is required when rejecting leave.",
