@@ -249,7 +249,9 @@ export default function OrgHomePage() {
   if (section === "complete-profile") {
     return (
       <OrgCompleteProfilePage
-        orgName={workspace.organization.name || user?.memberships?.[0]?.organization.name || "Karya"}
+        orgName={
+          workspace.organization.name || user?.memberships?.[0]?.organization.name || "Karya"
+        }
       />
     );
   }

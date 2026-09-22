@@ -115,13 +115,7 @@ export const computeDayCount = (input: LeaveDateRange, options?: DayCountOptions
     const isStart = only === startDate;
     const isEnd = only === endDate;
     const half =
-      isStart && isEnd
-        ? startHalf || endHalf
-        : isStart
-          ? startHalf
-          : isEnd
-            ? endHalf
-            : null;
+      isStart && isEnd ? startHalf || endHalf : isStart ? startHalf : isEnd ? endHalf : null;
     if (startHalf && endHalf && startHalf !== endHalf && isStart && isEnd) {
       return formatUnits(SCALE_FACTOR);
     }

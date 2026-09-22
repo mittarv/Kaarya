@@ -227,7 +227,9 @@ export default function OrgMyAttendancePage({
             <strong>
               {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
             </strong>
-            <span className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}>
+            <span
+              className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
+            >
               {inProgress ? "In progress" : checkedOut ? "Completed" : "Not checked in"}
             </span>
           </div>
@@ -256,7 +258,9 @@ export default function OrgMyAttendancePage({
           </div>
           <div>
             <span className="muted">Elapsed</span>
-            <strong>{formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}</strong>
+            <strong>
+              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+            </strong>
           </div>
           <div>
             <span className="muted">Source</span>
@@ -280,7 +284,9 @@ export default function OrgMyAttendancePage({
           </article>
           <article className="card card-compact">
             <span className="muted">Total hours</span>
-            <strong>{formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}</strong>
+            <strong>
+              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+            </strong>
           </article>
           <article className="card card-compact">
             <span className="muted">Late / Early</span>
@@ -297,10 +303,7 @@ export default function OrgMyAttendancePage({
         {primaryShift ? (
           <p className="att-shift-banner" role="status">
             Your scheduled shift is {primaryShift.startTime} – {primaryShift.endTime}
-            {primaryShift.breakMinutes
-              ? ` · ${primaryShift.breakMinutes}m break`
-              : ""}
-            .
+            {primaryShift.breakMinutes ? ` · ${primaryShift.breakMinutes}m break` : ""}.
           </p>
         ) : (
           <p className="att-shift-banner" role="status">

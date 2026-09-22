@@ -102,31 +102,33 @@ export default function OrgLeaveOpsPage({
     const monthEndDate = new Date(Date.UTC(year!, month!, 0));
     const monthEnd = monthEndDate.toISOString().slice(0, 10);
 
-    const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all([
-      api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`),
-      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
-      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-      canApprove
-        ? api<{
-            success: true;
-            data: { leave: LeaveRequest[]; regularizations: AttendanceRegularization[] };
-          }>("/api/org/approvals/pending")
-        : Promise.resolve({
-            success: true as const,
-            data: {
-              leave: [] as LeaveRequest[],
-              regularizations: [] as AttendanceRegularization[],
-            },
-          }),
-      canAdjust
-        ? api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100")
-        : Promise.resolve({ success: true as const, data: null as PeopleDirectory | null }),
-      canViewTeam
-        ? api<{ success: true; data: LeaveRequest[] }>(
-            `/api/org/leave/requests?from=${monthStart}&to=${monthEnd}&status=approved`,
-          ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }))
-        : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
-    ]);
+    const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all(
+      [
+        api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`),
+        api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
+        api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
+        canApprove
+          ? api<{
+              success: true;
+              data: { leave: LeaveRequest[]; regularizations: AttendanceRegularization[] };
+            }>("/api/org/approvals/pending")
+          : Promise.resolve({
+              success: true as const,
+              data: {
+                leave: [] as LeaveRequest[],
+                regularizations: [] as AttendanceRegularization[],
+              },
+            }),
+        canAdjust
+          ? api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100")
+          : Promise.resolve({ success: true as const, data: null as PeopleDirectory | null }),
+        canViewTeam
+          ? api<{ success: true; data: LeaveRequest[] }>(
+              `/api/org/leave/requests?from=${monthStart}&to=${monthEnd}&status=approved`,
+            ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }))
+          : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
+      ],
+    );
     setRequests(reqBody.data);
     setBalances(balBody.data);
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));

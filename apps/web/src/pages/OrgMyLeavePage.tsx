@@ -386,10 +386,14 @@ export default function OrgMyLeavePage({
                           {formatShort(row.startDate)}
                           {row.endDate !== row.startDate ? ` – ${formatShort(row.endDate)}` : ""}
                         </td>
-                        <td>{row.dayCount} day{row.dayCount === "1.00" ? "" : "s"}</td>
+                        <td>
+                          {row.dayCount} day{row.dayCount === "1.00" ? "" : "s"}
+                        </td>
                         <td className="muted">{row.reason?.trim() || "—"}</td>
                         <td>
-                          <span className={`la-status ${statusClass(row.status)}`}>{row.status}</span>
+                          <span className={`la-status ${statusClass(row.status)}`}>
+                            {row.status}
+                          </span>
                         </td>
                         <td className="muted">{row.decisionNote ?? "—"}</td>
                         <td>
@@ -522,8 +526,9 @@ export default function OrgMyLeavePage({
                       <strong>{row.membership?.name ?? "Teammate"}</strong>
                       <span className="muted">
                         {formatShort(row.startDate)}
-                        {row.endDate !== row.startDate ? ` – ${formatShort(row.endDate)}` : ""} ·{" "}
-                        {row.leaveType?.name ?? "Leave"}
+                        {row.endDate !== row.startDate
+                          ? ` – ${formatShort(row.endDate)}`
+                          : ""} · {row.leaveType?.name ?? "Leave"}
                       </span>
                     </div>
                   </li>
@@ -683,7 +688,12 @@ export default function OrgMyLeavePage({
               ) : null}
             </div>
             <div className="la-drawer-actions">
-              <Button type="button" variant="ghost" disabled={saving} onClick={() => setDrawerOpen(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => setDrawerOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
