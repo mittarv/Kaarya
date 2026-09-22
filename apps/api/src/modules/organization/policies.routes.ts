@@ -7,7 +7,10 @@ import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../mid
 import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
 
 const router = Router();
-const readPolicies = [requireAuth, requireAnyPermission("leave.view", "attendance.view")] as const;
+const readPolicies = [
+  requireAuth,
+  requireAnyPermission("leave.view", "leave.create", "attendance.view"),
+] as const;
 const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;
 const shiftAdmin = [
   requireAuth,

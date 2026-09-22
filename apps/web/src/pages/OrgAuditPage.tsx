@@ -131,7 +131,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Audit Trail</h1>
+        <h1>Activity Log</h1>
         <p className="lede is-single-line">
           Track entity-wide changes through a centralized audit service, providing a shared history
           of who changed what.

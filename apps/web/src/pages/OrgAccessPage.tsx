@@ -33,8 +33,8 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const FEATURE_LABELS: Record<string, string> = {
-  access_permissions: "UAM",
-  admin_overview: "Overview",
+  access_permissions: "Access & Permissions",
+  admin_overview: "Dashboard",
 };
 
 const uniqueById = <T extends { id: string }>(rows: T[]) => {
@@ -670,7 +670,7 @@ export default function OrgAccessPage({
         </p>
         <div className="access-page-title-row">
           <div>
-            <h1>User access Management</h1>
+            <h1>Access & Permissions</h1>
             <p className="lede">Assign permissions to job titles across your entity</p>
           </div>
           {structureReady && hasJobTitles ? (

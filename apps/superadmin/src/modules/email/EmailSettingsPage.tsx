@@ -101,7 +101,7 @@ export default function EmailSettingsPage() {
 
   return (
     <div className="email-settings">
-      <AdminPageHeader title="Email delivery" description={intro} />
+      <AdminPageHeader title="Emails & Notifications" description={intro} />
 
       <div className="admin-page-body">
         <form id="smtp-settings-form" className="admin-card admin-form-card" onSubmit={onSave}>
