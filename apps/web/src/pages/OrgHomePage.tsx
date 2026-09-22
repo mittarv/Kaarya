@@ -245,6 +245,16 @@ export default function OrgHomePage() {
   if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
     return <Navigate to={navTo("")} replace />;
   }
+  // First-login profile setup uses a focused full-page layout (no workspace chrome).
+  if (section === "complete-profile") {
+    return (
+      <OrgCompleteProfilePage
+        orgName={
+          workspace.organization.name || user?.memberships?.[0]?.organization.name || "Karya"
+        }
+      />
+    );
+  }
 
   const org = workspace.organization;
   const navRoot = workspace.access?.navigation || [];
@@ -340,7 +350,6 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
-      {section === "complete-profile" ? <OrgCompleteProfilePage /> : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
