@@ -524,13 +524,14 @@ instanceRouter.put(
       },
     });
 
-    // Saving own OAuth credentials switches Org Admin login off the shared relay.
+    // Saving own OAuth credentials prefers them for Org Admin; relay remains the fallback
+    // when credentials are cleared / not configured.
     await setGoogleOAuthMode("own");
 
     res.json({
       success: true,
       message:
-        "Own Google OAuth saved. Organization admin sign-in now uses these credentials (relay bypassed).",
+        "Own Google OAuth saved. Organization admin sign-in now uses these credentials; the shared relay is the fallback when they are not set.",
       data: {
         configured: true,
         clientId: saved.clientId,

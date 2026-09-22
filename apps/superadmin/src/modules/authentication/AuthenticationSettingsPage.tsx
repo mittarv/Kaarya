@@ -90,7 +90,7 @@ export default function AuthenticationSettingsPage() {
     <div className="auth-settings">
       <AdminPageHeader
         title="Google OAuth"
-        description="Organization admin sign-in defaults to the shared Google auth relay. Saving your own Client ID and secret switches Org Admin login to your OAuth client (entity employee Google stays separate)."
+        description="Organization admin sign-in uses your own Google Client ID/secret when saved here. If they are not set, it falls back to the shared Google auth relay (entity employee Google stays separate)."
         actions={
           <LearnMoreButton
             onClick={() => setGuideOpen(true)}
@@ -119,7 +119,7 @@ export default function AuthenticationSettingsPage() {
         <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
-              <h2>Own Google OAuth (optional switch-over)</h2>
+              <h2>Own Google OAuth (preferred when set)</h2>
               {canEdit && !editing ? (
                 <Button
                   type="button"

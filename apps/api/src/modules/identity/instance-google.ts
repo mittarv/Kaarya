@@ -1,98 +1,48 @@
 import { env } from "../../config/env.js";
-import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { instanceGoogleRedirectUri, signGoogleState } from "../../lib/crypto.js";
 import { getGoogleOAuthConfig } from "../../lib/google-oauth-config.js";
-import { ensureInstance, getGoogleOAuthMode, orgAdminExists } from "../../lib/instance-identity.js";
-import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
-import { signAuthToken } from "../../lib/jwt.js";
-import { prisma, type Prisma } from "../../lib/prisma.js";
-import { exchangeGoogleCode, googleAuthorizeUrl, type GoogleProfile } from "./google.js";
+import { ensureInstance, getGoogleOAuthMode } from "../../lib/instance-identity.js";
+import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
+import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
 import { orgAdminAuthCompleteUrl } from "./relay-token.js";
-import { serializeSessionUser } from "./serialize-user.js";
 
-const staffInclude = {
-  memberships: {
-    include: { organization: true },
-    orderBy: { createdAt: "asc" as const },
-  },
-  instanceStaff: { include: { panels: true } },
-};
+export { placeholderNameFromEmail } from "./display-name.js";
 
-export const placeholderNameFromEmail = (email: string) => {
-  const local = email.split("@")[0] || "Member";
-  const bits = local.split(/[._-]+/).filter(Boolean);
-  const title = (value: string) => value.replace(/^\w/, (char) => char.toUpperCase());
-  return {
-    firstName: title(bits[0] || "Team"),
-    lastName: bits.slice(1).join(" ") || "Member",
-  };
-};
-
-const issueSession = async (userId: string) => {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: staffInclude,
-  });
-  if (!user) {
-    throw new Error("Account not found after Google sign-in.");
-  }
-  const token = signAuthToken({
-    sub: user.id,
-    email: user.email,
-    isPlatformSuperadmin: user.isPlatformSuperadmin,
-    tokenVersion: user.tokenVersion,
-  });
-  return { token, user: await serializeSessionUser(user) };
-};
-
-const ensureOwnerStaff = async (tx: Prisma.TransactionClient, userId: string) => {
-  const staff = await tx.instanceStaff.upsert({
-    where: { userId },
-    update: { isOwner: true },
-    create: { userId, isOwner: true },
-  });
-  await tx.instanceStaffPanel.deleteMany({ where: { staffId: staff.id } });
-  await tx.instanceStaffPanel.createMany({
-    data: ALL_INSTANCE_PANELS.map((panel) => ({ staffId: staff.id, panel })),
-    skipDuplicates: true,
-  });
-};
-
-/** Org Admin Google start URL — relay (default) or own OAuth after switch-over. */
+/** Org Admin Google start URL — own OAuth when configured, else shared relay. */
 export const instanceGoogleStartUrl = async () => {
   const mode = await getGoogleOAuthMode();
 
-  if (mode === "relay") {
-    if (!env.googleAuthRelay.url) {
+  if (mode === "own") {
+    const creds = await getGoogleOAuthConfig();
+    if (!creds) {
       return null;
     }
-    const instance = await ensureInstance();
-    const params = new URLSearchParams({
-      tenant_id: instance.id,
-      tenant_callback: orgAdminAuthCompleteUrl(),
-    });
-    return `${env.googleAuthRelay.url}/auth/google/start?${params.toString()}`;
+    const state = signGoogleState({ audience: "instance" });
+    return googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri());
   }
 
-  const creds = await getGoogleOAuthConfig();
-  if (!creds) {
+  if (!env.googleAuthRelay.url) {
     return null;
   }
-  const state = signGoogleState({ audience: "instance" });
-  return googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri());
+  const instance = await ensureInstance();
+  const params = new URLSearchParams({
+    tenant_id: instance.id,
+    tenant_callback: orgAdminAuthCompleteUrl(),
+  });
+  return `${env.googleAuthRelay.url}/auth/google/start?${params.toString()}`;
 };
 
 export const isOrgAdminGoogleAvailable = async () => {
   const mode = await getGoogleOAuthMode();
-  if (mode === "relay") {
-    return Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer);
+  if (mode === "own") {
+    return Boolean(await getGoogleOAuthConfig());
   }
-  return Boolean(await getGoogleOAuthConfig());
+  return Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer);
 };
 
 /**
- * Own-OAuth completion path (google_oauth_mode = own).
- * Relay completions go through completeOrgAdminRelayLogin instead.
+ * Own-OAuth completion path (credentials configured in Google OAuth panel / env).
+ * Relays finish via completeOrgAdminRelayLogin → same shared claim helper.
  */
 export const completeInstanceGoogle = async (code: string) => {
   const mode = await getGoogleOAuthMode();
@@ -112,95 +62,24 @@ export const completeInstanceGoogle = async (code: string) => {
     };
   }
 
-  let profile: GoogleProfile;
   try {
-    profile = await exchangeGoogleCode(
+    const profile = await exchangeGoogleCode(
       code,
       creds.clientId,
       creds.clientSecret,
       instanceGoogleRedirectUri(),
     );
+    return await completeOrgAdminGoogleLogin({
+      sub: profile.sub,
+      email: profile.email,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      picture: profile.picture,
+    });
   } catch (error) {
     return {
       status: 401 as const,
       message: error instanceof Error ? error.message : "Google sign-in failed.",
     };
   }
-
-  const claimed = await prisma.$transaction(async (tx) => {
-    const adminExists = await orgAdminExists(tx);
-    const account = await tx.user.findUnique({
-      where: { email: profile.email },
-      include: { instanceStaff: true },
-    });
-
-    if (!adminExists) {
-      if (account) {
-        return {
-          ok: false as const,
-          status: 403 as const,
-          message: "That Google account already exists and cannot claim this install.",
-        };
-      }
-
-      const colorScheme = await getInstanceColorScheme(tx);
-      const created = await tx.user.create({
-        data: {
-          email: profile.email,
-          passwordHash: null,
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          avatarUrl: profile.picture,
-          emailVerified: true,
-          isPlatformSuperadmin: true,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-        },
-      });
-      await ensureOwnerStaff(tx, created.id);
-      await tx.setupState.upsert({
-        where: { id: 1 },
-        update: {
-          completed: true,
-          completedAt: new Date(),
-          ownerEmail: profile.email,
-        },
-        create: {
-          id: 1,
-          completed: true,
-          completedAt: new Date(),
-          ownerEmail: profile.email,
-        },
-      });
-      return { ok: true as const, userId: created.id };
-    }
-
-    if (!account || (!account.isPlatformSuperadmin && !account.instanceStaff)) {
-      return {
-        ok: false as const,
-        status: 403 as const,
-        message: "This Google account isn't a recognized admin for this organization.",
-      };
-    }
-
-    await tx.user.update({
-      where: { id: account.id },
-      data: {
-        firstName: profile.firstName || account.firstName,
-        lastName: profile.lastName || account.lastName,
-        avatarUrl: profile.picture ?? account.avatarUrl,
-        emailVerified: true,
-        isPlatformSuperadmin: true,
-      },
-    });
-    if (!account.instanceStaff) {
-      await ensureOwnerStaff(tx, account.id);
-    }
-    return { ok: true as const, userId: account.id };
-  });
-
-  if (!claimed.ok) {
-    return { status: claimed.status, message: claimed.message };
-  }
-
-  return { status: 200 as const, data: await issueSession(claimed.userId) };
 };

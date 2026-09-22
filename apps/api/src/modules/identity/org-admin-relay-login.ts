@@ -1,10 +1,17 @@
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
-import { orgAdminExists } from "../../lib/instance-identity.js";
+import { ensureInstance, orgAdminExists } from "../../lib/instance-identity.js";
 import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
-import { splitDisplayName, type RelayProfile } from "./relay-token.js";
 import { serializeSessionUser } from "./serialize-user.js";
+
+export type OrgAdminGoogleProfile = {
+  sub: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  picture?: string | null;
+};
 
 const staffInclude = {
   memberships: {
@@ -46,7 +53,7 @@ const issueSession = async (userId: string) => {
 
 const findInstanceAdmin = async (
   tx: Prisma.TransactionClient,
-  profile: Pick<RelayProfile, "sub" | "email">,
+  profile: Pick<OrgAdminGoogleProfile, "sub" | "email">,
 ) => {
   const bySub = await tx.user.findFirst({
     where: { googleSub: profile.sub },
@@ -61,15 +68,21 @@ const findInstanceAdmin = async (
   });
 };
 
-/**
- * Completes Org Admin Google sign-in from a verified relay profile.
- * First Google account to arrive on an empty install becomes the owner.
- * Later sign-ins must match an existing instance admin (by google_sub or email).
- */
-export const completeOrgAdminRelayLogin = async (profile: RelayProfile) => {
-  const names = splitDisplayName(profile.name, profile.email);
+/** Serialize first-owner claim across concurrent Google completions. */
+const lockInstanceRow = async (tx: Prisma.TransactionClient) => {
+  await ensureInstance(tx);
+  await tx.$queryRaw`SELECT id FROM hrms_ce_instance WHERE singleton = 1 FOR UPDATE`;
+};
 
+/**
+ * Completes Org Admin Google sign-in (shared relay handoff or own OAuth).
+ * First Google account on an empty install becomes the owner.
+ * Later sign-ins must already be an instance admin (google_sub or email);
+ * UAM-assigned panels/roles are preserved — login does not elevate privileges.
+ */
+export const completeOrgAdminGoogleLogin = async (profile: OrgAdminGoogleProfile) => {
   const claimed = await prisma.$transaction(async (tx) => {
+    await lockInstanceRow(tx);
     const adminExists = await orgAdminExists(tx);
     const account = await findInstanceAdmin(tx, profile);
 
@@ -88,8 +101,9 @@ export const completeOrgAdminRelayLogin = async (profile: RelayProfile) => {
           email: profile.email,
           passwordHash: null,
           googleSub: profile.sub,
-          firstName: names.firstName,
-          lastName: names.lastName,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          avatarUrl: profile.picture ?? null,
           emailVerified: true,
           isPlatformSuperadmin: true,
           colorScheme: colorScheme as Prisma.InputJsonValue,
@@ -125,15 +139,13 @@ export const completeOrgAdminRelayLogin = async (profile: RelayProfile) => {
       where: { id: account.id },
       data: {
         googleSub: profile.sub,
-        firstName: names.firstName || account.firstName,
-        lastName: names.lastName || account.lastName,
+        email: profile.email,
+        firstName: profile.firstName || account.firstName,
+        lastName: profile.lastName || account.lastName,
+        avatarUrl: profile.picture ?? account.avatarUrl,
         emailVerified: true,
-        isPlatformSuperadmin: true,
       },
     });
-    if (!account.instanceStaff) {
-      await ensureOwnerStaff(tx, account.id);
-    }
     await tx.setupState.upsert({
       where: { id: 1 },
       update: { completed: true, completedAt: new Date() },

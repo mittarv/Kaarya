@@ -3,7 +3,6 @@ import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
-import PasswordInput from "../../ui/PasswordInput";
 import AdminModal from "../../ui/AdminModal";
 import GuideModal from "../../ui/GuideModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
@@ -61,7 +60,6 @@ export default function UamPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [panels, setPanels] = useState<string[]>(["overview"]);
@@ -130,7 +128,6 @@ export default function UamPage() {
         method: "POST",
         body: JSON.stringify({
           email: addedEmail,
-          password,
           firstName: firstName.trim() || undefined,
           lastName: lastName.trim() || undefined,
           panels,
@@ -139,13 +136,10 @@ export default function UamPage() {
     );
     setAdding(false);
     setEmail("");
-    setPassword("");
     setFirstName("");
     setLastName("");
     setPanels(["overview"]);
-    setNotice(
-      body.message || "Member added. They can sign in at /superadmin with email and password.",
-    );
+    setNotice(body.message || "Member added. They can sign in at /superadmin with Google.");
     const data = await reload();
     const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
     if (created) setSelectedId(created.id);
@@ -341,7 +335,7 @@ export default function UamPage() {
       {adding ? (
         <AdminModal
           title="Add organization admin"
-          subtitle="They sign in at /superadmin with this email and password."
+          subtitle="They sign in at /superadmin with Google using this email."
           size="lg"
           onClose={() => setAdding(false)}
           footer={
@@ -369,16 +363,6 @@ export default function UamPage() {
                 onChange={(event) => setEmail(event.target.value)}
                 required
                 autoComplete="off"
-              />
-            </label>
-            <label className="admin-field">
-              <span>Password</span>
-              <PasswordInput
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                minLength={8}
-                autoComplete="new-password"
               />
             </label>
             <div className="admin-field-grid">

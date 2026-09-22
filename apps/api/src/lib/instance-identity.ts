@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { getGoogleOAuthConfig } from "./google-oauth-config.js";
 import { prisma, type Prisma } from "./prisma.js";
 
 export type GoogleOAuthMode = "relay" | "own";
 
 type Db = Prisma.TransactionClient | typeof prisma;
-
-const isMode = (value: string | null | undefined): value is GoogleOAuthMode =>
-  value === "relay" || value === "own";
 
 export const ensureInstance = async (db: Db = prisma) => {
   const existing = await db.instance.findUnique({ where: { singleton: 1 } });
@@ -30,9 +28,15 @@ export const ensureInstance = async (db: Db = prisma) => {
   }
 };
 
-export const getGoogleOAuthMode = async (db: Db = prisma): Promise<GoogleOAuthMode> => {
-  const instance = await ensureInstance(db);
-  return isMode(instance.googleOAuthMode) ? instance.googleOAuthMode : "relay";
+/**
+ * Own Google when Client ID/secret are configured (panel or env).
+ * Shared relay is the fallback when they are not.
+ */
+export const getGoogleOAuthMode = async (_db: Db = prisma): Promise<GoogleOAuthMode> => {
+  if (await getGoogleOAuthConfig()) {
+    return "own";
+  }
+  return "relay";
 };
 
 export const setGoogleOAuthMode = async (mode: GoogleOAuthMode, db: Db = prisma) => {

@@ -20,8 +20,8 @@ import {
   instanceGoogleStartUrl,
   isOrgAdminGoogleAvailable,
 } from "./instance-google.js";
-import { completeOrgAdminRelayLogin } from "./org-admin-relay-login.js";
-import { verifyRelayAuthToken } from "./relay-token.js";
+import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
+import { verifyRelayAuthToken, splitDisplayName } from "./relay-token.js";
 import {
   LOGIN_OTP_MAX_ATTEMPTS,
   LOGIN_OTP_RESEND_MS,
@@ -396,7 +396,11 @@ identityRouter.post("/login", async (req, res) => {
     return;
   }
 
-  res.status(401).json({ success: false, message: "Invalid email or password." });
+  // Org Admin password auth was removed; do not imply password login still exists.
+  res.status(410).json({
+    success: false,
+    message: OTP_MESSAGES.instanceAccount,
+  });
 });
 
 identityRouter.post("/otp/request", otpRequestLimiter, async (req, res) => {
@@ -793,7 +797,13 @@ identityRouter.post("/complete", async (req, res) => {
     return;
   }
 
-  const result = await completeOrgAdminRelayLogin(profile);
+  const names = splitDisplayName(profile.name, profile.email);
+  const result = await completeOrgAdminGoogleLogin({
+    sub: profile.sub,
+    email: profile.email,
+    firstName: names.firstName,
+    lastName: names.lastName,
+  });
   if (result.status !== 200) {
     res.status(result.status).json({ success: false, message: result.message });
     return;

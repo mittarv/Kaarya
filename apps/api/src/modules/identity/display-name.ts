@@ -15,3 +15,13 @@ export const splitDisplayName = (name: string | null | undefined, email: string)
     lastName: bits.slice(1).join(" ") || "Admin",
   };
 };
+
+export const placeholderNameFromEmail = (email: string) => {
+  const local = email.split("@")[0] || "Member";
+  const bits = local.split(/[._-]+/).filter(Boolean);
+  const title = (value: string) => value.replace(/^\w/, (char) => char.toUpperCase());
+  return {
+    firstName: title(bits[0] || "Team"),
+    lastName: bits.slice(1).join(" ") || "Member",
+  };
+};

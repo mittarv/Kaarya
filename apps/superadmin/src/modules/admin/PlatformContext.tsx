@@ -38,7 +38,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [modules, setModules] = useState<HrmsModule[]>([]);
   const [redirectUri, setRedirectUri] = useState("http://localhost:3000/login/google/callback");
   const [instanceRedirectUri, setInstanceRedirectUri] = useState(
-    "http://localhost:3000/superadmin/login/google/callback",
+    "http://localhost:3001/god/auth/complete",
   );
   const [instanceGoogleConfigured, setInstanceGoogleConfigured] = useState(false);
   const [smtp, setSmtp] = useState<SmtpForm>(emptySmtp());
