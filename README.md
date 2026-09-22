@@ -38,6 +38,11 @@ packages/
   services    Shared API client
 ```
 
+Org Admin "Sign in with Google" uses the shared relay in
+[mittarv/hrms-google-auth-relay](https://github.com/mittarv/hrms-google-auth-relay)
+(separate deploy). Point `GOOGLE_AUTH_RELAY_URL` / `GOOGLE_AUTH_RELAY_ISSUER_URL`
+at that service. Entity employee Google sign-in stays in this monorepo.
+
 ## Getting started
 
 Requires Node 22+ and pnpm 11+. MySQL can be the Docker service below or an existing database.
@@ -59,6 +64,7 @@ pnpm dev
 | Organization | http://localhost:3000                                            |
 | Superadmin   | http://localhost:3000/superadmin (proxied from port 3001 in dev) |
 | API          | http://localhost:4000                                            |
+| Auth relay   | http://localhost:4300 (clone `mittarv/hrms-google-auth-relay`)   |
 | Mail catcher | http://localhost:8025                                            |
 
 Open **/superadmin** first. Sign up with Google; that account becomes the organization superadmin. Then add an entity. Org admin, HR, and employees sign in at `/` and land on `/{orgSlug}`.

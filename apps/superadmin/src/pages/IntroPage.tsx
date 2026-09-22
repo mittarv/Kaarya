@@ -338,7 +338,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
               ? "Manage entities, email, and calendars for this organization."
               : setupDone
                 ? "There is no hosted trial — you sign in to your own instance."
-                : "Create the Organization Superadmin next. Email, password, then SMTP."}
+                : "Create the Organization Superadmin next with Google, then SMTP."}
           </p>
           <div className="landing-actions">
             <button type="button" className="landing-btn" onClick={primary.onClick}>

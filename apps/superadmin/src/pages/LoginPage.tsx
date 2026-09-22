@@ -1,28 +1,26 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { acceptSession, loginRequest } from "../lib/auth";
+import { startInstanceGoogleLogin } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
-import { submitHandler } from "../lib/catalog";
 import type { ColorScheme } from "../lib/colors";
 import { useSnackbar } from "../lib/useSnackbar";
+import { GoogleButton } from "../ui/AuthMethodFields";
 import AuthScreen from "../ui/AuthScreen";
-import Button from "../ui/Button";
-import PasswordInput from "../ui/PasswordInput";
 import Snackbar from "../ui/Snackbar";
 
 type SetupStatus = {
   completed?: boolean;
+  googleConfigured?: boolean;
   colorScheme?: ColorScheme | null;
   organizationName?: string | null;
 };
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { snackbar, showError } = useSnackbar();
+  const { snackbar, showError, clear } = useSnackbar();
   const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [busy, setBusy] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [googleReady, setGoogleReady] = useState(true);
 
   useEffect(() => {
     void applyPublicBranding();
@@ -40,54 +38,42 @@ export default function LoginPage() {
         if (body.data.organizationName?.trim()) {
           setOrganizationName(body.data.organizationName.trim());
         }
+        setGoogleReady(body.data.googleConfigured !== false);
       })
       .catch(() => {
         /* keep default branding */
       });
   }, [navigate]);
 
-  const onPassword = submitHandler(async () => {
+  const onGoogle = async () => {
     setBusy(true);
+    clear();
     try {
-      const body = await loginRequest(email, password);
-      navigate(acceptSession(body.data.token, body.data.user), { replace: true });
-    } finally {
+      const url = await startInstanceGoogleLogin();
+      window.location.assign(url);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
     }
-  }, showError);
+  };
 
   return (
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
         title="Manage your Karya platform"
-        subtitle="Sign in with your organization administrator email and password."
+        subtitle="Sign in with Google as an organization administrator."
         productLabel={organizationName}
       >
-        <form className="auth-screen-fields" onSubmit={onPassword}>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              autoComplete="username"
-            />
-          </label>
-          <label>
-            Password
-            <PasswordInput
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              autoComplete="current-password"
-            />
-          </label>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+        <div className="auth-screen-fields">
+          {!googleReady ? (
+            <p className="auth-screen-hint">
+              Google sign-in is not configured. Ask the platform operator to set the auth relay or
+              own OAuth credentials.
+            </p>
+          ) : null}
+          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
+        </div>
       </AuthScreen>
     </>
   );
