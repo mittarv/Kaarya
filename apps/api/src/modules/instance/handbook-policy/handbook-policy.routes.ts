@@ -27,6 +27,7 @@ import {
 import {
   activateOrgDefaultCopies,
   deactivateOrgDefaultCopies,
+  detachTemplateFromAllEntities,
   propagatePublishedTemplateToAllEntities,
   pushPublishedVersionToOrgDefaults,
   syncOrgDefaultMetadataFromTemplate,
@@ -518,7 +519,7 @@ router.patch(
   }),
 );
 
-/** DELETE /api/platform/handbook-policies/:id — soft delete */
+/** DELETE /api/platform/handbook-policies/:id — soft delete (detaches entities first) */
 router.delete(
   "/:id",
   ...guards,
@@ -530,12 +531,7 @@ router.delete(
       return;
     }
     if (existing._count.organizationAttachments > 0) {
-      res.status(409).json({
-        success: false,
-        message: "Detach this policy from all entities before deleting it.",
-        code: "still_attached",
-      });
-      return;
+      await detachTemplateFromAllEntities(id);
     }
     await prisma.handbookPolicyTemplate.update({
       where: { id },
