@@ -287,7 +287,9 @@ export default function OrgLeaveOpsPage({
 
       {showLeave ? (
         <>
-          <section className={`card card-compact${mode === "request" ? " leave-balances-card" : ""}`}>
+          <section
+            className={`card card-compact${mode === "request" ? " leave-balances-card" : ""}`}
+          >
             <div className="section-head">
               <div className="section-head-copy">
                 <h2>{mode === "request" ? "Leaves Available" : "Balances"}</h2>
@@ -310,9 +312,7 @@ export default function OrgLeaveOpsPage({
               <div
                 className={`data-table-wrap${mode === "request" ? " leave-balances-table-wrap" : ""}`}
               >
-                <table
-                  className={`data-table${mode === "request" ? " leave-balances-table" : ""}`}
-                >
+                <table className={`data-table${mode === "request" ? " leave-balances-table" : ""}`}>
                   <thead>
                     <tr>
                       <th>Leave Type</th>
