@@ -81,7 +81,11 @@ export default function InvitePage() {
         },
       );
       showSuccess("Welcome aboard.");
-      navigate(acceptSession(body.data.token, body.data.user));
+      navigate(
+        acceptSession(body.data.token, body.data.user, {
+          preferredOrganizationId: invite.organization.id,
+        }),
+      );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {

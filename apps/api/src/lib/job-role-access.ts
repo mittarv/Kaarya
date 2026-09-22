@@ -6,8 +6,19 @@ export { MEMBER_ROLE_SLUG } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
-/** Default access for a new job role — employee self-service only (My Space + leave). */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["leave.view", "leave.create"];
+/**
+ * Default access for a new job role — employee self-service:
+ * leave request/view, directory + structure read, and company knowledge (#94).
+ * Seeded with SELF scope so leave is not organization-wide by default.
+ */
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
+  "leave.view",
+  "leave.create",
+  "people.read",
+  "structure.view",
+  "knowledge.view",
+  "announcements.view",
+];
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 

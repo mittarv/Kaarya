@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   acceptSession,
@@ -7,6 +7,7 @@ import {
   startGoogleLogin,
   stashInstanceSession,
   verifyLoginOtp,
+  type AuthMethodsOrganization,
 } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -27,7 +28,11 @@ type Methods = {
   otp: boolean;
   password: boolean;
   organizationId?: string;
+  organizationName?: string;
+  googleClientId?: string | null;
   google: boolean;
+  multiEntity?: boolean;
+  organizations?: AuthMethodsOrganization[];
 };
 
 const handoffToGod = (email?: string) => {
@@ -39,6 +44,27 @@ const handoffToGodSession = (token: string, user: Parameters<typeof stashInstanc
   window.location.assign(godPath("platform/overview"));
 };
 
+const roleLabel = (roleSlug: string) => (roleSlug === "org_admin" ? "Administrator" : "Employee");
+
+const organizationsFromMethods = (data: Methods): AuthMethodsOrganization[] => {
+  if (data.organizations?.length) {
+    return data.organizations;
+  }
+  if (data.organizationId) {
+    return [
+      {
+        id: data.organizationId,
+        name: data.organizationName || "Entity",
+        slug: "",
+        roleSlug: "member",
+        googleLoginEnabled: data.google,
+        googleClientId: data.googleClientId ?? null,
+      },
+    ];
+  }
+  return [];
+};
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -47,11 +73,14 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [methods, setMethods] = useState<Methods | null>(null);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [authError, setAuthError] = useState("");
   const [now, setNow] = useState(Date.now());
+  const autoSubmittedCode = useRef<string | null>(null);
 
   const reportError = useCallback(
     (message: string) => {
@@ -71,16 +100,49 @@ export default function LoginPage() {
     return () => window.clearInterval(timer);
   }, [otpMeta]);
 
+  const organizations = useMemo(
+    () => (methods ? organizationsFromMethods(methods) : []),
+    [methods],
+  );
+  const sortedOrganizations = useMemo(
+    () =>
+      [...organizations].toSorted((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      ),
+    [organizations],
+  );
+  const needsEntityPick = organizations.length > 1 && !selectedOrganizationId && !methods?.otp;
+  // Multi-entity OTP: pick after verify. Google-only multi still picks up front.
+  const selectedOrganization =
+    organizations.find((row) => row.id === selectedOrganizationId) ??
+    (organizations.length === 1 ? organizations[0] : null);
+
   const sendOtp = useCallback(async (address: string) => {
-    const result = await requestLoginOtp(address);
-    setOtpMeta({
-      email: result.data.email,
-      resendAt: result.data.resendAt,
-    });
-    setCode("");
-    setNow(Date.now());
-    return true;
+    setSendingOtp(true);
+    try {
+      const result = await requestLoginOtp(address);
+      setOtpMeta({
+        email: result.data.email,
+        resendAt: result.data.resendAt,
+      });
+      setCode("");
+      setNow(Date.now());
+      return true;
+    } finally {
+      setSendingOtp(false);
+    }
   }, []);
+
+  const beginAuthForOrganization = useCallback(
+    async (address: string, data: Methods, organizationId: string) => {
+      setSelectedOrganizationId(organizationId);
+      setMethods(data);
+      if (data.otp) {
+        await sendOtp(address);
+      }
+    },
+    [sendOtp],
+  );
 
   const resolveMethods = useCallback(
     async (address: string) => {
@@ -90,6 +152,7 @@ export default function LoginPage() {
       }
       setLookupBusy(true);
       setMethods(null);
+      setSelectedOrganizationId(null);
       setOtpMeta(null);
       setCode("");
       const started = Date.now();
@@ -99,8 +162,20 @@ export default function LoginPage() {
           handoffToGod(address);
           return false;
         }
+        const orgs = organizationsFromMethods(result.data);
         setMethods(result.data);
-        if (result.data.otp) {
+        // Multi-entity OTP: do not reveal/require employer pick before the code is sent.
+        if (result.data.multiEntity && result.data.otp) {
+          await sendOtp(address);
+          return true;
+        }
+        if (orgs.length > 1) {
+          // Google (or password) multi-entity — pick first.
+          return true;
+        }
+        if (orgs[0]) {
+          await beginAuthForOrganization(address, result.data, orgs[0].id);
+        } else if (result.data.otp) {
           await sendOtp(address);
         }
         return true;
@@ -116,21 +191,63 @@ export default function LoginPage() {
         setLookupBusy(false);
       }
     },
-    [reportError, sendOtp],
+    [beginAuthForOrganization, reportError, sendOtp],
   );
 
   const onLookup = submitHandler(async () => {
     await resolveMethods(email);
   }, reportError);
 
-  const onVerify = submitHandler(async () => {
+  const onPickEntity = async (organizationId: string) => {
+    if (!methods || busy || sendingOtp) return;
+    setAuthError("");
+    setBusy(true);
+    try {
+      await beginAuthForOrganization(email, methods, organizationId);
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : "Could not send a sign-in code.");
+      setSelectedOrganizationId(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runVerify = useCallback(async () => {
     const result = await verifyLoginOtp(email, code);
-    if (result.data.user.isPlatformSuperadmin) {
+    const memberships = result.data.user.memberships ?? [];
+    // Entity login stays in the entity app when this email has org memberships.
+    // Only platform-only accounts hand off to superadmin.
+    if (result.data.user.isPlatformSuperadmin && memberships.length === 0) {
       handoffToGodSession(result.data.token, result.data.user);
       return;
     }
-    navigate(acceptSession(result.data.token, result.data.user));
+    navigate(
+      acceptSession(result.data.token, result.data.user, {
+        preferredOrganizationId: selectedOrganizationId ?? undefined,
+      }),
+    );
+  }, [code, email, navigate, selectedOrganizationId]);
+
+  const onVerify = submitHandler(async () => {
+    await runVerify();
   }, reportError);
+
+  useEffect(() => {
+    if (!OTP_RE.test(code) || busy || lookupBusy || sendingOtp || !otpMeta) {
+      return;
+    }
+    if (autoSubmittedCode.current === code) {
+      return;
+    }
+    autoSubmittedCode.current = code;
+    setBusy(true);
+    setAuthError("");
+    void runVerify()
+      .catch((err: unknown) => {
+        reportError(err instanceof Error ? err.message : "Could not verify the code.");
+      })
+      .finally(() => setBusy(false));
+  }, [busy, code, lookupBusy, otpMeta, reportError, runVerify, sendingOtp]);
 
   const onResend = async () => {
     setBusy(true);
@@ -145,7 +262,10 @@ export default function LoginPage() {
   };
 
   const onGoogle = async () => {
-    let organizationId = methods?.organizationId;
+    const organizationId =
+      selectedOrganization?.id ??
+      methods?.organizations?.find((row) => row.googleLoginEnabled)?.id ??
+      methods?.organizationId;
     if (!organizationId && EMAIL_RE.test(email.trim())) {
       setBusy(true);
       try {
@@ -155,7 +275,20 @@ export default function LoginPage() {
           return;
         }
         setMethods(result.data);
-        organizationId = result.data.organizationId;
+        const orgs = organizationsFromMethods(result.data);
+        if (orgs.length > 1 && !selectedOrganizationId) {
+          reportError("Choose an entity first.");
+          return;
+        }
+        const nextId = selectedOrganizationId ?? orgs[0]?.id;
+        if (!nextId) {
+          reportError("Enter your email and continue first.");
+          return;
+        }
+        setSelectedOrganizationId(nextId);
+        const url = await startGoogleLogin(nextId);
+        window.location.href = url;
+        return;
       } catch (err) {
         reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
         return;
@@ -164,7 +297,9 @@ export default function LoginPage() {
       }
     }
     if (!organizationId) {
-      reportError("Enter your email and continue first.");
+      reportError(
+        needsEntityPick ? "Choose an entity first." : "Enter your email and continue first.",
+      );
       return;
     }
     setBusy(true);
@@ -178,22 +313,37 @@ export default function LoginPage() {
   };
 
   const methodsReady = Boolean(methods) && !lookupBusy;
-  const showOtp = methodsReady && Boolean(methods?.otp);
-  const showGoogle = methodsReady && Boolean(methods?.google);
+  const showEntityPicker = methodsReady && needsEntityPick;
+  const authReady =
+    methodsReady &&
+    !needsEntityPick &&
+    (Boolean(selectedOrganization) || Boolean(methods?.multiEntity && methods.otp));
+  const showOtp = Boolean(methods?.otp) && !showEntityPicker && (authReady || Boolean(otpMeta));
+  const showGoogle =
+    authReady &&
+    (Boolean(selectedOrganization?.googleLoginEnabled) ||
+      (Boolean(methods?.google) && organizations.length <= 1));
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
-  const canResend = showOtp && resendWait <= 0 && !busy && !lookupBusy;
+  const canResend = showOtp && resendWait <= 0 && !busy && !lookupBusy && !sendingOtp;
 
   if (orgFromQuery && isPlausibleOrgSlug(orgFromQuery) && !isReservedOrgSlug(orgFromQuery)) {
     return <Navigate to={`/${orgFromQuery}`} replace />;
   }
 
   return (
-    <AuthScreen title="Sign in" subtitle="Welcome back to Karya.">
+    <AuthScreen
+      title={showEntityPicker ? "Choose an entity" : "Sign in"}
+      subtitle={
+        showEntityPicker
+          ? "This email is linked to more than one company. Pick where you want to continue."
+          : "Welcome back to Karya."
+      }
+    >
       <form
         className="auth-screen-fields"
         onSubmit={
-          showOtp ? onVerify : methods?.google ? (event) => event.preventDefault() : onLookup
+          showOtp ? onVerify : showEntityPicker ? (event) => event.preventDefault() : onLookup
         }
       >
         <label>
@@ -207,25 +357,64 @@ export default function LoginPage() {
             onChange={(e) => {
               setEmail(e.target.value);
               setMethods(null);
+              setSelectedOrganizationId(null);
               setOtpMeta(null);
               setCode("");
               setAuthError("");
             }}
             required
             autoComplete="section-org username"
-            disabled={lookupBusy}
+            disabled={lookupBusy || sendingOtp || (authReady && Boolean(methods))}
           />
-          {authError && !showOtp ? (
+          {authError && !showOtp && !showEntityPicker ? (
             <span className="field-error" role="alert">
               {authError}
             </span>
           ) : null}
         </label>
 
-        {lookupBusy ? <AuthMethodsLoading label="Sending a sign-in code…" /> : null}
+        {lookupBusy ? <AuthMethodsLoading label="Looking up your account…" /> : null}
+        {sendingOtp && !lookupBusy ? <AuthMethodsLoading label="Sending a sign-in code…" /> : null}
 
-        {methodsReady ? (
+        {showEntityPicker ? (
+          <ul className="entity-picker-list">
+            {sortedOrganizations.map((organization) => (
+              <li key={organization.id}>
+                <button
+                  type="button"
+                  className="entity-picker-item"
+                  disabled={busy || sendingOtp}
+                  onClick={() => void onPickEntity(organization.id)}
+                >
+                  <strong>{organization.name}</strong>
+                  <span className="hint">{roleLabel(organization.roleSlug)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {authReady && !sendingOtp ? (
           <div className="auth-methods-reveal">
+            {selectedOrganization && organizations.length > 1 ? (
+              <p className="auth-org-note">
+                Signing in to <strong>{selectedOrganization.name}</strong>
+                {" · "}
+                <button
+                  type="button"
+                  className="auth-screen-link"
+                  onClick={() => {
+                    setSelectedOrganizationId(null);
+                    setOtpMeta(null);
+                    setCode("");
+                    setAuthError("");
+                  }}
+                >
+                  Change entity
+                </button>
+              </p>
+            ) : null}
+
             {showOtp ? (
               <label>
                 <FieldLabel required>One-time code</FieldLabel>
@@ -240,12 +429,17 @@ export default function LoginPage() {
                   className="otp-input"
                   value={code}
                   onChange={(e) => {
-                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    const next = e.target.value.replace(/\D/g, "").slice(0, 6);
+                    if (next !== code) {
+                      autoSubmittedCode.current = null;
+                    }
+                    setCode(next);
                     setAuthError("");
                   }}
                   required
                   autoFocus
                   placeholder="6-digit code"
+                  disabled={busy}
                 />
                 {authError ? (
                   <span className="field-error" role="alert">
@@ -278,7 +472,7 @@ export default function LoginPage() {
 
             {showOtp ? (
               <Button type="submit" disabled={!OTP_RE.test(code) || busy}>
-                Sign in
+                {busy ? "Signing in…" : "Sign in"}
               </Button>
             ) : null}
 

@@ -23,13 +23,18 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
-import { logout, orgSlugFromUser, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
+import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
 import { notifyOrgDataChanged, ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { rewriteNavRoute } from "../lib/org-routes";
+import {
+  membershipBySlug,
+  rewriteNavRoute,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -47,7 +52,9 @@ import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
+import OrgAttendancePage from "./OrgAttendancePage";
 import OrgSettingsPage from "./OrgSettingsPage";
+import OrgKnowledgePage from "./OrgKnowledgePage";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
@@ -102,8 +109,9 @@ export default function OrgHomePage() {
   const navigate = useNavigate();
   const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
   const user = readUser();
-  const slug = urlSlug || orgSlugFromUser(user);
-  const rest = location.pathname.replace(new RegExp(`^/${slug}/?`), "");
+  const membership = membershipBySlug(user, urlSlug);
+  const slug = membership?.organization.slug || urlSlug || "";
+  const rest = slug ? location.pathname.replace(new RegExp(`^/${slug}/?`), "") : "";
   const parts = rest ? rest.split("/").filter(Boolean) : [];
   const section = parts[0] || "home";
   const inviteId = section === "people" && parts[1] === "invite" ? parts[2] : undefined;
@@ -115,7 +123,7 @@ export default function OrgHomePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
-  const orgId = user?.memberships?.[0]?.organization.id ?? "";
+  const orgId = membership?.organization.id ?? "";
   const showErrorRef = useRef(showError);
   showErrorRef.current = showError;
 
@@ -127,14 +135,16 @@ export default function OrgHomePage() {
   };
 
   useEffect(() => {
+    if (!orgId) {
+      setWorkspaceLoading(false);
+      return;
+    }
+    writeStoredOrganizationId(orgId);
     const current = readUser();
-    const scheme = workspaceScheme(current);
+    const active = membershipBySlug(current, urlSlug);
+    const scheme = active?.organization.colorScheme || workspaceScheme(current);
     if (scheme) {
       applyColorScheme(scheme);
-    }
-    const storedOrgId = current?.memberships?.[0]?.organization.id;
-    if (storedOrgId) {
-      localStorage.setItem("hrms_org", storedOrgId);
     }
     setWorkspaceLoading(true);
     void loadWorkspace()
@@ -142,7 +152,7 @@ export default function OrgHomePage() {
         showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
       )
       .finally(() => setWorkspaceLoading(false));
-  }, [orgId]);
+  }, [orgId, urlSlug]);
 
   useEffect(() => {
     const onOrgData = () => {
@@ -169,11 +179,16 @@ export default function OrgHomePage() {
     [accessDirty, location.pathname, profileDirty, section],
   );
 
-  const userSlug = orgSlugFromUser(user);
   const navTo = (path: string) => orgPath(slug, path);
 
-  if (userSlug && slug && userSlug !== slug) {
-    return <Navigate to={orgPath(userSlug, rest)} replace />;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!membership) {
+    return (
+      <NotFoundPage homeTo={(user.memberships?.length ?? 0) > 1 ? SELECT_ENTITY_PATH : "/login"} />
+    );
   }
 
   if (workspaceLoading && !workspace) {
@@ -199,7 +214,20 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section !== "company" && section !== "profile" && needed && !can(permissions, needed)) {
+  const canOpenKnowledge =
+    can(permissions, "knowledge.view") ||
+    can(permissions, "announcements.view") ||
+    can(permissions, "people.read");
+  if (section === "knowledge" && !canOpenKnowledge) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (
+    section !== "company" &&
+    section !== "profile" &&
+    section !== "knowledge" &&
+    needed &&
+    !can(permissions, needed)
+  ) {
     return <Navigate to={navTo("")} replace />;
   }
   const needsPersonalProfile =
@@ -238,13 +266,16 @@ export default function OrgHomePage() {
       ),
   ].filter((item, index, all) => {
     const hasPeopleDirectory = all.some((row) => row.id === "people_directory");
+    const pathOnly = item.to.split("?")[0] ?? item.to;
     return (
       item.id !== "tools_config" &&
       item.id !== "exit_management" &&
       item.id !== "voluntary_exit" &&
+      // Announcements open as a tab inside Entity Policies — not a second sidebar link.
+      item.id !== "announcements" &&
       !item.to.endsWith("/tools") &&
       !(hasPeopleDirectory && (item.id === "exit_management" || item.id === "voluntary_exit")) &&
-      all.findIndex((row) => row.to === item.to) === index
+      all.findIndex((row) => (row.to.split("?")[0] ?? row.to) === pathOnly) === index
     );
   });
   const mySpace = {
@@ -264,6 +295,8 @@ export default function OrgHomePage() {
       )
     : displayName;
 
+  // Flat My Space nav when the member has no ops/admin powers.
+  // Prefer an access-catalog employee/ops flag if that lands later.
   const isEmployeeNav =
     workspace.role !== "org_admin" &&
     !permissions.some((permission) =>
@@ -280,6 +313,7 @@ export default function OrgHomePage() {
         "audit.view",
         "policies.configure",
         "attendance.configure",
+        "attendance.approve",
       ].includes(permission),
     );
 
@@ -288,7 +322,7 @@ export default function OrgHomePage() {
       orgName={org.name || user?.memberships?.[0]?.organization.name || "Entity"}
       logoUrl={org.logoUrl}
       userName={resolvedUserName}
-      userRole={workspace.access?.roleDetail.name || workspace.role}
+      userRole={workspace.access?.roleDetail?.name || workspace.role}
       mySpace={mySpace}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
@@ -298,7 +332,7 @@ export default function OrgHomePage() {
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "profile" ? (
         <OrgProfilePage
-          roleName={workspace.access?.roleDetail.name || workspace.role}
+          roleName={workspace.access?.roleDetail?.name || workspace.role}
           permissions={permissions}
           onUserNameChange={setDisplayName}
           onDirtyChange={setProfileDirty}
@@ -311,9 +345,11 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? <LeaveSection permissions={permissions} /> : null}
-      {section === "attendance" || section === "payroll" || section === "knowledge" ? (
-        <Navigate to={navTo("")} replace />
+      {section === "knowledge" ? (
+        <OrgKnowledgePage permissions={permissions} isEmployed={workspace.isEmployed !== false} />
       ) : null}
+      {section === "attendance" ? <OrgAttendancePage permissions={permissions} /> : null}
+      {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}
       {section === "company" ? (
         <OrgCompanyPage
           permissions={permissions}
@@ -352,14 +388,18 @@ export default function OrgHomePage() {
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
       {section === "people" && (personId || inviteId) ? (
-        <div className="profile-route-modal employee-route-modal" role="presentation">
-          <OrgEmployeePage
-            personId={personId}
-            inviteId={inviteId}
-            permissions={permissions}
-            onClose={() => navigate(navTo("people"))}
-          />
-        </div>
+        can(permissions, "people.read") || inviteId ? (
+          <div className="profile-route-modal employee-route-modal" role="presentation">
+            <OrgEmployeePage
+              personId={personId}
+              inviteId={inviteId}
+              permissions={permissions}
+              onClose={() => navigate(navTo("people"))}
+            />
+          </div>
+        ) : (
+          <Navigate to={navTo("people")} replace />
+        )
       ) : null}
       {section === "exit" ? (
         // Exit & resignation UI is temporarily disabled in the product surface.
@@ -418,19 +458,37 @@ const STRUCTURE_TABS = [
 ] as const;
 
 function LeaveSection({ permissions }: { permissions: string[] }) {
-  const canConfigure =
-    permissions.includes("leave.edit") || permissions.includes("policies.configure");
-  const canConfigureAttendance =
-    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
-  const canApprove = permissions.includes("leave.approve");
+  const canConfigurePolicies =
+    permissions.includes("leave.edit") ||
+    permissions.includes("policies.configure") ||
+    permissions.includes("attendance.configure");
+  const canApproveLeave = permissions.includes("leave.approve");
+  const canApproveAttendance = permissions.includes("attendance.approve");
+  const canApprove = canApproveLeave || canApproveAttendance;
+  const canLeaveOps =
+    permissions.includes("leave.create") ||
+    permissions.includes("leave.view") ||
+    permissions.includes("leave.adjust");
+  const canAttendance =
+    permissions.includes("attendance.view") ||
+    permissions.includes("attendance.correct") ||
+    permissions.includes("attendance.approve");
   const canCreate = permissions.includes("leave.create");
-  const isLeaveAdmin = canConfigure || canConfigureAttendance || canApprove;
-  const [adminTab, setAdminTab] = useState<"leave" | "leaves" | "attendance">(
-    canApprove ? "leave" : canConfigure ? "leaves" : "attendance",
-  );
+  const isLeaveAdmin = canConfigurePolicies || canApprove;
   const [employeeTab, setEmployeeTab] = useState<"request" | "requests" | "holidays">("request");
   const [applyOpen, setApplyOpen] = useState(false);
 
+  type LeaveTab = "approvals" | "leave" | "attendance" | "policies";
+  const initialTab: LeaveTab = canApprove
+    ? "approvals"
+    : canLeaveOps
+      ? "leave"
+      : canAttendance
+        ? "attendance"
+        : "policies";
+  const [tab, setTab] = useState<LeaveTab>(initialTab);
+
+  // Employees without ops/admin leave powers get Request / My requests / Holidays only.
   if (!isLeaveAdmin && (canCreate || permissions.includes("leave.view"))) {
     return (
       <div className="org-stack org-stack-compact">
@@ -500,49 +558,63 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
 
   return (
     <div className="org-stack org-stack-compact">
-      <div className="policy-tabs" role="tablist" aria-label="Leave sections">
-        {canApprove || canCreate ? (
+      <div className="policy-tabs" role="tablist" aria-label="Leave & Attendance sections">
+        {canApprove ? (
           <button
             type="button"
             role="tab"
-            aria-selected={adminTab === "leave"}
-            className={`policy-tab${adminTab === "leave" ? " is-active" : ""}`}
-            onClick={() => setAdminTab("leave")}
+            aria-selected={tab === "approvals"}
+            className={`policy-tab${tab === "approvals" ? " is-active" : ""}`}
+            onClick={() => setTab("approvals")}
           >
-            {canApprove ? "Approvals" : "My Leave"}
+            Approvals
           </button>
         ) : null}
-        {canConfigure ? (
+        {canLeaveOps ? (
           <button
             type="button"
             role="tab"
-            aria-selected={adminTab === "leaves"}
-            className={`policy-tab${adminTab === "leaves" ? " is-active" : ""}`}
-            onClick={() => setAdminTab("leaves")}
+            aria-selected={tab === "leave"}
+            className={`policy-tab${tab === "leave" ? " is-active" : ""}`}
+            onClick={() => setTab("leave")}
           >
-            Leaves & Holidays
+            Leave
           </button>
         ) : null}
-        {canConfigureAttendance ? (
+        {canAttendance ? (
           <button
             type="button"
             role="tab"
-            aria-selected={adminTab === "attendance"}
-            className={`policy-tab${adminTab === "attendance" ? " is-active" : ""}`}
-            onClick={() => setAdminTab("attendance")}
+            aria-selected={tab === "attendance"}
+            className={`policy-tab${tab === "attendance" ? " is-active" : ""}`}
+            onClick={() => setTab("attendance")}
           >
-            Attendance Policy
+            Attendance
+          </button>
+        ) : null}
+        {canConfigurePolicies ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "policies"}
+            className={`policy-tab${tab === "policies" ? " is-active" : ""}`}
+            onClick={() => setTab("policies")}
+          >
+            Policies
           </button>
         ) : null}
       </div>
-      {adminTab === "leave" && (canApprove || canCreate) ? (
-        <OrgLeaveOpsPage permissions={permissions} />
+      {tab === "approvals" && canApprove ? (
+        <OrgLeaveOpsPage permissions={permissions} mode="approvals" />
       ) : null}
-      {adminTab === "leaves" && canConfigure ? (
-        <OrgPoliciesPage permissions={permissions} view="leaves" />
+      {tab === "leave" && canLeaveOps ? (
+        <OrgLeaveOpsPage permissions={permissions} mode="leave" />
       ) : null}
-      {adminTab === "attendance" && canConfigureAttendance ? (
-        <OrgPoliciesPage permissions={permissions} view="attendance" />
+      {tab === "attendance" && canAttendance ? (
+        <OrgAttendancePage permissions={permissions} />
+      ) : null}
+      {tab === "policies" && canConfigurePolicies ? (
+        <OrgPoliciesPage permissions={permissions} view="all" />
       ) : null}
     </div>
   );
@@ -705,7 +777,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     canInvite ||
     permissions.includes("people.edit") ||
     permissions.includes("people.reveal_sensitive");
-  const canViewEmployeeDetail = canManagePeople;
+  const canViewEmployeeDetail = permissions.includes("people.read");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -1314,34 +1386,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         ]}
                       />
                     ) : null}
-                    <Select
-                      className="people-filter-pill"
-                      value={sortBy}
-                      onChange={(next) => {
-                        setPage(1);
-                        setSortBy(next || "name");
-                      }}
-                      placeholder="Sort by"
-                      options={[
-                        { value: "name", label: "Sort by name" },
-                        { value: "employeeNumber", label: "Sort by employee ID" },
-                        { value: "department", label: "Sort by team" },
-                        { value: "joinedOn", label: "Sort by join date" },
-                      ]}
-                    />
-                    <Select
-                      className="people-filter-pill"
-                      value={sortOrder}
-                      onChange={(next) => {
-                        setPage(1);
-                        setSortOrder(next === "desc" ? "desc" : "asc");
-                      }}
-                      placeholder="Order"
-                      options={[
-                        { value: "asc", label: "Ascending" },
-                        { value: "desc", label: "Descending" },
-                      ]}
-                    />
                     {hasActiveFilters ? (
                       <button
                         type="button"

@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
+import type {
+  AttendanceRegularization,
+  LeaveBalance,
+  LeaveRequest,
+  LeaveType,
+  PeopleDirectory,
+} from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
@@ -28,18 +34,26 @@ const emptyForm = (): RequestForm => ({
 
 export default function OrgLeaveOpsPage({
   permissions,
-  mode = "all",
+  mode = "leave",
   applyOpen,
   onApplyOpenChange,
 }: {
   permissions: string[];
-  mode?: "all" | "request" | "requests";
+  mode?: "approvals" | "leave" | "request" | "requests";
   applyOpen?: boolean;
   onApplyOpenChange?: (open: boolean) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = permissions.includes("leave.create");
-  const canApprove = permissions.includes("leave.approve") && mode === "all";
+  const canApproveLeave = permissions.includes("leave.approve");
+  const canApproveAttendance = permissions.includes("attendance.approve");
+  const canApprove = canApproveLeave || canApproveAttendance;
+  const showApprovals = mode === "approvals";
+  const showLeave = mode === "leave" || mode === "request";
+  const showRequests = mode === "leave" || mode === "requests";
+  const showHero = mode === "approvals" || mode === "leave";
+  const showInlineApply = mode === "leave";
+  const canAdjust = permissions.includes("leave.adjust") && mode === "leave";
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [pending, setPending] = useState<LeaveRequest[]>([]);
@@ -55,20 +69,43 @@ export default function OrgLeaveOpsPage({
   const [searchParams] = useSearchParams();
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
+  const [directory, setDirectory] = useState<PeopleDirectory | null>(null);
+  const [adjustForm, setAdjustForm] = useState({
+    membershipId: "",
+    leaveTypeId: "",
+    amount: "",
+    note: "",
+  });
+  const [adjustSaving, setAdjustSaving] = useState(false);
   const load = useCallback(async () => {
-    const [reqBody, balBody, typesBody, pendingBody] = await Promise.all([
+    const [reqBody, balBody, typesBody, pendingCombined, optionsBody] = await Promise.all([
       api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       canApprove
-        ? api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/pending-approvals")
-        : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
+        ? api<{
+            success: true;
+            data: { leave: LeaveRequest[]; regularizations: AttendanceRegularization[] };
+          }>("/api/org/approvals/pending")
+        : Promise.resolve({
+            success: true as const,
+            data: {
+              leave: [] as LeaveRequest[],
+              regularizations: [] as AttendanceRegularization[],
+            },
+          }),
+      canAdjust
+        ? api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100")
+        : Promise.resolve({ success: true as const, data: null as PeopleDirectory | null }),
     ]);
     setRequests(reqBody.data);
     setBalances(balBody.data);
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
-    setPending(pendingBody.data);
-  }, [canApprove]);
+    setPending(pendingCombined.data.leave);
+    setPendingRegs(pendingCombined.data.regularizations);
+    if (optionsBody.data) setDirectory(optionsBody.data);
+  }, [canApprove, canAdjust]);
 
   useEffect(() => {
     setLoading(true);
@@ -155,6 +192,61 @@ export default function OrgLeaveOpsPage({
     }
   };
 
+  const decideReg = async (id: string, decision: "approve" | "reject") => {
+    let decisionNote: string | null = null;
+    if (decision === "reject") {
+      const reason = window.prompt("Reason for rejection (required):");
+      if (reason === null) return;
+      const trimmed = reason.trim();
+      if (!trimmed) {
+        showError("A reason is required when rejecting.");
+        return;
+      }
+      decisionNote = trimmed;
+    }
+    try {
+      await api(`/api/org/attendance/regularizations/${id}/decide`, {
+        method: "POST",
+        body: JSON.stringify({ decision, decisionNote }),
+      });
+      showSuccess(decision === "approve" ? "Regularization approved." : "Regularization rejected.");
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not decide regularization.");
+    }
+  };
+
+  const submitAdjust = async () => {
+    if (
+      !adjustForm.membershipId ||
+      !adjustForm.leaveTypeId ||
+      !adjustForm.amount.trim() ||
+      !adjustForm.note.trim()
+    ) {
+      showError("Employee, leave type, amount, and note are required.");
+      return;
+    }
+    setAdjustSaving(true);
+    try {
+      await api("/api/org/leave/balances/adjust", {
+        method: "POST",
+        body: JSON.stringify({
+          membershipId: adjustForm.membershipId,
+          leaveTypeId: adjustForm.leaveTypeId,
+          amount: adjustForm.amount.trim(),
+          note: adjustForm.note.trim(),
+        }),
+      });
+      showSuccess("Balance adjusted.");
+      setAdjustForm({ membershipId: "", leaveTypeId: "", amount: "", note: "" });
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not adjust balance.");
+    } finally {
+      setAdjustSaving(false);
+    }
+  };
+
   const cancel = async () => {
     if (!pendingCancelId || cancelling) {
       return;
@@ -180,90 +272,138 @@ export default function OrgLeaveOpsPage({
     return <LoadingMark label="Loading leave" />;
   }
 
-  const showBalances = mode === "all" || mode === "request";
-  const showRequests = mode === "all" || mode === "requests";
-  const showHero = mode === "all";
-
   return (
     <div className="org-stack org-stack-compact">
       {showHero ? (
         <header className="app-hero">
-          <h1>{canApprove ? "Leave Approvals" : "My Leave"}</h1>
+          <h1>{showApprovals ? "Approvals" : "Leave"}</h1>
           <p className="lede">
-            {canApprove
-              ? "Review pending approvals, and request or track your own leave."
-              : "Submit time off requests and check your balances."}
+            {showApprovals
+              ? "Review pending leave and attendance regularizations."
+              : "Submit time off requests, check balances, and track your leave."}
           </p>
         </header>
       ) : null}
 
-      {showBalances ? (
-        <section className="card card-compact leave-balances-card">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>{mode === "request" ? "Leaves Available" : "Balances"}</h2>
-            </div>
-            {canCreate && mode !== "request" ? (
-              <div className="section-head-actions">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setForm(emptyForm());
-                    setApplyModal(true);
-                  }}
-                >
-                  + Apply for Leave
-                </Button>
+      {showLeave ? (
+        <>
+          <section className={`card card-compact${mode === "request" ? " leave-balances-card" : ""}`}>
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>{mode === "request" ? "Leaves Available" : "Balances"}</h2>
               </div>
-            ) : null}
-          </div>
-          {balances.length ? (
-            <div className="data-table-wrap leave-balances-table-wrap">
-              <table className="data-table leave-balances-table">
-                <thead>
-                  <tr>
-                    <th>Leave Type</th>
-                    <th>Total Leaves</th>
-                    <th>Allotted Leaves</th>
-                    <th>Leaves Taken</th>
-                    <th>Leaves Left</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {balances.map((row) => {
-                    const allotted =
-                      row.annualAllowance !== null && row.annualAllowance !== undefined
-                        ? row.annualAllowance
-                        : null;
-                    const left = Number.parseFloat(row.balance);
-                    const taken =
-                      allotted !== null && Number.isFinite(left)
-                        ? Math.max(0, allotted - left)
-                        : null;
-                    return (
+              {canCreate && showInlineApply ? (
+                <div className="section-head-actions">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setForm(emptyForm());
+                      setApplyModal(true);
+                    }}
+                  >
+                    + Apply for Leave
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            {balances.length ? (
+              <div
+                className={`data-table-wrap${mode === "request" ? " leave-balances-table-wrap" : ""}`}
+              >
+                <table
+                  className={`data-table${mode === "request" ? " leave-balances-table" : ""}`}
+                >
+                  <thead>
+                    <tr>
+                      <th>Leave Type</th>
+                      <th>Code</th>
+                      <th>Allotted</th>
+                      <th>Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {balances.map((row) => (
                       <tr key={row.leaveTypeId}>
                         <td className="is-strong">{row.leaveTypeName}</td>
-                        <td>{allotted ?? "—"}</td>
-                        <td>{allotted ?? "—"}</td>
-                        <td>{taken !== null ? taken : "—"}</td>
-                        <td>{Number.isFinite(left) ? left : row.balance}</td>
+                        <td>{row.leaveTypeCode}</td>
+                        <td>
+                          {row.annualAllowance !== null && row.annualAllowance !== undefined
+                            ? `${row.annualAllowance}`
+                            : "—"}
+                        </td>
+                        <td>{row.balance}</td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted">No leave types configured yet.</p>
-          )}
-        </section>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">No leave types configured yet.</p>
+            )}
+          </section>
+
+          {canAdjust ? (
+            <section className="card card-compact">
+              <h2>Adjust balance</h2>
+              <div className="grid-2">
+                <label>
+                  Employee
+                  <select
+                    value={adjustForm.membershipId}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, membershipId: e.target.value }))}
+                  >
+                    <option value="">Select…</option>
+                    {(directory?.members ?? []).map((m) => (
+                      <option key={m.membershipId ?? m.id} value={m.membershipId ?? m.id}>
+                        {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Leave type
+                  <select
+                    value={adjustForm.leaveTypeId}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
+                  >
+                    <option value="">Select…</option>
+                    {leaveTypes.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Amount (days)
+                  <input
+                    value={adjustForm.amount}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, amount: e.target.value }))}
+                    placeholder="e.g. 1.0 or -0.5"
+                  />
+                </label>
+                <label>
+                  Note
+                  <input
+                    value={adjustForm.note}
+                    onChange={(e) => setAdjustForm((c) => ({ ...c, note: e.target.value }))}
+                    required
+                  />
+                </label>
+              </div>
+              <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
+                {adjustSaving ? "Saving…" : "Apply adjustment"}
+              </Button>
+            </section>
+          ) : null}
+        </>
       ) : null}
 
-      {canApprove ? (
+      {showApprovals && canApproveLeave ? (
         <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
-              <h2>Pending approvals</h2>
+              <h2>Pending leave</h2>
             </div>
           </div>
           {pending.length ? (
@@ -315,12 +455,65 @@ export default function OrgLeaveOpsPage({
               </table>
             </div>
           ) : (
-            <p className="muted">No pending approvals in your scope.</p>
+            <p className="muted">No pending leave in your scope.</p>
           )}
         </section>
       ) : null}
 
-      {canCreate && showRequests ? (
+      {showApprovals && canApproveAttendance ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Pending regularizations</h2>
+            </div>
+          </div>
+          {pendingRegs.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Date</th>
+                    <th>Reason</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingRegs.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.membership?.name ?? "—"}</td>
+                      <td>{row.record?.workDate ?? "—"}</td>
+                      <td>{row.reason}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void decideReg(row.id, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="text-btn is-danger-text"
+                            onClick={() => void decideReg(row.id, "reject")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">No pending regularizations in your scope.</p>
+          )}
+        </section>
+      ) : null}
+
+      {showRequests && (canCreate || mode === "requests") ? (
         <section className="card card-compact" id="my-leave-requests">
           <div className="section-head">
             <div className="section-head-copy">
@@ -377,7 +570,7 @@ export default function OrgLeaveOpsPage({
 
       <FormModal
         open={modalOpen}
-        title="Apply for Leave"
+        title="Request leave"
         description="Choose a leave type and the dates you need off."
         busy={saving}
         submitLabel="Submit request"

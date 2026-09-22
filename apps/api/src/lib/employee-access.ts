@@ -62,9 +62,7 @@ export const ensureMemberAccessible = async (
   };
   const viewer = await loadDirectoryViewer(req);
   if (!viewer) {
-    res
-      .status(403)
-      .json({ success: false, message: "You do not have access to this organization." });
+    res.status(403).json({ success: false, message: "You do not have access to this entity." });
     return null;
   }
   const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);

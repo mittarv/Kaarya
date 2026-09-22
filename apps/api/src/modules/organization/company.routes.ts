@@ -184,8 +184,8 @@ companyRouter.put("/:companyId", ...companyWrite, async (req: AuthedRequest, res
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       res.status(409).json({
         success: false,
-        message: "A company with that name already exists in this organization.",
-        fields: { name: "A company with that name already exists in this organization." },
+        message: "A company with that name already exists in this entity.",
+        fields: { name: "A company with that name already exists in this entity." },
       });
       return;
     }

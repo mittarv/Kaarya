@@ -54,7 +54,11 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  // Let the browser set multipart boundaries; JSON is the default for everything else.
+  if (!isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   // Avoid conditional GETs: Express ETags can return 304 with an empty body, and
   // fetch treats 304 as not ok — which breaks JSON API clients on remount/refresh.
   headers.set("Cache-Control", "no-cache");

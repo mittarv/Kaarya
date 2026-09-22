@@ -8,6 +8,7 @@ import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
 import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
 import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
 import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="authentication" element={<PanelRoute panel="authentication" />} />
           <Route path="branding" element={<PanelRoute panel="branding" />} />
           <Route path="calendars" element={<PanelRoute panel="calendars" />} />
+          <Route path="policies" element={<PanelRoute panel="policies" />} />
           <Route path="departments" element={<PanelRoute panel="departments" />} />
           <Route path="organizations" element={<PanelRoute panel="organizations" />} />
           <Route path="uam" element={<PanelRoute panel="uam" />} />
@@ -138,6 +140,7 @@ function PanelRoute({
     | "authentication"
     | "branding"
     | "calendars"
+    | "policies"
     | "departments"
     | "organizations"
     | "uam";
@@ -157,6 +160,7 @@ function PanelRoute({
   if (panel === "authentication") return <AuthenticationSettingsPage />;
   if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;
+  if (panel === "policies") return <HandbookPoliciesPage />;
   if (panel === "departments") return <DepartmentsSettingsPage />;
   if (panel === "organizations") return <OrganizationsPage />;
   return <UamPage />;

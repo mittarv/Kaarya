@@ -17,6 +17,10 @@ const SEARCH_PAGES = [
   { terms: ["branding", "brand", "colors", "palette", "theme"], to: "/platform/branding" },
   { terms: ["calendar", "holiday", "holidays"], to: "/platform/calendars" },
   {
+    terms: ["policy", "policies", "handbook", "posh", "conduct"],
+    to: "/platform/policies",
+  },
+  {
     terms: ["entities", "entity", "organizations", "organisation"],
     to: "/platform/organizations",
   },

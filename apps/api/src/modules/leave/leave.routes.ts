@@ -139,6 +139,12 @@ router.post(
       endHalfDay: parsed.values.endHalfDay,
       dayCount: parsed.values.dayCount,
       reason: parsed.values.reason,
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason: parsed.values.payrollOverrideReason,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+      },
     });
     res.status(201).json({ success: true, data: serializeLeaveRequest(row) });
   }),
@@ -279,6 +285,18 @@ router.post(
       requestId: existing.id,
       actorMembershipId: req.membershipId!,
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason:
+          typeof req.body === "object" &&
+          req.body &&
+          "payrollOverrideReason" in req.body &&
+          typeof (req.body as { payrollOverrideReason?: string }).payrollOverrideReason === "string"
+            ? (req.body as { payrollOverrideReason: string }).payrollOverrideReason
+            : undefined,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+      },
     });
     res.json({ success: true, data: serializeLeaveRequest(row) });
   }),
