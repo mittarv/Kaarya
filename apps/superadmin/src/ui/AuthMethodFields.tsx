@@ -150,7 +150,7 @@ export function GoogleButton({
       disabled={busy || disabled}
       aria-busy={busy || undefined}
     >
-      <span className="btn-google-icon" aria-hidden="true">
+      <span className="btn-google-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path
             fill="#4285F4"
@@ -170,7 +170,7 @@ export function GoogleButton({
           />
         </svg>
       </span>
-      <span>{busy ? "Opening Google…" : "Sign in with Google"}</span>
+      <span className="btn-google-label">{busy ? "Opening Google…" : "Sign in with Google"}</span>
     </Button>
   );
 }

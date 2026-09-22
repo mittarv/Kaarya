@@ -1078,6 +1078,25 @@ input[type="color"] {
   width: 100%;
 }
 
+.auth-screen-hint {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.auth-complete-failure {
+  gap: 1rem;
+}
+
+.auth-complete-detail {
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--line, #e2e8f0) 80%, transparent);
+  background: color-mix(in srgb, var(--surface, #fff) 88%, var(--cream, #f8fafc));
+  color: var(--text, #0f172a);
+}
+
 .auth-divider {
   margin: 0.35rem 0 0;
   text-align: center;
@@ -2303,6 +2322,7 @@ input[type="color"] {
   background: color-mix(in srgb, var(--cream) 70%, var(--surface));
 }
 
+/* Google Identity-style sign-in control (overrides .btn pill / primary). */
 .btn.btn-google {
   display: inline-flex;
   align-items: center;
@@ -2310,21 +2330,32 @@ input[type="color"] {
   gap: 0.75rem;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: 0.5rem;
+  height: 2.75rem;
+  padding: 0 1rem 0 0.85rem;
+  border-radius: 0.35rem;
+  border: 1px solid #747775;
   background: #fff;
   color: #1f1f1f;
-  border: 1px solid #747775;
   font-weight: 500;
   font-size: 0.9375rem;
-  letter-spacing: 0.01em;
-  box-shadow: none;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .btn.btn-google:hover:not(:disabled) {
   background: #f8f9fa;
-  border-color: #747775;
-  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.15);
+  border-color: #5f6368;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.18);
+}
+
+.btn.btn-google:active:not(:disabled) {
+  background: #f1f3f4;
+  box-shadow: none;
 }
 
 .btn.btn-google:focus-visible {
@@ -2335,8 +2366,30 @@ input[type="color"] {
 .btn.btn-google:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
+.btn-google-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 0.2rem;
+  background: #fff;
+}
+
+.btn-google-mark svg {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.btn-google-label {
+  font-weight: 500;
+}
+
+/* Compat for older markup */
 .btn-google-icon {
   display: inline-flex;
   width: 1.25rem;
