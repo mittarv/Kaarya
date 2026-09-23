@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Check,
-  ChevronRight,
-  Info,
-  LockKeyhole,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { Check, ChevronRight, Info, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
