@@ -1,0 +1,405 @@
+import { Router } from "express";
+import { z } from "zod";
+import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import {
+  countOpenRevenueCenterAssignments,
+  openAssignmentWhere,
+  parseAsOfDate,
+  parseStatusFilter,
+  resolveOwnerMembership,
+  toDateOnly,
+} from "./centers.shared.js";
+import {
+  REVENUE_CENTER_MESSAGES,
+  revenueCodeKeyTaken,
+  revenueNameKeyTaken,
+  validateRevenueCenterCreate,
+  validateRevenueCenterPatch,
+} from "./revenue-center.validation.js";
+import {
+  revenueCenterSnapshot,
+  serializeRevenueCenter,
+  serializeCenterOwner,
+} from "./serialize-centers.js";
+
+const revenueCenterRouter = Router();
+
+const centerInclude = {
+  owner: {
+    select: {
+      id: true,
+      employmentStatus: true,
+      designation: { select: { name: true } },
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+} as const;
+
+const listRead = [
+  requireAuth,
+  requireAnyPermission("revenue_center.manage", "revenue_center.reports", "structure.view"),
+] as const;
+
+const manageWrite = [requireAuth, requirePermission("revenue_center.manage")] as const;
+
+const optionsRead = [
+  requireAuth,
+  requireAnyPermission("centers.assign", "people.edit", "revenue_center.manage"),
+] as const;
+
+const reportsRead = [requireAuth, requirePermission("revenue_center.reports")] as const;
+
+const loadRevenueCenter = (organizationId: string, id: string) =>
+  prisma.revenueCenter.findFirst({
+    where: { id, organizationId },
+    include: centerInclude,
+  });
+
+const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
+  res.status(404).json({ success: false, message: REVENUE_CENTER_MESSAGES.notFound });
+};
+
+revenueCenterRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const status = parseStatusFilter(req.query.status);
+  const rows = await prisma.revenueCenter.findMany({
+    where: {
+      organizationId: req.organizationId,
+      ...(status === "all" ? {} : { status }),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search } },
+              { code: { contains: search } },
+              {
+                ownerMembershipId: { not: null },
+                owner: {
+                  user: {
+                    OR: [
+                      { firstName: { contains: search } },
+                      { lastName: { contains: search } },
+                      { email: { contains: search } },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    },
+    include: centerInclude,
+    orderBy: { name: "asc" },
+  });
+  res.json({ success: true, data: rows.map((row) => serializeRevenueCenter(row)) });
+});
+
+revenueCenterRouter.get("/options", ...optionsRead, async (req: AuthedRequest, res) => {
+  const [owners, centers] = await Promise.all([
+    prisma.membership.findMany({
+      where: { organizationId: req.organizationId, employmentStatus: { not: "exited" } },
+      select: {
+        id: true,
+        employmentStatus: true,
+        designation: { select: { name: true } },
+        user: { select: { firstName: true, lastName: true, email: true } },
+      },
+      orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+    }),
+    prisma.revenueCenter.findMany({
+      where: { organizationId: req.organizationId, status: "active" },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      owners: owners.map((row) => serializeCenterOwner(row)!),
+      centers: centers.map((row) => serializeRevenueCenter({ ...row, owner: null })),
+    },
+  });
+});
+
+revenueCenterRouter.get("/reports", ...reportsRead, async (req: AuthedRequest, res) => {
+  const asOfIso = parseAsOfDate(req.query.asOf);
+  const asOf = toDateOnly(asOfIso);
+  const centers = await prisma.revenueCenter.findMany({
+    where: { organizationId: req.organizationId },
+    orderBy: { name: "asc" },
+  });
+  const assignments = await prisma.membershipRevenueCenterAssignment.findMany({
+    where: {
+      organizationId: req.organizationId,
+      ...openAssignmentWhere(asOf),
+    },
+    select: { revenueCenterId: true, membershipId: true },
+  });
+  const headcountByCenter = new Map<string, number>();
+  for (const row of assignments) {
+    headcountByCenter.set(
+      row.revenueCenterId,
+      (headcountByCenter.get(row.revenueCenterId) ?? 0) + 1,
+    );
+  }
+  res.json({
+    success: true,
+    data: {
+      asOf: asOfIso,
+      rows: centers.map((center) => ({
+        revenueCenterId: center.id,
+        name: center.name,
+        code: center.code,
+        status: center.status,
+        headcount: headcountByCenter.get(center.id) ?? 0,
+      })),
+    },
+  });
+});
+
+revenueCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) => {
+  const parsed = validateRevenueCenterCreate(req.body ?? {});
+  if (!parsed.values) {
+    res.status(400).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.fieldsInvalid,
+      fields: parsed.fields,
+    });
+    return;
+  }
+
+  const owner = await resolveOwnerMembership(req.organizationId!, parsed.values.ownerMembershipId);
+  if (!owner.ok) {
+    res.status(400).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.fieldsInvalid,
+      fields: { ownerMembershipId: REVENUE_CENTER_MESSAGES.ownerInvalid },
+    });
+    return;
+  }
+
+  if (await revenueNameKeyTaken(req.organizationId!, parsed.values.nameKey)) {
+    res.status(409).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.duplicateName,
+      fields: { name: REVENUE_CENTER_MESSAGES.duplicateName },
+    });
+    return;
+  }
+
+  if (await revenueCodeKeyTaken(req.organizationId!, parsed.values.codeKey)) {
+    res.status(409).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.duplicateCode,
+      fields: { code: REVENUE_CENTER_MESSAGES.duplicateCode },
+    });
+    return;
+  }
+
+  const actor = {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+  };
+
+  try {
+    const saved = await prisma.$transaction(async (tx) => {
+      const row = await tx.revenueCenter.create({
+        data: {
+          organizationId: req.organizationId!,
+          name: parsed.values!.name,
+          nameKey: parsed.values!.nameKey,
+          code: parsed.values!.code,
+          codeKey: parsed.values!.codeKey,
+          ownerMembershipId: owner.id,
+          status: parsed.values!.status,
+        },
+        include: centerInclude,
+      });
+      const serialized = serializeRevenueCenter(row);
+      await writeAuditLog(tx, {
+        ...actor,
+        action: "REVENUE_CENTER_CREATED",
+        entityType: "revenue_center",
+        entityId: row.id,
+        ...snapshotDiff({}, revenueCenterSnapshot(serialized)),
+      });
+      return serialized;
+    });
+    res.status(201).json({
+      success: true,
+      message: "Revenue center created successfully.",
+      data: saved,
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      res.status(409).json({ success: false, message: REVENUE_CENTER_MESSAGES.duplicateCode });
+      return;
+    }
+    res.status(500).json({ success: false, message: REVENUE_CENTER_MESSAGES.serverError });
+  }
+});
+
+revenueCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res) => {
+  const existing = await loadRevenueCenter(req.organizationId!, String(req.params.id));
+  if (!existing) {
+    notFound(res);
+    return;
+  }
+
+  const parsed = validateRevenueCenterPatch(req.body ?? {});
+  if (!parsed.values) {
+    res.status(400).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.fieldsInvalid,
+      fields: parsed.fields,
+    });
+    return;
+  }
+
+  const nextOwnerId =
+    parsed.values.ownerMembershipId !== undefined
+      ? parsed.values.ownerMembershipId
+      : existing.ownerMembershipId;
+  const owner = await resolveOwnerMembership(
+    req.organizationId!,
+    nextOwnerId,
+    existing.ownerMembershipId,
+  );
+  if (!owner.ok) {
+    res.status(400).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.fieldsInvalid,
+      fields: { ownerMembershipId: REVENUE_CENTER_MESSAGES.ownerInvalid },
+    });
+    return;
+  }
+
+  if (
+    parsed.values.nameKey &&
+    (await revenueNameKeyTaken(req.organizationId!, parsed.values.nameKey, existing.id))
+  ) {
+    res.status(409).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.duplicateName,
+      fields: { name: REVENUE_CENTER_MESSAGES.duplicateName },
+    });
+    return;
+  }
+
+  if (
+    parsed.values.codeKey &&
+    (await revenueCodeKeyTaken(req.organizationId!, parsed.values.codeKey, existing.id))
+  ) {
+    res.status(409).json({
+      success: false,
+      message: REVENUE_CENTER_MESSAGES.duplicateCode,
+      fields: { code: REVENUE_CENTER_MESSAGES.duplicateCode },
+    });
+    return;
+  }
+
+  const actor = {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+  };
+
+  try {
+    const saved = await prisma.$transaction(async (tx) => {
+      const row = await tx.revenueCenter.update({
+        where: { id: existing.id },
+        data: {
+          ...(parsed.values!.name
+            ? { name: parsed.values!.name, nameKey: parsed.values!.nameKey }
+            : {}),
+          ...(parsed.values!.code
+            ? { code: parsed.values!.code, codeKey: parsed.values!.codeKey }
+            : {}),
+          ...(parsed.values!.ownerMembershipId !== undefined
+            ? { ownerMembershipId: owner.id }
+            : {}),
+          ...(parsed.values!.status ? { status: parsed.values!.status } : {}),
+        },
+        include: centerInclude,
+      });
+      const before = revenueCenterSnapshot(serializeRevenueCenter(existing));
+      const serialized = serializeRevenueCenter(row);
+      const after = revenueCenterSnapshot(serialized);
+      await writeAuditLog(tx, {
+        ...actor,
+        action: "REVENUE_CENTER_UPDATED",
+        entityType: "revenue_center",
+        entityId: row.id,
+        ...snapshotDiff(before, after),
+      });
+      return serialized;
+    });
+    res.json({ success: true, message: "Revenue center updated successfully.", data: saved });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      res.status(409).json({ success: false, message: REVENUE_CENTER_MESSAGES.duplicateCode });
+      return;
+    }
+    res.status(500).json({ success: false, message: REVENUE_CENTER_MESSAGES.serverError });
+  }
+});
+
+revenueCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedRequest, res) => {
+  const parsed = z.object({ status: z.enum(["active", "inactive"]) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? REVENUE_CENTER_MESSAGES.statusInvalid,
+    });
+    return;
+  }
+
+  const existing = await loadRevenueCenter(req.organizationId!, String(req.params.id));
+  if (!existing) {
+    notFound(res);
+    return;
+  }
+
+  if (parsed.data.status === "inactive") {
+    const open = await countOpenRevenueCenterAssignments(req.organizationId!, existing.id);
+    if (open > 0) {
+      res.status(409).json({ success: false, message: REVENUE_CENTER_MESSAGES.assignedEmployees });
+      return;
+    }
+  }
+
+  const actor = {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+  };
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const row = await tx.revenueCenter.update({
+      where: { id: existing.id },
+      data: { status: parsed.data.status },
+      include: centerInclude,
+    });
+    const before = revenueCenterSnapshot(serializeRevenueCenter(existing));
+    const serialized = serializeRevenueCenter(row);
+    const after = revenueCenterSnapshot(serialized);
+    await writeAuditLog(tx, {
+      ...actor,
+      action: "REVENUE_CENTER_STATUS_CHANGED",
+      entityType: "revenue_center",
+      entityId: row.id,
+      ...snapshotDiff(before, after),
+    });
+    return serialized;
+  });
+
+  res.json({ success: true, message: "Revenue center status updated.", data: saved });
+});
+
+export default revenueCenterRouter;

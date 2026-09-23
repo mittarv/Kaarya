@@ -320,6 +320,8 @@ export type PersonRecord = {
   company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
+  currentCostCenter?: CenterAssignment | null;
+  currentRevenueCenter?: CenterAssignment | null;
   employmentType: string | null;
   employmentStatus: string;
   joinedOn: string | null;
@@ -540,6 +542,48 @@ export type EmployeeType = {
 
 export type Level = SalaryGrade;
 
+export type CenterOption = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+};
+
+export type CostCenter = CenterOption & {
+  organizationId?: string;
+  ownerMembershipId?: string | null;
+  owner?: DepartmentHead | null;
+  budgetAmount?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type RevenueCenter = CenterOption & {
+  organizationId?: string;
+  ownerMembershipId?: string | null;
+  owner?: DepartmentHead | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type CenterAssignment = {
+  id: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  center: CenterOption;
+};
+
+export type CenterReportRow = {
+  costCenterId?: string;
+  revenueCenterId?: string;
+  name: string;
+  code: string;
+  status?: string;
+  budgetAmount?: string | null;
+  headcount?: number;
+  payrollCost?: null;
+};
+
 export type PeopleOptions = {
   departments: Department[];
   designations: Designation[];
@@ -547,6 +591,8 @@ export type PeopleOptions = {
   employeeTypes?: EmployeeType[];
   companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
+  costCenters?: CenterOption[];
+  revenueCenters?: CenterOption[];
 };
 
 export type DepartmentHead = {

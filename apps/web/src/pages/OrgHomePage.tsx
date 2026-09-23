@@ -5,8 +5,10 @@ import {
   Building2,
   CheckCircle2,
   Filter,
+  CircleDollarSign,
   Layers3,
   Network,
+  Wallet,
   Search,
   UserMinus,
   UserPlus,
@@ -66,6 +68,8 @@ const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
 const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
+const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
+const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
@@ -472,7 +476,29 @@ const STRUCTURE_TABS = [
   { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
   { id: "levels", label: "Levels", icon: Layers3 },
   { id: "employeeTypes", label: "Employee types", icon: UsersRound },
+  { id: "costCenters", label: "Cost centers", icon: Wallet },
+  { id: "revenueCenters", label: "Revenue centers", icon: CircleDollarSign },
 ] as const;
+
+type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
+
+const structureTabVisible = (id: StructurePane, permissions: string[]) => {
+  if (id === "costCenters") {
+    return (
+      permissions.includes("cost_center.manage") ||
+      permissions.includes("cost_center.reports") ||
+      permissions.includes("structure.view")
+    );
+  }
+  if (id === "revenueCenters") {
+    return (
+      permissions.includes("revenue_center.manage") ||
+      permissions.includes("revenue_center.reports") ||
+      permissions.includes("structure.view")
+    );
+  }
+  return true;
+};
 
 function EmployeeLeaveAttendance({
   permissions,
@@ -607,10 +633,9 @@ function LeaveSection({ permissions }: { permissions: string[] }) {
   );
 }
 
-type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
-
 function StructureTab({ permissions }: { permissions: string[] }) {
-  const [pane, setPane] = useState<StructurePane>("departments");
+  const visibleTabs = STRUCTURE_TABS.filter((item) => structureTabVisible(item.id, permissions));
+  const [pane, setPane] = useState<StructurePane>(() => visibleTabs[0]?.id ?? "departments");
 
   return (
     <div className="org-stack structure-page">
@@ -630,7 +655,7 @@ function StructureTab({ permissions }: { permissions: string[] }) {
       <section className="card structure-card">
         <div className="structure-tabs" role="tablist" aria-label="Entity structure sections">
           {" "}
-          {STRUCTURE_TABS.map((item) => {
+          {visibleTabs.map((item) => {
             const Icon = item.icon;
             return (
               <button
@@ -665,6 +690,12 @@ function StructureTab({ permissions }: { permissions: string[] }) {
             ) : null}
             {pane === "employeeTypes" ? (
               <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "costCenters" ? (
+              <OrgCostCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
+            ) : null}
+            {pane === "revenueCenters" ? (
+              <OrgRevenueCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
             ) : null}
           </Suspense>
         </div>
