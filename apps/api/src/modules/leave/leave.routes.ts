@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName } from "../../lib/audit.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireAuth, requireAnyPermission, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
 import {
@@ -74,7 +74,7 @@ const membershipIdsForScope = async (
 router.get(
   "/requests",
   requireAuth,
-  requirePermission("leave.view"),
+  requireAnyPermission("leave.view", "leave.create"),
   runAsync(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
     const leaveTypeId =
@@ -82,7 +82,19 @@ router.get(
     const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
     const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
     const mine = req.query.mine === "true" || req.query.mine === "1";
-    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
+    // Own history is available with leave.create; team lists still need leave.view.
+    if (!mine && !hasTeamView) {
+      res.status(403).json({
+        success: false,
+        message: "Missing permission: leave.view",
+        code: "forbidden",
+      });
+      return;
+    }
+    const { membershipIds } = hasTeamView
+      ? await membershipIdsForScope(req, "leave.view")
+      : { membershipIds: [] as string[] };
     const scopedIds = mine
       ? [req.membershipId!]
       : membershipIds === null
@@ -318,16 +330,27 @@ router.post(
 router.get(
   "/balances",
   requireAuth,
-  requirePermission("leave.view"),
+  requireAnyPermission("leave.view", "leave.create"),
   runAsync(async (req, res) => {
     const membershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()
         ? req.query.membershipId.trim()
         : req.membershipId!;
-    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
-    if (membershipIds && !membershipIds.includes(membershipId)) {
-      res.status(403).json({ success: false, message: "Outside your leave access scope." });
+    const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
+    if (membershipId !== req.membershipId && !hasTeamView) {
+      res.status(403).json({
+        success: false,
+        message: "Missing permission: leave.view",
+        code: "forbidden",
+      });
       return;
+    }
+    if (hasTeamView) {
+      const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+      if (membershipIds && !membershipIds.includes(membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        return;
+      }
     }
     await leaveService.assertMembershipInOrg(prisma, req.organizationId!, membershipId);
     const rows = await leaveService.listBalances(req.organizationId!, membershipId);

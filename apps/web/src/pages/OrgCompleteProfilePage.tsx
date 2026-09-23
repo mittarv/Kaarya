@@ -286,24 +286,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
 
   return (
     <div className="profile-setup">
-      <header className="profile-setup-topbar">
-        <div className="profile-setup-brand">{orgName || "Karya"}</div>
-        <p className="profile-setup-top-status">Profile setup · {percent}% complete</p>
-        <div className="profile-setup-top-actions">
-          <span className="profile-setup-draft">{draftLabel}</span>
-          <a className="profile-setup-help" href="#profile-setup-help" aria-label="Help">
-            <CircleHelp size={16} strokeWidth={2} />
-          </a>
-          <PersonAvatar
-            firstName={meta?.firstName}
-            lastName={meta?.lastName}
-            email={meta?.email}
-            avatarUrl={photoPreview || meta?.avatarUrl}
-            size="sm"
-          />
-        </div>
-      </header>
-
       <div className="profile-setup-body">
         <nav className="profile-setup-crumb" aria-label="Breadcrumb">
           <Link to={home}>My Space</Link>
@@ -418,10 +400,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
               <div className="profile-setup-progress-track" aria-hidden>
                 <div className="profile-setup-progress-fill" style={{ width: `${percent}%` }} />
               </div>
-              <p className="profile-setup-autosave">
-                <CheckCircle2 size={16} strokeWidth={2} aria-hidden />
-                {draftLabel}
-              </p>
             </section>
 
             {showNeededBanner && missingRequired.length ? (
@@ -742,16 +720,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
               </section>
 
               <footer className="profile-setup-actions">
-                <p className="profile-setup-actions-hint">
-                  <Check className="is-ok" size={16} strokeWidth={2.2} aria-hidden />
-                  Progress is saved as a draft on this device
-                </p>
-                <p className="profile-setup-actions-lock">
-                  <LockKeyhole size={14} strokeWidth={2} aria-hidden />
-                  {canContinue
-                    ? "Ready to continue to My Space"
-                    : `Complete ${missingRequired.length} required field${missingRequired.length === 1 ? "" : "s"} to continue`}
-                </p>
                 <Button
                   type="submit"
                   disabled={saving || !canContinue}

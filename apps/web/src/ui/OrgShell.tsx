@@ -12,6 +12,7 @@ import {
   Gauge,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Settings,
@@ -65,6 +66,7 @@ const SHORT_NAMES: Record<string, string> = {
   org_structure: "Entity structure",
   leave_management: "Leave & Attendance",
   knowledge_base: "Entity Policies",
+  announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   company_profile: "Entity",
@@ -91,6 +93,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   org_settings: Settings,
   leave_management: CalendarDays,
   knowledge_base: BookOpen,
+  announcements: Megaphone,
   team_attendance: Clock3,
   payroll_admin: Wallet,
   voluntary_exit: LogOut,
@@ -119,6 +122,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
+  if (to.includes("announcements")) return Megaphone;
   if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
 };

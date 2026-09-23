@@ -53,6 +53,18 @@ const inviteOrderSql = (sortBy: DirectorySortField, sortOrder: "asc" | "desc") =
   if (sortBy === "employeeNumber") {
     return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.employeeNumber')) ${direction}, i.createdAt DESC, i.id ASC`;
   }
+  if (sortBy === "email") {
+    return Prisma.sql`i.email ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "phone") {
+    return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.phone')) ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "designation") {
+    return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.designationId')) ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "manager" || sortBy === "employmentStatus") {
+    return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.firstName')) ${direction}, JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.lastName')) ${direction}, i.createdAt DESC, i.id ASC`;
+  }
   if (sortBy === "joinedOn") {
     return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.joinedOn')) ${direction}, i.createdAt DESC, i.id ASC`;
   }

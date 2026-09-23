@@ -14,10 +14,11 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
+import type { AttendanceRecord, MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
@@ -253,6 +254,8 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
+      {!operatorOnly && isEmployed ? <MySpaceAttendancePunchWidget /> : null}
+
       {!operatorOnly && isEmployed ? (
         <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
       ) : null}
@@ -430,12 +433,92 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
           title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
           action={{
             label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
+            to: rewriteNavRoute(slug, "/app/announcements"),
           }}
         >
           Stay up to date with company notices targeted to you.
         </Callout>
       ) : null}
+    </section>
+  );
+}
+
+function MySpaceAttendancePunchWidget() {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [busy, setBusy] = useState(false);
+  const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
+
+  const loadToday = useCallback(async () => {
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const params = new URLSearchParams({
+        perPage: "1",
+        from: todayIso,
+        to: todayIso,
+      });
+      const body = await api<{ success: true; data: AttendanceRecord[] }>(
+        `/api/org/attendance/me?${params}`,
+      );
+      setTodayRecord(body.data[0] ?? null);
+    } catch {
+      /* best effort */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadToday();
+  }, [loadToday]);
+
+  const punch = async (action: "check_in" | "check_out") => {
+    setBusy(true);
+    try {
+      const body = await api<{ success: true; data: AttendanceRecord }>(
+        "/api/org/attendance/punch",
+        {
+          method: "POST",
+          body: JSON.stringify({ action }),
+        },
+      );
+      setTodayRecord(body.data);
+      showSuccess(action === "check_out" ? "Checked out." : "Checked in.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not record attendance.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const statusText = todayRecord?.checkOut
+    ? `Checked in at ${new Date(todayRecord.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Checked out at ${new Date(todayRecord.checkOut).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : todayRecord?.checkIn
+      ? `Checked in at ${new Date(todayRecord.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+      : "Not checked in yet today.";
+
+  return (
+    <section className="card card-compact myspace-punch-card" aria-label="Daily attendance">
+      <div className="section-head">
+        <div className="section-head-copy">
+          <h2>Daily attendance</h2>
+          <p className="muted">{statusText}</p>
+        </div>
+        <div className="section-head-actions row-actions">
+          <Button
+            type="button"
+            disabled={busy || Boolean(todayRecord?.checkIn)}
+            onClick={() => void punch("check_in")}
+          >
+            {busy ? "Saving…" : "Check In"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy || !todayRecord?.checkIn || Boolean(todayRecord?.checkOut)}
+            onClick={() => void punch("check_out")}
+          >
+            {busy ? "Saving…" : "Check Out"}
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }

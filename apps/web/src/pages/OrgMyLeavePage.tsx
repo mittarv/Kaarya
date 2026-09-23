@@ -57,17 +57,22 @@ const ringPercent = (used: string, allotted: number | null | undefined) => {
   return Math.min(100, Math.round((u / a) * 100));
 };
 
-export default function OrgMyLeavePage({
+function OrgMyLeavePage({
   permissions,
   onOpenAttendance,
+  initialApplyOpen,
+  onClearInitialApply,
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
+  initialApplyOpen?: boolean;
+  onClearInitialApply?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = permissions.includes("leave.create");
   const canViewTeam = permissions.includes("leave.view");
   const [loading, setLoading] = useState(true);
+  const [calBusy, setCalBusy] = useState(false);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
@@ -84,25 +89,27 @@ export default function OrgMyLeavePage({
     return { year: now.getFullYear(), month: now.getMonth() };
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialApplyOpen) {
+      setDrawerOpen(true);
+      onClearInitialApply?.();
+    }
+  }, [initialApplyOpen, onClearInitialApply]);
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
 
-  const load = useCallback(async () => {
+  const loadCore = useCallback(async () => {
     const historyParams = new URLSearchParams({ mine: "true" });
     if (filters.status) historyParams.set("status", filters.status);
     if (filters.leaveTypeId) historyParams.set("leaveTypeId", filters.leaveTypeId);
     if (filters.from) historyParams.set("from", filters.from);
     if (filters.to) historyParams.set("to", filters.to);
 
-    const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-01`;
-    const monthEnd = new Date(Date.UTC(calMonth.year, calMonth.month + 1, 0))
-      .toISOString()
-      .slice(0, 10);
-
-    const [balBody, typesBody, reqBody, holidayBody, teamBody] = await Promise.all([
+    const [balBody, typesBody, reqBody, holidayBody] = await Promise.all([
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`),
@@ -116,17 +123,11 @@ export default function OrgMyLeavePage({
         success: true as const,
         data: [],
       })),
-      canViewTeam
-        ? api<{ success: true; data: LeaveRequest[] }>(
-            `/api/org/leave/requests?from=${monthStart}&to=${monthEnd}&status=approved`,
-          ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }))
-        : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
     ]);
 
     setBalances(balBody.data.filter((row) => row.status !== "inactive"));
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
     setRequests(reqBody.data);
-    setTeamRequests(teamBody.data.filter((row) => row.membershipId));
     const flat: HolidayRow[] = [];
     for (const cal of holidayBody.data) {
       for (const h of cal.holidays ?? []) {
@@ -135,14 +136,40 @@ export default function OrgMyLeavePage({
     }
     flat.sort((a, b) => a.date.localeCompare(b.date));
     setHolidays(flat);
-  }, [canViewTeam, filters, calMonth.month, calMonth.year]);
+  }, [filters]);
+
+  const loadTeamMonth = useCallback(async () => {
+    if (!canViewTeam) {
+      setTeamRequests([]);
+      return;
+    }
+    const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-01`;
+    const monthEnd = new Date(Date.UTC(calMonth.year, calMonth.month + 1, 0))
+      .toISOString()
+      .slice(0, 10);
+    const teamBody = await api<{ success: true; data: LeaveRequest[] }>(
+      `/api/org/leave/requests?from=${monthStart}&to=${monthEnd}&status=approved`,
+    ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }));
+    setTeamRequests(teamBody.data.filter((row) => row.membershipId));
+  }, [canViewTeam, calMonth.month, calMonth.year]);
 
   useEffect(() => {
     setLoading(true);
-    void load()
+    void loadCore()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
       .finally(() => setLoading(false));
-  }, [load, showError]);
+  }, [loadCore, showError]);
+
+  useEffect(() => {
+    setCalBusy(true);
+    void loadTeamMonth()
+      .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
+      .finally(() => setCalBusy(false));
+  }, [loadTeamMonth, showError]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadCore(), loadTeamMonth()]);
+  }, [loadCore, loadTeamMonth]);
 
   const totalAvailable = useMemo(
     () =>
@@ -200,7 +227,7 @@ export default function OrgMyLeavePage({
       });
       showSuccess("Leave request submitted.");
       setDrawerOpen(false);
-      await load();
+      await refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit leave.");
     } finally {
@@ -219,7 +246,7 @@ export default function OrgMyLeavePage({
       });
       showSuccess("Leave request withdrawn.");
       setPendingCancelId(null);
-      await load();
+      await refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not cancel leave.");
     } finally {
@@ -241,25 +268,28 @@ export default function OrgMyLeavePage({
           <h1>Leave</h1>
           <p className="lede">Plan time off and keep track of your balance.</p>
         </div>
-        <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
-          <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
-            Leave
-          </button>
-          <button
-            type="button"
-            className="la-segment-btn"
-            role="tab"
-            aria-selected={false}
-            onClick={() => onOpenAttendance?.()}
-          >
-            Attendance
-          </button>
+        <div className="la-page-head-actions">
+          <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
+            <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+              Leave
+            </button>
+            <button
+              type="button"
+              className="la-segment-btn"
+              role="tab"
+              aria-selected={false}
+              onClick={() => onOpenAttendance?.()}
+              disabled={!onOpenAttendance}
+            >
+              Attendance
+            </button>
+          </div>
+          {canCreate ? (
+            <Button type="button" onClick={openApply}>
+              Apply for a leave
+            </Button>
+          ) : null}
         </div>
-        {canCreate ? (
-          <Button type="button" onClick={openApply}>
-            Apply Leave
-          </Button>
-        ) : null}
       </header>
 
       <section className="la-balance-block">
@@ -307,57 +337,43 @@ export default function OrgMyLeavePage({
             <div className="section-head-copy">
               <h2>Leave history</h2>
             </div>
-          </div>
-          <div className="la-filter-row">
-            <select
-              value={filters.leaveTypeId}
-              onChange={(e) => setFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
-              aria-label="Leave type"
-            >
-              <option value="">All leave types</option>
-              {leaveTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filters.status}
-              onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-              aria-label="Status"
-            >
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-            <input
-              type="date"
-              value={filters.from}
-              onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-              aria-label="From"
-            />
-            <input
-              type="date"
-              value={filters.to}
-              onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-              aria-label="To"
-            />
-            <button
-              type="button"
-              className="text-btn"
-              onClick={() =>
-                setFilters({
-                  status: "",
-                  leaveTypeId: "",
-                  from: `${new Date().getFullYear()}-01-01`,
-                  to: `${new Date().getFullYear()}-12-31`,
-                })
-              }
-            >
-              Reset
-            </button>
+            <div className="la-filter-row">
+              <select
+                value={filters.leaveTypeId}
+                onChange={(e) => setFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
+                aria-label="Leave type"
+              >
+                <option value="">All leave types</option>
+                {leaveTypes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={filters.status}
+                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                aria-label="Status"
+              >
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <input
+                type="date"
+                value={filters.from}
+                onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                aria-label="From"
+              />
+              <input
+                type="date"
+                value={filters.to}
+                onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                aria-label="To"
+              />
+            </div>
           </div>
           {requests.length ? (
             <div className="data-table-wrap">
@@ -416,7 +432,18 @@ export default function OrgMyLeavePage({
               </table>
             </div>
           ) : (
-            <p className="muted">No leave requests in this range.</p>
+            <div className="la-empty-panel">
+              <h3>No leave requests yet</h3>
+              <p>
+                Your personal leave history will appear here once you submit a request
+                {canCreate ? ", or change the date filters above." : "."}
+              </p>
+              {canCreate ? (
+                <Button type="button" onClick={openApply}>
+                  Apply for a leave
+                </Button>
+              ) : null}
+            </div>
           )}
         </section>
 
@@ -426,18 +453,20 @@ export default function OrgMyLeavePage({
               <h2>Upcoming holidays</h2>
             </div>
           </div>
-          <div className="la-mini-cal">
+          <div className={`la-mini-cal${calBusy ? " is-busy" : ""}`}>
             <div className="la-mini-cal-head">
               <button
                 type="button"
                 className="text-btn"
                 aria-label="Previous month"
-                onClick={() =>
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setCalMonth((c) => {
                     const d = new Date(c.year, c.month - 1, 1);
                     return { year: d.getFullYear(), month: d.getMonth() };
-                  })
-                }
+                  });
+                }}
               >
                 ‹
               </button>
@@ -451,12 +480,14 @@ export default function OrgMyLeavePage({
                 type="button"
                 className="text-btn"
                 aria-label="Next month"
-                onClick={() =>
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setCalMonth((c) => {
                     const d = new Date(c.year, c.month + 1, 1);
                     return { year: d.getFullYear(), month: d.getMonth() };
-                  })
-                }
+                  });
+                }}
               >
                 ›
               </button>
@@ -474,8 +505,12 @@ export default function OrgMyLeavePage({
                 const day = i + 1;
                 const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                 const isHoliday = holidayDatesInMonth.has(iso);
+                const isToday = iso === todayIso();
                 return (
-                  <span key={iso} className={`la-mini-cal-day${isHoliday ? " is-holiday" : ""}`}>
+                  <span
+                    key={iso}
+                    className={`la-mini-cal-day${isHoliday ? " is-holiday" : ""}${isToday ? " is-today" : ""}`}
+                  >
                     {day}
                   </span>
                 );
@@ -581,7 +616,7 @@ export default function OrgMyLeavePage({
             }}
           >
             <div className="la-drawer-head">
-              <h2 id="apply-leave-title">Apply Leave</h2>
+              <h2 id="apply-leave-title">Apply for a leave</h2>
               <button
                 type="button"
                 className="guide-modal-close"
@@ -717,3 +752,5 @@ export default function OrgMyLeavePage({
     </div>
   );
 }
+
+export default OrgMyLeavePage;

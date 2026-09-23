@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
@@ -17,6 +17,9 @@ const ATTENDANCE_STATUSES = [
   "holiday",
   "half_day",
 ] as const;
+
+/** Match API `dateKey` / punch `todayKey` (UTC calendar day). */
+const utcDateKey = (value: Date = new Date()) => value.toISOString().slice(0, 10);
 
 const formatTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
@@ -48,18 +51,31 @@ const greetingForHour = (hour: number) => {
   return "Good evening";
 };
 
+const upsertRecord = (rows: AttendanceRecord[], next: AttendanceRecord) => {
+  const index = rows.findIndex((row) => row.id === next.id || row.workDate === next.workDate);
+  if (index < 0) return [next, ...rows];
+  const copy = rows.slice();
+  copy[index] = { ...rows[index], ...next };
+  return copy;
+};
+
 export default function OrgMyAttendancePage({
   permissions,
   onOpenLeave,
+  onApplyLeave,
+  isEmployed = true,
 }: {
   permissions: string[];
   onOpenLeave?: () => void;
+  onApplyLeave?: () => void;
+  isEmployed?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCorrect = permissions.includes("attendance.correct");
   const user = readUser();
   const firstName = user?.firstName?.trim() || "there";
   const [loading, setLoading] = useState(true);
+  const [calBusy, setCalBusy] = useState(false);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
   const [punchBusy, setPunchBusy] = useState(false);
@@ -74,6 +90,8 @@ export default function OrgMyAttendancePage({
     status: "",
     shiftTypeId: "",
   });
+  const [initialDone, setInitialDone] = useState(false);
+  const initialDoneRef = useRef(false);
   const [regModal, setRegModal] = useState(false);
   const [regSaving, setRegSaving] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -84,7 +102,7 @@ export default function OrgMyAttendancePage({
     reason: "",
   });
 
-  const load = useCallback(async () => {
+  const loadMonth = useCallback(async () => {
     const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-01`;
     const monthEnd = new Date(Date.UTC(calMonth.year, calMonth.month + 1, 0))
       .toISOString()
@@ -97,32 +115,68 @@ export default function OrgMyAttendancePage({
     if (filters.status) params.set("status", filters.status);
     if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
 
-    const [meBody, shiftBody] = await Promise.all([
-      api<{ success: true; data: AttendanceRecord[] }>(`/api/org/attendance/me?${params}`),
-      api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
-    ]);
-    setRecords(meBody.data);
-    setShifts(shiftBody.data.filter((s) => s.status === "active"));
+    const mePromise = api<{ success: true; data: AttendanceRecord[] }>(
+      `/api/org/attendance/me?${params}`,
+    );
+    const shiftPromise = api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types");
+
+    const [meResult, shiftResult] = await Promise.allSettled([mePromise, shiftPromise]);
+
+    if (meResult.status === "rejected") {
+      throw meResult.reason instanceof Error
+        ? meResult.reason
+        : new Error("Could not load attendance.");
+    }
+    setRecords(meResult.value.data);
+
+    if (shiftResult.status === "fulfilled") {
+      setShifts(shiftResult.value.data.filter((s) => s.status === "active"));
+    }
   }, [calMonth.month, calMonth.year, filters]);
 
   useEffect(() => {
-    setLoading(true);
-    void load()
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load attendance."))
-      .finally(() => setLoading(false));
-  }, [load, showError]);
+    let cancelled = false;
+    const first = !initialDoneRef.current;
+    if (first) setLoading(true);
+    else setCalBusy(true);
+
+    void loadMonth()
+      .catch((err) => {
+        if (!cancelled) {
+          showError(err instanceof Error ? err.message : "Could not load attendance.");
+        }
+      })
+      .finally(() => {
+        if (cancelled) return;
+        if (first) {
+          initialDoneRef.current = true;
+          setInitialDone(true);
+          setLoading(false);
+        } else {
+          setCalBusy(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadMonth, showError]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(id);
   }, []);
 
-  const todayKey = now.toISOString().slice(0, 10);
-  const todayRecord = records.find((r) => r.workDate === todayKey);
+  const todayKey = utcDateKey(now);
+  const todayRecord = records.find((r) => r.workDate === todayKey) ?? null;
   const primaryShift = shifts[0];
   const checkedIn = Boolean(todayRecord?.checkIn);
   const checkedOut = Boolean(todayRecord?.checkOut);
   const inProgress = checkedIn && !checkedOut;
+  const displayName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
+    user?.email ||
+    firstName;
 
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
@@ -133,14 +187,40 @@ export default function OrgMyAttendancePage({
   const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
   const firstWeekday = new Date(calMonth.year, calMonth.month, 1).getDay();
 
-  const punch = async () => {
+  const punch = async (action?: "check_in" | "check_out") => {
+    if (!isEmployed) {
+      showError("Attendance punch is only available for employed members.");
+      return;
+    }
+    const resolved =
+      action ?? (checkedIn && !checkedOut ? "check_out" : !checkedIn ? "check_in" : undefined);
+    if (!resolved) {
+      showError("You have already checked in and out for today.");
+      return;
+    }
     setPunchBusy(true);
     try {
-      await api("/api/org/attendance/punch", { method: "POST", body: JSON.stringify({}) });
-      showSuccess(inProgress ? "Checked out." : "Checked in.");
-      await load();
+      const body = await api<{ success: true; data: AttendanceRecord }>(
+        "/api/org/attendance/punch",
+        {
+          method: "POST",
+          body: JSON.stringify({ action: resolved }),
+        },
+      );
+      setRecords((current) => upsertRecord(current, body.data));
+      showSuccess(resolved === "check_out" ? "Checked out." : "Checked in.");
+      // Keep history/calendar in sync with server.
+      await loadMonth().catch(() => {
+        /* local punch state already applied */
+      });
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not record punch.");
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not record punch.";
+      showError(message);
     } finally {
       setPunchBusy(false);
     }
@@ -166,7 +246,7 @@ export default function OrgMyAttendancePage({
       });
       showSuccess("Correction request submitted.");
       setRegModal(false);
-      await load();
+      await loadMonth();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit regularization.");
     } finally {
@@ -174,7 +254,7 @@ export default function OrgMyAttendancePage({
     }
   };
 
-  if (loading) {
+  if (loading && !initialDone) {
     return <LoadingMark label="Loading attendance" />;
   }
 
@@ -195,20 +275,41 @@ export default function OrgMyAttendancePage({
           <h1>Attendance</h1>
           <p className="lede">Review your workday and attendance records.</p>
         </div>
-        <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
-          <button
-            type="button"
-            className="la-segment-btn"
-            role="tab"
-            onClick={() => onOpenLeave?.()}
-          >
-            Leave
-          </button>
-          <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
-            Attendance
-          </button>
+        <div className="la-page-head-actions">
+          <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
+            <button
+              type="button"
+              className="la-segment-btn"
+              role="tab"
+              onClick={() => onOpenLeave?.()}
+              disabled={!onOpenLeave}
+            >
+              Leave
+            </button>
+            <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+              Attendance
+            </button>
+          </div>
+          {onApplyLeave || onOpenLeave ? (
+            <Button
+              type="button"
+              onClick={() => {
+                if (onApplyLeave) onApplyLeave();
+                else if (onOpenLeave) onOpenLeave();
+              }}
+            >
+              Apply for a leave
+            </Button>
+          ) : null}
         </div>
       </header>
+
+      {!isEmployed ? (
+        <div className="callout" role="status">
+          <strong>Operator account</strong>
+          <p>Check-in and check-out are available for employed members only.</p>
+        </div>
+      ) : null}
 
       <section className="att-hero">
         <div className="att-hero-main">
@@ -223,6 +324,7 @@ export default function OrgMyAttendancePage({
           <h2>
             {greetingForHour(now.getHours())}, {firstName}
           </h2>
+          <p className="att-hero-user muted">Attendance for {displayName}</p>
           <div className="att-hero-clock">
             <strong>
               {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
@@ -236,36 +338,42 @@ export default function OrgMyAttendancePage({
           <div className="att-hero-actions">
             <Button
               type="button"
-              disabled={punchBusy || !checkedIn || checkedOut}
-              onClick={() => void punch()}
+              variant="ghost"
+              disabled={punchBusy || !isEmployed || checkedIn}
+              onClick={() => void punch("check_in")}
             >
-              {punchBusy ? "Saving…" : "Check Out"}
+              {punchBusy && !checkedIn ? "Saving…" : "Check In"}
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              disabled={punchBusy || checkedIn}
-              onClick={() => void punch()}
+              disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+              onClick={() => void punch("check_out")}
             >
-              Check In
+              {punchBusy && checkedIn && !checkedOut ? "Saving…" : "Check Out"}
             </Button>
           </div>
         </div>
         <div className="att-hero-panel">
           <div>
-            <span className="muted">Checked in</span>
+            <span className="muted">Check-in</span>
             <strong>{formatTime(todayRecord?.checkIn)}</strong>
           </div>
           <div>
-            <span className="muted">Elapsed</span>
+            <span className="muted">Check-out</span>
+            <strong>{formatTime(todayRecord?.checkOut)}</strong>
+          </div>
+          <div>
+            <span className="muted">Total hours</span>
             <strong>
               {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
             </strong>
           </div>
           <div>
-            <span className="muted">Source</span>
+            <span className="muted">Status</span>
             <strong>
-              <span className="la-source-pill">{todayRecord?.statusSource ?? "—"}</span>
+              <span className="la-source-pill">
+                {todayRecord?.status?.replace(/_/g, " ") ?? "Not recorded"}
+              </span>
             </strong>
           </div>
         </div>
@@ -296,8 +404,8 @@ export default function OrgMyAttendancePage({
             </strong>
           </article>
           <article className="card card-compact">
-            <span className="muted">Overtime</span>
-            <strong>00:00</strong>
+            <span className="muted">Source</span>
+            <strong>{todayRecord?.statusSource?.replace(/_/g, " ") ?? "—"}</strong>
           </article>
         </div>
         {primaryShift ? (
@@ -307,7 +415,7 @@ export default function OrgMyAttendancePage({
           </p>
         ) : (
           <p className="att-shift-banner" role="status">
-            No active shift type is configured for this entity yet.
+            No active shift type is configured for this entity yet. You can still check in and out.
           </p>
         )}
       </section>
@@ -318,6 +426,8 @@ export default function OrgMyAttendancePage({
             <div className="section-head-copy">
               <h2>Attendance calendar</h2>
             </div>
+          </div>
+          <div className={`att-cal-wrap${calBusy ? " is-busy" : ""}`}>
             <div className="la-mini-cal-head">
               <button
                 type="button"
@@ -350,26 +460,30 @@ export default function OrgMyAttendancePage({
                 ›
               </button>
             </div>
-          </div>
-          <div className="att-cal-grid">
-            {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
-              <span key={d} className="la-mini-cal-dow">
-                {d}
-              </span>
-            ))}
-            {Array.from({ length: firstWeekday }).map((_, i) => (
-              <span key={`pad-${i}`} />
-            ))}
-            {Array.from({ length: daysInMonth }).map((_, i) => {
-              const day = i + 1;
-              const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-              const rec = monthRecordsByDate.get(iso);
-              return (
-                <span key={iso} className={`att-cal-day ${rec ? statusDot(rec.status) : ""}`}>
-                  {day}
+            <div className="att-cal-grid">
+              {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
+                <span key={d} className="la-mini-cal-dow">
+                  {d}
                 </span>
-              );
-            })}
+              ))}
+              {Array.from({ length: firstWeekday }).map((_, i) => (
+                <span key={`pad-${i}`} />
+              ))}
+              {Array.from({ length: daysInMonth }).map((_, i) => {
+                const day = i + 1;
+                const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                const rec = monthRecordsByDate.get(iso);
+                const isToday = iso === todayKey;
+                return (
+                  <span
+                    key={iso}
+                    className={`att-cal-day ${rec ? statusDot(rec.status) : ""}${isToday ? " is-today" : ""}`}
+                  >
+                    {day}
+                  </span>
+                );
+              })}
+            </div>
           </div>
           <ul className="att-cal-legend">
             <li>
@@ -493,7 +607,30 @@ export default function OrgMyAttendancePage({
             </table>
           </div>
         ) : (
-          <p className="muted">No attendance records in this range.</p>
+          <div className="la-empty-panel">
+            <h3>No attendance records yet</h3>
+            <p>
+              Your check-in and check-out history for this period will show here after you punch for
+              the day.
+            </p>
+            <div className="la-empty-actions">
+              <Button
+                type="button"
+                disabled={punchBusy || !isEmployed || checkedIn}
+                onClick={() => void punch("check_in")}
+              >
+                Check In
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+                onClick={() => void punch("check_out")}
+              >
+                Check Out
+              </Button>
+            </div>
+          </div>
         )}
       </section>
 
@@ -515,50 +652,52 @@ export default function OrgMyAttendancePage({
                 setRegModal(true);
               }}
             >
-              Request Correction
+              Request correction
             </Button>
           ) : (
-            <p className="muted">You don’t have permission to request corrections.</p>
+            <p className="muted">Ask your manager if a correction is needed.</p>
           )}
-          <ol className="att-reg-steps">
-            <li>Submitted</li>
-            <li className="is-current">Pending Approval</li>
-            <li>Approved / Rejected</li>
-          </ol>
-        </section>
-
-        <section className="card card-compact">
-          <h2>Overtime</h2>
-          <p className="muted">
-            Logged overtime and Comp-Off eligibility will appear here when overtime capture is
-            enabled for your entity. Shift overtime rules are configured under Leaves and Holidays.
-          </p>
         </section>
       </div>
 
       <FormModal
         open={regModal}
-        title="Request correction"
-        description="Propose corrected times or status for a day you already have on record."
+        title="Request attendance correction"
+        onClose={() => !regSaving && setRegModal(false)}
+        onSubmit={() => void submitRegularization()}
         busy={regSaving}
         submitLabel="Submit"
-        onClose={() => setRegModal(false)}
-        onSubmit={submitRegularization}
       >
         <label>
-          Attendance record
+          Attendance day
           <select
             value={regForm.attendanceRecordId}
             onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
             required
           >
-            <option value="">Select day…</option>
+            <option value="">Select…</option>
             {records.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.workDate} ({row.status})
+                {row.workDate} · {row.status}
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          Proposed check-in
+          <input
+            type="datetime-local"
+            value={regForm.proposedCheckIn}
+            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
+          />
+        </label>
+        <label>
+          Proposed check-out
+          <input
+            type="datetime-local"
+            value={regForm.proposedCheckOut}
+            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
+          />
         </label>
         <label>
           Proposed status
@@ -566,7 +705,7 @@ export default function OrgMyAttendancePage({
             value={regForm.proposedStatus}
             onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
           >
-            <option value="">No change</option>
+            <option value="">Keep current</option>
             {ATTENDANCE_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -574,27 +713,10 @@ export default function OrgMyAttendancePage({
             ))}
           </select>
         </label>
-        <div className="grid-2">
-          <label>
-            Proposed check-in
-            <input
-              type="datetime-local"
-              value={regForm.proposedCheckIn}
-              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
-            />
-          </label>
-          <label>
-            Proposed check-out
-            <input
-              type="datetime-local"
-              value={regForm.proposedCheckOut}
-              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
-            />
-          </label>
-        </div>
         <label>
           Reason
-          <input
+          <textarea
+            rows={3}
             value={regForm.reason}
             onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
             required

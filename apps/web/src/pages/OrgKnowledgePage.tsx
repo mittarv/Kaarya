@@ -7,6 +7,12 @@ import type { PeopleOptions } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import {
+  PolicyAckCompleteView,
+  PolicyAckReviewView,
+  type PolicyAckActor,
+  type PolicyAckItem,
+} from "../ui/PolicyAckViews";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
 
@@ -86,12 +92,47 @@ const mapError = (err: unknown, fallback: string) =>
 
 const has = (permissions: string[], permission: string) => permissions.includes(permission);
 
+const toAckItem = (policy: Policy): PolicyAckItem | null => {
+  const version = policy.currentVersion;
+  if (!version || !policy.currentVersionId) return null;
+  return {
+    id: policy.id,
+    title: policy.title,
+    category: policy.category,
+    versionLabel: version.versionLabel,
+    scopeLabel: policy.scopeLabel ?? "Entity",
+    body: version.body,
+    hasFile: version.hasFile,
+    externalUrl: version.externalUrl ?? null,
+    publishedAt: version.publishedAt,
+    versionId: policy.currentVersionId,
+  };
+};
+
+const policyNeedsAck = (policy: Policy, acks: Acknowledgement[], isEmployed: boolean) =>
+  isEmployed &&
+  (policy.canAcknowledge ?? true) &&
+  Boolean(policy.currentVersion?.requiresAcknowledgement) &&
+  policy.currentVersion?.status === "published" &&
+  !policy.acknowledged &&
+  !acks.some(
+    (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
+  );
+
+type AckFlow =
+  | { mode: "review"; policyId: string }
+  | { mode: "complete"; policyId: string; acknowledgedAt: string };
+
 export default function OrgKnowledgePage({
   permissions,
   isEmployed = true,
+  actor,
+  surface = "all",
 }: {
   permissions: string[];
   isEmployed?: boolean;
+  actor?: PolicyAckActor;
+  surface?: "all" | "policies" | "announcements";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -112,10 +153,14 @@ export default function OrgKnowledgePage({
 
   const tabs = useMemo(() => {
     const rows: Array<{ id: TabId; label: string }> = [];
-    if (canViewPolicies) rows.push({ id: "policies", label: "Policies" });
-    if (canViewAnnouncements) rows.push({ id: "announcements", label: "Announcements" });
+    if (surface !== "announcements" && canViewPolicies) {
+      rows.push({ id: "policies", label: "Policies" });
+    }
+    if (surface !== "policies" && canViewAnnouncements) {
+      rows.push({ id: "announcements", label: "Announcements" });
+    }
     return rows;
-  }, [canViewPolicies, canViewAnnouncements]);
+  }, [canViewPolicies, canViewAnnouncements, surface]);
 
   const requestedTab = searchParams.get("tab") as TabId | null;
   const [tab, setTab] = useState<TabId>(
@@ -137,7 +182,14 @@ export default function OrgKnowledgePage({
   const [scopeFilter, setScopeFilter] = useState("");
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
+  const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
+  const [ackBusy, setAckBusy] = useState(false);
   const optionsRef = useRef<PeopleOptions | null>(null);
+  const resolvedActor: PolicyAckActor = actor ?? {
+    name: "You",
+    role: "Member",
+    entityName: "Entity",
+  };
 
   const [policyForm, setPolicyForm] = useState({
     title: "",
@@ -475,16 +527,26 @@ export default function OrgKnowledgePage({
     }
   }, showError);
 
-  const acknowledge = async (versionId: string) => {
+  const startPolicyReview = (policyId: string) => {
+    setAckFlow({ mode: "review", policyId });
+    setSelectedPolicy(null);
+    setCompliance(null);
+  };
+
+  const acknowledgeFromReview = async (policy: PolicyAckItem) => {
+    setAckBusy(true);
     try {
-      await api(`/api/org/company-policies/versions/${versionId}/acknowledge`, { method: "POST" });
+      await api(`/api/org/company-policies/versions/${policy.versionId}/acknowledge`, {
+        method: "POST",
+      });
+      const acknowledgedAt = new Date().toISOString();
       showSuccess("Acknowledgement recorded.");
       await loadPolicies();
-      if (selectedPolicy) {
-        await openPolicy(selectedPolicy);
-      }
+      setAckFlow({ mode: "complete", policyId: policy.id, acknowledgedAt });
     } catch (err) {
       showError(mapError(err, "Could not record acknowledgement."));
+    } finally {
+      setAckBusy(false);
     }
   };
 
@@ -612,22 +674,31 @@ export default function OrgKnowledgePage({
   };
 
   if (!tabs.length) {
-    return <p className="error">You don't have permission to view Entity Policies.</p>;
+    return (
+      <p className="error">
+        You don't have permission to view{" "}
+        {surface === "announcements" ? "Announcements" : "Entity Policies"}.
+      </p>
+    );
   }
 
-  const pendingAcks = isEmployed
-    ? policies.filter(
-        (policy) =>
-          (policy.canAcknowledge ?? true) &&
-          policy.currentVersion?.requiresAcknowledgement &&
-          policy.currentVersion.status === "published" &&
-          !policy.acknowledged &&
-          !acks.some(
-            (ack) =>
-              ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
-          ),
-      )
-    : [];
+  const showTabs = surface === "all" && tabs.length > 1;
+
+  const pendingAcks = policies.filter((policy) => policyNeedsAck(policy, acks, isEmployed));
+  const requiredAckPolicies = policies.filter(
+    (policy) =>
+      isEmployed &&
+      (policy.canAcknowledge ?? true) &&
+      policy.currentVersion?.requiresAcknowledgement &&
+      policy.currentVersion.status === "published",
+  );
+  const reviewedAckCount = requiredAckPolicies.filter(
+    (policy) =>
+      policy.acknowledged ||
+      acks.some(
+        (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
+      ),
+  ).length;
   const categories = Array.from(new Set(policies.map((policy) => policy.category))).sort();
   const filteredPolicies = policies.filter((policy) => {
     if (categoryFilter && policy.category !== categoryFilter) return false;
@@ -635,33 +706,99 @@ export default function OrgKnowledgePage({
     return true;
   });
 
+  if (ackFlow && !loading) {
+    const flowPolicy = policies.find((policy) => policy.id === ackFlow.policyId);
+    const flowItem = flowPolicy ? toAckItem(flowPolicy) : null;
+    if (flowItem && ackFlow.mode === "review") {
+      const queueItems = pendingAcks
+        .map(toAckItem)
+        .filter((item): item is PolicyAckItem => Boolean(item));
+      const queue =
+        queueItems.some((item) => item.id === flowItem.id)
+          ? queueItems
+          : [flowItem, ...queueItems];
+      return (
+        <div className="org-stack knowledge-page">
+          <PolicyAckReviewView
+            policy={flowItem}
+            queue={queue}
+            reviewedCount={reviewedAckCount}
+            totalCount={requiredAckPolicies.length || queue.length}
+            acknowledging={ackBusy}
+            onBack={() => setAckFlow(null)}
+            onAcknowledge={() => void acknowledgeFromReview(flowItem)}
+            onPreviewDownload={() =>
+              void openVersionDocument(flowItem.versionId, {
+                title: flowItem.title,
+                fileName: flowPolicy?.currentVersion?.fileName,
+                mimeType: flowPolicy?.currentVersion?.mimeType,
+              })
+            }
+            onOpenLink={() => {
+              if (flowItem.externalUrl) {
+                window.open(flowItem.externalUrl, "_blank", "noopener,noreferrer");
+              }
+            }}
+          />
+          {documentPreview ? (
+            <PolicyDocumentModal
+              document={documentPreview}
+              onClose={closeDocumentPreview}
+              onDownload={downloadPreviewFile}
+            />
+          ) : null}
+        </div>
+      );
+    }
+    if (flowItem && ackFlow.mode === "complete") {
+      const remaining = pendingAcks
+        .map(toAckItem)
+        .filter((item): item is PolicyAckItem => Boolean(item));
+      return (
+        <div className="org-stack knowledge-page">
+          <PolicyAckCompleteView
+            policy={flowItem}
+            acknowledgedAt={ackFlow.acknowledgedAt}
+            remaining={remaining}
+            actor={resolvedActor}
+            onBack={() => setAckFlow(null)}
+            onReviewNext={(policyId) => startPolicyReview(policyId)}
+          />
+        </div>
+      );
+    }
+  }
+
   return (
     <div className="org-stack knowledge-page">
       <header className="people-page-head">
         <div>
-          <h1>Entity Policies</h1>
+          <h1>{surface === "announcements" ? "Announcements" : "Entity Policies"}</h1>
           <p className="lede">
-            Organization policies apply to every entity by default. Entity policies and overrides
-            stay on this entity only. Announcements for this entity are under the Announcements tab.
+            {surface === "announcements"
+              ? "Share news and notices with people in this entity."
+              : "Organization policies apply to every entity by default. Entity policies and overrides stay on this entity only."}
           </p>
         </div>
       </header>
 
-      <div className="knowledge-tabs" role="tablist" aria-label="Entity Policies sections">
-        {tabs.map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === row.id}
-            className={`knowledge-tab${tab === row.id ? " is-active" : ""}`}
-            onClick={() => selectTab(row.id)}
-          >
-            {row.label}
-            {row.id === "announcements" && unread > 0 ? ` (${unread})` : ""}
-          </button>
-        ))}
-      </div>
+      {showTabs ? (
+        <div className="knowledge-tabs" role="tablist" aria-label="Entity Policies sections">
+          {tabs.map((row) => (
+            <button
+              key={row.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === row.id}
+              className={`knowledge-tab${tab === row.id ? " is-active" : ""}`}
+              onClick={() => selectTab(row.id)}
+            >
+              {row.label}
+              {row.id === "announcements" && unread > 0 ? ` (${unread})` : ""}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <section className="knowledge-panel" aria-live="polite">
         <div className="knowledge-panel-body">
@@ -760,19 +897,20 @@ export default function OrgKnowledgePage({
                       {filteredPolicies.map((policy) => {
                         const version = policy.currentVersion;
                         const mode = policy.inheritanceMode ?? "entity_local";
-                        const needsAck =
-                          isEmployed &&
-                          (policy.canAcknowledge ?? true) &&
-                          version?.requiresAcknowledgement &&
-                          version.status === "published" &&
-                          !policy.acknowledged;
+                        const needsAck = policyNeedsAck(policy, acks, isEmployed);
                         const selected = selectedPolicy?.id === policy.id;
                         return (
                           <li key={policy.id}>
                             <button
                               type="button"
                               className={`entity-policy-card${selected ? " is-selected" : ""}${needsAck ? " needs-ack" : ""}`}
-                              onClick={() => void openPolicy(policy)}
+                              onClick={() => {
+                                if (needsAck && !canUpload) {
+                                  startPolicyReview(policy.id);
+                                  return;
+                                }
+                                void openPolicy(policy);
+                              }}
                             >
                               <div className="entity-policy-card-top">
                                 <strong>{policy.title}</strong>
@@ -908,11 +1046,9 @@ export default function OrgKnowledgePage({
                         !selectedPolicy.acknowledged ? (
                           <Button
                             type="button"
-                            onClick={() =>
-                              void acknowledge(selectedPolicy.currentVersionId as string)
-                            }
+                            onClick={() => startPolicyReview(selectedPolicy.id)}
                           >
-                            I've read and understood this
+                            Review policy
                           </Button>
                         ) : null}
                         {!isEmployed &&

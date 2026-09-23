@@ -137,7 +137,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "knowledge_base",
     moduleId: "operations",
     name: "Entity Policies",
-    description: "Organization handbook defaults (with entity override) and entity announcements.",
+    description: "Organization handbook defaults (with entity override) and entity policies.",
     locked: false,
     route: "/app/knowledge",
     productModuleId: "knowledge",
@@ -147,9 +147,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "announcements",
     moduleId: "operations",
     name: "Announcements",
-    description: "News and notices (opened from Entity Policies).",
+    description: "News and notices for this entity.",
     locked: false,
-    route: "/app/knowledge",
+    route: "/app/announcements",
     productModuleId: "knowledge",
     defaultScope: "ORGANIZATION",
   },
@@ -835,24 +835,9 @@ export const buildNavigation = (
         (feature) =>
           feature.id !== "my_space_home" &&
           feature.id !== "exit_management" &&
-          feature.id !== "voluntary_exit" &&
-          // Announcements live as a tab inside Entity Policies, not a second sidebar item.
-          feature.id !== "announcements",
+          feature.id !== "voluntary_exit",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
-
-    // Announcements-only access still needs the shared Entity Policies screen.
-    if (
-      module.id === "operations" &&
-      !children.some((row) => row.id === "knowledge_base") &&
-      features.some((feature) => feature.id === "announcements")
-    ) {
-      children.push({
-        id: "knowledge_base",
-        name: "Entity Policies",
-        to: "/app/knowledge",
-      });
-    }
 
     if (module.id === "my_space") {
       return {
