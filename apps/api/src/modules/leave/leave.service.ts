@@ -293,15 +293,21 @@ export const ensureOpeningBalance = async (
   }
 };
 
-/** Stub for attendance recompute after leave cancel — day engine lands in a later slice. */
-export const recomputeAttendanceForLeave = async (_args: {
+/** Recompute attendance days after leave approve/cancel (day engine). */
+export const recomputeAttendanceForLeave = async (args: {
   organizationId: string;
   membershipId: string;
   startDate: Date;
   endDate: Date;
   leaveRequestId: string;
 }): Promise<void> => {
-  // no-op until attendance day engine (slice 4)
+  const { recomputeAttendanceRange } = await import("../attendance/attendance-day-engine.js");
+  await recomputeAttendanceRange(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: dateKey(args.startDate),
+    endDate: dateKey(args.endDate),
+  });
 };
 
 export const sumBalance = async (
@@ -739,6 +745,41 @@ export const approveRequest = async (args: {
       return approved;
     })
     .then(async (approved) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: approved.membershipId,
+        startDate: approved.startDate,
+        endDate: approved.endDate,
+        leaveRequestId: approved.id,
+      });
+
+      // Comp-off single path: consume credits for this leave type only when enough
+      // available days exist. Consume is transactional (all-or-nothing).
+      const credits = await prisma.compOffCredit.findMany({
+        where: {
+          organizationId: args.organizationId,
+          membershipId: approved.membershipId,
+          leaveTypeId: approved.leaveTypeId,
+          status: "available",
+        },
+        select: { amount: true, consumedAmount: true },
+      });
+      if (credits.length) {
+        const availableMinor = credits.reduce((sum, credit) => {
+          const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+          return sum + Math.max(0, available);
+        }, 0);
+        const neededMinor = parseUnits(approved.dayCount);
+        if (availableMinor < neededMinor) {
+          throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
+        }
+        const { consumeCompOffForLeave } = await import("../attendance/attendance.service.js");
+        await consumeCompOffForLeave({
+          organizationId: args.organizationId,
+          leaveRequestId: approved.id,
+        });
+      }
+
       const email = approved.membership?.user?.email;
       if (email) {
         const org = await prisma.organization.findFirst({
@@ -932,17 +973,17 @@ export const cancelRequest = async (args: {
         },
       });
 
-      await recomputeAttendanceForLeave({
-        organizationId: args.organizationId,
-        membershipId: existing.membershipId,
-        startDate: existing.startDate,
-        endDate: existing.endDate,
-        leaveRequestId: existing.id,
-      });
-
       return updated;
     })
     .then(async (updated) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: updated.membershipId,
+        startDate: updated.startDate,
+        endDate: updated.endDate,
+        leaveRequestId: updated.id,
+      });
+
       const email = updated.membership?.user?.email;
       if (email) {
         const org = await prisma.organization.findFirst({

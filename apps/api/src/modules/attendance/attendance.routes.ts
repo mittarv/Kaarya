@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
-import { actorDisplayName } from "../../lib/audit.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
@@ -418,6 +418,163 @@ router.post(
       compOffCreditIds: parsed.values.compOffCreditIds,
     });
     res.json({ success: true, data: result });
+  }),
+);
+
+const payrollLockGuards = [
+  requireAuth,
+  requireAnyPermission(
+    "leave.payroll_exception",
+    "attendance.payroll_exception",
+    "payroll.edit",
+    "policies.configure",
+  ),
+] as const;
+
+/** GET /api/org/attendance/payroll-locks */
+router.get(
+  "/payroll-locks",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const rows = await prisma.payrollPeriodLock.findMany({
+      where: { organizationId: req.organizationId! },
+      orderBy: [{ startDate: "desc" }],
+    });
+    res.json({
+      success: true,
+      data: rows.map((row) => ({
+        id: row.id,
+        periodName: row.periodName,
+        startDate: row.startDate.toISOString().slice(0, 10),
+        endDate: row.endDate.toISOString().slice(0, 10),
+        locked: row.locked,
+        lockedAt: row.lockedAt.toISOString(),
+        unlockReason: row.unlockReason,
+        unlockedAt: row.unlockedAt?.toISOString() ?? null,
+      })),
+    });
+  }),
+);
+
+/** POST /api/org/attendance/payroll-locks */
+router.post(
+  "/payroll-locks",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const periodName = typeof req.body?.periodName === "string" ? req.body.periodName.trim() : "";
+    const startDate = typeof req.body?.startDate === "string" ? req.body.startDate.trim() : "";
+    const endDate = typeof req.body?.endDate === "string" ? req.body.endDate.trim() : "";
+    if (
+      !periodName ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "periodName, startDate, and endDate (YYYY-MM-DD) are required.",
+      });
+      return;
+    }
+    if (endDate < startDate) {
+      res.status(400).json({ success: false, message: "endDate must be on or after startDate." });
+      return;
+    }
+    const overlap = await prisma.payrollPeriodLock.findFirst({
+      where: {
+        organizationId: req.organizationId!,
+        locked: true,
+        startDate: { lte: new Date(`${endDate}T00:00:00.000Z`) },
+        endDate: { gte: new Date(`${startDate}T00:00:00.000Z`) },
+      },
+      select: { id: true, periodName: true },
+    });
+    if (overlap) {
+      res.status(409).json({
+        success: false,
+        message: `Overlaps locked period "${overlap.periodName}".`,
+      });
+      return;
+    }
+    const row = await prisma.payrollPeriodLock.create({
+      data: {
+        organizationId: req.organizationId!,
+        periodName,
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        endDate: new Date(`${endDate}T00:00:00.000Z`),
+        locked: true,
+        lockedById: req.user!.id,
+      },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "CREATE",
+      entityType: "payroll_period_lock",
+      entityId: row.id,
+      feature: "attendance",
+      description: `Locked payroll period ${periodName} (${startDate}–${endDate}).`,
+    });
+    res.status(201).json({
+      success: true,
+      data: {
+        id: row.id,
+        periodName: row.periodName,
+        startDate,
+        endDate,
+        locked: true,
+      },
+    });
+  }),
+);
+
+/** PATCH /api/org/attendance/payroll-locks/:id — unlock */
+router.patch(
+  "/payroll-locks/:id",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const unlockReason =
+      typeof req.body?.unlockReason === "string" ? req.body.unlockReason.trim() : "";
+    if (!unlockReason) {
+      res.status(400).json({ success: false, message: "unlockReason is required." });
+      return;
+    }
+    const existing = await prisma.payrollPeriodLock.findFirst({
+      where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Payroll lock not found." });
+      return;
+    }
+    const row = await prisma.payrollPeriodLock.update({
+      where: { id: existing.id },
+      data: {
+        locked: false,
+        unlockReason,
+        unlockedById: req.user!.id,
+        unlockedAt: new Date(),
+      },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "payroll_period_lock",
+      entityId: row.id,
+      feature: "attendance",
+      description: `Unlocked payroll period ${row.periodName}.`,
+      metadata: { unlockReason },
+    });
+    res.json({
+      success: true,
+      data: {
+        id: row.id,
+        periodName: row.periodName,
+        locked: false,
+        unlockReason: row.unlockReason,
+      },
+    });
   }),
 );
 

@@ -12,13 +12,24 @@ import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
-type Tab = "team" | "regularizations" | "bulk" | "mine";
+type Tab = "team" | "regularizations" | "bulk" | "locks" | "mine";
 
 type Pagination = {
   page: number;
   perPage: number;
   total: number;
   totalPages: number;
+};
+
+type PayrollLock = {
+  id: string;
+  periodName: string;
+  startDate: string;
+  endDate: string;
+  locked: boolean;
+  lockedAt: string;
+  unlockReason: string | null;
+  unlockedAt: string | null;
 };
 
 const ATTENDANCE_STATUSES = [
@@ -37,6 +48,11 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   const canCorrect = permissions.includes("attendance.correct");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
+  const canManageLocks =
+    permissions.includes("attendance.payroll_exception") ||
+    permissions.includes("leave.payroll_exception") ||
+    permissions.includes("payroll.edit") ||
+    permissions.includes("policies.configure");
 
   const defaultTab: Tab = canView ? "team" : "mine";
   const [tab, setTab] = useState<Tab>(defaultTab);
@@ -44,6 +60,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [myRecords, setMyRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
+  const [locks, setLocks] = useState<PayrollLock[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: 20,
@@ -64,6 +81,14 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   const [bulkJson, setBulkJson] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [punchBusy, setPunchBusy] = useState(false);
+  const [lockForm, setLockForm] = useState({
+    periodName: "",
+    startDate: "",
+    endDate: "",
+  });
+  const [lockSaving, setLockSaving] = useState(false);
+  const [unlockReason, setUnlockReason] = useState("");
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
 
   const [regModal, setRegModal] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -121,9 +146,25 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
     setPendingRegs(body.data);
   }, [canApprove]);
 
+  const loadLocks = useCallback(async () => {
+    if (!canManageLocks) {
+      setLocks([]);
+      return;
+    }
+    const body = await api<{ success: true; data: PayrollLock[] }>(
+      "/api/org/attendance/payroll-locks",
+    );
+    setLocks(body.data);
+  }, [canManageLocks]);
+
   const load = useCallback(async () => {
-    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadMine(), loadPending()]);
-  }, [canView, loadTeam, loadMine, loadPending]);
+    await Promise.all([
+      canView ? loadTeam(1) : Promise.resolve(),
+      loadMine(),
+      loadPending(),
+      loadLocks(),
+    ]);
+  }, [canView, loadTeam, loadMine, loadPending, loadLocks]);
 
   useEffect(() => {
     setLoading(true);
@@ -132,6 +173,53 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load attendance."))
       .finally(() => setLoading(false));
   }, [load, loadMeta, showError]);
+
+  const createLock = async () => {
+    if (!lockForm.periodName.trim() || !lockForm.startDate || !lockForm.endDate) {
+      showError("Period name, start date, and end date are required.");
+      return;
+    }
+    setLockSaving(true);
+    try {
+      await api("/api/org/attendance/payroll-locks", {
+        method: "POST",
+        body: JSON.stringify({
+          periodName: lockForm.periodName.trim(),
+          startDate: lockForm.startDate,
+          endDate: lockForm.endDate,
+        }),
+      });
+      showSuccess("Payroll period locked.");
+      setLockForm({ periodName: "", startDate: "", endDate: "" });
+      await loadLocks();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not lock period.");
+    } finally {
+      setLockSaving(false);
+    }
+  };
+
+  const unlockPeriod = async (id: string) => {
+    const reason = unlockReason.trim() || window.prompt("Unlock reason (required):")?.trim();
+    if (!reason) {
+      showError("An unlock reason is required.");
+      return;
+    }
+    setUnlockingId(id);
+    try {
+      await api(`/api/org/attendance/payroll-locks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ unlockReason: reason }),
+      });
+      showSuccess("Payroll period unlocked.");
+      setUnlockReason("");
+      await loadLocks();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not unlock period.");
+    } finally {
+      setUnlockingId(null);
+    }
+  };
 
   const punch = async () => {
     setPunchBusy(true);
@@ -262,9 +350,10 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
     if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
     if (canCorrect) tabs.push({ id: "bulk", label: "Bulk correct" });
+    if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
     tabs.push({ id: "mine", label: "My attendance" });
     return tabs;
-  }, [canView, canApprove, canCorrect]);
+  }, [canView, canApprove, canCorrect, canManageLocks]);
 
   if (loading) {
     return <LoadingMark label="Loading attendance" />;
@@ -513,6 +602,97 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
           <Button type="button" disabled={bulkSaving} onClick={() => void submitBulk()}>
             {bulkSaving ? "Saving…" : "Apply corrections"}
           </Button>
+        </section>
+      ) : null}
+
+      {tab === "locks" && canManageLocks ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Payroll period locks</h2>
+              <p className="muted">
+                Locked ranges block leave and attendance writes unless an exception permission is
+                used.
+              </p>
+            </div>
+          </div>
+          <div className="grid-2" style={{ marginBottom: "1rem" }}>
+            <label>
+              Period name
+              <input
+                value={lockForm.periodName}
+                onChange={(e) => setLockForm((c) => ({ ...c, periodName: e.target.value }))}
+                placeholder="e.g. Sep 2026"
+              />
+            </label>
+            <label>
+              Start
+              <input
+                type="date"
+                value={lockForm.startDate}
+                onChange={(e) => setLockForm((c) => ({ ...c, startDate: e.target.value }))}
+              />
+            </label>
+            <label>
+              End
+              <input
+                type="date"
+                value={lockForm.endDate}
+                onChange={(e) => setLockForm((c) => ({ ...c, endDate: e.target.value }))}
+              />
+            </label>
+          </div>
+          <Button type="button" disabled={lockSaving} onClick={() => void createLock()}>
+            {lockSaving ? "Locking…" : "Lock period"}
+          </Button>
+          {locks.length ? (
+            <div className="data-table-wrap" style={{ marginTop: "1.25rem" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Period</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {locks.map((row) => (
+                    <tr key={row.id}>
+                      <td className="is-strong">{row.periodName}</td>
+                      <td>
+                        {row.startDate} → {row.endDate}
+                      </td>
+                      <td>
+                        <span className="status-pill">{row.locked ? "locked" : "unlocked"}</span>
+                        {!row.locked && row.unlockReason ? (
+                          <span className="muted"> — {row.unlockReason}</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        {row.locked ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            disabled={unlockingId === row.id}
+                            onClick={() => void unlockPeriod(row.id)}
+                          >
+                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted" style={{ marginTop: "1rem" }}>
+              No payroll periods locked yet.
+            </p>
+          )}
         </section>
       ) : null}
 
