@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Check,
-  CheckCircle2,
   ChevronRight,
-  CircleHelp,
   Info,
   LockKeyhole,
   TriangleAlert,
@@ -90,7 +88,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   const [photoError, setPhotoError] = useState("");
   const [activeSection, setActiveSection] = useState<SectionId>("about");
   const [showNeededBanner, setShowNeededBanner] = useState(true);
-  const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
   const [attempted, setAttempted] = useState(false);
   const aboutRef = useRef<HTMLElement | null>(null);
   const addressRef = useRef<HTMLElement | null>(null);
@@ -113,7 +110,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
           if (raw) {
             const draft = JSON.parse(raw) as Record<string, string>;
             merged = { ...fromApi, ...draft };
-            setDraftSavedAt(new Date());
           }
         } catch {
           /* ignore corrupt draft */
@@ -138,7 +134,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     if (loading || !meta) return;
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form));
-      setDraftSavedAt(new Date());
     } catch {
       /* private mode / quota */
     }
@@ -279,10 +274,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   if (loading) {
     return <LoadingMark label="Loading your profile" fullPage showText />;
   }
-
-  const draftLabel = draftSavedAt
-    ? `Draft saved ${draftSavedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    : "Draft saves as you type";
 
   return (
     <div className="profile-setup">
