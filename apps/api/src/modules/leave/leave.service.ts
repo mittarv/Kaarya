@@ -293,15 +293,21 @@ export const ensureOpeningBalance = async (
   }
 };
 
-/** Stub for attendance recompute after leave cancel — day engine lands in a later slice. */
-export const recomputeAttendanceForLeave = async (_args: {
+/** Recompute attendance days after leave approve/cancel (day engine). */
+export const recomputeAttendanceForLeave = async (args: {
   organizationId: string;
   membershipId: string;
   startDate: Date;
   endDate: Date;
   leaveRequestId: string;
 }): Promise<void> => {
-  // no-op until attendance day engine (slice 4)
+  const { recomputeAttendanceRange } = await import("../attendance/attendance-day-engine.js");
+  await recomputeAttendanceRange(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: dateKey(args.startDate),
+    endDate: dateKey(args.endDate),
+  });
 };
 
 export const sumBalance = async (
@@ -739,6 +745,32 @@ export const approveRequest = async (args: {
       return approved;
     })
     .then(async (approved) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: approved.membershipId,
+        startDate: approved.startDate,
+        endDate: approved.endDate,
+        leaveRequestId: approved.id,
+      });
+
+      // Comp-off single path: available CompOffCredit rows for this leave type are consumed
+      // when leave against that type is approved (ledger already holds the balance).
+      const availableCredits = await prisma.compOffCredit.count({
+        where: {
+          organizationId: args.organizationId,
+          membershipId: approved.membershipId,
+          leaveTypeId: approved.leaveTypeId,
+          status: "available",
+        },
+      });
+      if (availableCredits > 0) {
+        const { consumeCompOffForLeave } = await import("../attendance/attendance.service.js");
+        await consumeCompOffForLeave({
+          organizationId: args.organizationId,
+          leaveRequestId: approved.id,
+        });
+      }
+
       const email = approved.membership?.user?.email;
       if (email) {
         const org = await prisma.organization.findFirst({

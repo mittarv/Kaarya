@@ -390,4 +390,56 @@ router.get(
   }),
 );
 
+/** GET /api/org/leave/export */
+router.get(
+  "/export",
+  requireAuth,
+  requirePermission("leave.export"),
+  runAsync(async (req, res) => {
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    const leaveTypeId =
+      typeof req.query.leaveTypeId === "string" ? req.query.leaveTypeId.trim() : undefined;
+    const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
+    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    const rows = await leaveService.listRequests({
+      organizationId: req.organizationId!,
+      membershipIds: membershipIds === null ? undefined : membershipIds,
+      status,
+      leaveTypeId: leaveTypeId || undefined,
+      from: from || undefined,
+      to: to || undefined,
+    });
+    const header = [
+      "employeeNumber",
+      "employeeName",
+      "leaveType",
+      "startDate",
+      "endDate",
+      "dayCount",
+      "status",
+      "reason",
+    ];
+    const lines = rows.map((row) => {
+      const serialized = serializeLeaveRequest(row);
+      return [
+        serialized.membership?.employeeNumber ?? "",
+        serialized.membership?.name ?? "",
+        serialized.leaveType?.name ?? "",
+        serialized.startDate,
+        serialized.endDate,
+        serialized.dayCount,
+        serialized.status,
+        serialized.reason ?? "",
+      ]
+        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+        .join(",");
+    });
+    const csv = [header.join(","), ...lines].join("\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="leave-export.csv"');
+    res.send(csv);
+  }),
+);
+
 export default router;

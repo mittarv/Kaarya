@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
   AttendanceRegularization,
@@ -54,6 +54,7 @@ export default function OrgLeaveOpsPage({
   const showHero = mode === "approvals" || mode === "leave";
   const showInlineApply = mode === "leave";
   const canAdjust = permissions.includes("leave.adjust") && mode === "leave";
+  const canExport = permissions.includes("leave.export") && mode === "leave";
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [pending, setPending] = useState<LeaveRequest[]>([]);
@@ -296,6 +297,33 @@ export default function OrgLeaveOpsPage({
       showError(err instanceof Error ? err.message : "Could not cancel leave.");
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const exportCsv = async () => {
+    const params = new URLSearchParams();
+    if (historyFilters.status) params.set("status", historyFilters.status);
+    if (historyFilters.leaveTypeId) params.set("leaveTypeId", historyFilters.leaveTypeId);
+    if (historyFilters.from) params.set("from", historyFilters.from);
+    if (historyFilters.to) params.set("to", historyFilters.to);
+    const headers = new Headers();
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const organizationId = localStorage.getItem("hrms_org");
+    if (organizationId) headers.set("x-organization-id", organizationId);
+    try {
+      const response = await fetch(`/api/org/leave/export?${params}`, { headers });
+      if (!response.ok) throw new Error("Export failed.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "leave-export.csv";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      showSuccess("Leave export downloaded.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Export failed.");
     }
   };
 
@@ -675,6 +703,11 @@ export default function OrgLeaveOpsPage({
                   onChange={(e) => setTeamMonth(e.target.value)}
                 />
               </label>
+              {canExport ? (
+                <Button type="button" variant="ghost" onClick={() => void exportCsv()}>
+                  Export CSV
+                </Button>
+              ) : null}
             </div>
           </div>
           {teamRequests.length ? (
