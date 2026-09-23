@@ -67,8 +67,9 @@ const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
 const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
-/** Product surface for exit/resignation is temporarily disabled. */
-const EXIT_UI_ENABLED = false;
+const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
+/** Exit / resignation surfaces live under People (ops) and My Space (employees). */
+const EXIT_UI_ENABLED = true;
 
 const KNOWN_SECTIONS = new Set([
   "home",
@@ -107,6 +108,12 @@ const SECTION_PERMISSION: Record<string, string> = {
 
 const can = (permissions: string[] | undefined, permission: string) =>
   Boolean(permissions?.includes(permission));
+
+const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
+  can(permissions, "people.read") ||
+  can(permissions, "people.invite") ||
+  can(permissions, "people.edit") ||
+  can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
   const location = useLocation();
@@ -218,7 +225,13 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
-  const canOpenKnowledge = can(permissions, "knowledge.view") || can(permissions, "people.read");
+  if (section === "people" && !canOpenPeopleDirectory(permissions)) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  const canOpenKnowledge =
+    can(permissions, "knowledge.view") ||
+    can(permissions, "announcements.view") ||
+    can(permissions, "people.read");
   const canOpenAnnouncements = can(permissions, "announcements.view");
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
@@ -228,6 +241,8 @@ export default function OrgHomePage() {
   }
   if (
     section !== "company" &&
+    section !== "structure" &&
+    section !== "people" &&
     section !== "profile" &&
     section !== "knowledge" &&
     section !== "announcements" &&
@@ -323,7 +338,7 @@ export default function OrgHomePage() {
         "people.edit",
         "structure.manage",
         "company.manage",
-        "access.manage",
+        "roles.manage",
         "audit.view",
         "policies.configure",
         "attendance.configure",
@@ -336,7 +351,11 @@ export default function OrgHomePage() {
       orgName={org.name || user?.memberships?.[0]?.organization.name || "Entity"}
       logoUrl={org.logoUrl}
       userName={resolvedUserName}
-      userRole={workspace.access?.roleDetail?.name || workspace.role}
+      userRole={
+        membership?.accessMode === "organization_superadmin"
+          ? "Organization Superadmin"
+          : workspace.access?.roleDetail?.name || workspace.role
+      }
       mySpace={mySpace}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
@@ -358,10 +377,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "audit" ? <OrgAuditPage permissions={permissions} /> : null}
       {section === "leave" ? (
-        <LeaveSection
-          permissions={permissions}
-          isEmployed={workspace.isEmployed !== false}
-        />
+        <LeaveSection permissions={permissions} isEmployed={workspace.isEmployed !== false} />
       ) : null}
       {section === "knowledge" ? (
         <OrgKnowledgePage
@@ -442,8 +458,13 @@ export default function OrgHomePage() {
         )
       ) : null}
       {section === "exit" ? (
-        // Exit & resignation UI is temporarily disabled in the product surface.
-        <Navigate to={navTo("people")} replace />
+        EXIT_UI_ENABLED ? (
+          <Suspense fallback={<TypingLoader label="Loading exit…" />}>
+            <OrgVoluntaryExitPage />
+          </Suspense>
+        ) : (
+          <Navigate to={navTo("people")} replace />
+        )
       ) : null}
       {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
@@ -565,19 +586,11 @@ function LeaveSection({
   const canCreate = permissions.includes("leave.create");
   const canMyLeave = canCreate || permissions.includes("leave.view");
   // Personal punch/history is self-service for employed members with leave or attendance access.
-  const canMyAttendance =
-    canAttendance ||
-    canMyLeave ||
-    permissions.includes("attendance.create");
+  const canMyAttendance = canAttendance || canMyLeave || permissions.includes("attendance.create");
   const isLeaveAdmin = canConfigurePolicies || canApprove;
 
   type LeaveTab =
-    | "my-leave"
-    | "my-attendance"
-    | "approvals"
-    | "team-leave"
-    | "team-attendance"
-    | "policies";
+    "my-leave" | "my-attendance" | "approvals" | "team-leave" | "team-attendance" | "policies";
   const initialTab: LeaveTab = canMyLeave
     ? "my-leave"
     : canMyAttendance
@@ -704,11 +717,7 @@ function LeaveSection({
         <OrgLeaveOpsPage permissions={permissions} mode="leave" />
       ) : null}
       {tab === "team-attendance" && canAttendance ? (
-        <OrgAttendancePage
-          permissions={permissions}
-          isEmployed={isEmployed}
-          initialTab="team"
-        />
+        <OrgAttendancePage permissions={permissions} isEmployed={isEmployed} initialTab="team" />
       ) : null}
       {tab === "policies" && canConfigurePolicies ? (
         <OrgPoliciesPage permissions={permissions} view="all" />
@@ -1423,7 +1432,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       setPage(1);
                       setSearch(event.target.value);
                     }}
-                    style={{paddingLeft: '2rem'}}
+                    style={{ paddingLeft: "2rem" }}
                   />
                 </label>
                 <button
@@ -1541,7 +1550,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       : roster === "onboarding"
                         ? "Pending invites stay here until the person accepts and joins."
                         : roster === "offboarding"
-                          ? "Resignation and company offboarding cases in progress appear here."
+                          ? "Voluntary exit and offboarding cases in progress appear here."
                           : canInvite && canOpenInvite
                             ? "Use Onboard Employee to add your first team member."
                             : "Complete setup steps, then invite your first employee."}
@@ -1649,7 +1658,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     <div className="people-status-cell">
                                       <span
                                         className={`status-pill people-status-pill${
-                                          member.employmentStatus === "exited" ? " is-attention" : ""
+                                          member.employmentStatus === "exited"
+                                            ? " is-attention"
+                                            : ""
                                         }`}
                                       >
                                         {member.employmentStatus === "exited"

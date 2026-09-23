@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  ChevronRight,
-  Circle,
-  CircleCheck,
-  Info,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronRight, Circle, CircleCheck, Info } from "lucide-react";
 import Button from "./Button";
 
 export type PolicyAckItem = {
@@ -82,7 +75,8 @@ export function PolicyAckReviewView({
   onOpenLink: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
-  const progress = totalCount > 0 ? Math.min(100, Math.round((reviewedCount / totalCount) * 100)) : 0;
+  const progress =
+    totalCount > 0 ? Math.min(100, Math.round((reviewedCount / totalCount) * 100)) : 0;
   const published = formatDate(policy.publishedAt);
 
   return (

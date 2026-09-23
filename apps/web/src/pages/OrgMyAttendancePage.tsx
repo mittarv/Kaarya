@@ -174,9 +174,7 @@ export default function OrgMyAttendancePage({
   const checkedOut = Boolean(todayRecord?.checkOut);
   const inProgress = checkedIn && !checkedOut;
   const displayName =
-    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
-    user?.email ||
-    firstName;
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || firstName;
 
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();

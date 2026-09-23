@@ -169,9 +169,14 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
-  const isEmployed = membership ? membership.isEmployed !== false : true;
-  const profileComplete =
-    (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
+  const isEmployed = req.platformEntityAccessActive
+    ? false
+    : membership
+      ? membership.isEmployed !== false
+      : true;
+  const profileComplete = req.platformEntityAccessActive
+    ? true
+    : (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
   const personalProfileFields = membership
     ? {
         phone: membership.user.phone,

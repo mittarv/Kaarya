@@ -60,6 +60,35 @@ export const resolvePermissionScope = async (
 };
 
 /**
+ * All memberships in the viewer's reporting tree (direct and transitive reports).
+ * TEAM scope follows the reportsToMembershipId chain per HRMS-40.
+ */
+export const collectTeamMembershipIds = async (
+  organizationId: string,
+  rootMembershipId: string,
+): Promise<string[]> => {
+  if (!rootMembershipId) return [];
+  const collected = new Set<string>();
+  let frontier = [rootMembershipId];
+  while (frontier.length) {
+    const children = await prisma.membership.findMany({
+      where: {
+        organizationId,
+        reportsToMembershipId: { in: frontier },
+      },
+      select: { id: true },
+    });
+    frontier = [];
+    for (const child of children) {
+      if (collected.has(child.id)) continue;
+      collected.add(child.id);
+      frontier.push(child.id);
+    }
+  }
+  return [...collected];
+};
+
+/**
  * Tenant-scoped membership filter for directory / people access.
  *
  * After HRMS-59, departments are org-wide (no Department.companyId), so ENTITY
@@ -67,7 +96,7 @@ export const resolvePermissionScope = async (
  * membership is modeled separately.
  */
 export const directoryScopeFilter = async (
-  _organizationId: string,
+  organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
 ): Promise<Prisma.MembershipWhereInput | null> => {
@@ -84,15 +113,16 @@ export const directoryScopeFilter = async (
     return { departmentId: viewer.departmentId };
   }
   if (scope === "TEAM") {
+    const teamIds = await collectTeamMembershipIds(organizationId, viewer.membershipId);
     return {
-      OR: [{ reportsToMembershipId: viewer.membershipId }, { userId: viewer.userId }],
+      OR: [{ id: { in: teamIds } }, { userId: viewer.userId }],
     };
   }
   return null;
 };
 
 export const memberInDirectoryScope = async (
-  _organizationId: string,
+  organizationId: string,
   scope: AccessScope,
   viewer: Pick<DirectoryViewer, "membershipId" | "departmentId" | "userId">,
   target: DirectoryMember,
@@ -107,7 +137,20 @@ export const memberInDirectoryScope = async (
     return Boolean(viewer.departmentId && viewer.departmentId === target.departmentId);
   }
   if (scope === "TEAM") {
-    return target.reportsToMembershipId === viewer.membershipId || target.userId === viewer.userId;
+    if (target.userId === viewer.userId) return true;
+    let current = target.reportsToMembershipId;
+    const visited = new Set<string>();
+    while (current) {
+      if (current === viewer.membershipId) return true;
+      if (visited.has(current)) break;
+      visited.add(current);
+      const row = await prisma.membership.findFirst({
+        where: { id: current, organizationId },
+        select: { reportsToMembershipId: true },
+      });
+      current = row?.reportsToMembershipId ?? null;
+    }
+    return false;
   }
   return false;
 };

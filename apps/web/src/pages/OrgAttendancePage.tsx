@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, getToken } from "../lib/api";
+import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
   AttendanceRecord,
@@ -7,18 +7,30 @@ import type {
   Department,
   ShiftType,
 } from "../lib/types";
+import { getToken } from "../lib/api";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 
-type Tab = "team" | "regularizations" | "bulk" | "mine";
+type Tab = "team" | "regularizations" | "bulk" | "locks" | "mine";
 
 type Pagination = {
   page: number;
   perPage: number;
   total: number;
   totalPages: number;
+};
+
+type PayrollLock = {
+  id: string;
+  periodName: string;
+  startDate: string;
+  endDate: string;
+  locked: boolean;
+  lockedAt: string;
+  unlockReason: string | null;
+  unlockedAt: string | null;
 };
 
 const ATTENDANCE_STATUSES = [
@@ -45,11 +57,18 @@ export default function OrgAttendancePage({
   const canCorrect = permissions.includes("attendance.correct");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
+  const canManageLocks =
+    permissions.includes("attendance.payroll_exception") ||
+    permissions.includes("leave.payroll_exception") ||
+    permissions.includes("payroll.edit") ||
+    permissions.includes("policies.configure");
 
-  const [tab, setTab] = useState<Tab>(initialTab ?? (canView ? "team" : "mine"));
+  const defaultTab: Tab = initialTab ?? (canView ? "team" : "mine");
+  const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
+  const [locks, setLocks] = useState<PayrollLock[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: 20,
@@ -69,6 +88,14 @@ export default function OrgAttendancePage({
   const [bulkReason, setBulkReason] = useState("");
   const [bulkJson, setBulkJson] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [lockForm, setLockForm] = useState({
+    periodName: "",
+    startDate: "",
+    endDate: "",
+  });
+  const [lockSaving, setLockSaving] = useState(false);
+  const [unlockReason, setUnlockReason] = useState("");
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
 
   const [regModal, setRegModal] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -86,7 +113,7 @@ export default function OrgAttendancePage({
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
     ]);
     setDepartments(deptBody.data);
-    setShifts(shiftBody.data.filter((s) => s.status === "active"));
+    setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
   const loadTeam = useCallback(
@@ -119,21 +146,75 @@ export default function OrgAttendancePage({
     setPendingRegs(body.data);
   }, [canApprove]);
 
-  const load = useCallback(async () => {
-    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending()]);
-  }, [canView, loadTeam, loadPending]);
-
-  useEffect(() => {
-    if (tab === "mine") {
-      setLoading(false);
+  const loadLocks = useCallback(async () => {
+    if (!canManageLocks) {
+      setLocks([]);
       return;
     }
+    const body = await api<{ success: true; data: PayrollLock[] }>(
+      "/api/org/attendance/payroll-locks",
+    );
+    setLocks(body.data);
+  }, [canManageLocks]);
+
+  const load = useCallback(async () => {
+    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending(), loadLocks()]);
+  }, [canView, loadTeam, loadPending, loadLocks]);
+
+  useEffect(() => {
     setLoading(true);
     void loadMeta()
       .then(() => load())
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load attendance."))
       .finally(() => setLoading(false));
-  }, [load, loadMeta, showError, tab]);
+  }, [load, loadMeta, showError]);
+
+  const createLock = async () => {
+    if (!lockForm.periodName.trim() || !lockForm.startDate || !lockForm.endDate) {
+      showError("Period name, start date, and end date are required.");
+      return;
+    }
+    setLockSaving(true);
+    try {
+      await api("/api/org/attendance/payroll-locks", {
+        method: "POST",
+        body: JSON.stringify({
+          periodName: lockForm.periodName.trim(),
+          startDate: lockForm.startDate,
+          endDate: lockForm.endDate,
+        }),
+      });
+      showSuccess("Payroll period locked.");
+      setLockForm({ periodName: "", startDate: "", endDate: "" });
+      await loadLocks();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not lock period.");
+    } finally {
+      setLockSaving(false);
+    }
+  };
+
+  const unlockPeriod = async (id: string) => {
+    const reason = unlockReason.trim() || window.prompt("Unlock reason (required):")?.trim();
+    if (!reason) {
+      showError("An unlock reason is required.");
+      return;
+    }
+    setUnlockingId(id);
+    try {
+      await api(`/api/org/attendance/payroll-locks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ unlockReason: reason }),
+      });
+      showSuccess("Payroll period unlocked.");
+      setUnlockReason("");
+      await loadLocks();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not unlock period.");
+    } finally {
+      setUnlockingId(null);
+    }
+  };
 
   const decideReg = async (id: string, decision: "approve" | "reject") => {
     let decisionNote: string | null = null;
@@ -166,19 +247,22 @@ export default function OrgAttendancePage({
     }
     setRegSaving(true);
     try {
-      const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
       await api("/api/org/attendance/regularizations", {
         method: "POST",
         body: JSON.stringify({
           attendanceRecordId: regForm.attendanceRecordId,
-          proposedCheckIn: toIso(regForm.proposedCheckIn),
-          proposedCheckOut: toIso(regForm.proposedCheckOut),
+          proposedCheckIn: regForm.proposedCheckIn
+            ? new Date(regForm.proposedCheckIn).toISOString()
+            : null,
+          proposedCheckOut: regForm.proposedCheckOut
+            ? new Date(regForm.proposedCheckOut).toISOString()
+            : null,
           proposedStatus: regForm.proposedStatus || null,
           reason: regForm.reason.trim(),
         }),
       });
-      showSuccess("Regularization requested.");
       setRegModal(false);
+      showSuccess("Regularization submitted.");
       await load();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit regularization.");
@@ -188,63 +272,77 @@ export default function OrgAttendancePage({
   };
 
   const submitBulk = async () => {
+    if (!bulkReason.trim()) {
+      showError("Reason is required.");
+      return;
+    }
+    let corrections: Array<{ recordId: string; status?: string }>;
+    try {
+      corrections = JSON.parse(bulkJson) as Array<{ recordId: string; status?: string }>;
+      if (!Array.isArray(corrections) || !corrections.length) {
+        throw new Error("invalid");
+      }
+    } catch {
+      showError("Corrections must be a non-empty JSON array.");
+      return;
+    }
     setBulkSaving(true);
     try {
-      const corrections = JSON.parse(bulkJson) as unknown;
       await api("/api/org/attendance/bulk-correct", {
         method: "POST",
-        body: JSON.stringify({ reason: bulkReason, corrections }),
+        body: JSON.stringify({ confirm: true, reason: bulkReason.trim(), corrections }),
       });
       showSuccess("Bulk corrections applied.");
       setBulkJson("");
       setBulkReason("");
-      await load();
+      await loadTeam(pagination.page);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not apply bulk corrections.");
+      showError(err instanceof Error ? err.message : "Bulk correction failed.");
     } finally {
       setBulkSaving(false);
     }
   };
 
   const exportCsv = async () => {
+    const params = new URLSearchParams();
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+    const headers = new Headers();
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const organizationId = localStorage.getItem("hrms_org");
+    if (organizationId) headers.set("x-organization-id", organizationId);
     try {
-      const params = new URLSearchParams();
-      if (filters.from) params.set("from", filters.from);
-      if (filters.to) params.set("to", filters.to);
-      if (filters.status) params.set("status", filters.status);
-      if (filters.departmentId) params.set("departmentId", filters.departmentId);
-      if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
-      const headers: HeadersInit = {};
-      const token = getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
       const response = await fetch(`/api/org/attendance/export?${params}`, { headers });
       if (!response.ok) throw new Error("Export failed.");
       const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
-      anchor.href = URL.createObjectURL(blob);
+      anchor.href = url;
       anchor.download = "attendance-export.csv";
       anchor.click();
-      URL.revokeObjectURL(anchor.href);
+      URL.revokeObjectURL(url);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not export attendance.");
+      showError(err instanceof Error ? err.message : "Export failed.");
     }
   };
 
-  const tabs = useMemo(() => {
-    const next: { id: Tab; label: string }[] = [];
-    next.push({ id: "mine", label: "My attendance" });
-    if (canView) next.push({ id: "team", label: "Team attendance" });
-    if (canApprove) next.push({ id: "regularizations", label: "Regularizations" });
-    if (canCorrect) next.push({ id: "bulk", label: "Bulk correct" });
-    return next;
-  }, [canApprove, canCorrect, canView]);
+  const visibleTabs = useMemo(() => {
+    const tabs: Array<{ id: Tab; label: string }> = [];
+    tabs.push({ id: "mine", label: "My attendance" });
+    if (canView) tabs.push({ id: "team", label: "Team attendance" });
+    if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
+    if (canCorrect) tabs.push({ id: "bulk", label: "Bulk correct" });
+    if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
+    return tabs;
+  }, [canView, canApprove, canCorrect, canManageLocks]);
 
   if (tab === "mine") {
     return (
       <div className="org-stack org-stack-compact">
-        {tabs.length > 1 ? (
-          <div className="policy-tabs" role="tablist" aria-label="Attendance views">
-            {tabs.map((item) => (
+        {visibleTabs.length > 1 ? (
+          <div className="policy-tabs" role="tablist" aria-label="Attendance sections">
+            {visibleTabs.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -269,15 +367,13 @@ export default function OrgAttendancePage({
 
   return (
     <div className="org-stack org-stack-compact">
-      <header className="page-head">
-        <div>
-          <h1>Attendance</h1>
-          <p className="lede">Team records, regularizations, and your daily punches.</p>
-        </div>
+      <header className="app-hero">
+        <h1>Attendance</h1>
+        <p className="lede">Team records, regularizations, and your daily punches.</p>
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Attendance views">
-        {tabs.map((item) => (
+      <div className="policy-tabs" role="tablist" aria-label="Attendance sections">
+        {visibleTabs.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -298,32 +394,17 @@ export default function OrgAttendancePage({
               <h2>Team attendance</h2>
             </div>
             <div className="section-head-actions row-actions">
+              <Button type="button" variant="ghost" onClick={() => void loadTeam(1)}>
+                Apply filters
+              </Button>
               {canExport ? (
                 <Button type="button" variant="ghost" onClick={() => void exportCsv()}>
                   Export CSV
                 </Button>
               ) : null}
-              {canCorrect ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setRegForm({
-                      attendanceRecordId: records[0]?.id ?? "",
-                      proposedCheckIn: "",
-                      proposedCheckOut: "",
-                      proposedStatus: "",
-                      reason: "",
-                    });
-                    setRegModal(true);
-                  }}
-                >
-                  Request regularization
-                </Button>
-              ) : null}
             </div>
           </div>
-          <div className="filters-row">
+          <div className="grid-2 filter-grid">
             <label>
               From
               <input
@@ -347,9 +428,9 @@ export default function OrgAttendancePage({
                 onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
               >
                 <option value="">All</option>
-                {ATTENDANCE_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status.replace(/_/g, " ")}
+                {ATTENDANCE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
                   </option>
                 ))}
               </select>
@@ -382,9 +463,6 @@ export default function OrgAttendancePage({
                 ))}
               </select>
             </label>
-            <Button type="button" onClick={() => void loadTeam(1)}>
-              Apply
-            </Button>
           </div>
           {records.length ? (
             <div className="data-table-wrap">
@@ -394,9 +472,10 @@ export default function OrgAttendancePage({
                     <th>Date</th>
                     <th>Employee</th>
                     <th>Status</th>
+                    <th>Source</th>
                     <th>Check in</th>
                     <th>Check out</th>
-                    <th>Source</th>
+                    <th>Shift</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -407,13 +486,14 @@ export default function OrgAttendancePage({
                       <td>
                         <span className="status-pill">{row.status}</span>
                       </td>
-                      <td>
-                        {row.checkIn ? new Date(row.checkIn).toLocaleTimeString() : "—"}
+                      <td className="muted">{row.statusSource ?? "—"}</td>
+                      <td className="muted">
+                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
                       </td>
-                      <td>
-                        {row.checkOut ? new Date(row.checkOut).toLocaleTimeString() : "—"}
+                      <td className="muted">
+                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}
                       </td>
-                      <td>{row.statusSource ?? "—"}</td>
+                      <td>{row.shiftType?.code ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -450,18 +530,14 @@ export default function OrgAttendancePage({
 
       {tab === "regularizations" && canApprove ? (
         <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Pending regularizations</h2>
-            </div>
-          </div>
+          <h2>Pending regularizations</h2>
           {pendingRegs.length ? (
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
                     <th>Employee</th>
+                    <th>Date</th>
                     <th>Reason</th>
                     <th>Proposed</th>
                     <th />
@@ -470,34 +546,30 @@ export default function OrgAttendancePage({
                 <tbody>
                   {pendingRegs.map((row) => (
                     <tr key={row.id}>
+                      <td>{row.membership?.name ?? "—"}</td>
                       <td>{row.record?.workDate ?? "—"}</td>
-                      <td>{row.membership?.name ?? row.membershipId}</td>
                       <td>{row.reason}</td>
-                      <td>
-                        {[
-                          row.proposedStatus,
-                          row.proposedCheckIn
-                            ? `in ${new Date(row.proposedCheckIn).toLocaleTimeString()}`
-                            : null,
-                          row.proposedCheckOut
-                            ? `out ${new Date(row.proposedCheckOut).toLocaleTimeString()}`
-                            : null,
-                        ]
+                      <td className="muted">
+                        {[row.proposedStatus, row.proposedCheckIn, row.proposedCheckOut]
                           .filter(Boolean)
                           .join(" · ") || "—"}
                       </td>
                       <td>
                         <div className="row-actions">
-                          <Button type="button" onClick={() => void decideReg(row.id, "approve")}>
-                            Approve
-                          </Button>
-                          <Button
+                          <button
                             type="button"
-                            variant="ghost"
+                            className="text-btn"
+                            onClick={() => void decideReg(row.id, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="text-btn is-danger-text"
                             onClick={() => void decideReg(row.id, "reject")}
                           >
                             Reject
-                          </Button>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -506,19 +578,15 @@ export default function OrgAttendancePage({
               </table>
             </div>
           ) : (
-            <p className="muted">No pending regularizations.</p>
+            <p className="muted">No pending regularizations in your scope.</p>
           )}
         </section>
       ) : null}
 
       {tab === "bulk" && canCorrect ? (
         <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Bulk correct</h2>
-            </div>
-          </div>
-          <p className="muted">
+          <h2>Bulk correct</h2>
+          <p className="muted lede">
             Paste a JSON array of corrections, e.g.{" "}
             <code>
               [{"{"}"recordId":"…","status":"present"{"}"}]
@@ -543,22 +611,114 @@ export default function OrgAttendancePage({
         </section>
       ) : null}
 
+      {tab === "locks" && canManageLocks ? (
+        <section className="card card-compact">
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2>Payroll period locks</h2>
+              <p className="muted">
+                Locked ranges block leave and attendance writes unless an exception permission is
+                used.
+              </p>
+            </div>
+          </div>
+          <div className="grid-2" style={{ marginBottom: "1rem" }}>
+            <label>
+              Period name
+              <input
+                value={lockForm.periodName}
+                onChange={(e) => setLockForm((c) => ({ ...c, periodName: e.target.value }))}
+                placeholder="e.g. Sep 2026"
+              />
+            </label>
+            <label>
+              Start
+              <input
+                type="date"
+                value={lockForm.startDate}
+                onChange={(e) => setLockForm((c) => ({ ...c, startDate: e.target.value }))}
+              />
+            </label>
+            <label>
+              End
+              <input
+                type="date"
+                value={lockForm.endDate}
+                onChange={(e) => setLockForm((c) => ({ ...c, endDate: e.target.value }))}
+              />
+            </label>
+          </div>
+          <Button type="button" disabled={lockSaving} onClick={() => void createLock()}>
+            {lockSaving ? "Locking…" : "Lock period"}
+          </Button>
+          {locks.length ? (
+            <div className="data-table-wrap" style={{ marginTop: "1.25rem" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Period</th>
+                    <th>Dates</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {locks.map((row) => (
+                    <tr key={row.id}>
+                      <td className="is-strong">{row.periodName}</td>
+                      <td>
+                        {row.startDate} → {row.endDate}
+                      </td>
+                      <td>
+                        <span className="status-pill">{row.locked ? "locked" : "unlocked"}</span>
+                        {!row.locked && row.unlockReason ? (
+                          <span className="muted"> — {row.unlockReason}</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        {row.locked ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            disabled={unlockingId === row.id}
+                            onClick={() => void unlockPeriod(row.id)}
+                          >
+                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted" style={{ marginTop: "1rem" }}>
+              No payroll periods locked yet.
+            </p>
+          )}
+        </section>
+      ) : null}
+
       <FormModal
         open={regModal}
-        title="Request attendance correction"
-        onClose={() => !regSaving && setRegModal(false)}
-        onSubmit={() => void submitRegularization()}
+        title="Request regularization"
+        description="Propose corrected times or status for a day you already have on record."
         busy={regSaving}
         submitLabel="Submit"
+        onClose={() => setRegModal(false)}
+        onSubmit={submitRegularization}
       >
         <label>
-          Record
+          Attendance record
           <select
             value={regForm.attendanceRecordId}
             onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
             required
           >
-            <option value="">Select…</option>
+            <option value="">Select day…</option>
             {records.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.workDate} ({row.status})
@@ -567,39 +727,40 @@ export default function OrgAttendancePage({
           </select>
         </label>
         <label>
-          Proposed check-in
-          <input
-            type="datetime-local"
-            value={regForm.proposedCheckIn}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
-          />
-        </label>
-        <label>
-          Proposed check-out
-          <input
-            type="datetime-local"
-            value={regForm.proposedCheckOut}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
-          />
-        </label>
-        <label>
           Proposed status
           <select
             value={regForm.proposedStatus}
             onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
           >
-            <option value="">Unchanged</option>
-            {ATTENDANCE_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status.replace(/_/g, " ")}
+            <option value="">No change</option>
+            {ATTENDANCE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
               </option>
             ))}
           </select>
         </label>
+        <div className="grid-2">
+          <label>
+            Proposed check-in
+            <input
+              type="datetime-local"
+              value={regForm.proposedCheckIn}
+              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
+            />
+          </label>
+          <label>
+            Proposed check-out
+            <input
+              type="datetime-local"
+              value={regForm.proposedCheckOut}
+              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
+            />
+          </label>
+        </div>
         <label>
           Reason
-          <textarea
-            rows={3}
+          <input
             value={regForm.reason}
             onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
             required

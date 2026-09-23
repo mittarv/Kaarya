@@ -260,18 +260,17 @@ export default function OrgMySpacePage({
         <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
       ) : null}
 
-      {/* Exit / resignation entry points are temporarily hidden from My Space. */}
-      {/* {isEmployed && !permissions.includes("exit.view") ? (
+      {isEmployed && !permissions.includes("exit.view") ? (
         <Callout
-          title="Resignation & Exit"
+          title="Voluntary Exit"
           action={{
             label: "Open",
             to: rewriteNavRoute(slug, "/app/exit"),
           }}
         >
-          Submit or track your resignation and exit status.
+          Submit or track your voluntary exit and status.
         </Callout>
-      ) : null} */}
+      ) : null}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
