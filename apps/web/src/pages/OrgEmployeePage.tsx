@@ -25,14 +25,23 @@ const blank = (value: string | null | undefined) => value || "";
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
-export default function OrgEmployeePage({ personId, inviteId, permissions, onClose }: Props) {
-  const { showError, showSuccess } = useAppSnackbar();
+const displayDate = (value: string | null | undefined) => {
+  if (!value) return "—";
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+};
+
+const hasValues = (...values: Array<string | null | undefined>) =>
+  values.every((value) => Boolean(value && !value.includes("*")));
+
+export default function OrgEmployeePage({ personId, inviteId, permissions: _permissions, onClose }: Props) {
+  const { showError } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const [searchParams] = useSearchParams();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
-  const canEdit = permissions.includes("people.edit");
-  const canAssignCenters = permissions.includes("centers.assign");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -102,15 +111,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     titleOptions.unshift(selectedTitle);
   }
 
-  const displayDate = (value: string | null | undefined) => {
-    if (!value) return "—";
-    const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
-  };
-  const hasValues = (...values: Array<string | null | undefined>) =>
-    values.every((value) => Boolean(value && !value.includes("*")));
   const completionSections = [
     {
       label: "Personal Details",

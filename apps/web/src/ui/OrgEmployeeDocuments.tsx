@@ -1,4 +1,13 @@
-import { BookOpen, CircleAlert } from "lucide-react";
+import {
+  BadgeCheck,
+  BookOpen,
+  BriefcaseBusiness,
+  CircleAlert,
+  FileText,
+  GraduationCap,
+  House,
+  Upload,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
@@ -107,8 +116,9 @@ export default function OrgEmployeeDocuments({
     setFile(null);
   };
 
-  const openUpload = () => {
+  const openUpload = (nextDocumentType = "other") => {
     resetUploadForm();
+    setDocumentType(nextDocumentType);
     setUploadOpen(true);
   };
 
@@ -229,10 +239,106 @@ export default function OrgEmployeeDocuments({
   ) : null;
 
   const uploadButton = allowUpload ? (
-    <Button type="button" variant="ghost" onClick={openUpload}>
+    <Button type="button" variant="ghost" onClick={() => openUpload()}>
       Upload document
     </Button>
   ) : null;
+
+  const profileDocumentTypes = [
+    {
+      key: "id_proof",
+      aliases: ["identity_proof", "id_proof", "government_id"],
+      label: "Identity Proof",
+      required: true,
+      icon: BadgeCheck,
+    },
+    {
+      key: "address_proof",
+      aliases: ["address_proof", "proof_of_address"],
+      label: "Address Proof",
+      required: true,
+      icon: House,
+    },
+    {
+      key: "education_certificate",
+      aliases: ["education_certificate", "education", "degree"],
+      label: "Education Documents",
+      required: false,
+      icon: GraduationCap,
+    },
+    {
+      key: "experience_letter",
+      aliases: ["previous_employment", "experience_letter", "employment"],
+      label: "Previous Employment Documents",
+      required: false,
+      icon: BriefcaseBusiness,
+    },
+    {
+      key: "other",
+      aliases: ["other", "other_document"],
+      label: "Other Documents",
+      required: false,
+      icon: FileText,
+    },
+  ];
+
+  const profileDocumentCards = profileDocumentTypes.map((type) => {
+    const document = documents.find((row) => type.aliases.includes(row.documentType));
+    const descriptions: Record<string, string> = {
+      id_proof:
+        "Upload a government-issued identity proof (e.g. Aadhaar, Passport, Driving License)",
+      address_proof: "Upload a document that serves as proof of your current address.",
+      education_certificate:
+        "Upload your highest qualification certificates (e.g. degree, diploma).",
+      experience_letter: "Upload experience letters or relieving letters (if applicable).",
+      other: "Upload any other relevant documents (if applicable).",
+    };
+    return (
+      <article key={type.key} className="profile-document-card">
+        <div className="profile-document-card-icon" aria-hidden>
+          <type.icon size={16} strokeWidth={2} />
+        </div>
+        <div className="profile-document-card-copy">
+          <strong>
+            {type.label}
+            {type.required ? <sup>*</sup> : null}
+          </strong>
+          <span>{descriptions[type.key] || "Upload the required document."}</span>
+        </div>
+        {document ? (
+          <div className="profile-document-card-uploaded">
+            <strong>{document.title}</strong>
+            <div>
+              {canPreview(document.mimeType) ? (
+                <button type="button" onClick={() => void onPreview(document)}>
+                  View
+                </button>
+              ) : null}
+              <button type="button" onClick={() => void onDownload(document)}>
+                Download
+              </button>
+              {allowDelete ? (
+                <button type="button" onClick={() => setPendingDeleteId(document.id)}>
+                  Remove
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : allowUpload ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="profile-document-upload-button"
+            onClick={() => openUpload(type.key)}
+          >
+            <Upload size={15} strokeWidth={2.1} aria-hidden />
+            <span>Upload file</span>
+            <small>or drag and drop</small>
+          </Button>
+        ) : null}
+      </article>
+    );
+  });
 
   const wrapBody = (body: ReactNode) =>
     nested ? (
@@ -340,9 +446,11 @@ export default function OrgEmployeeDocuments({
     </>
   );
 
+  const profileList = <div className="profile-document-card-list">{profileDocumentCards}</div>;
+
   return (
     <>
-      {wrapBody(list)}
+      {wrapBody(nested ? profileList : list)}
       <FormModal
         open={uploadOpen}
         title="Upload document"
