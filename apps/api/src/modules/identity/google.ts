@@ -3,6 +3,7 @@ import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
 import { googleEmailIsVerified } from "./google-verified.js";
 
 export type GoogleProfile = {
+  sub: string;
   email: string;
   firstName: string;
   lastName: string;
@@ -44,6 +45,7 @@ export const exchangeGoogleCode = async (
     headers: { Authorization: `Bearer ${tokenJson.access_token}` },
   });
   const profile = (await profileRes.json()) as {
+    sub?: string;
     email?: string;
     email_verified?: boolean | string;
     given_name?: string;
@@ -54,6 +56,9 @@ export const exchangeGoogleCode = async (
   if (!profileRes.ok || !profile.email) {
     throw new Error("Google did not return an email address.");
   }
+  if (!profile.sub?.trim()) {
+    throw new Error("Google did not return a stable user id.");
+  }
   if (!googleEmailIsVerified(profile.email_verified)) {
     throw new Error("Google has not verified that email address.");
   }
@@ -61,6 +66,7 @@ export const exchangeGoogleCode = async (
   const names = (profile.name || "").split(/\s+/);
   const picture = profile.picture?.trim() || null;
   const result: GoogleProfile = {
+    sub: profile.sub.trim(),
     email: profile.email.toLowerCase().trim(),
     firstName: profile.given_name?.trim() || names[0] || "Team",
     lastName: profile.family_name?.trim() || names.slice(1).join(" ") || "Member",

@@ -35,6 +35,13 @@ export type Organization = {
     status: string;
     isDefault: boolean;
   }>;
+  handbookPolicies?: Array<{
+    id: string;
+    title: string;
+    category: string;
+    status: string;
+    companyPolicyId: string | null;
+  }>;
 };
 
 export type User = {

@@ -41,7 +41,9 @@ export type User = {
   instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
+    membershipId: string;
     roleSlug: string;
+    isEmployed: boolean;
     organization: Organization;
   }>;
 };
@@ -458,8 +460,50 @@ export type LeaveBalance = {
   leaveTypeName: string;
   leaveTypeCode: string;
   balance: string;
+  used?: string;
+  pending?: string;
+  available?: string;
   annualAllowance?: number | null;
   status?: string;
+};
+
+export type AttendanceRecord = {
+  id: string;
+  membershipId: string;
+  workDate: string;
+  shiftTypeId: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
+  status: string;
+  statusNote: string | null;
+  statusSource?: string | null;
+  locked: boolean;
+  shiftType?: { id: string; name: string; code: string };
+  membership?: {
+    id: string;
+    employeeNumber: string | null;
+    departmentId?: string | null;
+    name: string | null;
+  };
+};
+
+export type AttendanceRegularization = {
+  id: string;
+  membershipId: string;
+  attendanceRecordId: string;
+  proposedCheckIn: string | null;
+  proposedCheckOut: string | null;
+  proposedStatus: string | null;
+  reason: string;
+  status: string;
+  record?: {
+    id: string;
+    workDate: string;
+    status: string;
+    checkIn: string | null;
+    checkOut: string | null;
+  };
+  membership?: { id: string; employeeNumber: string | null; name: string | null };
 };
 
 export type FieldSensitivityPolicy = {

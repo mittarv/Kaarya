@@ -238,7 +238,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         </p>
         <div className="overview-page-title-row">
           <div>
-            <h1>Overview</h1>
+            <h1>Dashboard</h1>
           </div>
         </div>
       </header>

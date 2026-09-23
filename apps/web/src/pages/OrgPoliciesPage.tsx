@@ -20,7 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
-type PoliciesView = "leaves" | "attendance";
+type PoliciesView = "leaves" | "attendance" | "all";
 
 type AttachedHolidayCalendar = {
   id: string;
@@ -89,9 +89,9 @@ const WEEKDAYS = [
 ];
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
-  { id: "leave", label: "Leave types", icon: ClipboardList },
-  { id: "holidays", label: "Holidays", icon: CalendarDays },
-  { id: "shifts", label: "Shift types", icon: BriefcaseBusiness },
+  { id: "leave", label: "Leave Types", icon: ClipboardList },
+  { id: "holidays", label: "Holiday Calendars", icon: CalendarDays },
+  { id: "shifts", label: "Shift & Attendance Policies", icon: BriefcaseBusiness },
 ];
 
 const configuredLabel = (count: number) => `${count} configured`;
@@ -105,16 +105,36 @@ const carryForwardLabel = (row: LeaveType) =>
 export default function OrgPoliciesPage({
   permissions,
   view = "leaves",
+  employeeHolidaysOnly = false,
 }: {
   permissions: string[];
   view?: PoliciesView;
+  employeeHolidaysOnly?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canEdit = permissions.includes("leave.edit") || permissions.includes("policies.configure");
+  const canEdit =
+    !employeeHolidaysOnly &&
+    (permissions.includes("leave.edit") || permissions.includes("policies.configure"));
   const canEditShifts =
-    permissions.includes("attendance.configure") || permissions.includes("policies.configure");
-  const visibleTabs: typeof TABS = view === "attendance" ? [TABS[2]] : [TABS[0], TABS[1]];
-  const defaultTab: Tab = view === "attendance" ? "shifts" : "leave";
+    !employeeHolidaysOnly &&
+    (permissions.includes("attendance.configure") || permissions.includes("policies.configure"));
+  const visibleTabs: typeof TABS = employeeHolidaysOnly
+    ? [TABS[1]!]
+    : view === "all"
+      ? TABS.filter((item) => {
+          if (item.id === "shifts") return canEditShifts || canEdit;
+          return canEdit || canEditShifts;
+        })
+      : view === "attendance"
+        ? [TABS[2]!]
+        : [TABS[0]!, TABS[1]!];
+  const defaultTab: Tab = employeeHolidaysOnly
+    ? "holidays"
+    : view === "attendance"
+      ? "shifts"
+      : view === "all" && !canEdit && canEditShifts
+        ? "shifts"
+        : "leave";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -131,6 +151,15 @@ export default function OrgPoliciesPage({
   const [deletingLeave, setDeletingLeave] = useState(false);
 
   const load = async () => {
+    if (employeeHolidaysOnly) {
+      const calendarBody = await api<{ success: true; data: AttachedHolidayCalendar[] }>(
+        "/api/org/holiday-calendars?includeHolidays=true",
+      ).catch(() => ({ success: true as const, data: [] as AttachedHolidayCalendar[] }));
+      setHolidayCalendars(calendarBody.data);
+      setLeaveTypes([]);
+      setShifts([]);
+      return;
+    }
     const [leaveBody, shiftBody, calendarBody] = await Promise.all([
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
@@ -150,7 +179,7 @@ export default function OrgPoliciesPage({
         showError(err instanceof Error ? err.message : "Could not load leave types and shifts."),
       )
       .finally(() => setLoading(false));
-  }, [showError]);
+  }, [showError, employeeHolidaysOnly]);
 
   const openCreateLeave = () => {
     setLeaveForm(emptyLeave());
@@ -353,44 +382,55 @@ export default function OrgPoliciesPage({
 
   return (
     <div className="org-stack policies-page">
-      <header className="policies-hero">
-        <div className="policies-hero-icon" aria-hidden>
-          <CalendarClock size={20} strokeWidth={2} />
-        </div>
-        <div className="policies-hero-copy">
-          <h1>{view === "attendance" ? "Attendance Policy" : "Leaves & Holidays"}</h1>
-          <p className="lede">
-            {view === "attendance"
-              ? "Configure shift types and attendance rules."
-              : "Configure Leave Types & View Holiday Calendar"}
-          </p>
-        </div>
-      </header>
+      {employeeHolidaysOnly ? (
+        <header className="app-hero">
+          <h1>Holidays</h1>
+          <p className="lede">Public and company holidays for your entity.</p>
+        </header>
+      ) : (
+        <header className="policies-hero">
+          <div className="policies-hero-icon" aria-hidden>
+            <CalendarClock size={20} strokeWidth={2} />
+          </div>
+          <div className="policies-hero-copy">
+            <h1>
+              {view === "all"
+                ? "Policies"
+                : view === "attendance"
+                  ? "Shift & Attendance Policies"
+                  : "Leave Types & Holiday Calendars"}
+            </h1>
+            <p className="lede">
+              {view === "all"
+                ? "Leave types and shift & attendance rules are Entity-level (local labor rules). Holiday calendars are Organization-level and attached from the platform."
+                : view === "attendance"
+                  ? "Entity-level shift and attendance rules (working hours, overtime, late marks). Configure per entity — rules differ by country."
+                  : "Leave types are Entity-level. Holiday calendars are Organization-level (managed in superadmin, attached to this entity)."}
+            </p>
+          </div>
+        </header>
+      )}
 
-      <div
-        className="policies-tabs"
-        role="tablist"
-        aria-label={
-          view === "attendance" ? "Attendance policy sections" : "Leaves and holidays sections"
-        }
-      >
-        {visibleTabs.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`policies-tab${tab === item.id ? " is-active" : ""}`}
-              onClick={() => setTab(item.id)}
-            >
-              <Icon size={16} strokeWidth={2} aria-hidden />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      {employeeHolidaysOnly ? null : (
+        <div className="policies-tabs" role="tablist" aria-label="Policies sections">
+          {visibleTabs.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`policies-tab${tab === item.id ? " is-active" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                <Icon size={16} strokeWidth={2} aria-hidden />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {tab === "leave" ? (
         <section className="card policies-card">
@@ -500,12 +540,64 @@ export default function OrgPoliciesPage({
         <section className="card policies-card">
           <div className="policies-card-head">
             <div className="policies-card-title">
-              <h2>Holiday calendars</h2>
-              <span>{configuredLabel(holidayCalendars.length)}</span>
+              <h2>{employeeHolidaysOnly ? "Upcoming holidays" : "Holiday calendars"}</h2>
+              <span>
+                {configuredLabel(
+                  employeeHolidaysOnly
+                    ? holidayCalendars.reduce((sum, row) => sum + (row.holidays?.length ?? 0), 0)
+                    : holidayCalendars.length,
+                )}
+              </span>
             </div>
           </div>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Organization-level calendars attached from superadmin. Leave types and shift rules on
+            this page are Entity-level.
+          </p>
           {loading ? (
-            <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
+            <PoliciesSkeleton
+              columns={employeeHolidaysOnly ? 3 : 5}
+              label={employeeHolidaysOnly ? "Loading holidays" : "Loading holiday calendars"}
+            />
+          ) : employeeHolidaysOnly ? (
+            holidayCalendars.some((row) => (row.holidays?.length ?? 0) > 0) ? (
+              <div className="data-table-wrap">
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Holiday</th>
+                      <th>Date</th>
+                      <th>Calendar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {holidayCalendars
+                      .flatMap((calendar) =>
+                        (calendar.holidays ?? []).map((holiday) => ({
+                          ...holiday,
+                          calendarName: calendar.name,
+                        })),
+                      )
+                      .toSorted((a, b) => a.date.localeCompare(b.date))
+                      .map((row) => (
+                        <tr key={row.id}>
+                          <td className="is-strong">{row.name}</td>
+                          <td className="is-muted-cell">{row.date}</td>
+                          <td className="is-muted-cell">{row.calendarName}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="policies-empty">
+                <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
+                <div>
+                  <h3>No holidays listed</h3>
+                  <p>Your entity has not published holiday dates yet.</p>
+                </div>
+              </div>
+            )
           ) : holidayCalendars.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
@@ -860,6 +952,9 @@ export default function OrgPoliciesPage({
             />
           </label>
         </div>
+        {shiftForm.endTime && shiftForm.startTime && shiftForm.endTime < shiftForm.startTime ? (
+          <p className="muted">Overnight shift — end time is on the next calendar day.</p>
+        ) : null}
         <label>
           Break (minutes)
           <input

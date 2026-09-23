@@ -53,7 +53,7 @@ const viewerFromReq = async (req: AuthedRequest) => {
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
-  permission: "leave.view" | "leave.approve",
+  permission: "leave.view" | "leave.approve" | "leave.adjust",
 ) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
@@ -77,6 +77,10 @@ router.get(
   requirePermission("leave.view"),
   runAsync(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    const leaveTypeId =
+      typeof req.query.leaveTypeId === "string" ? req.query.leaveTypeId.trim() : undefined;
+    const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
     const mine = req.query.mine === "true" || req.query.mine === "1";
     const { membershipIds } = await membershipIdsForScope(req, "leave.view");
     const scopedIds = mine
@@ -89,6 +93,9 @@ router.get(
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
       status,
+      leaveTypeId: leaveTypeId || undefined,
+      from: from || undefined,
+      to: to || undefined,
     });
     res.json({ success: true, data: rows.map(serializeLeaveRequest) });
   }),
@@ -131,6 +138,8 @@ router.post(
     const row = await leaveService.createRequest({
       organizationId: req.organizationId!,
       actorMembershipId: req.membershipId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
       membershipId: targetMembershipId,
       leaveTypeId: parsed.values.leaveTypeId,
       startDate: parsed.values.startDate,
@@ -139,6 +148,12 @@ router.post(
       endHalfDay: parsed.values.endHalfDay,
       dayCount: parsed.values.dayCount,
       reason: parsed.values.reason,
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason: parsed.values.payrollOverrideReason,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+      },
     });
     res.status(201).json({ success: true, data: serializeLeaveRequest(row) });
   }),
@@ -278,7 +293,22 @@ router.post(
       organizationId: req.organizationId!,
       requestId: existing.id,
       actorMembershipId: req.membershipId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
+      allowCancelStarted: granted.has("leave.edit"),
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason:
+          typeof req.body === "object" &&
+          req.body &&
+          "payrollOverrideReason" in req.body &&
+          typeof (req.body as { payrollOverrideReason?: string }).payrollOverrideReason === "string"
+            ? (req.body as { payrollOverrideReason: string }).payrollOverrideReason
+            : undefined,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+      },
     });
     res.json({ success: true, data: serializeLeaveRequest(row) });
   }),
@@ -322,6 +352,11 @@ router.post(
         fields: "fields" in parsed ? parsed.fields : undefined,
         code: "validation_error",
       });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "leave.adjust");
+    if (membershipIds && !membershipIds.includes(parsed.values.membershipId)) {
+      res.status(403).json({ success: false, message: "Outside your leave access scope." });
       return;
     }
     const result = await leaveService.adjustBalance({

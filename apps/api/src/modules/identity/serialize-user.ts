@@ -27,7 +27,9 @@ export const serializeUser = (
     isPlatformSuperadmin: boolean;
     colorScheme: unknown;
     memberships: Array<{
+      id: string;
       roleSlug: string;
+      isEmployed: boolean;
       organization: OrganizationRecord;
     }>;
     instanceStaff?: InstanceStaffRecord | null;
@@ -61,7 +63,9 @@ export const serializeUser = (
     memberships: user.memberships.map((membership) => {
       const { googleClientSecret: _secret, ...safe } = membership.organization;
       return {
+        membershipId: membership.id,
         roleSlug: membership.roleSlug,
+        isEmployed: membership.isEmployed !== false,
         organization: { ...safe, colorScheme },
       };
     }),

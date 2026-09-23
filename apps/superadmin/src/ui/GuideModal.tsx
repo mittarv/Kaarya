@@ -93,8 +93,6 @@ export function SmtpGuide() {
         {/* <h3>Save it on this instance</h3> */}
         <h3>Save it on this organization</h3>
         <p>
-          {/* Instance admin always signs in with email and password. SMTP lives in the database so you
-          can change it later from Instance Admin — it is not stuck in a .env file. */}
           Organization Superadmin and UAM members sign in with Google at /superadmin. SMTP lives in
           the database so you can change it later from Organization Admin — it is not stuck in a
           .env file.

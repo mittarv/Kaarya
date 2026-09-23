@@ -7,7 +7,10 @@ import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../mid
 import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
 
 const router = Router();
-const readPolicies = [requireAuth, requireAnyPermission("leave.view", "attendance.view")] as const;
+const readPolicies = [
+  requireAuth,
+  requireAnyPermission("leave.view", "leave.create", "attendance.view"),
+] as const;
 const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;
 const shiftAdmin = [
   requireAuth,
@@ -50,6 +53,7 @@ const leaveTypeSchema = z.object({
   status: statusSchema.optional(),
 });
 
+/** Overnight shifts: endTime may be before startTime (shift ends the next calendar day). */
 const shiftSchema = z.object({
   name: z.string().trim().min(1).max(191),
   code: z.string().trim().min(1).max(32),

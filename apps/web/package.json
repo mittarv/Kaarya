@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:types": "tsc --noEmit",
-    "test": "tsx --test src/lib/org-slug-route.test.ts src/lib/company-address.test.ts src/ui/sensitive-field-display.test.ts"
+    "test": "tsx --test src/lib/org-slug-route.test.ts src/lib/org-routes.test.ts src/lib/company-address.test.ts src/ui/sensitive-field-display.test.ts"
   },
   "dependencies": {
     "@hrms/services": "workspace:*",

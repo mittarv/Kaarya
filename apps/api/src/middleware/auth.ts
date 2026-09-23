@@ -137,7 +137,7 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
       .find((value): value is string => typeof value === "string" && value.trim().length > 0)
       ?.trim() ?? "";
   if (!organizationId) {
-    res.status(400).json({ success: false, message: "Organization is required." });
+    res.status(400).json({ success: false, message: "Entity is required." });
     return null;
   }
   if (!req.user) {
@@ -156,9 +156,7 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   });
 
   if (!membership) {
-    res
-      .status(403)
-      .json({ success: false, message: "You do not have access to this organization." });
+    res.status(403).json({ success: false, message: "You do not have access to this entity." });
     return null;
   }
 
@@ -182,6 +180,7 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
 
   if (
     membership.roleSlug !== "org_admin" &&
+    membership.isEmployed !== false &&
     !membership.profileComplete &&
     !isOnboardingRoute(req)
   ) {
@@ -208,9 +207,7 @@ export const requireOrgRole =
     const membership = await attachMembership(req, res);
     if (!membership) return;
     if (!roles.includes(membership.roleSlug)) {
-      res
-        .status(403)
-        .json({ success: false, message: "You do not have access to this organization." });
+      res.status(403).json({ success: false, message: "You do not have access to this entity." });
       return;
     }
     next();

@@ -8,6 +8,7 @@ import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import { type EntityAdmin } from "../admin/utils";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
+import HandbookPolicyMultiSelect from "./HandbookPolicyMultiSelect";
 
 const emptyAuth = (): AuthMethodValue => ({
   googleLoginEnabled: false,
@@ -48,6 +49,7 @@ export default function OnboardOrgModal({
     name: "",
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     holidayCalendarIds: [] as string[],
+    handbookPolicyIds: [] as string[],
     auth: emptyAuth(),
   });
 
@@ -88,6 +90,7 @@ export default function OnboardOrgModal({
           sharedAdminUserId,
           moduleIds: form.moduleIds,
           holidayCalendarIds: form.holidayCalendarIds,
+          handbookPolicyIds: form.handbookPolicyIds,
           googleLoginEnabled: form.auth.googleLoginEnabled,
           googleClientId: form.auth.googleClientId || undefined,
           googleClientSecret: form.auth.googleClientSecret || undefined,
@@ -121,6 +124,10 @@ export default function OnboardOrgModal({
             <HolidayCalendarMultiSelect
               selectedIds={form.holidayCalendarIds}
               onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+            />
+            <HandbookPolicyMultiSelect
+              selectedIds={form.handbookPolicyIds}
+              onChange={(handbookPolicyIds) => setForm({ ...form, handbookPolicyIds })}
             />
           </section>
 

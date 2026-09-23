@@ -38,7 +38,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [modules, setModules] = useState<HrmsModule[]>([]);
   const [redirectUri, setRedirectUri] = useState("http://localhost:3000/login/google/callback");
   const [instanceRedirectUri, setInstanceRedirectUri] = useState(
-    "http://localhost:3000/superadmin/login/google/callback",
+    "http://localhost:3001/god/auth/complete",
   );
   const [instanceGoogleConfigured, setInstanceGoogleConfigured] = useState(false);
   const [smtp, setSmtp] = useState<SmtpForm>(emptySmtp());
@@ -77,6 +77,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         secretSet: boolean;
         configured: boolean;
         isEditable?: boolean;
+        googleOAuthMode?: "relay" | "own";
+        relayConfigured?: boolean;
         instanceRedirectUri?: string;
         organizationRedirectUri?: string;
       };
@@ -86,6 +88,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       clientSecret: "",
       secretSet: body.data.secretSet,
       isEditable: body.data.isEditable !== false,
+      googleOAuthMode: body.data.googleOAuthMode === "own" ? "own" : "relay",
+      relayConfigured: Boolean(body.data.relayConfigured),
     });
     setInstanceGoogleConfigured(body.data.configured);
     if (body.data.organizationRedirectUri) {
