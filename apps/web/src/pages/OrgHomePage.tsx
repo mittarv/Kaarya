@@ -956,11 +956,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, [people, roster]);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     void load()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
-      .finally(() => setLoading(false));
-    return () => loadAbort.current?.abort();
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+      loadAbort.current?.abort();
+    };
   }, [
     showError,
     debouncedSearch,
@@ -1105,6 +1113,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const totalPages = people?.pagination?.totalPages ?? 1;
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
   const showSetupLoading = canInvite && !optionsReady;
+  const completionIsLoading = (id: string) => !Object.hasOwn(profileCompletionById, id);
 
   const changeSort = (nextSortBy: string) => {
     setPage(1);
@@ -1176,7 +1185,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
       ) : null}
 
-      {showSetupLoading ? (
+      {showSetupLoading || (loading && !people) ? (
         <LoadingMark label="Loading People" />
       ) : setupIncomplete ? (
         <section className="people-setup-gate" aria-label="Entity structure setup required">
@@ -1204,7 +1213,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </div>
         </section>
       ) : (
-        <section className="card employee-management-panel">
+        <section
+          className={`card employee-management-panel${loading ? " is-refreshing" : ""}`}
+          aria-busy={loading}
+        >
           {canViewExit ? (
             <div className="people-module-tabs" role="tablist" aria-label="Employee management">
               <button
@@ -1574,9 +1586,23 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     )
                                   ) : (
                                     <div className="people-profile-completion">
-                                      <span>{profileCompletionById[member.id] ?? 0}%</span>
+                                      <span
+                                        className={
+                                          completionIsLoading(member.id) ? "is-loading" : undefined
+                                        }
+                                      >
+                                        {profileCompletionById[member.id] ?? 0}%
+                                        {completionIsLoading(member.id) ? (
+                                          <i aria-hidden>...</i>
+                                        ) : null}
+                                      </span>
                                       <span className="people-profile-progress" aria-hidden>
                                         <span
+                                          className={
+                                            completionIsLoading(member.id)
+                                              ? "is-loading"
+                                              : undefined
+                                          }
                                           style={{
                                             width: `${profileCompletionById[member.id] ?? 0}%`,
                                           }}
@@ -1624,6 +1650,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           <tbody>
                             {people!.pendingInvites.map((invite) => {
                               const completion = profileCompletionById[invite.id] ?? 0;
+                              const completionLoading = completionIsLoading(invite.id);
                               return (
                                 <tr
                                   key={invite.id}
@@ -1647,9 +1674,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   <td>{invite.roleName || "—"}</td>
                                   <td>
                                     <div className="people-profile-completion">
-                                      <span>{completion}%</span>
+                                      <span
+                                        className={completionLoading ? "is-loading" : undefined}
+                                      >
+                                        {completion}%
+                                        {completionLoading ? <i aria-hidden>...</i> : null}
+                                      </span>
                                       <span className="people-profile-progress" aria-hidden>
-                                        <span style={{ width: `${completion}%` }} />
+                                        <span
+                                          className={completionLoading ? "is-loading" : undefined}
+                                          style={{ width: `${completion}%` }}
+                                        />
                                       </span>
                                     </div>
                                   </td>
