@@ -104,6 +104,7 @@ describe("resolveAttendanceStatus", () => {
       approvedLeave: null,
       checkIn: new Date("2026-09-23T04:20:00.000Z"), // 04:20 UTC vs 04:00 start + 10 grace
       checkOut: null,
+      timeZone: "UTC",
       shift: {
         id: "shift-1",
         startTime: "04:00",
@@ -122,6 +123,7 @@ describe("resolveAttendanceStatus", () => {
       approvedLeave: null,
       checkIn: new Date("2026-09-23T04:05:00.000Z"),
       checkOut: null,
+      timeZone: "UTC",
       shift: {
         id: "shift-1",
         startTime: "04:00",
@@ -131,11 +133,54 @@ describe("resolveAttendanceStatus", () => {
     });
     expect(result.status).toBe("present");
   });
+
+  it("compares punches in the org timezone, not UTC", () => {
+    // 03:41 UTC = 09:11 Asia/Kolkata; shift 09:00 + 10 grace → late
+    const late = resolveAttendanceStatus({
+      workDate: "2026-09-23",
+      workingDays: monFri,
+      holidayDates: new Set(),
+      approvedLeave: null,
+      checkIn: new Date("2026-09-23T03:41:00.000Z"),
+      checkOut: null,
+      timeZone: "Asia/Kolkata",
+      shift: {
+        id: "shift-1",
+        startTime: "09:00",
+        endTime: "18:00",
+        lateMarkRule: { v: 1, graceMinutes: 10, afterMarksLate: 1 },
+      },
+    });
+    expect(late.status).toBe("late");
+
+    // 03:40 UTC = 09:10 Asia/Kolkata → within grace
+    const onTime = resolveAttendanceStatus({
+      workDate: "2026-09-23",
+      workingDays: monFri,
+      holidayDates: new Set(),
+      approvedLeave: null,
+      checkIn: new Date("2026-09-23T03:40:00.000Z"),
+      checkOut: null,
+      timeZone: "Asia/Kolkata",
+      shift: {
+        id: "shift-1",
+        startTime: "09:00",
+        endTime: "18:00",
+        lateMarkRule: { v: 1, graceMinutes: 10, afterMarksLate: 1 },
+      },
+    });
+    expect(onTime.status).toBe("present");
+  });
 });
 
 describe("isLateAgainstShift", () => {
-  it("compares check-in minutes to shift start + grace", () => {
-    expect(isLateAgainstShift(new Date("2026-09-23T04:11:00.000Z"), "04:00", 10)).toBe(true);
-    expect(isLateAgainstShift(new Date("2026-09-23T04:10:00.000Z"), "04:00", 10)).toBe(false);
+  it("compares check-in minutes to shift start + grace in the given timezone", () => {
+    expect(isLateAgainstShift(new Date("2026-09-23T04:11:00.000Z"), "04:00", 10, "UTC")).toBe(true);
+    expect(isLateAgainstShift(new Date("2026-09-23T04:10:00.000Z"), "04:00", 10, "UTC")).toBe(
+      false,
+    );
+    expect(
+      isLateAgainstShift(new Date("2026-09-23T03:41:00.000Z"), "09:00", 10, "Asia/Kolkata"),
+    ).toBe(true);
   });
 });

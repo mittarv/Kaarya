@@ -301,11 +301,16 @@ export default function OrgLeaveOpsPage({
   };
 
   const exportCsv = async () => {
-    const params = new URLSearchParams();
-    if (historyFilters.status) params.set("status", historyFilters.status);
-    if (historyFilters.leaveTypeId) params.set("leaveTypeId", historyFilters.leaveTypeId);
-    if (historyFilters.from) params.set("from", historyFilters.from);
-    if (historyFilters.to) params.set("to", historyFilters.to);
+    // Export matches the visible team calendar month (not My-requests filters).
+    const [year, month] = teamMonth.split("-").map(Number);
+    const monthStart = `${teamMonth}-01`;
+    const monthEndDate = new Date(Date.UTC(year!, month!, 0));
+    const monthEnd = monthEndDate.toISOString().slice(0, 10);
+    const params = new URLSearchParams({
+      status: "approved",
+      from: monthStart,
+      to: monthEnd,
+    });
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -318,7 +323,7 @@ export default function OrgLeaveOpsPage({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "leave-export.csv";
+      anchor.download = `leave-export-${teamMonth}.csv`;
       anchor.click();
       URL.revokeObjectURL(url);
       showSuccess("Leave export downloaded.");

@@ -753,17 +753,26 @@ export const approveRequest = async (args: {
         leaveRequestId: approved.id,
       });
 
-      // Comp-off single path: available CompOffCredit rows for this leave type are consumed
-      // when leave against that type is approved (ledger already holds the balance).
-      const availableCredits = await prisma.compOffCredit.count({
+      // Comp-off single path: consume credits for this leave type only when enough
+      // available days exist. Consume is transactional (all-or-nothing).
+      const credits = await prisma.compOffCredit.findMany({
         where: {
           organizationId: args.organizationId,
           membershipId: approved.membershipId,
           leaveTypeId: approved.leaveTypeId,
           status: "available",
         },
+        select: { amount: true, consumedAmount: true },
       });
-      if (availableCredits > 0) {
+      if (credits.length) {
+        const availableMinor = credits.reduce((sum, credit) => {
+          const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+          return sum + Math.max(0, available);
+        }, 0);
+        const neededMinor = parseUnits(approved.dayCount);
+        if (availableMinor < neededMinor) {
+          throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
+        }
         const { consumeCompOffForLeave } = await import("../attendance/attendance.service.js");
         await consumeCompOffForLeave({
           organizationId: args.organizationId,
@@ -964,17 +973,17 @@ export const cancelRequest = async (args: {
         },
       });
 
-      await recomputeAttendanceForLeave({
-        organizationId: args.organizationId,
-        membershipId: existing.membershipId,
-        startDate: existing.startDate,
-        endDate: existing.endDate,
-        leaveRequestId: existing.id,
-      });
-
       return updated;
     })
     .then(async (updated) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: updated.membershipId,
+        startDate: updated.startDate,
+        endDate: updated.endDate,
+        leaveRequestId: updated.id,
+      });
+
       const email = updated.membership?.user?.email;
       if (email) {
         const org = await prisma.organization.findFirst({

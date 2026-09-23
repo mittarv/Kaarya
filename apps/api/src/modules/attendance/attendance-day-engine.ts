@@ -38,6 +38,8 @@ export type ResolveAttendanceInput = {
   checkIn: Date | null;
   checkOut: Date | null;
   shift: DayEngineShift | null;
+  /** IANA timezone for comparing punches to shift wall-clock times. */
+  timeZone?: string;
 };
 
 export type ResolveAttendanceResult = {
@@ -58,16 +60,34 @@ const parseLateMarkRule = (value: unknown): LateMarkRuleV1 | null => {
   };
 };
 
-/** Minutes from UTC midnight for HH:mm / HH:mm:ss shift times. */
+/** Minutes from midnight for HH:mm / HH:mm:ss shift times (org wall-clock). */
 export const minutesFromMidnight = (time: string) => {
   const [h, m] = time.split(":").map((part) => Number.parseInt(part, 10));
   if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
   return h * 60 + m;
 };
 
-export const isLateAgainstShift = (checkIn: Date, shiftStartTime: string, graceMinutes: number) => {
+/** Wall-clock minutes-from-midnight for an instant in an IANA timezone. */
+export const wallClockMinutes = (instant: Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  return hour * 60 + minute;
+};
+
+export const isLateAgainstShift = (
+  checkIn: Date,
+  shiftStartTime: string,
+  graceMinutes: number,
+  timeZone = "UTC",
+) => {
   const startMinutes = minutesFromMidnight(shiftStartTime);
-  const checkMinutes = checkIn.getUTCHours() * 60 + checkIn.getUTCMinutes();
+  const checkMinutes = wallClockMinutes(checkIn, timeZone);
   return checkMinutes > startMinutes + graceMinutes;
 };
 
@@ -116,7 +136,7 @@ export const resolveAttendanceStatus = (input: ResolveAttendanceInput): ResolveA
   if (
     input.shift &&
     input.shift.lateMarkRule &&
-    isLateAgainstShift(input.checkIn, input.shift.startTime, grace)
+    isLateAgainstShift(input.checkIn, input.shift.startTime, grace, input.timeZone ?? "UTC")
   ) {
     return { status: "late", leaveRequestId: null, statusSource: "engine" };
   }
@@ -154,7 +174,7 @@ export const recomputeAttendanceRange = async (
   const dates = eachDateInclusive(args.startDate, args.endDate);
   if (!dates.length) return;
 
-  const [workingDays, holidayDates, shift, leaves, existing] = await Promise.all([
+  const [workingDays, holidayDates, shift, leaves, existing, organization] = await Promise.all([
     workingDaysForOrg(db, args.organizationId),
     holidayDatesInRange(db, args.organizationId, args.startDate, args.endDate),
     db.shiftType.findFirst({
@@ -185,8 +205,13 @@ export const recomputeAttendanceRange = async (
         workDate: { gte: toDate(args.startDate), lte: toDate(args.endDate) },
       },
     }),
+    db.organization.findFirst({
+      where: { id: args.organizationId },
+      select: { timezone: true },
+    }),
   ]);
 
+  const timeZone = organization?.timezone?.trim() || "Asia/Kolkata";
   const byDate = new Map(existing.map((row) => [dateKey(row.workDate), row]));
   const leaveRows: DayEngineLeave[] = leaves.map((row) => ({
     id: row.id,
@@ -216,6 +241,7 @@ export const recomputeAttendanceRange = async (
       checkIn: current?.checkIn ?? null,
       checkOut: current?.checkOut ?? null,
       shift: shiftInfo,
+      timeZone,
     });
 
     // Keep explicit manual/regularization status unless leave/holiday/weekly_off must win.
