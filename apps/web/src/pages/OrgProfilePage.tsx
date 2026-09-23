@@ -512,19 +512,14 @@ export default function OrgProfilePage({
       title: "Bank Details",
       description: "Add your bank account information for salary processing.",
       isComplete: Boolean(
-        form.bankAccountHolderName &&
-          form.bankName &&
-          form.bankCode &&
-          form.bankAccountNumber,
+        form.bankAccountHolderName && form.bankName && form.bankCode && form.bankAccountNumber,
       ),
     },
     {
       key: "statutory",
       title: "Statutory Details",
       description: "Provide your tax and statutory information.",
-      isComplete: Boolean(
-        form.taxIdentifier || form.uan || form.pfNumber || form.esicNumber,
-      ),
+      isComplete: Boolean(form.taxIdentifier || form.uan || form.pfNumber || form.esicNumber),
     },
     {
       key: "documents",
@@ -610,7 +605,10 @@ export default function OrgProfilePage({
 
           <div className="profile-selection-block">
             <h3>Profile Selection</h3>
-            <p>Keep your information up to date. Click on each section to view or complete the details.</p>
+            <p>
+              Keep your information up to date. Click on each section to view or complete the
+              details.
+            </p>
 
             <div className="profile-selection-list">
               {profileSections.map((section) => (
@@ -645,7 +643,9 @@ export default function OrgProfilePage({
                     >
                       {section.isComplete ? "Completed" : "In progress"}
                     </span>
-                    <span className={`profile-selection-button ${section.isComplete ? "is-complete" : ""}`}>
+                    <span
+                      className={`profile-selection-button ${section.isComplete ? "is-complete" : ""}`}
+                    >
                       {section.isComplete ? "View" : "Complete"}
                       <span aria-hidden>›</span>
                     </span>
@@ -658,39 +658,44 @@ export default function OrgProfilePage({
       ) : (
         <>
           <div className={viewingSection ? "profile-view-shell" : "profile-edit-shell"}>
-            {!editingSection ? <header className="app-hero profile-page-head">
-              <div>
-                {viewingSection ? (
-                  <>
-                    <h1>
-                      {profileSections.find((section) => section.key === viewingSection)?.title}
-                    </h1>
-                    <p className="profile-view-description">
-                      {profileSections.find((section) => section.key === viewingSection)?.description}
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="eyebrow">
-                      <Link to={orgPath(slug, "")}>My Space</Link>
-                      <span aria-hidden> / </span>
-                      Profile
-                    </p>
-                    <h1>Profile</h1>
-                  </>
-                )}
-              </div>
-              {viewingSection && viewingSection !== "documents" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="profile-fold-action profile-view-back"
-                  onClick={() => setViewingSection(null)}
-                >
-                  Back to profile
-                </Button>
-              ) : null}
-            </header> : null}
+            {!editingSection ? (
+              <header className="app-hero profile-page-head">
+                <div>
+                  {viewingSection ? (
+                    <>
+                      <h1>
+                        {profileSections.find((section) => section.key === viewingSection)?.title}
+                      </h1>
+                      <p className="profile-view-description">
+                        {
+                          profileSections.find((section) => section.key === viewingSection)
+                            ?.description
+                        }
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="eyebrow">
+                        <Link to={orgPath(slug, "")}>My Space</Link>
+                        <span aria-hidden> / </span>
+                        Profile
+                      </p>
+                      <h1>Profile</h1>
+                    </>
+                  )}
+                </div>
+                {viewingSection && viewingSection !== "documents" ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="profile-fold-action profile-view-back"
+                    onClick={() => setViewingSection(null)}
+                  >
+                    Back to profile
+                  </Button>
+                ) : null}
+              </header>
+            ) : null}
 
             {viewingSection && !editingSection && viewingSection !== "documents" ? (
               <div className="profile-view-completion">
@@ -715,905 +720,958 @@ export default function OrgProfilePage({
               </div>
             ) : null}
 
-          {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
-            <Callout title="Complete your profile" items={meta.missingFields}>
-              {editingSection
-                ? "Fill these required fields, then save."
-                : "A few required personal details are still empty. Open Personal details and choose Edit to add them."}
-            </Callout>
-          ) : null}
+            {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
+              <Callout title="Complete your profile" items={meta.missingFields}>
+                {editingSection
+                  ? "Fill these required fields, then save."
+                  : "A few required personal details are still empty. Open Personal details and choose Edit to add them."}
+              </Callout>
+            ) : null}
 
-          {!viewingSection ? <section className="card profile-summary-card" aria-label="Employee summary">
-            <div className="profile-summary-identity">
-              <div
-                className={`profile-summary-avatar${meta.employmentStatus === "active" ? " is-active" : ""}`}
-              >
-                <PersonAvatar
-                  firstName={meta.firstName}
-                  lastName={meta.lastName}
-                  email={meta.email}
-                  avatarUrl={shownPhoto}
-                  size="lg"
-                />
-              </div>
-              <div className="profile-summary-copy">
-                <div className="profile-summary-title">
-                  <h2>{name}</h2>
-                  <span
-                    className={`status-pill${meta.employmentStatus === "active" ? "" : " is-attention"}`}
+            {!viewingSection ? (
+              <section className="card profile-summary-card" aria-label="Employee summary">
+                <div className="profile-summary-identity">
+                  <div
+                    className={`profile-summary-avatar${meta.employmentStatus === "active" ? " is-active" : ""}`}
                   >
-                    {status}
-                  </span>
-                  {employmentType !== EMPTY_VALUE ? (
-                    <span className="profile-chip">{employmentType}</span>
-                  ) : null}
+                    <PersonAvatar
+                      firstName={meta.firstName}
+                      lastName={meta.lastName}
+                      email={meta.email}
+                      avatarUrl={shownPhoto}
+                      size="lg"
+                    />
+                  </div>
+                  <div className="profile-summary-copy">
+                    <div className="profile-summary-title">
+                      <h2>{name}</h2>
+                      <span
+                        className={`status-pill${meta.employmentStatus === "active" ? "" : " is-attention"}`}
+                      >
+                        {status}
+                      </span>
+                      {employmentType !== EMPTY_VALUE ? (
+                        <span className="profile-chip">{employmentType}</span>
+                      ) : null}
+                    </div>
+                    {preferred ? (
+                      <p className="profile-preferred">Preferred name · {preferred}</p>
+                    ) : null}
+                    <p className="profile-summary-contact">
+                      {workLocation ? (
+                        <span>
+                          <MapPin size={14} strokeWidth={2.2} aria-hidden />
+                          {workLocation}
+                        </span>
+                      ) : null}
+                      <span>{meta.email}</span>
+                    </p>
+                  </div>
                 </div>
-                {preferred ? <p className="profile-preferred">Preferred name · {preferred}</p> : null}
-                <p className="profile-summary-contact">
-                  {workLocation ? (
-                    <span>
-                      <MapPin size={14} strokeWidth={2.2} aria-hidden />
-                      {workLocation}
-                    </span>
-                  ) : null}
-                  <span>{meta.email}</span>
-                </p>
-              </div>
-            </div>
-            <dl className="profile-summary-meta">
-              <div>
-                <dt>Employee ID</dt>
-                <dd className={meta.employeeNumber ? undefined : "is-empty"}>
-                  {displayValue(meta.employeeNumber)}
-                </dd>
-              </div>
-              <div>
-                <dt>Job role</dt>
-                <dd className={role === EMPTY_VALUE ? "is-empty" : undefined}>{role}</dd>
-              </div>
-              <div>
-                <dt>Department</dt>
-                <dd className={department === EMPTY_VALUE ? "is-empty" : undefined}>{department}</dd>
-              </div>
-              <div>
-                <dt>Reporting manager</dt>
-                <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>{manager}</dd>
-              </div>
-            </dl>
-            {permissions.includes("leave.create") ? (
-              <div
-                className="profile-leave-actions"
-                style={{
-                  display: "flex",
-                  gap: "0.75rem",
-                  paddingTop: "0.85rem",
-                  borderTop: "1px solid var(--line, #e5e7eb)",
-                  flexWrap: "wrap",
+                <dl className="profile-summary-meta">
+                  <div>
+                    <dt>Employee ID</dt>
+                    <dd className={meta.employeeNumber ? undefined : "is-empty"}>
+                      {displayValue(meta.employeeNumber)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Job role</dt>
+                    <dd className={role === EMPTY_VALUE ? "is-empty" : undefined}>{role}</dd>
+                  </div>
+                  <div>
+                    <dt>Department</dt>
+                    <dd className={department === EMPTY_VALUE ? "is-empty" : undefined}>
+                      {department}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Reporting manager</dt>
+                    <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>{manager}</dd>
+                  </div>
+                </dl>
+                {permissions.includes("leave.create") ? (
+                  <div
+                    className="profile-leave-actions"
+                    style={{
+                      display: "flex",
+                      gap: "0.75rem",
+                      paddingTop: "0.85rem",
+                      borderTop: "1px solid var(--line, #e5e7eb)",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <Link
+                      to={rewriteNavRoute(slug, "/app/leave?action=request")}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        padding: "0.6rem 1rem",
+                        background: "var(--color-primary, #2563eb)",
+                        color: "white",
+                        borderRadius: "0.55rem",
+                        textDecoration: "none",
+                        fontSize: "0.875rem",
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                        border: "1px solid var(--color-primary, #2563eb)",
+                        transition: "all 120ms ease",
+                      }}
+                    >
+                      <CalendarPlus size={15} strokeWidth={2.1} aria-hidden />
+                      Request Leave
+                    </Link>
+                    <Link
+                      to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        padding: "0.6rem 1rem",
+                        background: "var(--surface, white)",
+                        color: "var(--text, #111827)",
+                        borderRadius: "0.55rem",
+                        textDecoration: "none",
+                        fontSize: "0.875rem",
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                        border: "1px solid var(--line, #d1d5db)",
+                        transition: "all 120ms ease",
+                      }}
+                    >
+                      <CalendarCheck size={15} strokeWidth={2.1} aria-hidden />
+                      My Requests
+                    </Link>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            {!viewingSection ? (
+              <SettingsFold title="Job details" defaultOpen>
+                <div className="profile-read-grid">
+                  <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
+                  <ReadField label="Employee status" value={status} />
+                  <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
+                  <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
+                  <ReadField label="Department" value={department} />
+                  <ReadField label="Job role" value={role} />
+                  <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
+                  <ReadField label="Employment type" value={employmentType} />
+                  <ReadField label="Reporting manager" value={manager} />
+                  <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
+                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+                </div>
+              </SettingsFold>
+            ) : null}
+
+            {!viewingSection || viewingSection === "personal" ? (
+              <form
+                className={`profile-personal-form${editingSection === "personal" ? " is-editing" : " is-readonly"}`}
+                onSubmit={(event) => {
+                  if (editingSection !== "personal") {
+                    event.preventDefault();
+                    return;
+                  }
+                  void onSave(event);
                 }}
               >
-                <Link
-                  to={rewriteNavRoute(slug, "/app/leave?action=request")}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.6rem 1rem",
-                    background: "var(--color-primary, #2563eb)",
-                    color: "white",
-                    borderRadius: "0.55rem",
-                    textDecoration: "none",
-                    fontSize: "0.875rem",
-                    fontWeight: 600,
-                    lineHeight: 1.2,
-                    border: "1px solid var(--color-primary, #2563eb)",
-                    transition: "all 120ms ease",
-                  }}
+                <SettingsFold
+                  title="Personal details"
+                  openWhen={
+                    editingSection === "personal" ||
+                    viewingSection === "personal" ||
+                    meta.profileComplete === false
+                  }
                 >
-                  <CalendarPlus size={15} strokeWidth={2.1} aria-hidden />
-                  Request Leave
-                </Link>
-                <Link
-                  to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    padding: "0.6rem 1rem",
-                    background: "var(--surface, white)",
-                    color: "var(--text, #111827)",
-                    borderRadius: "0.55rem",
-                    textDecoration: "none",
-                    fontSize: "0.875rem",
-                    fontWeight: 600,
-                    lineHeight: 1.2,
-                    border: "1px solid var(--line, #d1d5db)",
-                    transition: "all 120ms ease",
-                  }}
-                >
-                  <CalendarCheck size={15} strokeWidth={2.1} aria-hidden />
-                  My Requests
-                </Link>
-              </div>
-            ) : null}
-          </section> : null}
+                  {editingSection === "personal" ? (
+                    <div className="profile-details-fields">
+                      <div className="profile-details-section">
+                        <div className="profile-details-section-head">
+                          <span className="profile-details-section-icon" aria-hidden>
+                            <UserRound size={14} strokeWidth={2.2} />
+                          </span>
+                          <h3>Basic information</h3>
+                        </div>
+                        <div className="profile-identity">
+                          <LogoControl
+                            variant="photo"
+                            previewUrl={shownPhoto}
+                            error={photoError}
+                            emptyLabel="Photo"
+                            hint=""
+                            onPicked={(file) => {
+                              setPhotoFile(file);
+                              setPhotoRemoved(false);
+                              setPhotoError("");
+                            }}
+                            onRemove={() => {
+                              setPhotoFile(null);
+                              setPhotoRemoved(true);
+                              setPhotoError("");
+                            }}
+                            onError={setPhotoError}
+                          />
+                          <div className="profile-identity-fields">
+                            <div className="profile-basic-grid">
+                              <label>
+                                <FieldLabel required>First name</FieldLabel>
+                                <input
+                                  value={form.firstName || ""}
+                                  onChange={(e) => set("firstName", e.target.value)}
+                                  required
+                                />
+                              </label>
+                              <label>
+                                <FieldLabel required>Last name</FieldLabel>
+                                <input
+                                  value={form.lastName || ""}
+                                  onChange={(e) => set("lastName", e.target.value)}
+                                  required
+                                />
+                              </label>
+                              <label>
+                                Preferred name
+                                <input
+                                  value={form.preferredName || ""}
+                                  onChange={(e) => set("preferredName", e.target.value)}
+                                />
+                              </label>
+                              <label>
+                                <FieldLabel required>Gender</FieldLabel>
+                                <Select
+                                  value={form.gender || ""}
+                                  onChange={(next) => set("gender", next)}
+                                  required
+                                  options={GENDER_OPTIONS}
+                                />
+                              </label>
+                              <label>
+                                <FieldLabel required>Date of birth</FieldLabel>
+                                <input
+                                  type="date"
+                                  value={form.dateOfBirth || ""}
+                                  onChange={(e) => set("dateOfBirth", e.target.value)}
+                                  required
+                                />
+                              </label>
+                              <label>
+                                Nationality
+                                <input
+                                  value={form.nationality || ""}
+                                  onChange={(e) => set("nationality", e.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Marital status
+                                <Select
+                                  value={form.maritalStatus || ""}
+                                  onChange={(next) => set("maritalStatus", next)}
+                                  options={MARITAL_OPTIONS}
+                                />
+                              </label>
+                              <label>
+                                Blood group
+                                <input
+                                  value={form.bloodGroup || ""}
+                                  onChange={(e) => set("bloodGroup", e.target.value)}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
 
-          {!viewingSection ? <SettingsFold title="Job details" defaultOpen>
-            <div className="profile-read-grid">
-              <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
-              <ReadField label="Employee status" value={status} />
-              <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
-              <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
-              <ReadField label="Department" value={department} />
-              <ReadField label="Job role" value={role} />
-              <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
-              <ReadField label="Employment type" value={employmentType} />
-              <ReadField label="Reporting manager" value={manager} />
-              <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
-              <ReadField label="Work location" value={displayValue(meta.workLocation)} />
-            </div>
-          </SettingsFold> : null}
-
-          {(!viewingSection || viewingSection === "personal") ? <form
-            className={`profile-personal-form${editingSection === "personal" ? " is-editing" : " is-readonly"}`}
-            onSubmit={(event) => {
-              if (editingSection !== "personal") {
-                event.preventDefault();
-                return;
-              }
-              void onSave(event);
-            }}
-          >
-            <SettingsFold
-              title="Personal details"
-              openWhen={editingSection === "personal" || viewingSection === "personal" || meta.profileComplete === false}
-            >
-              {editingSection === "personal" ? (
-                <div className="profile-details-fields">
-                  <div className="profile-details-section">
-                    <div className="profile-details-section-head">
-                      <span className="profile-details-section-icon" aria-hidden>
-                        <UserRound size={14} strokeWidth={2.2} />
-                      </span>
-                      <h3>Basic information</h3>
-                    </div>
-                    <div className="profile-identity">
-                      <LogoControl
-                        variant="photo"
-                        previewUrl={shownPhoto}
-                        error={photoError}
-                        emptyLabel="Photo"
-                        hint=""
-                        onPicked={(file) => {
-                          setPhotoFile(file);
-                          setPhotoRemoved(false);
-                          setPhotoError("");
-                        }}
-                        onRemove={() => {
-                          setPhotoFile(null);
-                          setPhotoRemoved(true);
-                          setPhotoError("");
-                        }}
-                        onError={setPhotoError}
-                      />
-                      <div className="profile-identity-fields">
-                        <div className="profile-basic-grid">
+                      <div className="profile-details-section">
+                        <div className="profile-details-section-head">
+                          <span className="profile-details-section-icon" aria-hidden>
+                            <Mail size={14} strokeWidth={2.2} />
+                          </span>
+                          <h3>Contact information</h3>
+                        </div>
+                        <div className="profile-contact-grid">
                           <label>
-                            <FieldLabel required>First name</FieldLabel>
+                            Work email
+                            <input value={meta.email} disabled />
+                          </label>
+                          <label>
+                            Personal email
                             <input
-                              value={form.firstName || ""}
-                              onChange={(e) => set("firstName", e.target.value)}
+                              type="email"
+                              value={form.personalEmail || ""}
+                              onChange={(e) => set("personalEmail", e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel required>Phone</FieldLabel>
+                            <input
+                              value={form.phone || ""}
+                              onChange={(e) => set("phone", e.target.value)}
                               required
+                              inputMode="tel"
+                              autoComplete="tel"
+                              placeholder={phonePlaceholder}
                             />
                           </label>
                           <label>
-                            <FieldLabel required>Last name</FieldLabel>
+                            Alternate phone
                             <input
-                              value={form.lastName || ""}
-                              onChange={(e) => set("lastName", e.target.value)}
-                              required
-                            />
-                          </label>
-                          <label>
-                            Preferred name
-                            <input
-                              value={form.preferredName || ""}
-                              onChange={(e) => set("preferredName", e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            <FieldLabel required>Gender</FieldLabel>
-                            <Select
-                              value={form.gender || ""}
-                              onChange={(next) => set("gender", next)}
-                              required
-                              options={GENDER_OPTIONS}
-                            />
-                          </label>
-                          <label>
-                            <FieldLabel required>Date of birth</FieldLabel>
-                            <input
-                              type="date"
-                              value={form.dateOfBirth || ""}
-                              onChange={(e) => set("dateOfBirth", e.target.value)}
-                              required
-                            />
-                          </label>
-                          <label>
-                            Nationality
-                            <input
-                              value={form.nationality || ""}
-                              onChange={(e) => set("nationality", e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            Marital status
-                            <Select
-                              value={form.maritalStatus || ""}
-                              onChange={(next) => set("maritalStatus", next)}
-                              options={MARITAL_OPTIONS}
-                            />
-                          </label>
-                          <label>
-                            Blood group
-                            <input
-                              value={form.bloodGroup || ""}
-                              onChange={(e) => set("bloodGroup", e.target.value)}
+                              value={form.alternatePhone || ""}
+                              onChange={(e) => set("alternatePhone", e.target.value)}
+                              inputMode="tel"
+                              placeholder={phonePlaceholder}
                             />
                           </label>
                         </div>
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="profile-details-section">
-                    <div className="profile-details-section-head">
-                      <span className="profile-details-section-icon" aria-hidden>
-                        <Mail size={14} strokeWidth={2.2} />
-                      </span>
-                      <h3>Contact information</h3>
-                    </div>
-                    <div className="profile-contact-grid">
-                      <label>
-                        Work email
-                        <input value={meta.email} disabled />
-                      </label>
-                      <label>
-                        Personal email
-                        <input
-                          type="email"
-                          value={form.personalEmail || ""}
-                          onChange={(e) => set("personalEmail", e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel required>Phone</FieldLabel>
-                        <input
-                          value={form.phone || ""}
-                          onChange={(e) => set("phone", e.target.value)}
-                          required
-                          inputMode="tel"
-                          autoComplete="tel"
-                          placeholder={phonePlaceholder}
-                        />
-                      </label>
-                      <label>
-                        Alternate phone
-                        <input
-                          value={form.alternatePhone || ""}
-                          onChange={(e) => set("alternatePhone", e.target.value)}
-                          inputMode="tel"
-                          placeholder={phonePlaceholder}
-                        />
-                      </label>
-                    </div>
-                  </div>
+                      <div className="profile-details-section">
+                        <div className="profile-details-section-head">
+                          <span className="profile-details-section-icon" aria-hidden>
+                            <MapPin size={14} strokeWidth={2.2} />
+                          </span>
+                          <h3>Address</h3>
+                        </div>
+                        <div className="profile-edit-grid">
+                          <label>
+                            <FieldLabel required>Country</FieldLabel>
+                            <CountrySelect
+                              value={form.country || ""}
+                              onChange={onCountryChange}
+                              required
+                            />
+                          </label>
+                          <label>
+                            {postalLabel}
+                            <input
+                              value={form.postalCode || ""}
+                              onChange={(e) => set("postalCode", e.target.value)}
+                              placeholder={selectedCountry?.postalHint || postalLabel}
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel required>City</FieldLabel>
+                            <input
+                              value={form.city || ""}
+                              onChange={(e) => set("city", e.target.value)}
+                              required
+                            />
+                          </label>
+                          <label>
+                            State
+                            <input
+                              value={form.state || ""}
+                              onChange={(e) => set("state", e.target.value)}
+                            />
+                          </label>
+                          <label className="is-wide">
+                            <FieldLabel required>Address line 1</FieldLabel>
+                            <input
+                              value={form.addressLine1 || ""}
+                              onChange={(e) => set("addressLine1", e.target.value)}
+                              required
+                            />
+                          </label>
+                          <label className="is-wide">
+                            Address line 2
+                            <input
+                              value={form.addressLine2 || ""}
+                              onChange={(e) => set("addressLine2", e.target.value)}
+                            />
+                          </label>
+                        </div>
+                      </div>
 
-                  <div className="profile-details-section">
-                    <div className="profile-details-section-head">
-                      <span className="profile-details-section-icon" aria-hidden>
-                        <MapPin size={14} strokeWidth={2.2} />
-                      </span>
-                      <h3>Address</h3>
+                      <div className="profile-details-section">
+                        <div className="profile-details-section-head">
+                          <span className="profile-details-section-icon" aria-hidden>
+                            <UsersRound size={14} strokeWidth={2.2} />
+                          </span>
+                          <h3>Emergency contact</h3>
+                        </div>
+                        <div className="profile-emergency-grid">
+                          <label>
+                            <FieldLabel required>Emergency contact</FieldLabel>
+                            <input
+                              value={form.emergencyContactName || ""}
+                              onChange={(e) => set("emergencyContactName", e.target.value)}
+                              required
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel required>Emergency mobile</FieldLabel>
+                            <input
+                              value={form.emergencyContactPhone || ""}
+                              onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                              required
+                              inputMode="tel"
+                              placeholder={phonePlaceholder}
+                            />
+                          </label>
+                          <label>
+                            Relationship
+                            <input
+                              value={form.emergencyContactRelation || ""}
+                              onChange={(e) => set("emergencyContactRelation", e.target.value)}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      {sectionFooterActions("personal", canEditPersonal)}
                     </div>
-                    <div className="profile-edit-grid">
-                      <label>
-                        <FieldLabel required>Country</FieldLabel>
-                        <CountrySelect value={form.country || ""} onChange={onCountryChange} required />
-                      </label>
-                      <label>
-                        {postalLabel}
-                        <input
-                          value={form.postalCode || ""}
-                          onChange={(e) => set("postalCode", e.target.value)}
-                          placeholder={selectedCountry?.postalHint || postalLabel}
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel required>City</FieldLabel>
-                        <input
-                          value={form.city || ""}
-                          onChange={(e) => set("city", e.target.value)}
-                          required
-                        />
-                      </label>
-                      <label>
-                        State
-                        <input
-                          value={form.state || ""}
-                          onChange={(e) => set("state", e.target.value)}
-                        />
-                      </label>
-                      <label className="is-wide">
-                        <FieldLabel required>Address line 1</FieldLabel>
-                        <input
-                          value={form.addressLine1 || ""}
-                          onChange={(e) => set("addressLine1", e.target.value)}
-                          required
-                        />
-                      </label>
-                      <label className="is-wide">
-                        Address line 2
-                        <input
-                          value={form.addressLine2 || ""}
-                          onChange={(e) => set("addressLine2", e.target.value)}
-                        />
-                      </label>
+                  ) : (
+                    <div className="profile-read-grid">
+                      <div className="profile-read-section">
+                        <h3>Basic information</h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField label="Full name" value={displayValue(name)} />
+                          <ReadField
+                            label="Preferred name"
+                            value={displayValue(meta.profile.preferredName)}
+                          />
+                          <ReadField
+                            label="Date of birth"
+                            value={displayDate(meta.profile.dateOfBirth)}
+                          />
+                          <ReadField
+                            label="Gender"
+                            value={displayLabel(meta.profile.gender, GENDER_LABELS)}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="profile-read-section">
+                        <h3>Contact information</h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField label="Work email" value={displayValue(meta.email)} />
+                          <ReadField
+                            label="Personal email"
+                            value={displayValue(meta.profile.personalEmail)}
+                          />
+                          <ReadField
+                            label="Phone"
+                            value={displayValue(meta.phone || meta.profile.phone)}
+                          />
+                          <ReadField
+                            label="Alternate phone"
+                            value={displayValue(meta.profile.alternatePhone)}
+                          />
+                          <ReadField
+                            label="Nationality"
+                            value={displayValue(meta.profile.nationality)}
+                          />
+                          <ReadField
+                            label="Marital status"
+                            value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)}
+                          />
+                          <ReadField
+                            label="Blood group"
+                            value={displayValue(meta.profile.bloodGroup)}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="profile-read-section">
+                        <h3>Address</h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField
+                            label="Country"
+                            value={
+                              findCountryOption(countries, meta.profile.country)?.name ||
+                              displayValue(meta.profile.country)
+                            }
+                          />
+
+                          <ReadField label="City" value={displayValue(meta.profile.city)} />
+                          <ReadField label="State" value={displayValue(meta.profile.state)} />
+                          <ReadField
+                            label="Postal code"
+                            value={displayValue(meta.profile.postalCode)}
+                          />
+                          <ReadField label="Address" value={displayValue(address)} wide />
+                        </div>
+                      </div>
+
+                      <div className="profile-read-section">
+                        <h3>Emergency contact</h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField
+                            label="Emergency contact"
+                            value={
+                              meta.profile.emergencyContactName
+                                ? `${meta.profile.emergencyContactName}${
+                                    meta.profile.emergencyContactRelation
+                                      ? ` · ${meta.profile.emergencyContactRelation}`
+                                      : ""
+                                  }${
+                                    meta.profile.emergencyContactPhone
+                                      ? ` · ${meta.profile.emergencyContactPhone}`
+                                      : ""
+                                  }`
+                                : EMPTY_VALUE
+                            }
+                            wide
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                </SettingsFold>
+              </form>
+            ) : null}
 
-                  <div className="profile-details-section">
-                    <div className="profile-details-section-head">
-                      <span className="profile-details-section-icon" aria-hidden>
-                        <UsersRound size={14} strokeWidth={2.2} />
-                      </span>
-                      <h3>Emergency contact</h3>
-                    </div>
-                    <div className="profile-emergency-grid">
-                      <label>
-                        <FieldLabel required>Emergency contact</FieldLabel>
-                        <input
-                          value={form.emergencyContactName || ""}
-                          onChange={(e) => set("emergencyContactName", e.target.value)}
-                          required
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel required>Emergency mobile</FieldLabel>
-                        <input
-                          value={form.emergencyContactPhone || ""}
-                          onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                          required
-                          inputMode="tel"
-                          placeholder={phonePlaceholder}
-                        />
-                      </label>
-                      <label>
-                        Relationship
-                        <input
-                          value={form.emergencyContactRelation || ""}
-                          onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  {sectionFooterActions("personal", canEditPersonal)}
-                </div>
-              ) : (
-                <div className="profile-read-grid">
-                  <div className="profile-read-section">
-                    <h3>Basic information</h3>
-                    <div className="profile-read-grid-inner">
-                      <ReadField label="Full name" value={displayValue(name)} />
-                      <ReadField
-                        label="Preferred name"
-                        value={displayValue(meta.profile.preferredName)}
-                      />
-                      <ReadField label="Date of birth" value={displayDate(meta.profile.dateOfBirth)} />
-                      <ReadField
-                        label="Gender"
-                        value={displayLabel(meta.profile.gender, GENDER_LABELS)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="profile-read-section">
-                    <h3>Contact information</h3>
-                    <div className="profile-read-grid-inner">
-                      <ReadField label="Work email" value={displayValue(meta.email)} />
-                      <ReadField
-                        label="Personal email"
-                        value={displayValue(meta.profile.personalEmail)}
-                      />
-                      <ReadField label="Phone" value={displayValue(meta.phone || meta.profile.phone)} />
-                      <ReadField
-                        label="Alternate phone"
-                        value={displayValue(meta.profile.alternatePhone)}
-                      />
-                      <ReadField label="Nationality" value={displayValue(meta.profile.nationality)} />
-                      <ReadField
-                        label="Marital status"
-                        value={optionLabel(meta.profile.maritalStatus, MARITAL_OPTIONS)}
-                      />
-                      <ReadField label="Blood group" value={displayValue(meta.profile.bloodGroup)} />
-                    </div>
-                  </div>
-
-                  <div className="profile-read-section">
-                    <h3>Address</h3>
-                    <div className="profile-read-grid-inner">
-                      <ReadField
-                        label="Country"
-                        value={
-                          findCountryOption(countries, meta.profile.country)?.name ||
-                          displayValue(meta.profile.country)
-                        }
-                      />
-
-                      <ReadField label="City" value={displayValue(meta.profile.city)} />
-                      <ReadField label="State" value={displayValue(meta.profile.state)} />
-                      <ReadField label="Postal code" value={displayValue(meta.profile.postalCode)} />
-                      <ReadField label="Address" value={displayValue(address)} wide />
-                    </div>
-                  </div>
-
-                  <div className="profile-read-section">
-                    <h3>Emergency contact</h3>
-                    <div className="profile-read-grid-inner">
-                      <ReadField
-                        label="Emergency contact"
-                        value={
-                          meta.profile.emergencyContactName
-                            ? `${meta.profile.emergencyContactName}${
-                                meta.profile.emergencyContactRelation
-                                  ? ` · ${meta.profile.emergencyContactRelation}`
-                                  : ""
-                              }${
-                                meta.profile.emergencyContactPhone
-                                  ? ` · ${meta.profile.emergencyContactPhone}`
-                                  : ""
-                              }`
-                            : EMPTY_VALUE
-                        }
-                        wide
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </SettingsFold>
-          </form> : null}
-
-          {(!viewingSection || viewingSection === "identity") ? <form
-            className={`profile-personal-form${editingSection === "identity" ? " is-editing" : " is-readonly"}`}
-            onSubmit={(event) => {
-              if (editingSection !== "identity") {
-                event.preventDefault();
-                return;
-              }
-              void onSave(event);
-            }}
-          >
-            <SettingsFold
-              title="Identity details"
-              openWhen={editingSection === "identity" || viewingSection === "identity"}
-            >
-              {editingSection === "identity" ? (
-                <div className="profile-details-fields">
-                  <div className="grid-2">
-                    <label>
-                      Document type
-                      <Select
-                        value={form.identityDocumentType || ""}
-                        onChange={(next) => set("identityDocumentType", next)}
-                        options={IDENTITY_DOCUMENT_OPTIONS}
-                      />
-                    </label>
-                    <SensitiveField
-                      fieldKey="profile.governmentId"
-                      label="Document number"
-                      value={form.governmentId || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.governmentId") &&
-                        !revealedFields.has("profile.governmentId")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.governmentId");
-                        set("governmentId", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("governmentId", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                  </div>
-                  <div className="grid-2">
-                    <label>
-                      Issuing country
-                      <CountrySelect
-                        value={form.identityIssuingCountry || ""}
-                        onChange={(next) => set("identityIssuingCountry", next)}
-                      />
-                    </label>
-                    <label>
-                      Expiry date
-                      <input
-                        type="date"
-                        value={form.identityExpiresOn || ""}
-                        onChange={(e) => set("identityExpiresOn", e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <ReadField
-                    label="Verification status"
-                    value={optionLabel(
-                      meta.profile.identityVerificationStatus,
-                      VERIFICATION_STATUS_OPTIONS,
-                    )}
-                  />
-                  {sectionFooterActions("identity", canEditIdentity)}
-                </div>
-              ) : (
-                <div className="profile-read-grid">
-                  <ReadField label="Document type" value={identityType} />
-                  <ReadField label="Document number" alert={missing(meta.profile.governmentId)}>
-                    {sensitive("profile.governmentId", "Document number", meta.profile.governmentId)}
-                  </ReadField>
-                  <ReadField
-                    label="Issuing country"
-                    value={displayValue(meta.profile.identityIssuingCountry)}
-                  />
-                  <ReadField label="Expiry date" value={displayDate(meta.profile.identityExpiresOn)} />
-                  <ReadField
-                    label="Verification status"
-                    value={optionLabel(
-                      meta.profile.identityVerificationStatus,
-                      VERIFICATION_STATUS_OPTIONS,
-                    )}
-                  />
-                </div>
-              )}
-            </SettingsFold>
-          </form> : null}
-
-          {(!viewingSection || viewingSection === "bank") ? <form
-            className={`profile-personal-form${editingSection === "bank" ? " is-editing" : " is-readonly"}`}
-            onSubmit={(event) => {
-              if (editingSection !== "bank") {
-                event.preventDefault();
-                return;
-              }
-              void onSave(event);
-            }}
-          >
-            <SettingsFold
-              title="Bank details"
-              openWhen={editingSection === "bank" || viewingSection === "bank"}
-            >
-              {editingSection === "bank" ? (
-                <div className="profile-details-fields">
-                  <div className="grid-2">
-                    <label>
-                      Account holder name
-                      <input
-                        value={form.bankAccountHolderName || ""}
-                        onChange={(e) => set("bankAccountHolderName", e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Bank name
-                      <input
-                        value={form.bankName || ""}
-                        onChange={(e) => set("bankName", e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid-2">
-                    <SensitiveField
-                      fieldKey="profile.bankAccountNumber"
-                      label="Account number"
-                      value={form.bankAccountNumber || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.bankAccountNumber") &&
-                        !revealedFields.has("profile.bankAccountNumber")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.bankAccountNumber");
-                        set("bankAccountNumber", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("bankAccountNumber", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                    <SensitiveField
-                      fieldKey="profile.bankCode"
-                      label="IFSC / bank code"
-                      value={form.bankCode || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.bankCode") &&
-                        !revealedFields.has("profile.bankCode")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.bankCode");
-                        set("bankCode", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("bankCode", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                  </div>
-                  <div className="grid-2">
-                    <label>
-                      Branch
-                      <input
-                        value={form.bankBranch || ""}
-                        onChange={(e) => set("bankBranch", e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Account type
-                      <Select
-                        value={form.bankAccountType || ""}
-                        onChange={(next) => set("bankAccountType", next)}
-                        options={BANK_ACCOUNT_TYPE_OPTIONS}
-                      />
-                    </label>
-                  </div>
-                  <ReadField
-                    label="Verification status"
-                    value={optionLabel(
-                      meta.profile.bankVerificationStatus,
-                      VERIFICATION_STATUS_OPTIONS,
-                    )}
-                  />
-                  {sectionFooterActions("bank", canEditBank)}
-                </div>
-              ) : (
-                <div className="profile-read-grid">
-                  <ReadField
-                    label="Account holder name"
-                    value={displayValue(meta.profile.bankAccountHolderName)}
-                  />
-                  <ReadField label="Bank name" value={displayValue(meta.profile.bankName)} />
-                  <ReadField label="Account number" alert={missing(meta.profile.bankAccountNumber)}>
-                    {sensitive(
-                      "profile.bankAccountNumber",
-                      "Account number",
-                      meta.profile.bankAccountNumber,
-                    )}
-                  </ReadField>
-                  <ReadField label="IFSC / bank code" alert={missing(meta.profile.bankCode)}>
-                    {sensitive("profile.bankCode", "IFSC / bank code", meta.profile.bankCode)}
-                  </ReadField>
-                  <ReadField label="Branch" value={displayValue(meta.profile.bankBranch)} />
-                  <ReadField
-                    label="Account type"
-                    value={optionLabel(meta.profile.bankAccountType, BANK_ACCOUNT_TYPE_OPTIONS)}
-                  />
-                  <ReadField
-                    label="Verification status"
-                    value={optionLabel(
-                      meta.profile.bankVerificationStatus,
-                      VERIFICATION_STATUS_OPTIONS,
-                    )}
-                  />
-                </div>
-              )}
-            </SettingsFold>
-          </form> : null}
-
-          {(!viewingSection || viewingSection === "statutory") ? <form
-            className={`profile-personal-form${editingSection === "statutory" ? " is-editing" : " is-readonly"}`}
-            onSubmit={(event) => {
-              if (editingSection !== "statutory") {
-                event.preventDefault();
-                return;
-              }
-              void onSave(event);
-            }}
-          >
-            <SettingsFold
-              title="Statutory details"
-              openWhen={editingSection === "statutory" || viewingSection === "statutory"}
-            >
-              {editingSection === "statutory" ? (
-                <div className="profile-details-fields">
-                  <div className="grid-2">
-                    <SensitiveField
-                      fieldKey="profile.taxIdentifier"
-                      label="PAN / tax identifier"
-                      value={form.taxIdentifier || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.taxIdentifier") &&
-                        !revealedFields.has("profile.taxIdentifier")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.taxIdentifier");
-                        set("taxIdentifier", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("taxIdentifier", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                    <SensitiveField
-                      fieldKey="profile.uan"
-                      label="UAN"
-                      value={form.uan || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.uan") && !revealedFields.has("profile.uan")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.uan");
-                        set("uan", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("uan", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                  </div>
-                  <div className="grid-2">
-                    <SensitiveField
-                      fieldKey="profile.pfNumber"
-                      label="PF number"
-                      value={form.pfNumber || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.pfNumber") &&
-                        !revealedFields.has("profile.pfNumber")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.pfNumber");
-                        set("pfNumber", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("pfNumber", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                    <SensitiveField
-                      fieldKey="profile.esicNumber"
-                      label="ESIC number"
-                      value={form.esicNumber || ""}
-                      masked={
-                        fieldIsMasked(masked, "profile.esicNumber") &&
-                        !revealedFields.has("profile.esicNumber")
-                      }
-                      userId={meta.id}
-                      canReveal={canReveal}
-                      revealPath={revealPath}
-                      emptyLabel={EMPTY_VALUE}
-                      onRevealed={(value) => {
-                        markRevealed("profile.esicNumber");
-                        set("esicNumber", value);
-                      }}
-                    >
-                      {(current, editable) => (
-                        <input
-                          value={current}
-                          onChange={(e) => set("esicNumber", e.target.value)}
-                          disabled={!editable}
-                        />
-                      )}
-                    </SensitiveField>
-                  </div>
-                  {sectionFooterActions("statutory", canEditStatutory)}
-                </div>
-              ) : (
-                <div className="profile-read-grid">
-                  <ReadField label="Country" value={countryName} />
-                  <ReadField label="PAN / tax identifier" alert={missing(meta.profile.taxIdentifier)}>
-                    {sensitive(
-                      "profile.taxIdentifier",
-                      "PAN / tax identifier",
-                      meta.profile.taxIdentifier,
-                    )}
-                  </ReadField>
-                  <ReadField label="UAN" alert={missing(meta.profile.uan)}>
-                    {sensitive("profile.uan", "UAN", meta.profile.uan)}
-                  </ReadField>
-                  <ReadField label="PF number" alert={missing(meta.profile.pfNumber)}>
-                    {sensitive("profile.pfNumber", "PF number", meta.profile.pfNumber)}
-                  </ReadField>
-                  <ReadField label="ESIC number" alert={missing(meta.profile.esicNumber)}>
-                    {sensitive("profile.esicNumber", "ESIC number", meta.profile.esicNumber)}
-                  </ReadField>
-                </div>
-              )}
-            </SettingsFold>
-          </form> : null}
-
-          {viewingSection === "documents" ? (
-            <div className="profile-documents-page">
-              <OrgEmployeeDocuments
-                nested
-                showToolbar={false}
-                emptyLabel={EMPTY_VALUE}
-                canEdit={canManageDocuments}
-                endpointBase="/api/org/me/profile/documents"
-                initialTypes={meta.documentTypes}
-                onDocumentsChange={onDocumentsChange}
-              />
-              <div className="profile-form-footer-actions profile-documents-footer">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="profile-fold-action profile-cancel-button"
-                  onClick={() => setViewingSection(null)}
+            {!viewingSection || viewingSection === "identity" ? (
+              <form
+                className={`profile-personal-form${editingSection === "identity" ? " is-editing" : " is-readonly"}`}
+                onSubmit={(event) => {
+                  if (editingSection !== "identity") {
+                    event.preventDefault();
+                    return;
+                  }
+                  void onSave(event);
+                }}
+              >
+                <SettingsFold
+                  title="Identity details"
+                  openWhen={editingSection === "identity" || viewingSection === "identity"}
                 >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  className="profile-fold-action profile-save-button"
-                  onClick={() => setViewingSection(null)}
+                  {editingSection === "identity" ? (
+                    <div className="profile-details-fields">
+                      <div className="grid-2">
+                        <label>
+                          Document type
+                          <Select
+                            value={form.identityDocumentType || ""}
+                            onChange={(next) => set("identityDocumentType", next)}
+                            options={IDENTITY_DOCUMENT_OPTIONS}
+                          />
+                        </label>
+                        <SensitiveField
+                          fieldKey="profile.governmentId"
+                          label="Document number"
+                          value={form.governmentId || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.governmentId") &&
+                            !revealedFields.has("profile.governmentId")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.governmentId");
+                            set("governmentId", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("governmentId", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                      </div>
+                      <div className="grid-2">
+                        <label>
+                          Issuing country
+                          <CountrySelect
+                            value={form.identityIssuingCountry || ""}
+                            onChange={(next) => set("identityIssuingCountry", next)}
+                          />
+                        </label>
+                        <label>
+                          Expiry date
+                          <input
+                            type="date"
+                            value={form.identityExpiresOn || ""}
+                            onChange={(e) => set("identityExpiresOn", e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <ReadField
+                        label="Verification status"
+                        value={optionLabel(
+                          meta.profile.identityVerificationStatus,
+                          VERIFICATION_STATUS_OPTIONS,
+                        )}
+                      />
+                      {sectionFooterActions("identity", canEditIdentity)}
+                    </div>
+                  ) : (
+                    <div className="profile-read-grid">
+                      <ReadField label="Document type" value={identityType} />
+                      <ReadField label="Document number" alert={missing(meta.profile.governmentId)}>
+                        {sensitive(
+                          "profile.governmentId",
+                          "Document number",
+                          meta.profile.governmentId,
+                        )}
+                      </ReadField>
+                      <ReadField
+                        label="Issuing country"
+                        value={displayValue(meta.profile.identityIssuingCountry)}
+                      />
+                      <ReadField
+                        label="Expiry date"
+                        value={displayDate(meta.profile.identityExpiresOn)}
+                      />
+                      <ReadField
+                        label="Verification status"
+                        value={optionLabel(
+                          meta.profile.identityVerificationStatus,
+                          VERIFICATION_STATUS_OPTIONS,
+                        )}
+                      />
+                    </div>
+                  )}
+                </SettingsFold>
+              </form>
+            ) : null}
+
+            {!viewingSection || viewingSection === "bank" ? (
+              <form
+                className={`profile-personal-form${editingSection === "bank" ? " is-editing" : " is-readonly"}`}
+                onSubmit={(event) => {
+                  if (editingSection !== "bank") {
+                    event.preventDefault();
+                    return;
+                  }
+                  void onSave(event);
+                }}
+              >
+                <SettingsFold
+                  title="Bank details"
+                  openWhen={editingSection === "bank" || viewingSection === "bank"}
                 >
-                  Save
-                </Button>
+                  {editingSection === "bank" ? (
+                    <div className="profile-details-fields">
+                      <div className="grid-2">
+                        <label>
+                          Account holder name
+                          <input
+                            value={form.bankAccountHolderName || ""}
+                            onChange={(e) => set("bankAccountHolderName", e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Bank name
+                          <input
+                            value={form.bankName || ""}
+                            onChange={(e) => set("bankName", e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <div className="grid-2">
+                        <SensitiveField
+                          fieldKey="profile.bankAccountNumber"
+                          label="Account number"
+                          value={form.bankAccountNumber || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.bankAccountNumber") &&
+                            !revealedFields.has("profile.bankAccountNumber")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.bankAccountNumber");
+                            set("bankAccountNumber", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("bankAccountNumber", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                        <SensitiveField
+                          fieldKey="profile.bankCode"
+                          label="IFSC / bank code"
+                          value={form.bankCode || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.bankCode") &&
+                            !revealedFields.has("profile.bankCode")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.bankCode");
+                            set("bankCode", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("bankCode", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                      </div>
+                      <div className="grid-2">
+                        <label>
+                          Branch
+                          <input
+                            value={form.bankBranch || ""}
+                            onChange={(e) => set("bankBranch", e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Account type
+                          <Select
+                            value={form.bankAccountType || ""}
+                            onChange={(next) => set("bankAccountType", next)}
+                            options={BANK_ACCOUNT_TYPE_OPTIONS}
+                          />
+                        </label>
+                      </div>
+                      <ReadField
+                        label="Verification status"
+                        value={optionLabel(
+                          meta.profile.bankVerificationStatus,
+                          VERIFICATION_STATUS_OPTIONS,
+                        )}
+                      />
+                      {sectionFooterActions("bank", canEditBank)}
+                    </div>
+                  ) : (
+                    <div className="profile-read-grid">
+                      <ReadField
+                        label="Account holder name"
+                        value={displayValue(meta.profile.bankAccountHolderName)}
+                      />
+                      <ReadField label="Bank name" value={displayValue(meta.profile.bankName)} />
+                      <ReadField
+                        label="Account number"
+                        alert={missing(meta.profile.bankAccountNumber)}
+                      >
+                        {sensitive(
+                          "profile.bankAccountNumber",
+                          "Account number",
+                          meta.profile.bankAccountNumber,
+                        )}
+                      </ReadField>
+                      <ReadField label="IFSC / bank code" alert={missing(meta.profile.bankCode)}>
+                        {sensitive("profile.bankCode", "IFSC / bank code", meta.profile.bankCode)}
+                      </ReadField>
+                      <ReadField label="Branch" value={displayValue(meta.profile.bankBranch)} />
+                      <ReadField
+                        label="Account type"
+                        value={optionLabel(meta.profile.bankAccountType, BANK_ACCOUNT_TYPE_OPTIONS)}
+                      />
+                      <ReadField
+                        label="Verification status"
+                        value={optionLabel(
+                          meta.profile.bankVerificationStatus,
+                          VERIFICATION_STATUS_OPTIONS,
+                        )}
+                      />
+                    </div>
+                  )}
+                </SettingsFold>
+              </form>
+            ) : null}
+
+            {!viewingSection || viewingSection === "statutory" ? (
+              <form
+                className={`profile-personal-form${editingSection === "statutory" ? " is-editing" : " is-readonly"}`}
+                onSubmit={(event) => {
+                  if (editingSection !== "statutory") {
+                    event.preventDefault();
+                    return;
+                  }
+                  void onSave(event);
+                }}
+              >
+                <SettingsFold
+                  title="Statutory details"
+                  openWhen={editingSection === "statutory" || viewingSection === "statutory"}
+                >
+                  {editingSection === "statutory" ? (
+                    <div className="profile-details-fields">
+                      <div className="grid-2">
+                        <SensitiveField
+                          fieldKey="profile.taxIdentifier"
+                          label="PAN / tax identifier"
+                          value={form.taxIdentifier || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.taxIdentifier") &&
+                            !revealedFields.has("profile.taxIdentifier")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.taxIdentifier");
+                            set("taxIdentifier", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("taxIdentifier", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                        <SensitiveField
+                          fieldKey="profile.uan"
+                          label="UAN"
+                          value={form.uan || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.uan") &&
+                            !revealedFields.has("profile.uan")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.uan");
+                            set("uan", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("uan", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                      </div>
+                      <div className="grid-2">
+                        <SensitiveField
+                          fieldKey="profile.pfNumber"
+                          label="PF number"
+                          value={form.pfNumber || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.pfNumber") &&
+                            !revealedFields.has("profile.pfNumber")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.pfNumber");
+                            set("pfNumber", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("pfNumber", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                        <SensitiveField
+                          fieldKey="profile.esicNumber"
+                          label="ESIC number"
+                          value={form.esicNumber || ""}
+                          masked={
+                            fieldIsMasked(masked, "profile.esicNumber") &&
+                            !revealedFields.has("profile.esicNumber")
+                          }
+                          userId={meta.id}
+                          canReveal={canReveal}
+                          revealPath={revealPath}
+                          emptyLabel={EMPTY_VALUE}
+                          onRevealed={(value) => {
+                            markRevealed("profile.esicNumber");
+                            set("esicNumber", value);
+                          }}
+                        >
+                          {(current, editable) => (
+                            <input
+                              value={current}
+                              onChange={(e) => set("esicNumber", e.target.value)}
+                              disabled={!editable}
+                            />
+                          )}
+                        </SensitiveField>
+                      </div>
+                      {sectionFooterActions("statutory", canEditStatutory)}
+                    </div>
+                  ) : (
+                    <div className="profile-read-grid">
+                      <ReadField label="Country" value={countryName} />
+                      <ReadField
+                        label="PAN / tax identifier"
+                        alert={missing(meta.profile.taxIdentifier)}
+                      >
+                        {sensitive(
+                          "profile.taxIdentifier",
+                          "PAN / tax identifier",
+                          meta.profile.taxIdentifier,
+                        )}
+                      </ReadField>
+                      <ReadField label="UAN" alert={missing(meta.profile.uan)}>
+                        {sensitive("profile.uan", "UAN", meta.profile.uan)}
+                      </ReadField>
+                      <ReadField label="PF number" alert={missing(meta.profile.pfNumber)}>
+                        {sensitive("profile.pfNumber", "PF number", meta.profile.pfNumber)}
+                      </ReadField>
+                      <ReadField label="ESIC number" alert={missing(meta.profile.esicNumber)}>
+                        {sensitive("profile.esicNumber", "ESIC number", meta.profile.esicNumber)}
+                      </ReadField>
+                    </div>
+                  )}
+                </SettingsFold>
+              </form>
+            ) : null}
+
+            {viewingSection === "documents" ? (
+              <div className="profile-documents-page">
+                <OrgEmployeeDocuments
+                  nested
+                  showToolbar={false}
+                  emptyLabel={EMPTY_VALUE}
+                  canEdit={canManageDocuments}
+                  endpointBase="/api/org/me/profile/documents"
+                  initialTypes={meta.documentTypes}
+                  onDocumentsChange={onDocumentsChange}
+                />
+                <div className="profile-form-footer-actions profile-documents-footer">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="profile-fold-action profile-cancel-button"
+                    onClick={() => setViewingSection(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    className="profile-fold-action profile-save-button"
+                    onClick={() => setViewingSection(null)}
+                  >
+                    Save
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : !viewingSection ? (
-            <SettingsFold title="Documents">
-              <OrgEmployeeDocuments
-                nested
-                showToolbar
-                emptyLabel={EMPTY_VALUE}
-                canEdit={canManageDocuments}
-                endpointBase="/api/org/me/profile/documents"
-                initialTypes={meta.documentTypes}
-                onDocumentsChange={onDocumentsChange}
-              />
-            </SettingsFold>
-          ) : null}
+            ) : !viewingSection ? (
+              <SettingsFold title="Documents">
+                <OrgEmployeeDocuments
+                  nested
+                  showToolbar
+                  emptyLabel={EMPTY_VALUE}
+                  canEdit={canManageDocuments}
+                  endpointBase="/api/org/me/profile/documents"
+                  initialTypes={meta.documentTypes}
+                  onDocumentsChange={onDocumentsChange}
+                />
+              </SettingsFold>
+            ) : null}
           </div>
         </>
       )}

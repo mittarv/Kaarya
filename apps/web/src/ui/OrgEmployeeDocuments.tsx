@@ -7,7 +7,6 @@ import {
   GraduationCap,
   House,
   Upload,
-  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
@@ -240,7 +239,7 @@ export default function OrgEmployeeDocuments({
   ) : null;
 
   const uploadButton = allowUpload ? (
-    <Button type="button" variant="ghost" onClick={openUpload}>
+    <Button type="button" variant="ghost" onClick={() => openUpload()}>
       Upload document
     </Button>
   ) : null;
@@ -286,9 +285,11 @@ export default function OrgEmployeeDocuments({
   const profileDocumentCards = profileDocumentTypes.map((type) => {
     const document = documents.find((row) => type.aliases.includes(row.documentType));
     const descriptions: Record<string, string> = {
-      id_proof: "Upload a government-issued identity proof (e.g. Aadhaar, Passport, Driving License)",
+      id_proof:
+        "Upload a government-issued identity proof (e.g. Aadhaar, Passport, Driving License)",
       address_proof: "Upload a document that serves as proof of your current address.",
-      education_certificate: "Upload your highest qualification certificates (e.g. degree, diploma).",
+      education_certificate:
+        "Upload your highest qualification certificates (e.g. degree, diploma).",
       experience_letter: "Upload experience letters or relieving letters (if applicable).",
       other: "Upload any other relevant documents (if applicable).",
     };
@@ -334,8 +335,6 @@ export default function OrgEmployeeDocuments({
             <span>Upload file</span>
             <small>or drag and drop</small>
           </Button>
-        ) : document ? (
-          <span className="profile-document-card-file">{document.title}</span>
         ) : null}
       </article>
     );
@@ -447,11 +446,7 @@ export default function OrgEmployeeDocuments({
     </>
   );
 
-  const profileList = (
-    <div className="profile-document-card-list">
-      {profileDocumentCards}
-    </div>
-  );
+  const profileList = <div className="profile-document-card-list">{profileDocumentCards}</div>;
 
   return (
     <>
