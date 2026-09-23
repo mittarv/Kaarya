@@ -18,7 +18,13 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { AttendanceRecord, MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
+import type {
+  AttendanceRecord,
+  MeAccess,
+  OrgSetupProgress,
+  PeopleOptions,
+  Workspace,
+} from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";

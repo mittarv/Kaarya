@@ -713,10 +713,9 @@ export default function OrgKnowledgePage({
       const queueItems = pendingAcks
         .map(toAckItem)
         .filter((item): item is PolicyAckItem => Boolean(item));
-      const queue =
-        queueItems.some((item) => item.id === flowItem.id)
-          ? queueItems
-          : [flowItem, ...queueItems];
+      const queue = queueItems.some((item) => item.id === flowItem.id)
+        ? queueItems
+        : [flowItem, ...queueItems];
       return (
         <div className="org-stack knowledge-page">
           <PolicyAckReviewView
