@@ -3,6 +3,10 @@ import type {
   ExitFieldDefinitionRecord,
   ExitFieldValueRecord,
 } from "./exit.types.js";
+import { serializeClearanceRun } from "./serialize-clearance.js";
+import { serializeSettlementCase } from "./serialize-settlement.js";
+import type { ClearanceRunRecord } from "./clearance.types.js";
+import type { SettlementCaseRecord } from "./settlement.types.js";
 
 const personName = (user?: { firstName: string; lastName: string; email: string } | null) =>
   user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email : null;
@@ -26,17 +30,12 @@ export const serializeFieldDefinition = (def: ExitFieldDefinitionRecord) => ({
 });
 
 export const serializeFieldValue = (val: ExitFieldValueRecord) => {
-  let resolvedValue: unknown = val.valueText;
-  if (val.valueNumber !== null && val.valueNumber !== undefined) {
-    resolvedValue = Number(val.valueNumber);
-  } else if (val.valueDate !== null && val.valueDate !== undefined) {
-    resolvedValue =
-      val.valueDate instanceof Date
+  const valueDate =
+    val.valueDate !== null && val.valueDate !== undefined
+      ? val.valueDate instanceof Date
         ? val.valueDate.toISOString().slice(0, 10)
-        : String(val.valueDate);
-  } else if (val.valueBool !== null && val.valueBool !== undefined) {
-    resolvedValue = val.valueBool;
-  }
+        : String(val.valueDate)
+      : null;
 
   return {
     id: val.id,
@@ -45,7 +44,38 @@ export const serializeFieldValue = (val: ExitFieldValueRecord) => {
     label: val.definition?.label ?? "",
     fieldType: val.definition?.fieldType ?? "text",
     visibility: val.definition?.visibility ?? "operations",
-    value: resolvedValue,
+    definition: val.definition
+      ? serializeFieldDefinition(val.definition)
+      : {
+          id: val.fieldDefinitionId,
+          organizationId: "",
+          key: "",
+          label: "",
+          fieldType: "text",
+          appliesTo: "both",
+          required: false,
+          options: [],
+          visibility: "operations",
+          isLocked: false,
+          isActive: true,
+          displayOrder: 0,
+          version: 1,
+          createdAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString(),
+        },
+    valueText: val.valueText,
+    valueNumber:
+      val.valueNumber !== null && val.valueNumber !== undefined ? Number(val.valueNumber) : null,
+    valueDate,
+    valueBool: val.valueBool ?? null,
+    value:
+      val.valueNumber !== null && val.valueNumber !== undefined
+        ? Number(val.valueNumber)
+        : valueDate !== null
+          ? valueDate
+          : val.valueBool !== null && val.valueBool !== undefined
+            ? val.valueBool
+            : val.valueText,
     documentId: val.documentId,
     document: val.document
       ? {
@@ -131,6 +161,47 @@ export const serializeExitCase = (
           id: exitCase.settlementCase.id,
           status: exitCase.settlementCase.status,
         }
+      : null,
+    // Full nested objects for Ops case detail (checklist + settlement form).
+    clearanceRun: exitCase.clearanceRun
+      ? serializeClearanceRun({
+          id: exitCase.clearanceRun.id,
+          exitCaseId: exitCase.clearanceRun.exitCaseId ?? exitCase.id,
+          status: exitCase.clearanceRun.status as ClearanceRunRecord["status"],
+          completedAt: exitCase.clearanceRun.completedAt ?? null,
+          completedByMembershipId: exitCase.clearanceRun.completedByMembershipId ?? null,
+          items: (exitCase.clearanceRun.items || []).map((item) => ({
+            id: item.id,
+            runId: item.runId ?? exitCase.clearanceRun!.id,
+            title: item.title,
+            description: item.description ?? null,
+            required: item.required,
+            status: item.status as "pending" | "done" | "waived",
+            actorMembershipId: item.actorMembershipId ?? null,
+            actionNote: item.actionNote ?? null,
+            createdAt: item.createdAt ?? exitCase.createdAt,
+            updatedAt: item.updatedAt ?? exitCase.updatedAt,
+            actor: item.actor ?? null,
+          })),
+          completedBy: exitCase.clearanceRun.completedBy ?? null,
+        })
+      : null,
+    settlementCase: exitCase.settlementCase
+      ? serializeSettlementCase({
+          id: exitCase.settlementCase.id,
+          exitCaseId: exitCase.settlementCase.exitCaseId ?? exitCase.id,
+          status: exitCase.settlementCase.status as SettlementCaseRecord["status"],
+          notes: exitCase.settlementCase.notes ?? null,
+          amountsJson:
+            (exitCase.settlementCase.amountsJson as SettlementCaseRecord["amountsJson"]) ?? null,
+          completedAt: exitCase.settlementCase.completedAt ?? null,
+          completedByMembershipId: exitCase.settlementCase.completedByMembershipId ?? null,
+          documentId: exitCase.settlementCase.documentId ?? null,
+          createdAt: exitCase.settlementCase.createdAt ?? exitCase.createdAt,
+          updatedAt: exitCase.settlementCase.updatedAt ?? exitCase.updatedAt,
+          completedBy: exitCase.settlementCase.completedBy ?? null,
+          document: exitCase.settlementCase.document ?? null,
+        })
       : null,
     createdAt: exitCase.createdAt.toISOString(),
     updatedAt: exitCase.updatedAt.toISOString(),

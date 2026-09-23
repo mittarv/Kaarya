@@ -24,6 +24,50 @@ const ALLOWED_STAGE_TRANSITIONS: Record<ExitCaseStatus, ExitCaseStatus[]> = {
   closed: [],
 };
 
+/** Nested clearance + settlement payload for case detail (ops checklist / settlement form). */
+const exitCasePipelineInclude = {
+  clearanceRun: {
+    include: {
+      completedBy: {
+        select: {
+          id: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+      items: {
+        orderBy: { createdAt: "asc" as const },
+        include: {
+          actor: {
+            select: {
+              id: true,
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  settlementCase: {
+    include: {
+      completedBy: {
+        select: {
+          id: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+      document: {
+        select: {
+          id: true,
+          title: true,
+          fileName: true,
+          fileSize: true,
+          mimeType: true,
+        },
+      },
+    },
+  },
+} as const;
+
 export const getFieldDefinitions = async (
   organizationId: string,
   options: {
@@ -310,19 +354,7 @@ export const getExitCaseById = async (
           },
         },
       },
-      clearanceRun: {
-        select: {
-          id: true,
-          status: true,
-          items: { select: { id: true, title: true, required: true, status: true } },
-        },
-      },
-      settlementCase: {
-        select: {
-          id: true,
-          status: true,
-        },
-      },
+      ...exitCasePipelineInclude,
     },
   });
 
