@@ -106,6 +106,12 @@ const SECTION_PERMISSION: Record<string, string> = {
 const can = (permissions: string[] | undefined, permission: string) =>
   Boolean(permissions?.includes(permission));
 
+const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
+  can(permissions, "people.read") ||
+  can(permissions, "people.invite") ||
+  can(permissions, "people.edit") ||
+  can(permissions, "people.reveal_sensitive");
+
 export default function OrgHomePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -216,6 +222,9 @@ export default function OrgHomePage() {
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
+  if (section === "people" && !canOpenPeopleDirectory(permissions)) {
+    return <Navigate to={navTo("")} replace />;
+  }
   const canOpenKnowledge =
     can(permissions, "knowledge.view") ||
     can(permissions, "announcements.view") ||
@@ -225,6 +234,8 @@ export default function OrgHomePage() {
   }
   if (
     section !== "company" &&
+    section !== "structure" &&
+    section !== "people" &&
     section !== "profile" &&
     section !== "knowledge" &&
     needed &&
@@ -321,7 +332,7 @@ export default function OrgHomePage() {
         "people.edit",
         "structure.manage",
         "company.manage",
-        "access.manage",
+        "roles.manage",
         "audit.view",
         "policies.configure",
         "attendance.configure",
@@ -343,7 +354,6 @@ export default function OrgHomePage() {
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       employeeNav={isEmployeeNav}
-      organizationSuperadminAccess={membership?.accessMode === "organization_superadmin"}
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}

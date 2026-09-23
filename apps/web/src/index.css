@@ -4290,18 +4290,6 @@ button.workspace-user:hover,
   color: var(--text);
 }
 
-.org-superadmin-banner {
-  margin: 0 0 0.35rem;
-  padding: 0.55rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 35%, transparent);
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent);
-  color: var(--text);
-  font-size: 0.86rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
 .workspace-content .app-hero {
   gap: 0.08rem;
   margin: 0;

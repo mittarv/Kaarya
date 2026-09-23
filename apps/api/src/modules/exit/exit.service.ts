@@ -552,7 +552,7 @@ export const createOffboardingCase = async (
 export const acknowledgeVoluntaryCase = async (
   organizationId: string,
   exitCaseId: string,
-  actorMembershipId: string,
+  actorMembershipId: string | null,
 ): Promise<ExitCaseRecord> => {
   const target = await prisma.exitCase.findFirst({
     where: { id: exitCaseId, organizationId },
@@ -596,7 +596,7 @@ export const advanceCaseStage = async (
   organizationId: string,
   exitCaseId: string,
   targetStatus: ExitCaseStatus,
-  actorMembershipId: string,
+  actorMembershipId: string | null,
   note?: string,
 ): Promise<ExitCaseRecord> => {
   const currentCase = await prisma.exitCase.findFirst({

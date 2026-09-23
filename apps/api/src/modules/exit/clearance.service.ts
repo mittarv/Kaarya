@@ -245,7 +245,7 @@ export const updateClearanceItem = async (
   input: {
     status: "pending" | "done" | "waived";
     actionNote?: string;
-    actorMembershipId: string;
+    actorMembershipId: string | null;
     canWaive: boolean;
   },
 ): Promise<{ run: ClearanceRunRecord; item: ClearanceRunRecord["items"][number] }> => {
