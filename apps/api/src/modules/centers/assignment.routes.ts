@@ -9,7 +9,8 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { subtractOneDay, todayIsoDate, toDateOnly } from "./centers.shared.js";
+import { planCloseOpenAssignment, todayIsoDate, toDateOnly } from "./centers.shared.js";
+import { loadCurrentMemberCenters } from "./member-centers.js";
 import { serializeCenterAssignmentSummary } from "./serialize-centers.js";
 
 const assignmentRouter = Router({ mergeParams: true });
@@ -41,7 +42,7 @@ assignmentRouter.get("/:membershipId/center-assignments", ...readAccess, async (
     return;
   }
 
-  const [costHistory, revenueHistory, openCost, openRevenue] = await Promise.all([
+  const [costHistory, revenueHistory, current] = await Promise.all([
     prisma.membershipCostCenterAssignment.findMany({
       where: { organizationId: authed.organizationId, membershipId: membership.id },
       include: {
@@ -56,49 +57,13 @@ assignmentRouter.get("/:membershipId/center-assignments", ...readAccess, async (
       },
       orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
     }),
-    prisma.membershipCostCenterAssignment.findFirst({
-      where: {
-        organizationId: authed.organizationId,
-        membershipId: membership.id,
-        effectiveTo: null,
-      },
-      include: {
-        costCenter: { select: { id: true, name: true, code: true, status: true } },
-      },
-      orderBy: { effectiveFrom: "desc" },
-    }),
-    prisma.membershipRevenueCenterAssignment.findFirst({
-      where: {
-        organizationId: authed.organizationId,
-        membershipId: membership.id,
-        effectiveTo: null,
-      },
-      include: {
-        revenueCenter: { select: { id: true, name: true, code: true, status: true } },
-      },
-      orderBy: { effectiveFrom: "desc" },
-    }),
+    loadCurrentMemberCenters(authed.organizationId!, membership.id),
   ]);
 
   res.json({
     success: true,
     data: {
-      currentCostCenter: openCost
-        ? serializeCenterAssignmentSummary({
-            id: openCost.id,
-            effectiveFrom: openCost.effectiveFrom,
-            effectiveTo: openCost.effectiveTo,
-            center: openCost.costCenter,
-          })
-        : null,
-      currentRevenueCenter: openRevenue
-        ? serializeCenterAssignmentSummary({
-            id: openRevenue.id,
-            effectiveFrom: openRevenue.effectiveFrom,
-            effectiveTo: openRevenue.effectiveTo,
-            center: openRevenue.revenueCenter,
-          })
-        : null,
+      ...current,
       costCenterHistory: costHistory.map((row) =>
         serializeCenterAssignmentSummary({
           id: row.id,
@@ -147,14 +112,13 @@ assignmentRouter.put("/:membershipId/centers", ...assignWrite, async (req, res) 
     return;
   }
 
-  const access = await ensureMemberAccessible(authed, res, membership, "people.read");
+  const access = await ensureMemberAccessible(authed, res, membership, "centers.assign");
   if (!access) {
     return;
   }
 
   const effectiveFromIso = parsed.data.effectiveFrom ?? todayIsoDate();
   const effectiveFrom = toDateOnly(effectiveFromIso);
-  const closeTo = toDateOnly(subtractOneDay(effectiveFromIso));
 
   const organizationId = authed.organizationId!;
   const actor = {
@@ -189,107 +153,155 @@ assignmentRouter.put("/:membershipId/centers", ...assignWrite, async (req, res) 
     }
   }
 
-  await prisma.$transaction(async (tx) => {
-    if (parsed.data.costCenterId !== undefined) {
-      const open = await tx.membershipCostCenterAssignment.findFirst({
-        where: { organizationId, membershipId: membership.id, effectiveTo: null },
-        orderBy: { effectiveFrom: "desc" },
-      });
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (parsed.data.costCenterId !== undefined) {
+        const open = await tx.membershipCostCenterAssignment.findFirst({
+          where: { organizationId, membershipId: membership.id, effectiveTo: null },
+          orderBy: { effectiveFrom: "desc" },
+        });
 
-      if (parsed.data.costCenterId === null) {
-        if (open) {
-          await tx.membershipCostCenterAssignment.update({
-            where: { id: open.id },
-            data: { effectiveTo: closeTo },
+        if (parsed.data.costCenterId === null) {
+          if (open) {
+            const plan = planCloseOpenAssignment(open.effectiveFrom, effectiveFromIso);
+            if (plan.action === "reject") {
+              throw Object.assign(new Error(plan.message), { status: 400 });
+            }
+            if (plan.action === "replace") {
+              await tx.membershipCostCenterAssignment.delete({ where: { id: open.id } });
+            } else {
+              await tx.membershipCostCenterAssignment.update({
+                where: { id: open.id },
+                data: { effectiveTo: plan.effectiveTo },
+              });
+            }
+            await writeAuditLog(tx, {
+              ...actor,
+              action: "EMPLOYEE_COST_CENTER_CLEARED",
+              entityType: "membership",
+              entityId: membership.id,
+              changedFields: ["costCenterId"],
+              previousValues: { costCenterId: open.costCenterId },
+              updatedValues: { costCenterId: null },
+            });
+          }
+        } else if (!open || open.costCenterId !== parsed.data.costCenterId) {
+          if (open) {
+            const plan = planCloseOpenAssignment(open.effectiveFrom, effectiveFromIso);
+            if (plan.action === "reject") {
+              throw Object.assign(new Error(plan.message), { status: 400 });
+            }
+            if (plan.action === "replace") {
+              await tx.membershipCostCenterAssignment.delete({ where: { id: open.id } });
+            } else {
+              await tx.membershipCostCenterAssignment.update({
+                where: { id: open.id },
+                data: { effectiveTo: plan.effectiveTo },
+              });
+            }
+          }
+          await tx.membershipCostCenterAssignment.create({
+            data: {
+              organizationId,
+              membershipId: membership.id,
+              costCenterId: parsed.data.costCenterId,
+              effectiveFrom,
+              createdByUserId: authed.user!.id,
+            },
           });
           await writeAuditLog(tx, {
             ...actor,
-            action: "EMPLOYEE_COST_CENTER_CLEARED",
+            action: "EMPLOYEE_COST_CENTER_ASSIGNED",
             entityType: "membership",
             entityId: membership.id,
             changedFields: ["costCenterId"],
-            previousValues: { costCenterId: open.costCenterId },
-            updatedValues: { costCenterId: null },
+            previousValues: { costCenterId: open?.costCenterId ?? null },
+            updatedValues: { costCenterId: parsed.data.costCenterId },
           });
         }
-      } else if (!open || open.costCenterId !== parsed.data.costCenterId) {
-        if (open) {
-          await tx.membershipCostCenterAssignment.update({
-            where: { id: open.id },
-            data: { effectiveTo: closeTo },
-          });
-        }
-        await tx.membershipCostCenterAssignment.create({
-          data: {
-            organizationId,
-            membershipId: membership.id,
-            costCenterId: parsed.data.costCenterId,
-            effectiveFrom,
-            createdByUserId: authed.user!.id,
-          },
-        });
-        await writeAuditLog(tx, {
-          ...actor,
-          action: "EMPLOYEE_COST_CENTER_ASSIGNED",
-          entityType: "membership",
-          entityId: membership.id,
-          changedFields: ["costCenterId"],
-          previousValues: { costCenterId: open?.costCenterId ?? null },
-          updatedValues: { costCenterId: parsed.data.costCenterId },
-        });
       }
-    }
 
-    if (parsed.data.revenueCenterId !== undefined) {
-      const open = await tx.membershipRevenueCenterAssignment.findFirst({
-        where: { organizationId, membershipId: membership.id, effectiveTo: null },
-        orderBy: { effectiveFrom: "desc" },
-      });
+      if (parsed.data.revenueCenterId !== undefined) {
+        const open = await tx.membershipRevenueCenterAssignment.findFirst({
+          where: { organizationId, membershipId: membership.id, effectiveTo: null },
+          orderBy: { effectiveFrom: "desc" },
+        });
 
-      if (parsed.data.revenueCenterId === null) {
-        if (open) {
-          await tx.membershipRevenueCenterAssignment.update({
-            where: { id: open.id },
-            data: { effectiveTo: closeTo },
+        if (parsed.data.revenueCenterId === null) {
+          if (open) {
+            const plan = planCloseOpenAssignment(open.effectiveFrom, effectiveFromIso);
+            if (plan.action === "reject") {
+              throw Object.assign(new Error(plan.message), { status: 400 });
+            }
+            if (plan.action === "replace") {
+              await tx.membershipRevenueCenterAssignment.delete({ where: { id: open.id } });
+            } else {
+              await tx.membershipRevenueCenterAssignment.update({
+                where: { id: open.id },
+                data: { effectiveTo: plan.effectiveTo },
+              });
+            }
+            await writeAuditLog(tx, {
+              ...actor,
+              action: "EMPLOYEE_REVENUE_CENTER_CLEARED",
+              entityType: "membership",
+              entityId: membership.id,
+              changedFields: ["revenueCenterId"],
+              previousValues: { revenueCenterId: open.revenueCenterId },
+              updatedValues: { revenueCenterId: null },
+            });
+          }
+        } else if (!open || open.revenueCenterId !== parsed.data.revenueCenterId) {
+          if (open) {
+            const plan = planCloseOpenAssignment(open.effectiveFrom, effectiveFromIso);
+            if (plan.action === "reject") {
+              throw Object.assign(new Error(plan.message), { status: 400 });
+            }
+            if (plan.action === "replace") {
+              await tx.membershipRevenueCenterAssignment.delete({ where: { id: open.id } });
+            } else {
+              await tx.membershipRevenueCenterAssignment.update({
+                where: { id: open.id },
+                data: { effectiveTo: plan.effectiveTo },
+              });
+            }
+          }
+          await tx.membershipRevenueCenterAssignment.create({
+            data: {
+              organizationId,
+              membershipId: membership.id,
+              revenueCenterId: parsed.data.revenueCenterId,
+              effectiveFrom,
+              createdByUserId: authed.user!.id,
+            },
           });
           await writeAuditLog(tx, {
             ...actor,
-            action: "EMPLOYEE_REVENUE_CENTER_CLEARED",
+            action: "EMPLOYEE_REVENUE_CENTER_ASSIGNED",
             entityType: "membership",
             entityId: membership.id,
             changedFields: ["revenueCenterId"],
-            previousValues: { revenueCenterId: open.revenueCenterId },
-            updatedValues: { revenueCenterId: null },
+            previousValues: { revenueCenterId: open?.revenueCenterId ?? null },
+            updatedValues: { revenueCenterId: parsed.data.revenueCenterId },
           });
         }
-      } else if (!open || open.revenueCenterId !== parsed.data.revenueCenterId) {
-        if (open) {
-          await tx.membershipRevenueCenterAssignment.update({
-            where: { id: open.id },
-            data: { effectiveTo: closeTo },
-          });
-        }
-        await tx.membershipRevenueCenterAssignment.create({
-          data: {
-            organizationId,
-            membershipId: membership.id,
-            revenueCenterId: parsed.data.revenueCenterId,
-            effectiveFrom,
-            createdByUserId: authed.user!.id,
-          },
-        });
-        await writeAuditLog(tx, {
-          ...actor,
-          action: "EMPLOYEE_REVENUE_CENTER_ASSIGNED",
-          entityType: "membership",
-          entityId: membership.id,
-          changedFields: ["revenueCenterId"],
-          previousValues: { revenueCenterId: open?.revenueCenterId ?? null },
-          updatedValues: { revenueCenterId: parsed.data.revenueCenterId },
-        });
       }
+    });
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "status" in error &&
+      Number((error as { status: number }).status) === 400
+    ) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Invalid center assignment.",
+      });
+      return;
     }
-  });
+    throw error;
+  }
 
   res.json({ success: true, message: "Center assignments updated." });
 });

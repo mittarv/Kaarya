@@ -46,8 +46,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
-  const canAssignCenters =
-    permissions.includes("centers.assign") || permissions.includes("people.edit");
+  const canAssignCenters = permissions.includes("centers.assign");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);

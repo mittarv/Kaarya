@@ -27,6 +27,33 @@ export const subtractOneDay = (isoDate: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+/**
+ * Decide how to end an open-ended assignment when starting a new one (or clearing).
+ * Same-day changes replace the row so we never write effectiveTo < effectiveFrom.
+ */
+export const planCloseOpenAssignment = (
+  openEffectiveFrom: Date,
+  newEffectiveFromIso: string,
+):
+  | { action: "replace" }
+  | { action: "close"; effectiveTo: Date }
+  | { action: "reject"; message: string } => {
+  const openFromIso = isoDateFromDb(openEffectiveFrom);
+  if (!openFromIso) {
+    return { action: "replace" };
+  }
+  if (newEffectiveFromIso < openFromIso) {
+    return {
+      action: "reject",
+      message: "Effective from cannot be before the current assignment start date.",
+    };
+  }
+  if (newEffectiveFromIso === openFromIso) {
+    return { action: "replace" };
+  }
+  return { action: "close", effectiveTo: toDateOnly(subtractOneDay(newEffectiveFromIso)) };
+};
+
 export const parseAsOfDate = (raw: unknown) => {
   if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
     return todayIsoDate();

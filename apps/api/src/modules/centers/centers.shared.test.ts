@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assignmentActiveOn,
   normalizeCodeKey,
+  planCloseOpenAssignment,
   subtractOneDay,
   toDateOnly,
 } from "./centers.shared.js";
@@ -23,5 +24,18 @@ describe("centers.shared", () => {
     expect(assignmentActiveOn(asOf, from, toDateOnly("2026-06-14"))).toBe(false);
     expect(assignmentActiveOn(asOf, from, toDateOnly("2026-06-15"))).toBe(true);
     expect(assignmentActiveOn(asOf, toDateOnly("2026-07-01"), null)).toBe(false);
+  });
+
+  it("replaces same-day open assignments instead of writing invalid effectiveTo", () => {
+    const openFrom = toDateOnly("2026-09-23");
+    expect(planCloseOpenAssignment(openFrom, "2026-09-23")).toEqual({ action: "replace" });
+    expect(planCloseOpenAssignment(openFrom, "2026-09-24")).toEqual({
+      action: "close",
+      effectiveTo: toDateOnly("2026-09-23"),
+    });
+    expect(planCloseOpenAssignment(openFrom, "2026-09-22")).toEqual({
+      action: "reject",
+      message: "Effective from cannot be before the current assignment start date.",
+    });
   });
 });

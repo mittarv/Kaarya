@@ -304,6 +304,14 @@ costCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res) =
     return;
   }
 
+  if (parsed.values!.status === "inactive" && existing.status !== "inactive") {
+    const open = await countOpenCostCenterAssignments(req.organizationId!, existing.id);
+    if (open > 0) {
+      res.status(409).json({ success: false, message: COST_CENTER_MESSAGES.assignedEmployees });
+      return;
+    }
+  }
+
   const actor = {
     organizationId: req.organizationId!,
     actorUserId: req.user!.id,

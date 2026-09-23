@@ -1,17 +1,21 @@
 import { prisma } from "../../lib/prisma.js";
+import { openAssignmentWhere, toDateOnly, todayIsoDate } from "./centers.shared.js";
 import { serializeCenterAssignmentSummary } from "./serialize-centers.js";
 
 export const loadCurrentMemberCenters = async (organizationId: string, membershipId: string) => {
+  const asOf = toDateOnly(todayIsoDate());
+  const currentWhere = { organizationId, membershipId, ...openAssignmentWhere(asOf) };
+
   const [openCost, openRevenue] = await Promise.all([
     prisma.membershipCostCenterAssignment.findFirst({
-      where: { organizationId, membershipId, effectiveTo: null },
+      where: currentWhere,
       include: {
         costCenter: { select: { id: true, name: true, code: true, status: true } },
       },
       orderBy: { effectiveFrom: "desc" },
     }),
     prisma.membershipRevenueCenterAssignment.findFirst({
-      where: { organizationId, membershipId, effectiveTo: null },
+      where: currentWhere,
       include: {
         revenueCenter: { select: { id: true, name: true, code: true, status: true } },
       },
