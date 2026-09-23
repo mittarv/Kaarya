@@ -46,6 +46,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
+  const canAssignCenters = permissions.includes("centers.assign");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
@@ -213,8 +214,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           ),
         }),
       });
-      setPerson(body.data);
-      const next = formFrom(body.data);
+      let nextPerson = body.data;
+      if (
+        canAssignCenters &&
+        !pending &&
+        person?.membershipId &&
+        (form.costCenterId !== snapshot.costCenterId ||
+          form.revenueCenterId !== snapshot.revenueCenterId)
+      ) {
+        await api(`/api/org/employees/${person.membershipId}/centers`, {
+          method: "PUT",
+          body: JSON.stringify({
+            costCenterId: form.costCenterId || null,
+            revenueCenterId: form.revenueCenterId || null,
+          }),
+        });
+        const refreshed = await api<{ success: true; data: PersonRecord }>(path);
+        nextPerson = refreshed.data;
+      }
+      setPerson(nextPerson);
+      const next = formFrom(nextPerson);
       setForm(next);
       setSnapshot(next);
       setEditing(false);
@@ -485,6 +504,42 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   }
                 </SensitiveField>
               </div>
+              {canAssignCenters && !pending ? (
+                <div className="grid-2">
+                  <label>
+                    Cost center
+                    <Select
+                      value={form.costCenterId}
+                      onChange={(next) => set("costCenterId", next)}
+                      disabled={locked}
+                      placeholder="Not assigned"
+                      options={[
+                        { value: "", label: "Not assigned" },
+                        ...(options?.costCenters || []).map((row) => ({
+                          value: row.id,
+                          label: row.code ? `${row.name} (${row.code})` : row.name,
+                        })),
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    Revenue center
+                    <Select
+                      value={form.revenueCenterId}
+                      onChange={(next) => set("revenueCenterId", next)}
+                      disabled={locked}
+                      placeholder="Not assigned"
+                      options={[
+                        { value: "", label: "Not assigned" },
+                        ...(options?.revenueCenters || []).map((row) => ({
+                          value: row.id,
+                          label: row.code ? `${row.name} (${row.code})` : row.name,
+                        })),
+                      ]}
+                    />
+                  </label>
+                </div>
+              ) : null}
               <div className="grid-2">
                 <label>
                   Employment type
@@ -1302,6 +1357,8 @@ function formFrom(person: PersonRecord): Record<string, string> {
     departmentId: blank(person.departmentId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
+    costCenterId: blank(person.currentCostCenter?.center.id),
+    revenueCenterId: blank(person.currentRevenueCenter?.center.id),
     reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",

@@ -642,6 +642,14 @@ export default function OrgProfilePage({
           <ReadField label="Job role" value={role} />
           <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
           <ReadField label="Employment type" value={employmentType} />
+          <ReadField
+            label="Cost center"
+            value={displayValue(meta.currentCostCenter?.center.name)}
+          />
+          <ReadField
+            label="Revenue center"
+            value={displayValue(meta.currentRevenueCenter?.center.name)}
+          />
           <ReadField label="Reporting manager" value={manager} />
           <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
           <ReadField label="Work location" value={displayValue(meta.workLocation)} />

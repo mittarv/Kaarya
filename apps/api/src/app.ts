@@ -39,6 +39,8 @@ import orgHolidayCalendarsRouter from "./modules/organization/org-holiday-calend
 import { exitRouter } from "./modules/exit/exit.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
+import costCenterRouter from "./modules/centers/cost-center.routes.js";
+import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -95,6 +97,8 @@ export function createApp(): Express {
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
+  app.use("/api/org/cost-centers", costCenterRouter);
+  app.use("/api/org/revenue-centers", revenueCenterRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
   app.use("/api/org/setup-progress", setupProgressRouter);
