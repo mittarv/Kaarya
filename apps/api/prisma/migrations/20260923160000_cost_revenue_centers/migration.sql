@@ -51,8 +51,8 @@ CREATE TABLE `hrms_ce_membership_cost_center_assignments` (
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
-    INDEX `hrms_ce_membership_cost_center_assignments_organizationId_membershipId_effectiveFrom_idx`(`organizationId`, `membershipId`, `effectiveFrom`),
-    INDEX `hrms_ce_membership_cost_center_assignments_costCenterId_effectiveTo_idx`(`costCenterId`, `effectiveTo`),
+    INDEX `hrms_ce_mcca_org_mem_from_idx`(`organizationId`, `membershipId`, `effectiveFrom`),
+    INDEX `hrms_ce_mcca_cc_to_idx`(`costCenterId`, `effectiveTo`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -68,8 +68,8 @@ CREATE TABLE `hrms_ce_membership_revenue_center_assignments` (
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
-    INDEX `hrms_ce_membership_revenue_center_assignments_organizationId_membershipId_effectiveFrom_idx`(`organizationId`, `membershipId`, `effectiveFrom`),
-    INDEX `hrms_ce_membership_revenue_center_assignments_revenueCenterId_effectiveTo_idx`(`revenueCenterId`, `effectiveTo`),
+    INDEX `hrms_ce_mrca_org_mem_from_idx`(`organizationId`, `membershipId`, `effectiveFrom`),
+    INDEX `hrms_ce_mrca_rc_to_idx`(`revenueCenterId`, `effectiveTo`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -86,28 +86,28 @@ ALTER TABLE `hrms_ce_revenue_centers` ADD CONSTRAINT `hrms_ce_revenue_centers_or
 ALTER TABLE `hrms_ce_revenue_centers` ADD CONSTRAINT `hrms_ce_revenue_centers_ownerMembershipId_fkey` FOREIGN KEY (`ownerMembershipId`) REFERENCES `hrms_ce_memberships`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_membership_cost_center_assignments_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `hrms_ce_organizations`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_mcca_org_fkey` FOREIGN KEY (`organizationId`) REFERENCES `hrms_ce_organizations`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_membership_cost_center_assignments_membershipId_fkey` FOREIGN KEY (`membershipId`) REFERENCES `hrms_ce_memberships`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_mcca_mem_fkey` FOREIGN KEY (`membershipId`) REFERENCES `hrms_ce_memberships`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_membership_cost_center_assignments_costCenterId_fkey` FOREIGN KEY (`costCenterId`) REFERENCES `hrms_ce_cost_centers`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_mcca_cc_fkey` FOREIGN KEY (`costCenterId`) REFERENCES `hrms_ce_cost_centers`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_membership_cost_center_assignments_createdByUserId_fkey` FOREIGN KEY (`createdByUserId`) REFERENCES `hrms_ce_users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_cost_center_assignments` ADD CONSTRAINT `hrms_ce_mcca_created_by_fkey` FOREIGN KEY (`createdByUserId`) REFERENCES `hrms_ce_users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_membership_revenue_center_assignments_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `hrms_ce_organizations`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_mrca_org_fkey` FOREIGN KEY (`organizationId`) REFERENCES `hrms_ce_organizations`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_membership_revenue_center_assignments_membershipId_fkey` FOREIGN KEY (`membershipId`) REFERENCES `hrms_ce_memberships`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_mrca_mem_fkey` FOREIGN KEY (`membershipId`) REFERENCES `hrms_ce_memberships`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_membership_revenue_center_assignments_revenueCenterId_fkey` FOREIGN KEY (`revenueCenterId`) REFERENCES `hrms_ce_revenue_centers`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_mrca_rc_fkey` FOREIGN KEY (`revenueCenterId`) REFERENCES `hrms_ce_revenue_centers`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_membership_revenue_center_assignments_createdByUserId_fkey` FOREIGN KEY (`createdByUserId`) REFERENCES `hrms_ce_users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE `hrms_ce_membership_revenue_center_assignments` ADD CONSTRAINT `hrms_ce_mrca_created_by_fkey` FOREIGN KEY (`createdByUserId`) REFERENCES `hrms_ce_users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- Seed org role permissions for cost & revenue centers
 INSERT INTO `hrms_ce_org_role_permissions` (`id`, `roleId`, `permission`, `scope`)

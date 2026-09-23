@@ -632,8 +632,8 @@ model MembershipCostCenterAssignment {
   costCenter   CostCenter   @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
   createdBy    User?        @relation("CostCenterAssignmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
-  @@index([organizationId, membershipId, effectiveFrom])
-  @@index([costCenterId, effectiveTo])
+  @@index([organizationId, membershipId, effectiveFrom], map: "hrms_ce_mcca_org_mem_from_idx")
+  @@index([costCenterId, effectiveTo], map: "hrms_ce_mcca_cc_to_idx")
   @@map("hrms_ce_membership_cost_center_assignments")
 }
 
@@ -653,8 +653,8 @@ model MembershipRevenueCenterAssignment {
   revenueCenter RevenueCenter @relation(fields: [revenueCenterId], references: [id], onDelete: Restrict)
   createdBy     User?         @relation("RevenueCenterAssignmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
-  @@index([organizationId, membershipId, effectiveFrom])
-  @@index([revenueCenterId, effectiveTo])
+  @@index([organizationId, membershipId, effectiveFrom], map: "hrms_ce_mrca_org_mem_from_idx")
+  @@index([revenueCenterId, effectiveTo], map: "hrms_ce_mrca_rc_to_idx")
   @@map("hrms_ce_membership_revenue_center_assignments")
 }
 

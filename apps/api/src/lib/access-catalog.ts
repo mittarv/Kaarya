@@ -709,6 +709,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "exit_management",
   "people_directory",
   "org_structure",
+  "cost_revenue_centers",
   "admin_overview",
   "company_profile",
   "access_permissions",
