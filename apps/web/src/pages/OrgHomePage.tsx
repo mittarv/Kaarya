@@ -334,11 +334,16 @@ export default function OrgHomePage() {
       orgName={org.name || user?.memberships?.[0]?.organization.name || "Entity"}
       logoUrl={org.logoUrl}
       userName={resolvedUserName}
-      userRole={workspace.access?.roleDetail?.name || workspace.role}
+      userRole={
+        membership?.accessMode === "organization_superadmin"
+          ? "Organization Superadmin"
+          : workspace.access?.roleDetail?.name || workspace.role
+      }
       mySpace={mySpace}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       employeeNav={isEmployeeNav}
+      organizationSuperadminAccess={membership?.accessMode === "organization_superadmin"}
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}

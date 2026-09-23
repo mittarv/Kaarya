@@ -41,9 +41,10 @@ export type User = {
   instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
-    membershipId: string;
+    membershipId: string | null;
     roleSlug: string;
     isEmployed: boolean;
+    accessMode?: "organization_superadmin";
     organization: Organization;
   }>;
 };

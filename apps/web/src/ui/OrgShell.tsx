@@ -47,6 +47,8 @@ type Props = {
   profilePath?: string;
   /** When true, sidebar is a single My Space list (no Operations / Admin headings). */
   employeeNav?: boolean;
+  /** Organization Superadmin viewing an entity from the platform panel. */
+  organizationSuperadminAccess?: boolean;
   onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
@@ -165,6 +167,7 @@ export default function OrgShell({
   orgBase = "",
   profilePath,
   employeeNav = false,
+  organizationSuperadminAccess = false,
   onNavigate,
   children,
 }: Props) {
@@ -469,7 +472,14 @@ export default function OrgShell({
           </div>
         </header>
 
-        <main className="workspace-content">{children}</main>
+        <main className="workspace-content">
+          {organizationSuperadminAccess ? (
+            <div className="org-superadmin-banner" role="status">
+              Viewing as Organization Superadmin
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );
