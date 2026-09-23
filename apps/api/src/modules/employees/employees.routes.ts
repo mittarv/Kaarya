@@ -50,7 +50,12 @@ import {
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
@@ -288,7 +293,7 @@ const revealFieldSchema = z.object({
 employeesRouter.get(
   "/",
   requireAuth,
-  requirePermission("people.read"),
+  requireAnyPermission("people.read", "people.invite", "people.edit", "people.reveal_sensitive"),
   async (req: AuthedRequest, res) => {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const departmentId =
@@ -315,7 +320,18 @@ employeesRouter.get(
       res.status(403).json({ success: false, message: "You do not have access to this entity." });
       return;
     }
-    const directoryScope = await resolvePermissionScope(req.organizationId!, viewer, "people.read");
+    const scopePermission = (req.permissions || []).includes("people.read")
+      ? "people.read"
+      : (req.permissions || []).includes("people.invite")
+        ? "people.invite"
+        : (req.permissions || []).includes("people.edit")
+          ? "people.edit"
+          : "people.reveal_sensitive";
+    const directoryScope = await resolvePermissionScope(
+      req.organizationId!,
+      viewer,
+      scopePermission,
+    );
     const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
     const operatorExclusion = orgAdminExclusion();
@@ -506,7 +522,7 @@ employeesRouter.get(
 employeesRouter.get(
   "/options",
   requireAuth,
-  requirePermission("people.read"),
+  requireAnyPermission("people.read", "people.invite", "people.edit"),
   async (req: AuthedRequest, res) => {
     await ensureDefaultEmployeeTypes(req.organizationId!);
     const [departments, designations, salaryGrades, employeeTypes, managers, companies] =

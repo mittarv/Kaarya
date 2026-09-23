@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Response } from "express";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { actorDisplayName } from "../../lib/audit.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
@@ -28,28 +29,7 @@ const runAsync =
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) {
-    return null;
-  }
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
@@ -70,6 +50,9 @@ const membershipIdsForScope = async (
   return { scope, membershipIds: rows.map((row) => row.id) };
 };
 
+/** Actor membership for audit FKs; null when Organization Superadmin has no People row. */
+const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
+
 /** GET /api/org/leave/requests */
 router.get(
   "/requests",
@@ -84,7 +67,9 @@ router.get(
     const mine = req.query.mine === "true" || req.query.mine === "1";
     const { membershipIds } = await membershipIdsForScope(req, "leave.view");
     const scopedIds = mine
-      ? [req.membershipId!]
+      ? req.membershipId
+        ? [req.membershipId]
+        : []
       : membershipIds === null
         ? undefined
         : membershipIds;
@@ -118,7 +103,15 @@ router.post(
       return;
     }
 
-    const targetMembershipId = parsed.values.membershipId || req.membershipId!;
+    const targetMembershipId = parsed.values.membershipId || req.membershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to request leave for.",
+        code: "validation_error",
+      });
+      return;
+    }
     if (targetMembershipId !== req.membershipId) {
       // Creating on behalf of someone else requires leave.edit (HR) within view scope.
       const granted = new Set(req.permissions ?? []);
@@ -137,7 +130,7 @@ router.post(
 
     const row = await leaveService.createRequest({
       organizationId: req.organizationId!,
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       membershipId: targetMembershipId,
@@ -203,7 +196,7 @@ router.post(
     const row = await leaveService.approveRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
@@ -241,7 +234,7 @@ router.post(
     const row = await leaveService.rejectRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
@@ -292,7 +285,7 @@ router.post(
     const row = await leaveService.cancelRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
@@ -323,7 +316,15 @@ router.get(
     const membershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()
         ? req.query.membershipId.trim()
-        : req.membershipId!;
+        : req.membershipId;
+    if (!membershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to view leave balances.",
+        code: "validation_error",
+      });
+      return;
+    }
     const { membershipIds } = await membershipIdsForScope(req, "leave.view");
     if (membershipIds && !membershipIds.includes(membershipId)) {
       res.status(403).json({ success: false, message: "Outside your leave access scope." });

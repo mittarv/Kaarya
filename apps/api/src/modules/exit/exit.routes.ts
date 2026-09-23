@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Response } from "express";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { saveEmployeeDocument } from "../../lib/employee-documents.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
@@ -74,26 +75,7 @@ const isOpsUser = (req: AuthedRequest) => {
   );
 };
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) return null;
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (req: AuthedRequest) => {
   const viewer = await viewerFromReq(req);
@@ -370,13 +352,20 @@ exitRouter.get(
   "/notice-preview",
   requireAuth,
   runAsync(async (req, res) => {
-    const callerMembershipId = req.membershipId!;
+    const callerMembershipId = req.membershipId ?? null;
     const requestedMembershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()
         ? req.query.membershipId.trim()
         : null;
 
-    let targetMembershipId = callerMembershipId;
+    let targetMembershipId = requestedMembershipId || callerMembershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to preview notice for.",
+      });
+      return;
+    }
     if (requestedMembershipId && requestedMembershipId !== callerMembershipId) {
       const permissions = req.permissions || [];
       const canViewOthers =
@@ -526,7 +515,7 @@ exitRouter.patch(
         {
           status: parsed.data.status,
           actionNote: parsed.data.actionNote,
-          actorMembershipId: req.membershipId!,
+          actorMembershipId: req.membershipId ?? null,
           canWaive,
         },
       );
@@ -602,7 +591,7 @@ exitRouter.put(
         req.organizationId!,
         String(req.params.id),
         parsed.data,
-        req.membershipId!,
+        req.membershipId ?? null,
       );
 
       await writeAuditLog(prisma, {
@@ -678,7 +667,7 @@ exitRouter.get(
     let scopedMembershipIds: string[] | null | undefined = undefined;
 
     if (!hasExitView || mine) {
-      scopedMembershipIds = [req.membershipId!];
+      scopedMembershipIds = req.membershipId ? [req.membershipId] : [];
     } else {
       const { membershipIds: scopeIds } = await membershipIdsForScope(req);
       if (membershipIdsParam?.length && callerIsOps) {
@@ -696,7 +685,7 @@ exitRouter.get(
       status,
       exitType,
       mine: !hasExitView || mine,
-      callerMembershipId: req.membershipId!,
+      callerMembershipId: req.membershipId ?? "",
     });
 
     res.json({
@@ -721,8 +710,16 @@ exitRouter.post(
       return;
     }
 
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before submitting a resignation.",
+      });
+      return;
+    }
+
     const membership = await prisma.membership.findUnique({
-      where: { id: req.membershipId! },
+      where: { id: req.membershipId },
       select: { isEmployed: true },
     });
     if (!membership?.isEmployed) {
@@ -734,11 +731,7 @@ exitRouter.post(
     }
 
     try {
-      const created = await createVoluntaryCase(
-        req.organizationId!,
-        req.membershipId!,
-        parsed.data,
-      );
+      const created = await createVoluntaryCase(req.organizationId!, req.membershipId, parsed.data);
 
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -786,11 +779,20 @@ exitRouter.post(
       return;
     }
 
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message:
+          "Starting an exit case records an initiator on the entity. Sign in as an entity administrator to start this case.",
+      });
+      return;
+    }
+
     try {
       const created = await createOffboardingCase(
         req.organizationId!,
         parsed.data.membershipId,
-        req.membershipId!,
+        req.membershipId,
         parsed.data,
       );
 
@@ -845,11 +847,11 @@ exitRouter.get(
     const permissions = req.permissions || [];
     const hasExitView =
       permissions.includes("exit.view") || Boolean(req.user?.isPlatformSuperadmin);
-    if (!hasExitView && exitCase.membershipId !== req.membershipId!) {
+    if (!hasExitView && exitCase.membershipId !== req.membershipId) {
       res.status(403).json({ success: false, message: "Access denied." });
       return;
     }
-    if (hasExitView && !callerIsOps && exitCase.membershipId !== req.membershipId!) {
+    if (hasExitView && !callerIsOps && exitCase.membershipId !== req.membershipId) {
       const { membershipIds } = await membershipIdsForScope(req);
       if (membershipIds !== null && !membershipIds.includes(exitCase.membershipId)) {
         res.status(403).json({ success: false, message: "Access denied." });
@@ -877,7 +879,7 @@ exitRouter.post(
       const updated = await acknowledgeVoluntaryCase(
         req.organizationId!,
         String(req.params.id),
-        req.membershipId!,
+        req.membershipId ?? null,
       );
 
       await writeAuditLog(prisma, {
@@ -927,7 +929,7 @@ exitRouter.post(
         req.organizationId!,
         String(req.params.id),
         parsed.data.targetStatus,
-        req.membershipId!,
+        req.membershipId ?? null,
         parsed.data.note,
       );
 
@@ -990,7 +992,7 @@ exitRouter.put(
     }
 
     if (!canEditOps) {
-      if (exitCase.membershipId !== req.membershipId!) {
+      if (exitCase.membershipId !== req.membershipId) {
         res.status(403).json({ success: false, message: "You can only edit your own exit case." });
         return;
       }
@@ -1073,7 +1075,7 @@ exitRouter.post(
       permissions.includes("exit.manage_pipeline") ||
       permissions.includes("exit.create_offboarding");
     if (!isOps) {
-      if (exitCase.membershipId !== req.membershipId!) {
+      if (exitCase.membershipId !== req.membershipId) {
         res
           .status(403)
           .json({ success: false, message: "You can only upload to your own exit case." });
