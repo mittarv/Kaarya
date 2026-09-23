@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Response } from "express";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -16,28 +17,7 @@ const runAsync =
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) {
-    return null;
-  }
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,

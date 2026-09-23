@@ -432,7 +432,7 @@ export const assertNoOverlap = async (
 
 export const createRequest = async (args: {
   organizationId: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
   actorUserId: string;
   actorName: string | null;
   membershipId: string;
@@ -614,7 +614,7 @@ export const createRequest = async (args: {
 export const approveRequest = async (args: {
   organizationId: string;
   requestId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string | null;
   decisionNote?: string | null;
@@ -806,7 +806,7 @@ export const approveRequest = async (args: {
 export const rejectRequest = async (args: {
   organizationId: string;
   requestId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string | null;
   decisionNote: string;
@@ -888,7 +888,7 @@ export const rejectRequest = async (args: {
 export const cancelRequest = async (args: {
   organizationId: string;
   requestId: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
   actorUserId: string;
   actorName: string | null;
   cancelReason?: string | null;

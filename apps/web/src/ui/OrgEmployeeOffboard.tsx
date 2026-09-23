@@ -158,11 +158,7 @@ export default function OrgEmployeeOffboard({
               <span className="status-pill is-attention">
                 {activeExitCase.status.toUpperCase()}
               </span>{" "}
-              (
-              {activeExitCase.exitType === "voluntary"
-                ? "Voluntary Resignation"
-                : "Company Offboarding"}
-              )
+              ({activeExitCase.exitType === "voluntary" ? "Voluntary Exit" : "Company Offboarding"})
             </p>
             <Link to={exitHref} className="btn btn-ghost">
               View in Employee Management &rarr;
@@ -179,7 +175,7 @@ export default function OrgEmployeeOffboard({
               Initiate Offboarding
             </Link>
             {loading ? (
-              <p className="hint">Checking requirementsΓÇª</p>
+              <p className="hint">Checking requirements…</p>
             ) : blockers.length ? (
               <div className="offboard-blockers">
                 <p className="offboard-blockers-title">
@@ -196,9 +192,7 @@ export default function OrgEmployeeOffboard({
                 </ul>
               </div>
             ) : (
-              <p className="hint">
-                Open Exit and Resignation to start company offboarding for this person.
-              </p>
+              <p className="hint">Open Exit & Offboarding to start offboarding for this person.</p>
             )}
           </>
         )}

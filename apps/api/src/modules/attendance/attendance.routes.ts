@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
@@ -36,28 +37,7 @@ const runAsync =
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) {
-    return null;
-  }
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
@@ -77,6 +57,8 @@ const membershipIdsForScope = async (
   });
   return { scope, membershipIds: rows.map((row) => row.id) };
 };
+
+const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
 
 const payrollFromReq = (req: AuthedRequest, body: { payrollOverrideReason?: string | null }) => ({
   grantedPermissions: req.permissions,
@@ -139,9 +121,16 @@ router.get(
   requireAuth,
   requirePermission("attendance.view"),
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before using personal attendance.",
+      });
+      return;
+    }
     const parsed = parseListQuery({
       ...req.query,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
     } as Record<string, unknown>);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
@@ -153,7 +142,7 @@ router.get(
     );
     const { total, rows } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
-      membershipIds: [req.membershipId!],
+      membershipIds: [req.membershipId],
       from: parsed.values.from,
       to: parsed.values.to,
       status: parsed.values.status,
@@ -180,6 +169,13 @@ router.post(
   requireAuth,
   requireAnyPermission("attendance.create", "attendance.view"),
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before punching attendance.",
+      });
+      return;
+    }
     const parsed = parsePunch(req.body);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message });
@@ -187,7 +183,7 @@ router.post(
     }
     const row = await attendanceService.punchToday({
       organizationId: req.organizationId!,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
       payroll: payrollFromReq(req, parsed.values),
     });
     res.status(201).json({ success: true, data: serializeAttendanceRecord(row) });
@@ -200,6 +196,13 @@ router.post(
   requireAuth,
   requireAnyPermission("attendance.create", "attendance.view"),
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before requesting attendance corrections.",
+      });
+      return;
+    }
     const parsed = parseCreateRegularization(req.body);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
@@ -207,7 +210,7 @@ router.post(
     }
     const row = await attendanceService.createRegularization({
       organizationId: req.organizationId!,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       attendanceRecordId: parsed.values.attendanceRecordId,
@@ -262,7 +265,7 @@ router.post(
     const row = await attendanceService.decideRegularization({
       organizationId: req.organizationId!,
       regularizationId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user) ?? "Unknown",
       decision: parsed.values.decision,
@@ -365,7 +368,15 @@ router.post(
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
       return;
     }
-    const targetMembershipId = parsed.values.membershipId ?? req.membershipId!;
+    const targetMembershipId = parsed.values.membershipId ?? req.membershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to credit comp-off for.",
+        code: "validation_error",
+      });
+      return;
+    }
     if (targetMembershipId !== req.membershipId) {
       const { membershipIds } = await membershipIdsForScope(req, "attendance.correct");
       if (membershipIds && !membershipIds.includes(targetMembershipId)) {
@@ -377,7 +388,7 @@ router.post(
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user) ?? "Unknown",
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       membershipId: targetMembershipId,
       leaveTypeId: parsed.values.leaveTypeId,
       sourceWorkDate: parsed.values.sourceWorkDate,

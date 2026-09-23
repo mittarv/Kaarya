@@ -226,8 +226,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "voluntary_exit",
     moduleId: "my_space",
-    name: "Resignation & Exit",
-    description: "Submit voluntary resignation and track exit status.",
+    name: "Voluntary Exit",
+    description: "Submit voluntary exit and track exit status.",
     locked: true,
     route: "/app/exit",
     productModuleId: null,
@@ -236,7 +236,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "exit_management",
     moduleId: "people_structure",
-    name: "Exit and Resignation",
+    name: "Exit & Offboarding",
     description:
       "Manage voluntary exits, offboarding, clearance, and settlements from Employee Management.",
     locked: false,
@@ -660,6 +660,8 @@ export const LOCKED_PERMISSION_IDS = ACCESS_PERMISSIONS.filter((row) => row.lock
 export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_space_home",
   "my_profile",
+  "voluntary_exit",
+  "exit_management",
   "people_directory",
   "org_structure",
   "admin_overview",
@@ -763,10 +765,6 @@ export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
   const features = ACCESS_FEATURES.filter((feature) => {
-    // Exit / resignation is temporarily hidden from product access surfaces.
-    if (feature.id === "exit_management" || feature.id === "voluntary_exit") {
-      return false;
-    }
     if (feature.locked) {
       return true;
     }

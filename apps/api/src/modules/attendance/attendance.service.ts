@@ -341,7 +341,7 @@ const writeCorrectionHistory = async (
 export const decideRegularization = async (args: {
   organizationId: string;
   regularizationId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string;
   decision: "approve" | "reject";
@@ -619,7 +619,7 @@ export const creditCompOff = async (args: {
   organizationId: string;
   actorUserId: string;
   actorName: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
   membershipId: string;
   leaveTypeId: string;
   sourceWorkDate: string;
