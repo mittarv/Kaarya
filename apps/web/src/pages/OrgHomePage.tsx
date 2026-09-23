@@ -6,6 +6,7 @@ import {
   Filter,
   Layers3,
   Network,
+  Search,
   UserMinus,
   UserPlus,
   UsersRound,
@@ -1111,7 +1112,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const offboardedTotal = people?.offboardedTotal ?? people?.deactivatedTotal ?? 0;
   const resultTotal = people?.pagination?.total ?? 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
-  const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
+  const isEmpty = resultTotal === 0;
+  const showDirectoryToolbar = !isEmpty;
   const showSetupLoading = canInvite && !optionsReady;
   const completionIsLoading = (id: string) => !Object.hasOwn(profileCompletionById, id);
 
@@ -1292,157 +1294,159 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   ))}
                 </div>
               ) : null}
-              <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
-                <label className="employee-search-field">
-                  <input
-                    type="search"
-                    placeholder="Search employees"
-                    value={search}
-                    onChange={(event) => {
-                      setPage(1);
-                      setSearch(event.target.value);
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className={`people-tool-btn${filtersOpen ? " is-active" : ""}`}
-                  aria-label={filtersOpen ? "Hide filters" : "Show filters"}
-                  aria-pressed={filtersOpen}
-                  onClick={() => setFiltersOpen((current) => !current)}
-                >
-                  <Filter size={16} strokeWidth={2} aria-hidden />
-                </button>
-                {filtersOpen ? (
-                  <>
-                    <Select
-                      className="people-filter-pill"
-                      value={departmentFilter}
-                      onChange={(next) => {
+              {showDirectoryToolbar ? (
+                <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
+                  <label className="employee-search-field">
+                    <input
+                      type="search"
+                      placeholder="Search employees"
+                      value={search}
+                      onChange={(event) => {
                         setPage(1);
-                        setDepartmentFilter(next);
+                        setSearch(event.target.value);
                       }}
-                      placeholder="Team"
-                      options={[
-                        { value: "", label: "Team" },
-                        ...(options?.departments.map((row) => ({
-                          value: row.id,
-                          label: row.name,
-                        })) ?? []),
-                      ]}
                     />
-                    <Select
-                      className="people-filter-pill"
-                      value={designationFilter}
-                      onChange={(next) => {
-                        setPage(1);
-                        setDesignationFilter(next);
-                      }}
-                      placeholder="Job title"
-                      options={[
-                        { value: "", label: "Job title" },
-                        ...(options?.designations.map((row) => ({
-                          value: row.id,
-                          label: row.name,
-                        })) ?? []),
-                      ]}
-                    />
-                    {roster !== "onboarding" ? (
-                      <Select
-                        className="people-filter-pill"
-                        value={employmentTypeFilter}
-                        onChange={(next) => {
-                          setPage(1);
-                          setEmploymentTypeFilter(next);
-                        }}
-                        placeholder="Employee Type"
-                        options={[
-                          { value: "", label: "Employee Type" },
-                          ...(options?.employeeTypes?.map((t) => ({
-                            value: t.name,
-                            label: t.name,
-                          })) ?? [
-                            { value: "User", label: "User" },
-                            { value: "Full-time", label: "Full time" },
-                            { value: "Part-time", label: "Part time" },
-                            { value: "Intern", label: "Intern" },
-                            { value: "Contract", label: "Contract" },
-                          ]),
-                        ]}
-                      />
-                    ) : null}
-                    {roster === "onboarded" ? (
-                      <Select
-                        className="people-filter-pill"
-                        value={statusFilter}
-                        onChange={(next) => {
-                          setPage(1);
-                          setStatusFilter(next);
-                        }}
-                        placeholder="Status"
-                        options={[
-                          { value: "", label: "Status" },
-                          { value: "active", label: "Active" },
-                          { value: "on_leave", label: "On leave" },
-                        ]}
-                      />
-                    ) : null}
-                    {hasActiveFilters ? (
-                      <button
-                        type="button"
-                        className="people-clear-btn"
-                        onClick={clearDirectoryFilters}
-                      >
-                        <X size={14} strokeWidth={2.4} aria-hidden />
-                        Clear
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
-                <div className="people-sort-wrap">
+                  </label>
                   <button
                     type="button"
-                    className={`people-tool-btn${sortMenuOpen ? " is-active" : ""}`}
-                    aria-label="Sort"
-                    aria-expanded={sortMenuOpen}
-                    onClick={() => setSortMenuOpen((current) => !current)}
+                    className={`people-tool-btn${filtersOpen ? " is-active" : ""}`}
+                    aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+                    aria-pressed={filtersOpen}
+                    onClick={() => setFiltersOpen((current) => !current)}
                   >
-                    <ArrowUpDown size={16} strokeWidth={2} aria-hidden />
+                    <Filter size={16} strokeWidth={2} aria-hidden />
                   </button>
-                  {sortMenuOpen ? (
-                    <div className="people-sort-menu" role="menu">
-                      {(
-                        [
-                          { value: "name", label: "Name" },
-                          { value: "employeeNumber", label: "Employee ID" },
-                          { value: "department", label: "Team" },
-                          { value: "joinedOn", label: "Join date" },
-                        ] as const
-                      ).map((option) => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="menuitem"
-                          className={sortBy === option.value ? "is-on" : ""}
-                          onClick={() => {
+                  {filtersOpen ? (
+                    <>
+                      <Select
+                        className="people-filter-pill"
+                        value={departmentFilter}
+                        onChange={(next) => {
+                          setPage(1);
+                          setDepartmentFilter(next);
+                        }}
+                        placeholder="Team"
+                        options={[
+                          { value: "", label: "Team" },
+                          ...(options?.departments.map((row) => ({
+                            value: row.id,
+                            label: row.name,
+                          })) ?? []),
+                        ]}
+                      />
+                      <Select
+                        className="people-filter-pill"
+                        value={designationFilter}
+                        onChange={(next) => {
+                          setPage(1);
+                          setDesignationFilter(next);
+                        }}
+                        placeholder="Job title"
+                        options={[
+                          { value: "", label: "Job title" },
+                          ...(options?.designations.map((row) => ({
+                            value: row.id,
+                            label: row.name,
+                          })) ?? []),
+                        ]}
+                      />
+                      {roster !== "onboarding" ? (
+                        <Select
+                          className="people-filter-pill"
+                          value={employmentTypeFilter}
+                          onChange={(next) => {
                             setPage(1);
-                            if (sortBy === option.value) {
-                              setSortOrder((current) => (current === "asc" ? "desc" : "asc"));
-                            } else {
-                              setSortBy(option.value);
-                              setSortOrder("asc");
-                            }
-                            setSortMenuOpen(false);
+                            setEmploymentTypeFilter(next);
                           }}
+                          placeholder="Employee Type"
+                          options={[
+                            { value: "", label: "Employee Type" },
+                            ...(options?.employeeTypes?.map((t) => ({
+                              value: t.name,
+                              label: t.name,
+                            })) ?? [
+                              { value: "User", label: "User" },
+                              { value: "Full-time", label: "Full time" },
+                              { value: "Part-time", label: "Part time" },
+                              { value: "Intern", label: "Intern" },
+                              { value: "Contract", label: "Contract" },
+                            ]),
+                          ]}
+                        />
+                      ) : null}
+                      {roster === "onboarded" ? (
+                        <Select
+                          className="people-filter-pill"
+                          value={statusFilter}
+                          onChange={(next) => {
+                            setPage(1);
+                            setStatusFilter(next);
+                          }}
+                          placeholder="Status"
+                          options={[
+                            { value: "", label: "Status" },
+                            { value: "active", label: "Active" },
+                            { value: "on_leave", label: "On leave" },
+                          ]}
+                        />
+                      ) : null}
+                      {hasActiveFilters ? (
+                        <button
+                          type="button"
+                          className="people-clear-btn"
+                          onClick={clearDirectoryFilters}
                         >
-                          {option.label}
-                          {sortBy === option.value ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                          <X size={14} strokeWidth={2.4} aria-hidden />
+                          Clear
                         </button>
-                      ))}
-                    </div>
+                      ) : null}
+                    </>
                   ) : null}
+                  <div className="people-sort-wrap">
+                    <button
+                      type="button"
+                      className={`people-tool-btn${sortMenuOpen ? " is-active" : ""}`}
+                      aria-label="Sort"
+                      aria-expanded={sortMenuOpen}
+                      onClick={() => setSortMenuOpen((current) => !current)}
+                    >
+                      <ArrowUpDown size={16} strokeWidth={2} aria-hidden />
+                    </button>
+                    {sortMenuOpen ? (
+                      <div className="people-sort-menu" role="menu">
+                        {(
+                          [
+                            { value: "name", label: "Name" },
+                            { value: "employeeNumber", label: "Employee ID" },
+                            { value: "department", label: "Team" },
+                            { value: "joinedOn", label: "Join date" },
+                          ] as const
+                        ).map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="menuitem"
+                            className={sortBy === option.value ? "is-on" : ""}
+                            onClick={() => {
+                              setPage(1);
+                              if (sortBy === option.value) {
+                                setSortOrder((current) => (current === "asc" ? "desc" : "asc"));
+                              } else {
+                                setSortBy(option.value);
+                                setSortOrder("asc");
+                              }
+                              setSortMenuOpen(false);
+                            }}
+                          >
+                            {option.label}
+                            {sortBy === option.value ? (sortOrder === "asc" ? " ↑" : " ↓") : ""}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
+              ) : null}
               {loading ? (
                 <LoadingMark label="Loading people" />
               ) : isEmpty ? (
