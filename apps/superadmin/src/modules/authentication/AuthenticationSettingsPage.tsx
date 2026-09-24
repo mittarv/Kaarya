@@ -67,11 +67,12 @@ export default function AuthenticationSettingsPage() {
     await reloadGoogle();
   }, setError);
 
-  const onClearOwn = submitHandler(async () => {
+  const onClearOwn = async () => {
     if (!canEdit || !usingOwn) {
       return;
     }
     setClearing(true);
+    setError("");
     try {
       const body = await api<{ success: true; message: string }>("/api/platform/google", {
         method: "DELETE",
@@ -95,10 +96,12 @@ export default function AuthenticationSettingsPage() {
       });
       setEditing(false);
       await reloadGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setClearing(false);
     }
-  }, setError);
+  };
 
   const onCancel = () => {
     setDraft(google);
