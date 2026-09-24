@@ -28,15 +28,15 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
 
   if (mode === "own") {
     const creds = await getGoogleOAuthConfig();
-    if (!creds) {
-      return { ok: false as const, status: 400 as const, message: null as string | null };
+    if (creds) {
+      const state = signGoogleState({ audience: "instance" });
+      return {
+        ok: true as const,
+        url: googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri()),
+        mode,
+      };
     }
-    const state = signGoogleState({ audience: "instance" });
-    return {
-      ok: true as const,
-      url: googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri()),
-      mode,
-    };
+    // Own mode expected credentials but none are available — fall back to relay.
   }
 
   if (!env.googleAuthRelay.url) {
@@ -55,9 +55,8 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
 };
 
 export const isOrgAdminGoogleAvailable = async () => {
-  const mode = await getGoogleOAuthMode();
-  if (mode === "own") {
-    return Boolean(await getGoogleOAuthConfig());
+  if (await getGoogleOAuthConfig()) {
+    return true;
   }
   return Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer);
 };

@@ -145,4 +145,16 @@ describe("validateAccessConfig", () => {
     );
     expect(withManage.fields).toEqual({});
   });
+
+  it("adds people.read when people.invite is granted without View", () => {
+    const result = validateAccessConfig({
+      modules: ["my_space", "people_structure"],
+      features: ["my_space_home", "people_directory"],
+      permissions: ["people.invite"],
+    });
+    expect(result.fields).toEqual({});
+    expect(result.values?.permissions).toEqual(
+      expect.arrayContaining(["people.invite", "people.read"]),
+    );
+  });
 });

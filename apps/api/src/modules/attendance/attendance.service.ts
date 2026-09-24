@@ -5,6 +5,7 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import { sendMail } from "../notifications/mailer.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
+import { recomputeAttendanceRange } from "./attendance-day-engine.js";
 import {
   ATTENDANCE_MESSAGES,
   ATTENDANCE_SOURCE_PUNCH,
@@ -146,6 +147,7 @@ export const listRecordsForExport = (args: {
 export const punchToday = async (args: {
   organizationId: string;
   membershipId: string;
+  action?: string;
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
@@ -165,8 +167,21 @@ export const punchToday = async (args: {
     },
   });
 
+  if (args.action === "check_in" && existing?.checkIn) {
+    throw new HttpError(409, "You have already checked in for today.");
+  }
+
+  if (args.action === "check_out") {
+    if (!existing || !existing.checkIn) {
+      throw new HttpError(409, "You must check in first before checking out.");
+    }
+    if (existing.checkOut) {
+      throw new HttpError(409, "You have already checked out for today.");
+    }
+  }
+
   if (!existing) {
-    return prisma.attendanceRecord.create({
+    const created = await prisma.attendanceRecord.create({
       data: {
         organizationId: args.organizationId,
         membershipId: args.membershipId,
@@ -177,6 +192,16 @@ export const punchToday = async (args: {
       },
       include: recordInclude,
     });
+    await recomputeAttendanceRange(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: workDate,
+      endDate: workDate,
+    });
+    return prisma.attendanceRecord.findFirstOrThrow({
+      where: { id: created.id },
+      include: recordInclude,
+    });
   }
 
   if (existing.locked) {
@@ -184,17 +209,35 @@ export const punchToday = async (args: {
   }
 
   if (!existing.checkIn) {
-    return prisma.attendanceRecord.update({
+    await prisma.attendanceRecord.update({
       where: { id: existing.id },
       data: { checkIn: now, statusSource: ATTENDANCE_SOURCE_PUNCH },
+    });
+    await recomputeAttendanceRange(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: workDate,
+      endDate: workDate,
+    });
+    return prisma.attendanceRecord.findFirstOrThrow({
+      where: { id: existing.id },
       include: recordInclude,
     });
   }
 
   if (!existing.checkOut) {
-    return prisma.attendanceRecord.update({
+    await prisma.attendanceRecord.update({
       where: { id: existing.id },
-      data: { checkOut: now, status: "present", statusSource: ATTENDANCE_SOURCE_PUNCH },
+      data: { checkOut: now, statusSource: ATTENDANCE_SOURCE_PUNCH },
+    });
+    await recomputeAttendanceRange(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: workDate,
+      endDate: workDate,
+    });
+    return prisma.attendanceRecord.findFirstOrThrow({
+      where: { id: existing.id },
       include: recordInclude,
     });
   }
@@ -214,6 +257,7 @@ export const createRegularization = async (args: {
   reason: string;
   payroll?: PayrollWriteContext;
 }) => {
+  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
   const record = await prisma.attendanceRecord.findFirst({
     where: { id: args.attendanceRecordId, organizationId: args.organizationId },
   });
@@ -311,7 +355,7 @@ const writeCorrectionHistory = async (
 export const decideRegularization = async (args: {
   organizationId: string;
   regularizationId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string;
   decision: "approve" | "reject";
@@ -429,6 +473,15 @@ export const decideRegularization = async (args: {
       });
     })
     .then(async (decided) => {
+      if (args.decision === "approve" && decided.record?.workDate) {
+        const workDate = dateKey(decided.record.workDate);
+        await recomputeAttendanceRange(prisma, {
+          organizationId: args.organizationId,
+          membershipId: decided.membershipId,
+          startDate: workDate,
+          endDate: workDate,
+        });
+      }
       const email = decided.membership?.user?.email;
       if (email) {
         const org = await prisma.organization.findFirst({
@@ -474,6 +527,7 @@ export const bulkCorrect = async (args: {
       if (!record) {
         throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
       }
+      await assertActiveMembership(tx, args.organizationId, record.membershipId);
       if (record.locked) {
         throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
       }
@@ -579,7 +633,7 @@ export const creditCompOff = async (args: {
   organizationId: string;
   actorUserId: string;
   actorName: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
   membershipId: string;
   leaveTypeId: string;
   sourceWorkDate: string;
@@ -681,54 +735,60 @@ export const consumeCompOffForLeave = async (args: {
   leaveRequestId: string;
   compOffCreditIds?: string[];
 }) => {
-  const request = await prisma.leaveRequest.findFirst({
-    where: { id: args.leaveRequestId, organizationId: args.organizationId },
-    include: { leaveType: { select: { id: true, code: true } } },
-  });
-  if (!request) {
-    throw new HttpError(404, "Leave request not found.");
-  }
-  if (request.status !== "approved") {
-    throw new HttpError(409, "Comp-off can only be consumed for approved leave.");
-  }
-
-  const neededMinor = parseUnits(request.dayCount);
-  const credits = await prisma.compOffCredit.findMany({
-    where: {
-      organizationId: args.organizationId,
-      membershipId: request.membershipId,
-      leaveTypeId: request.leaveTypeId,
-      status: "available",
-      ...(args.compOffCreditIds?.length ? { id: { in: args.compOffCreditIds } } : {}),
-    },
-    orderBy: [{ sourceWorkDate: "asc" }],
-  });
-
-  let remaining = neededMinor;
-  const consumedIds: string[] = [];
-  for (const credit of credits) {
-    if (remaining <= 0) break;
-    const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
-    if (available <= 0) continue;
-    const take = Math.min(available, remaining);
-    const newConsumed = formatUnits(parseUnits(credit.consumedAmount) + take);
-    const fullyConsumed = parseUnits(newConsumed) >= parseUnits(credit.amount);
-    await prisma.compOffCredit.update({
-      where: { id: credit.id },
-      data: {
-        consumedAmount: newConsumed,
-        status: fullyConsumed ? "consumed" : "available",
-      },
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.leaveRequest.findFirst({
+      where: { id: args.leaveRequestId, organizationId: args.organizationId },
+      include: { leaveType: { select: { id: true, code: true } } },
     });
-    consumedIds.push(credit.id);
-    remaining -= take;
-  }
+    if (!request) {
+      throw new HttpError(404, "Leave request not found.");
+    }
+    if (request.status !== "approved") {
+      throw new HttpError(409, "Comp-off can only be consumed for approved leave.");
+    }
 
-  if (remaining > 0) {
-    throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
-  }
+    const neededMinor = parseUnits(request.dayCount);
+    const credits = await tx.compOffCredit.findMany({
+      where: {
+        organizationId: args.organizationId,
+        membershipId: request.membershipId,
+        leaveTypeId: request.leaveTypeId,
+        status: "available",
+        ...(args.compOffCreditIds?.length ? { id: { in: args.compOffCreditIds } } : {}),
+      },
+      orderBy: [{ sourceWorkDate: "asc" }],
+    });
 
-  return { consumedCreditIds: consumedIds, leaveRequestId: request.id };
+    const totalAvailable = credits.reduce((sum, credit) => {
+      const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+      return sum + Math.max(0, available);
+    }, 0);
+    if (totalAvailable < neededMinor) {
+      throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
+    }
+
+    let remaining = neededMinor;
+    const consumedIds: string[] = [];
+    for (const credit of credits) {
+      if (remaining <= 0) break;
+      const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+      if (available <= 0) continue;
+      const take = Math.min(available, remaining);
+      const newConsumed = formatUnits(parseUnits(credit.consumedAmount) + take);
+      const fullyConsumed = parseUnits(newConsumed) >= parseUnits(credit.amount);
+      await tx.compOffCredit.update({
+        where: { id: credit.id },
+        data: {
+          consumedAmount: newConsumed,
+          status: fullyConsumed ? "consumed" : "available",
+        },
+      });
+      consumedIds.push(credit.id);
+      remaining -= take;
+    }
+
+    return { consumedCreditIds: consumedIds, leaveRequestId: request.id };
+  });
 };
 
 export { assertMembershipInOrg };

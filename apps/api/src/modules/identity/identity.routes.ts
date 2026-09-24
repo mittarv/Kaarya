@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
-import { signAuthToken } from "../../lib/jwt.js";
+import { signAuthToken, verifyPlatformEnterToken } from "../../lib/jwt.js";
 import {
   googleRedirectUri,
   instanceGoogleRedirectUri,
@@ -11,8 +11,14 @@ import {
   readGoogleState,
   signGoogleState,
 } from "../../lib/crypto.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import { serializeSyntheticPlatformMembership } from "../../lib/platform-entity-access.js";
+import { organizationStatusMessage } from "../../lib/org-status.js";
+import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
+import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
+import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import {
@@ -35,10 +41,6 @@ import {
   maskEmail,
 } from "./login-otp.js";
 import { serializeSessionUser } from "./serialize-user.js";
-import { organizationStatusMessage } from "../../lib/org-status.js";
-import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
-import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
-import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
 
 const identityRouter = Router();
 
@@ -120,23 +122,28 @@ const loadUserByEmail = async (email: string) => {
   });
 };
 
-const memberAuthPayload = (org: {
+const memberAuthPayload = async (org: {
   id: string;
   name: string;
   slug?: string;
   googleLoginEnabled: boolean;
   googleClientId: string | null;
-}) => ({
-  role: "member" as const,
-  organizationId: org.id,
-  organizationName: org.name,
-  otp: true,
-  password: false,
-  google: org.googleLoginEnabled,
-  googleClientId: org.googleLoginEnabled ? org.googleClientId : null,
-});
+  googleClientSecret: string | null;
+}) => {
+  const creds = org.googleLoginEnabled ? await resolveGoogleCredentials(org) : null;
+  const google = Boolean(org.googleLoginEnabled && creds);
+  return {
+    role: "member" as const,
+    organizationId: org.id,
+    organizationName: org.name,
+    otp: true,
+    password: false,
+    google,
+    googleClientId: google && creds ? creds.clientId : null,
+  };
+};
 
-const organizationsAuthPayload = (
+const organizationsAuthPayload = async (
   memberships: Array<{
     roleSlug: string;
     organization: {
@@ -146,6 +153,7 @@ const organizationsAuthPayload = (
       status: Parameters<typeof organizationStatusMessage>[0];
       googleLoginEnabled: boolean;
       googleClientId: string | null;
+      googleClientSecret: string | null;
     };
   }>,
 ) => {
@@ -156,10 +164,9 @@ const organizationsAuthPayload = (
   }
   // Single entity: same payload as before (one employer name).
   if (live.length <= 1) {
+    const base = await memberAuthPayload(primary);
     return {
-      ...memberAuthPayload(primary),
-      google: Boolean(primary.googleLoginEnabled),
-      googleClientId: primary.googleLoginEnabled ? primary.googleClientId : null,
+      ...base,
       organizations: undefined,
       multiEntity: false,
     };
@@ -167,16 +174,31 @@ const organizationsAuthPayload = (
 
   // Multi-entity: do not leak the full employer roster before OTP.
   // OTP picks the entity after verify (SelectEntityPage). Google still needs an
-  // org id up front — expose only Google-enabled entities for that path.
-  const googleOrgs = live.filter((row) => row.organization.googleLoginEnabled);
-  const googleOrg = googleOrgs[0]?.organization;
+  // org id up front — expose only Google-enabled entities that can actually start OAuth.
+  const googleCandidates = live.filter((row) => row.organization.googleLoginEnabled);
+  const googleOrgs: Array<{
+    roleSlug: string;
+    organization: (typeof live)[number]["organization"];
+    clientId: string;
+  }> = [];
+  for (const row of googleCandidates) {
+    const creds = await resolveGoogleCredentials(row.organization);
+    if (creds) {
+      googleOrgs.push({
+        roleSlug: row.roleSlug,
+        organization: row.organization,
+        clientId: creds.clientId,
+      });
+    }
+  }
+  const googleOrg = googleOrgs[0];
   return {
     role: "member" as const,
     otp: true,
     password: false,
     multiEntity: true,
     google: googleOrgs.length > 0,
-    googleClientId: googleOrg?.googleClientId ?? null,
+    googleClientId: googleOrg?.clientId ?? null,
     organizations:
       googleOrgs.length > 0
         ? googleOrgs.map((row) => ({
@@ -184,10 +206,8 @@ const organizationsAuthPayload = (
             name: row.organization.name,
             slug: row.organization.slug,
             roleSlug: row.roleSlug,
-            googleLoginEnabled: row.organization.googleLoginEnabled,
-            googleClientId: row.organization.googleLoginEnabled
-              ? row.organization.googleClientId
-              : null,
+            googleLoginEnabled: true,
+            googleClientId: row.clientId,
           }))
         : undefined,
   };
@@ -331,7 +351,7 @@ identityRouter.post("/methods", async (req, res) => {
       });
       return;
     }
-    const payload = organizationsAuthPayload(user.memberships);
+    const payload = await organizationsAuthPayload(user.memberships);
     if (!payload) {
       res.status(404).json({ success: false, message: OTP_MESSAGES.notFound });
       return;
@@ -353,7 +373,7 @@ identityRouter.post("/methods", async (req, res) => {
       }
       res.json({
         success: true,
-        data: memberAuthPayload(pendingInvite.organization),
+        data: await memberAuthPayload(pendingInvite.organization),
       });
       return;
     }
@@ -822,7 +842,118 @@ identityRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Account not found." });
     return;
   }
-  res.json({ success: true, data: await serializeSessionUser(user) });
+  const sessionUser = await serializeSessionUser(user);
+  const accessOrgId = req.platformEntityAccess?.organizationId;
+  if (accessOrgId && req.user?.isInstanceOwner) {
+    const organization = await prisma.organization.findUnique({ where: { id: accessOrgId } });
+    if (organization && !organizationStatusMessage(organization.status)) {
+      const colorScheme = await getInstanceColorScheme();
+      const synthetic = serializeSyntheticPlatformMembership(organization, colorScheme);
+      const others = (sessionUser.memberships ?? []).filter(
+        (row) => (row.organization as { id?: string }).id !== organization.id,
+      );
+      res.json({
+        success: true,
+        data: {
+          ...sessionUser,
+          memberships: [synthetic, ...others],
+        },
+      });
+      return;
+    }
+  }
+  res.json({ success: true, data: sessionUser });
+});
+
+identityRouter.post("/exchange-platform-enter", async (req, res) => {
+  const parsed = z
+    .object({
+      enterToken: z.string().trim().min(1, "Enter token is required."),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid enter token.",
+    });
+    return;
+  }
+
+  let enterPayload: ReturnType<typeof verifyPlatformEnterToken>;
+  try {
+    enterPayload = verifyPlatformEnterToken(parsed.data.enterToken);
+  } catch {
+    res.status(401).json({
+      success: false,
+      message: "This entity open link expired. Open the entity again from the platform.",
+    });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: enterPayload.sub },
+    include: userAuthInclude,
+  });
+  if (!user || user.tokenVersion !== enterPayload.tokenVersion) {
+    res.status(401).json({ success: false, message: "Session expired. Sign in again." });
+    return;
+  }
+  if (!user.isPlatformSuperadmin) {
+    res.status(403).json({ success: false, message: "Superadmin access required." });
+    return;
+  }
+
+  const staff = user.instanceStaff;
+  const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
+  if (!isInstanceOwner) {
+    res.status(403).json({
+      success: false,
+      message: "Only the organization superadmin can open an entity this way.",
+    });
+    return;
+  }
+
+  const organization = await prisma.organization.findUnique({
+    where: { id: enterPayload.organizationId },
+  });
+  if (!organization) {
+    res.status(404).json({ success: false, message: "Entity not found." });
+    return;
+  }
+  const blockedMessage = organizationStatusMessage(organization.status);
+  if (blockedMessage) {
+    res.status(403).json({
+      success: false,
+      code: "organization_stopped",
+      message: blockedMessage,
+    });
+    return;
+  }
+
+  const token = signAuthToken({
+    sub: user.id,
+    email: user.email,
+    isPlatformSuperadmin: user.isPlatformSuperadmin,
+    tokenVersion: user.tokenVersion,
+    platformEntityAccess: { organizationId: organization.id },
+  });
+  const sessionUser = await serializeSessionUser(user);
+  const colorScheme = await getInstanceColorScheme();
+  const synthetic = serializeSyntheticPlatformMembership(organization, colorScheme);
+  const others = (sessionUser.memberships ?? []).filter(
+    (row) => (row.organization as { id?: string }).id !== organization.id,
+  );
+
+  res.json({
+    success: true,
+    data: {
+      token,
+      user: {
+        ...sessionUser,
+        memberships: [synthetic, ...others],
+      },
+    },
+  });
 });
 
 export default identityRouter;
