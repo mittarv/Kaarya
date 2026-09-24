@@ -1779,15 +1779,21 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <p className="people-invite-success-copy">
                   {inviteSuccess.mode === "employed" ? (
                     <>
-                      An onboarding invitation has been sent to <strong>{inviteSuccess.email}</strong>.
+                      An onboarding invitation has been sent to{" "}
+                      <strong>{inviteSuccess.email}</strong>.
                     </>
                   ) : (
                     <>
-                      An onboarding invitation has been sent to <strong>{inviteSuccess.email}</strong>.
+                      An onboarding invitation has been sent to{" "}
+                      <strong>{inviteSuccess.email}</strong>.
                     </>
                   )}
                 </p>
-                <Button type="button" onClick={closeInviteModal} className="people-invite-success-btn">
+                <Button
+                  type="button"
+                  onClick={closeInviteModal}
+                  className="people-invite-success-btn"
+                >
                   Done
                 </Button>
               </div>

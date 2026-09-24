@@ -85,7 +85,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     );
   }, [path, showError]);
 
-  const setField = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const setField = (key: string, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
   const displayName = person
     ? personDisplayName(
@@ -207,7 +208,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               </span>
             </div>
             <p>
-              {person.employeeNumber || "—"} | {person.designation?.name || person.roleName || "—"} | {person.department?.name || "—"}
+              {person.employeeNumber || "—"} | {person.designation?.name || person.roleName || "—"}{" "}
+              | {person.department?.name || "—"}
             </p>
             <p>
               Joining: {displayDate(person.joinedOn)} | Manager: {person.reportsTo?.name || "—"}
@@ -301,7 +303,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <dl>
               <div>
                 <dt>Account Status</dt>
-                <dd>{person.employmentStatus === "active" ? "Onboarded" : person.employmentStatus}</dd>
+                <dd>
+                  {person.employmentStatus === "active" ? "Onboarded" : person.employmentStatus}
+                </dd>
               </div>
               <div>
                 <dt>Last Login</dt>
@@ -316,7 +320,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           <dl>
             <div>
               <dt>Full Name</dt>
-              <dd>{person.firstName} {person.lastName}</dd>
+              <dd>
+                {person.firstName} {person.lastName}
+              </dd>
             </div>
             <div>
               <dt>Employee ID</dt>
@@ -348,9 +354,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </div>
           </dl>
         </section>
-
       </div>
-
     </div>
   );
 }
