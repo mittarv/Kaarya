@@ -11,6 +11,7 @@ import { getToken } from "../lib/api";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import OrgMyAttendancePage from "./OrgMyAttendancePage";
 
 type Tab = "team" | "regularizations" | "bulk" | "locks" | "mine";
 
@@ -42,7 +43,15 @@ const ATTENDANCE_STATUSES = [
   "half_day",
 ] as const;
 
-export default function OrgAttendancePage({ permissions }: { permissions: string[] }) {
+export default function OrgAttendancePage({
+  permissions,
+  isEmployed = true,
+  initialTab,
+}: {
+  permissions: string[];
+  isEmployed?: boolean;
+  initialTab?: Tab;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const canView = permissions.includes("attendance.view");
   const canCorrect = permissions.includes("attendance.correct");
@@ -54,11 +63,10 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
     permissions.includes("payroll.edit") ||
     permissions.includes("policies.configure");
 
-  const defaultTab: Tab = canView ? "team" : "mine";
+  const defaultTab: Tab = initialTab ?? (canView ? "team" : "mine");
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [myRecords, setMyRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const [locks, setLocks] = useState<PayrollLock[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
@@ -80,7 +88,6 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   const [bulkReason, setBulkReason] = useState("");
   const [bulkJson, setBulkJson] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
-  const [punchBusy, setPunchBusy] = useState(false);
   const [lockForm, setLockForm] = useState({
     periodName: "",
     startDate: "",
@@ -128,13 +135,6 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
     [filters],
   );
 
-  const loadMine = useCallback(async () => {
-    const body = await api<{ success: true; data: AttendanceRecord[] }>(
-      "/api/org/attendance/me?perPage=50",
-    );
-    setMyRecords(body.data);
-  }, []);
-
   const loadPending = useCallback(async () => {
     if (!canApprove) {
       setPendingRegs([]);
@@ -158,13 +158,8 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
   }, [canManageLocks]);
 
   const load = useCallback(async () => {
-    await Promise.all([
-      canView ? loadTeam(1) : Promise.resolve(),
-      loadMine(),
-      loadPending(),
-      loadLocks(),
-    ]);
-  }, [canView, loadTeam, loadMine, loadPending, loadLocks]);
+    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending(), loadLocks()]);
+  }, [canView, loadTeam, loadPending, loadLocks]);
 
   useEffect(() => {
     setLoading(true);
@@ -218,19 +213,6 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
       showError(err instanceof Error ? err.message : "Could not unlock period.");
     } finally {
       setUnlockingId(null);
-    }
-  };
-
-  const punch = async () => {
-    setPunchBusy(true);
-    try {
-      await api("/api/org/attendance/punch", { method: "POST", body: JSON.stringify({}) });
-      showSuccess("Punch recorded.");
-      await loadMine();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not record punch.");
-    } finally {
-      setPunchBusy(false);
     }
   };
 
@@ -347,13 +329,37 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
 
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
+    tabs.push({ id: "mine", label: "My attendance" });
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
     if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
     if (canCorrect) tabs.push({ id: "bulk", label: "Bulk correct" });
     if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
-    tabs.push({ id: "mine", label: "My attendance" });
     return tabs;
   }, [canView, canApprove, canCorrect, canManageLocks]);
+
+  if (tab === "mine") {
+    return (
+      <div className="org-stack org-stack-compact">
+        {visibleTabs.length > 1 ? (
+          <div className="policy-tabs" role="tablist" aria-label="Attendance sections">
+            {visibleTabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`policy-tab${tab === item.id ? " is-active" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <OrgMyAttendancePage permissions={permissions} isEmployed={isEmployed} />
+      </div>
+    );
+  }
 
   if (loading) {
     return <LoadingMark label="Loading attendance" />;
@@ -696,71 +702,6 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
         </section>
       ) : null}
 
-      {tab === "mine" ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>My attendance</h2>
-            </div>
-            <div className="section-head-actions">
-              <Button type="button" disabled={punchBusy} onClick={() => void punch()}>
-                {punchBusy ? "Saving…" : "Check in / out"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setRegForm({
-                    attendanceRecordId: myRecords[0]?.id ?? "",
-                    proposedCheckIn: "",
-                    proposedCheckOut: "",
-                    proposedStatus: "",
-                    reason: "",
-                  });
-                  setRegModal(true);
-                }}
-              >
-                Request regularization
-              </Button>
-            </div>
-          </div>
-          {myRecords.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Status</th>
-                    <th>Source</th>
-                    <th>Check in</th>
-                    <th>Check out</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {myRecords.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.workDate}</td>
-                      <td>
-                        <span className="status-pill">{row.status}</span>
-                      </td>
-                      <td className="muted">{row.statusSource ?? "—"}</td>
-                      <td className="muted">
-                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
-                      </td>
-                      <td className="muted">
-                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted">No attendance records yet. Use Check in / out for today.</p>
-          )}
-        </section>
-      ) : null}
-
       <FormModal
         open={regModal}
         title="Request regularization"
@@ -778,7 +719,7 @@ export default function OrgAttendancePage({ permissions }: { permissions: string
             required
           >
             <option value="">Select day…</option>
-            {myRecords.map((row) => (
+            {records.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.workDate} ({row.status})
               </option>

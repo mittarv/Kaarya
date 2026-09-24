@@ -147,6 +147,7 @@ export const listRecordsForExport = (args: {
 export const punchToday = async (args: {
   organizationId: string;
   membershipId: string;
+  action?: string;
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
@@ -165,6 +166,19 @@ export const punchToday = async (args: {
       membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
     },
   });
+
+  if (args.action === "check_in" && existing?.checkIn) {
+    throw new HttpError(409, "You have already checked in for today.");
+  }
+
+  if (args.action === "check_out") {
+    if (!existing || !existing.checkIn) {
+      throw new HttpError(409, "You must check in first before checking out.");
+    }
+    if (existing.checkOut) {
+      throw new HttpError(409, "You have already checked out for today.");
+    }
+  }
 
   if (!existing) {
     const created = await prisma.attendanceRecord.create({
