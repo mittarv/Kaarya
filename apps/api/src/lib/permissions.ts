@@ -79,6 +79,11 @@ const hrPermissions: Permission[] = [
   "exit.manage_pipeline",
   "exit.waive_clearance",
   "exit.configure_fields",
+  "legal_entity.manage",
+  "statutory_scheme.manage",
+  "statutory_rate.manage",
+  "filing_requirement.manage",
+  "filing_status.track",
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [
@@ -110,6 +115,11 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "payroll.export",
       "cost_center.reports",
       "revenue_center.reports",
+      "legal_entity.manage",
+      "statutory_scheme.manage",
+      "statutory_rate.manage",
+      "filing_requirement.manage",
+      "filing_status.track",
     ],
   },
   {

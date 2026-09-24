@@ -67,6 +67,7 @@ const SHORT_NAMES: Record<string, string> = {
   knowledge_base: "Entity Policies",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
@@ -93,6 +94,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   knowledge_base: BookOpen,
   team_attendance: Clock3,
   payroll_admin: Wallet,
+  statutory_compliance: ClipboardList,
   voluntary_exit: LogOut,
   exit_management: LogOut,
 };
@@ -118,6 +120,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("leave")) return CalendarDays;
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
+  if (to.includes("compliance")) return ClipboardList;
   if (to.includes("knowledge")) return BookOpen;
   if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
