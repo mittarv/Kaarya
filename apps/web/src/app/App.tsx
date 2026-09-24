@@ -20,10 +20,16 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
+import { api } from "@/lib/api";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
-import { membershipBySlug, needsEntityPicker, SELECT_ENTITY_PATH } from "@/lib/org-routes";
+import {
+  membershipBySlug,
+  needsEntityPicker,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "@/lib/org-routes";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
@@ -241,6 +247,11 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
   const { orgSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const forceSignInParam = searchParams.get("signin") === "1";
+  const platformEnterToken = searchParams.get("platform_enter");
+  const [platformEnterState, setPlatformEnterState] = useState<"idle" | "exchanging" | "failed">(
+    () => (platformEnterToken ? "exchanging" : "idle"),
+  );
+  const [platformEnterError, setPlatformEnterError] = useState<string | null>(null);
   const [, setGateTick] = useState(0);
 
   useEffect(() => {
@@ -254,6 +265,63 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
     setSearchParams(next, { replace: true });
     setGateTick((value) => value + 1);
   }, [forceSignInParam, orgSlug, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!platformEnterToken || !orgSlug) {
+      return;
+    }
+    let cancelled = false;
+    setPlatformEnterState("exchanging");
+    setPlatformEnterError(null);
+    void (async () => {
+      try {
+        const body = await api<{
+          success: true;
+          data: { token: string; user: NonNullable<ReturnType<typeof readUser>> };
+        }>("/api/auth/exchange-platform-enter", {
+          method: "POST",
+          body: JSON.stringify({ enterToken: platformEnterToken }),
+        });
+        if (cancelled) return;
+        saveSession(body.data.token, body.data.user);
+        const orgId = body.data.user.memberships?.find(
+          (row) => row.organization.slug.toLowerCase() === orgSlug.toLowerCase(),
+        )?.organization.id;
+        if (orgId) {
+          writeStoredOrganizationId(orgId);
+        }
+        const next = new URLSearchParams(searchParams);
+        next.delete("platform_enter");
+        setSearchParams(next, { replace: true });
+        setPlatformEnterState("idle");
+        setGateTick((value) => value + 1);
+      } catch (err) {
+        if (cancelled) return;
+        setPlatformEnterState("failed");
+        setPlatformEnterError(
+          err instanceof Error
+            ? err.message
+            : "Could not open this entity as Organization Superadmin.",
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [platformEnterToken, orgSlug, searchParams, setSearchParams]);
+
+  if (platformEnterState === "exchanging") {
+    return <TypingLoader label="Opening entity as Organization Superadmin…" />;
+  }
+  if (platformEnterState === "failed") {
+    return (
+      <NotFoundPage
+        homeTo="/login"
+        title="Could not open entity"
+        message={platformEnterError || "Open the entity again from the platform."}
+      />
+    );
+  }
 
   const requireSignIn = forceSignInParam || isEntitySignInRequired(orgSlug);
   const user = requireSignIn ? null : readUser();

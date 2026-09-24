@@ -271,7 +271,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     const validationLines = await loadValidationLines(req.organizationId!, lines);
     const result = validateTemplateLines(validationLines, {
       sampleCtc,
-      requireActiveComponents: false,
+      requireActiveComponents: true,
     });
     if (!result.ok) {
       res.status(400).json({
@@ -367,11 +367,10 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
     sortOrder: line.sortOrder,
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
-  // For activate validation of existing templates, allow inactive components already on template
-  const result = validateTemplateLines(
-    validationLines.map((l) => ({ ...l, componentStatus: "active" })),
-    { sampleCtc, requireActiveComponents: false },
-  );
+  const result = validateTemplateLines(validationLines, {
+    sampleCtc,
+    requireActiveComponents: true,
+  });
 
   res.json({
     success: true,
@@ -423,7 +422,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
     sampleCtc,
-    requireActiveComponents: false,
+    requireActiveComponents: true,
   });
   if (!result.ok) {
     res.status(400).json({

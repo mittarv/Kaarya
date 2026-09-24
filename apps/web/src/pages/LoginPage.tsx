@@ -111,8 +111,14 @@ export default function LoginPage() {
       ),
     [organizations],
   );
-  const needsEntityPick = organizations.length > 1 && !selectedOrganizationId && !methods?.otp;
-  // Multi-entity OTP: pick after verify. Google-only multi still picks up front.
+  const googleOrganizations = useMemo(
+    () => organizations.filter((row) => row.googleLoginEnabled),
+    [organizations],
+  );
+  // When Google SSO is available for multiple entities, pick the employer first.
+  // OTP-only multi-entity still picks after verify (SelectEntityPage).
+  const needsEntityPick =
+    Boolean(methods?.google) && googleOrganizations.length > 1 && !selectedOrganizationId;
   const selectedOrganization =
     organizations.find((row) => row.id === selectedOrganizationId) ??
     (organizations.length === 1 ? organizations[0] : null);
@@ -137,7 +143,10 @@ export default function LoginPage() {
     async (address: string, data: Methods, organizationId: string) => {
       setSelectedOrganizationId(organizationId);
       setMethods(data);
-      if (data.otp) {
+      const org = organizationsFromMethods(data).find((row) => row.id === organizationId);
+      const googleOn = Boolean(org?.googleLoginEnabled ?? data.google);
+      // When Google SSO is on, do not auto-send an OTP — offer Google first.
+      if (data.otp && !googleOn) {
         await sendOtp(address);
       }
     },
@@ -163,14 +172,23 @@ export default function LoginPage() {
           return false;
         }
         const orgs = organizationsFromMethods(result.data);
+        const googleOrgs = orgs.filter((row) => row.googleLoginEnabled);
         setMethods(result.data);
-        // Multi-entity OTP: do not reveal/require employer pick before the code is sent.
+
+        // Google SSO: pick entity if needed, then show Google — do not auto-send OTP.
+        // Do not auto-select a single Google org: methods.organizations only lists
+        // Google-capable employers, and setting preferredOrganizationId would skip
+        // SelectEntityPage after OTP (hiding OTP-only memberships).
+        if (result.data.google && googleOrgs.length >= 1) {
+          return true;
+        }
+
+        // OTP-only multi-entity: do not reveal/require employer pick before the code is sent.
         if (result.data.multiEntity && result.data.otp) {
           await sendOtp(address);
           return true;
         }
         if (orgs.length > 1) {
-          // Google (or password) multi-entity — pick first.
           return true;
         }
         if (orgs[0]) {
@@ -205,8 +223,21 @@ export default function LoginPage() {
     try {
       await beginAuthForOrganization(email, methods, organizationId);
     } catch (err) {
-      reportError(err instanceof Error ? err.message : "Could not send a sign-in code.");
+      reportError(err instanceof Error ? err.message : "Could not continue with that entity.");
       setSelectedOrganizationId(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRequestOtp = async () => {
+    if (!methods?.otp || busy || sendingOtp || otpMeta) return;
+    setBusy(true);
+    setAuthError("");
+    try {
+      await sendOtp(email);
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : "Could not send a sign-in code.");
     } finally {
       setBusy(false);
     }
@@ -221,12 +252,16 @@ export default function LoginPage() {
       handoffToGodSession(result.data.token, result.data.user);
       return;
     }
+    // Multi-entity OTP always picks after verify — the Google org list is incomplete
+    // (OTP-only memberships are withheld until the code succeeds).
     navigate(
       acceptSession(result.data.token, result.data.user, {
-        preferredOrganizationId: selectedOrganizationId ?? undefined,
+        preferredOrganizationId: methods?.multiEntity
+          ? undefined
+          : (selectedOrganizationId ?? undefined),
       }),
     );
-  }, [code, email, navigate, selectedOrganizationId]);
+  }, [code, email, methods?.multiEntity, navigate, selectedOrganizationId]);
 
   const onVerify = submitHandler(async () => {
     await runVerify();
@@ -317,12 +352,16 @@ export default function LoginPage() {
   const authReady =
     methodsReady &&
     !needsEntityPick &&
-    (Boolean(selectedOrganization) || Boolean(methods?.multiEntity && methods.otp));
-  const showOtp = Boolean(methods?.otp) && !showEntityPicker && (authReady || Boolean(otpMeta));
+    (Boolean(selectedOrganization) ||
+      Boolean(methods?.multiEntity && methods.otp && !methods.google));
+  // OTP field only after a code was sent. When Google is on, wait until the user asks for email.
+  const showOtp = Boolean(methods?.otp) && !showEntityPicker && Boolean(otpMeta);
   const showGoogle =
     authReady &&
     (Boolean(selectedOrganization?.googleLoginEnabled) ||
-      (Boolean(methods?.google) && organizations.length <= 1));
+      (Boolean(methods?.google) && googleOrganizations.length === 1));
+  const showOtpFallback =
+    authReady && Boolean(methods?.otp) && Boolean(methods?.google) && !otpMeta && !sendingOtp;
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
   const canResend = showOtp && resendWait <= 0 && !busy && !lookupBusy && !sendingOtp;
@@ -343,7 +382,11 @@ export default function LoginPage() {
       <form
         className="auth-screen-fields"
         onSubmit={
-          showOtp ? onVerify : showEntityPicker ? (event) => event.preventDefault() : onLookup
+          showOtp
+            ? onVerify
+            : showEntityPicker || (authReady && !showOtp)
+              ? (event) => event.preventDefault()
+              : onLookup
         }
       >
         <label>
@@ -396,7 +439,7 @@ export default function LoginPage() {
 
         {authReady && !sendingOtp ? (
           <div className="auth-methods-reveal">
-            {selectedOrganization && organizations.length > 1 ? (
+            {selectedOrganization && googleOrganizations.length > 1 ? (
               <p className="auth-org-note">
                 Signing in to <strong>{selectedOrganization.name}</strong>
                 {" · "}
@@ -412,6 +455,27 @@ export default function LoginPage() {
                 >
                   Change entity
                 </button>
+              </p>
+            ) : null}
+
+            {showGoogle ? (
+              <div className="auth-alt-methods">
+                <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+              </div>
+            ) : null}
+
+            {showOtpFallback ? (
+              <p className="auth-alt-methods-label">
+                <span>
+                  <button
+                    type="button"
+                    className="auth-screen-link"
+                    onClick={() => void onRequestOtp()}
+                    disabled={busy || sendingOtp}
+                  >
+                    Email me a one-time code instead
+                  </button>
+                </span>
               </p>
             ) : null}
 
@@ -474,17 +538,6 @@ export default function LoginPage() {
               <Button type="submit" disabled={!OTP_RE.test(code) || busy}>
                 {busy ? "Signing in…" : "Sign in"}
               </Button>
-            ) : null}
-
-            {showGoogle ? (
-              <div className="auth-alt-methods">
-                {showOtp ? (
-                  <p className="auth-alt-methods-label">
-                    <span>Other sign-in methods</span>
-                  </p>
-                ) : null}
-                <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-              </div>
             ) : null}
           </div>
         ) : null}

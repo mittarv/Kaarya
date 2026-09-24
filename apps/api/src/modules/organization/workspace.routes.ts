@@ -39,6 +39,7 @@ import {
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
+import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import {
   parseDocumentUpload,
   type DocumentUploadRequest,
@@ -171,9 +172,14 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
-  const isEmployed = membership ? membership.isEmployed !== false : true;
-  const profileComplete =
-    (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
+  const isEmployed = req.platformEntityAccessActive
+    ? false
+    : membership
+      ? membership.isEmployed !== false
+      : true;
+  const profileComplete = req.platformEntityAccessActive
+    ? true
+    : (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
   const personalProfileFields = membership
     ? {
         phone: membership.user.phone,
@@ -412,7 +418,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [modules, departmentTools, policies, customFields, documents] = await Promise.all([
+  const [modules, departmentTools, policies, customFields, documents, centers] = await Promise.all([
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadFieldPolicies(req.organizationId!),
@@ -424,6 +430,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       },
       orderBy: { createdAt: "desc" },
     }),
+    loadCurrentMemberCenters(req.organizationId!, membership.id),
   ]);
   const record = serializeMember(membership, modules, departmentTools, undefined, customFields);
   const selfPolicies = policies.filter((policy) => SELF_PROFILE_MASK_KEYS.has(policy.key));
@@ -442,6 +449,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     success: true,
     data: {
       ...record,
+      ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {
         ...record.profile,

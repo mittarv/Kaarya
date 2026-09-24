@@ -16,6 +16,7 @@ describe("validateAccessConfig", () => {
       "my_space_home",
       "my_profile",
       "my_compensation",
+      "my_reimbursement",
       "voluntary_exit",
       "leave_management",
     ]);
@@ -23,6 +24,9 @@ describe("validateAccessConfig", () => {
       "space.view",
       "exit.create_voluntary",
       "profile.edit",
+      "compensation.self.view",
+      "reimbursement.self.view",
+      "reimbursement.self.submit",
       "leave.view",
       "leave.approve",
     ]);
@@ -144,5 +148,17 @@ describe("validateAccessConfig", () => {
       { requireRolesManage: true },
     );
     expect(withManage.fields).toEqual({});
+  });
+
+  it("adds people.read when people.invite is granted without View", () => {
+    const result = validateAccessConfig({
+      modules: ["my_space", "people_structure"],
+      features: ["my_space_home", "people_directory"],
+      permissions: ["people.invite"],
+    });
+    expect(result.fields).toEqual({});
+    expect(result.values?.permissions).toEqual(
+      expect.arrayContaining(["people.invite", "people.read"]),
+    );
   });
 });

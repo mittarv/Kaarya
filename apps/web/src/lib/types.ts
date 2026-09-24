@@ -41,9 +41,10 @@ export type User = {
   instancePanels?: string[];
   colorScheme: ColorScheme | null;
   memberships?: Array<{
-    membershipId: string;
+    membershipId: string | null;
     roleSlug: string;
     isEmployed: boolean;
+    accessMode?: "organization_superadmin";
     organization: Organization;
   }>;
 };
@@ -320,6 +321,22 @@ export type PersonRecord = {
   company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
+  currentCostCenter?: CenterAssignment | null;
+  currentRevenueCenter?: CenterAssignment | null;
+  currentLegalEntity?: {
+    id: string;
+    membershipId: string;
+    legalEntityId: string;
+    effectiveFrom: string;
+    effectiveTo: string | null;
+    legalEntity: {
+      id: string;
+      name: string;
+      country: string;
+      currency: string;
+      status: string;
+    };
+  } | null;
   employmentType: string | null;
   employmentStatus: string;
   joinedOn: string | null;
@@ -540,6 +557,48 @@ export type EmployeeType = {
 
 export type Level = SalaryGrade;
 
+export type CenterOption = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+};
+
+export type CostCenter = CenterOption & {
+  organizationId?: string;
+  ownerMembershipId?: string | null;
+  owner?: DepartmentHead | null;
+  budgetAmount?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type RevenueCenter = CenterOption & {
+  organizationId?: string;
+  ownerMembershipId?: string | null;
+  owner?: DepartmentHead | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type CenterAssignment = {
+  id: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  center: CenterOption;
+};
+
+export type CenterReportRow = {
+  costCenterId?: string;
+  revenueCenterId?: string;
+  name: string;
+  code: string;
+  status?: string;
+  budgetAmount?: string | null;
+  headcount?: number;
+  payrollCost?: null;
+};
+
 export type PeopleOptions = {
   departments: Department[];
   designations: Designation[];
@@ -547,6 +606,83 @@ export type PeopleOptions = {
   employeeTypes?: EmployeeType[];
   companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
+  costCenters?: CenterOption[];
+  revenueCenters?: CenterOption[];
+  legalEntities?: Array<{
+    id: string;
+    name: string;
+    country: string;
+    currency: string;
+    status: string;
+  }>;
+};
+
+export type LegalEntity = {
+  id: string;
+  name: string;
+  country: string;
+  currency: string;
+  status: string;
+  schemeCount?: number;
+  assignmentCount?: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+};
+
+export type StatutoryScheme = {
+  id: string;
+  legalEntityId: string;
+  legalEntity?: { id: string; name: string; country: string } | null;
+  name: string;
+  schemeType: string;
+  calculationRule?: {
+    employeeRate?: number | null;
+    employerRate?: number | null;
+    wageCeiling?: number | null;
+  } | null;
+  eligibilityRule?: { minWage?: number | null } | null;
+  status: string;
+  versions?: Array<{
+    id: string;
+    versionLabel: string;
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
+    calculationConfig?: {
+      employeeRate?: number | null;
+      employerRate?: number | null;
+      wageCeiling?: number | null;
+    };
+  }>;
+  filingRequirements?: Array<{
+    id: string;
+    frequency: string;
+    dueDay: string;
+    status: string;
+  }>;
+};
+
+export type FilingRequirement = {
+  id: string;
+  schemeId: string;
+  scheme?: { id: string; name: string; legalEntityId: string } | null;
+  frequency: string;
+  dueDay: string;
+  status: string;
+};
+
+export type FilingRecord = {
+  id: string;
+  requirementId: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  dueDate: string | null;
+  status: string;
+  hasProof?: boolean;
+  filedBy?: { id: string; name: string; email: string } | null;
+  filedAt?: string | null;
+  schemeName?: string | null;
+  legalEntityName?: string | null;
+  frequency?: string | null;
 };
 
 export type DepartmentHead = {

@@ -110,17 +110,21 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       ...(status ? { status } : {}),
       ...(membershipId ? { membershipId } : {}),
       membership: {
-        ...scopeFilter,
-        ...(search
-          ? {
-              OR: [
-                { employeeNumber: { contains: search } },
-                { user: { firstName: { contains: search } } },
-                { user: { lastName: { contains: search } } },
-                { user: { email: { contains: search } } },
-              ],
-            }
-          : {}),
+        AND: [
+          ...(scopeFilter ? [scopeFilter] : []),
+          ...(search
+            ? [
+                {
+                  OR: [
+                    { employeeNumber: { contains: search } },
+                    { user: { firstName: { contains: search } } },
+                    { user: { lastName: { contains: search } } },
+                    { user: { email: { contains: search } } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
     },
     include: compensationInclude,
@@ -344,6 +348,14 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     res
       .status(400)
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+  if (parsed.data.confirm !== true) {
+    res.status(400).json({
+      success: false,
+      code: "confirm_required",
+      message: "Call /preview first, then POST with confirm: true to assign.",
+    });
     return;
   }
 

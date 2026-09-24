@@ -93,10 +93,14 @@ router.get(
       res.json({ success: true, data: rows.map((row) => serializeAnnouncement(row)) });
       return;
     }
-    const subject = await loadSubject(req.organizationId!, req.membershipId!);
+    if (!req.membershipId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+    const subject = await loadSubject(req.organizationId!, req.membershipId);
     const rows = await prisma.announcement.findMany({
       where: { organizationId: req.organizationId!, status: "published" },
-      include: { targets: true, reads: { where: { membershipId: req.membershipId! } } },
+      include: { targets: true, reads: { where: { membershipId: req.membershipId } } },
       orderBy: { publishedAt: "desc" },
     });
     const subjectAttrs = {
@@ -123,10 +127,14 @@ router.get(
   requirePermission("announcements.view"),
   async (req: AuthedRequest, res) => {
     await promoteDueAnnouncements(req.organizationId!);
-    const subject = await loadSubject(req.organizationId!, req.membershipId!);
+    if (!req.membershipId) {
+      res.json({ success: true, data: { unread: 0 } });
+      return;
+    }
+    const subject = await loadSubject(req.organizationId!, req.membershipId);
     const rows = await prisma.announcement.findMany({
       where: { organizationId: req.organizationId!, status: "published" },
-      include: { targets: true, reads: { where: { membershipId: req.membershipId! } } },
+      include: { targets: true, reads: { where: { membershipId: req.membershipId } } },
     });
     const subjectAttrs = {
       departmentId: subject?.departmentId ?? null,
@@ -156,7 +164,13 @@ router.get(
       return;
     }
     if (!canManage(req)) {
-      const subject = await loadSubject(req.organizationId!, req.membershipId!);
+      if (!req.membershipId) {
+        res
+          .status(403)
+          .json({ success: false, message: "You do not have access to this announcement." });
+        return;
+      }
+      const subject = await loadSubject(req.organizationId!, req.membershipId);
       const applies = appliesToSubject(row.targets, {
         departmentId: subject?.departmentId ?? null,
         designationId: subject?.designationId ?? null,
@@ -170,10 +184,10 @@ router.get(
         where: {
           announcementId_membershipId: {
             announcementId: row.id,
-            membershipId: req.membershipId!,
+            membershipId: req.membershipId,
           },
         },
-        create: { announcementId: row.id, membershipId: req.membershipId! },
+        create: { announcementId: row.id, membershipId: req.membershipId },
         update: {},
       });
       res.json({ success: true, data: serializeAnnouncement(row, { read: true }) });

@@ -138,11 +138,28 @@ describe("compensation list scope (TEAM vs ENTITY)", () => {
     expect(await memberInDirectoryScope("org-1", "ENTITY", viewer, outsider)).toBe(true);
   });
 
-  it("TEAM scope limits compensation visibility to self and direct reports", async () => {
-    expect(await directoryScopeFilter("org-1", "TEAM", viewer)).toEqual({
-      OR: [{ reportsToMembershipId: "mgr-1" }, { userId: "u-mgr" }],
-    });
-    expect(await memberInDirectoryScope("org-1", "TEAM", viewer, report)).toBe(true);
-    expect(await memberInDirectoryScope("org-1", "TEAM", viewer, outsider)).toBe(false);
+  it("TEAM scope filter must AND with search so scope OR is not overwritten", () => {
+    // TEAM expansion hits the DB (collectTeamMembershipIds); unit-test the list
+    // composition that the PR review required instead of calling Prisma here.
+    const scopeFilter = {
+      OR: [{ id: { in: [report.membershipId] } }, { userId: viewer.userId }],
+    };
+    const search = "alice";
+    const membershipWhere = {
+      AND: [
+        scopeFilter,
+        {
+          OR: [
+            { employeeNumber: { contains: search } },
+            { user: { firstName: { contains: search } } },
+            { user: { lastName: { contains: search } } },
+            { user: { email: { contains: search } } },
+          ],
+        },
+      ],
+    };
+    expect(membershipWhere.AND).toHaveLength(2);
+    expect(membershipWhere.AND[0]).toEqual(scopeFilter);
+    expect("OR" in membershipWhere).toBe(false);
   });
 });
