@@ -158,6 +158,18 @@ export const validateAccessConfig = (
   if (grants.some((row) => row.permission.startsWith("audit.") && row.scope !== "ORGANIZATION")) {
     fields.permissions = ACCESS_MESSAGES.auditScopeLocked;
   }
+
+  // People Create (invite / onboard) needs View so the directory and onboard UI can load.
+  if (
+    grants.some((row) => row.permission === "people.invite") &&
+    !grants.some((row) => row.permission === "people.read")
+  ) {
+    grants.push({
+      permission: "people.read" as Permission,
+      scope: defaultScopeForPermission("people.read"),
+    });
+  }
+
   if (Object.keys(fields).length) {
     return { values: null, fields };
   }

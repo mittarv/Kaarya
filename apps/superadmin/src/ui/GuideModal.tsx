@@ -113,17 +113,26 @@ export function GoogleGuide({
   return (
     <ol className="guide-steps">
       <li>
-        <h3>Create an OAuth client in Google Cloud</h3>
+        <h3>Default: shared auth relay (no Google Console work here)</h3>
         <p>
-          Open Google Cloud Console → APIs &amp; Services → Credentials → Create credentials → OAuth
-          client ID. Application type: Web application.
+          Organization Superadmin sign-in works out of the box through MittArv’s shared Google auth
+          relay when <code>GOOGLE_AUTH_RELAY_URL</code> is set. You do not register a redirect URI
+          in Google Cloud for each install — the relay owns the only registered callback.
         </p>
       </li>
       <li>
-        <h3>Add these authorized redirect URIs</h3>
+        <h3>Optional: use your own Google OAuth client</h3>
         <p>
-          Paste both exactly on the same Google Cloud client. Google will refuse sign-in if either
-          does not match.
+          Create an OAuth client in Google Cloud Console → APIs &amp; Services → Credentials →
+          Create credentials → OAuth client ID (Web application). This overrides the relay for Org
+          Admin sign-in until you clear the credentials.
+        </p>
+      </li>
+      <li>
+        <h3>Add these authorized redirect URIs (own OAuth only)</h3>
+        <p>
+          Paste both exactly on <em>your</em> Google Cloud client. Not needed for relay mode. Google
+          will refuse own-OAuth sign-in if either does not match.
         </p>
         {uris.map((uri) => (
           <code key={uri} className="guide-copy">
@@ -134,17 +143,16 @@ export function GoogleGuide({
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both here. They are stored encrypted on this organization. Entity admins and
-          employees then see Google on the login screen when the entity turns it on. Organization
-          Superadmin and UAM members sign in with Google at /superadmin using this same OAuth
-          client.
+          Paste both on the Authentication page. They are stored encrypted. Org Admin then uses this
+          client instead of the relay. Entity admins/employees use per-entity credentials (or these
+          instance credentials as a fallback) — never the relay.
         </p>
       </li>
       <li>
-        <h3>You can add this later</h3>
+        <h3>Fall back to the relay anytime</h3>
         <p>
-          Start with email one-time codes, then turn Google on from the entity card. Instance login
-          uses these credentials as soon as they are saved.
+          Use “Use shared relay” on the Authentication page (or remove <code>GOOGLE_CLIENT_ID</code>{" "}
+          / <code>GOOGLE_CLIENT_SECRET</code> from the API env) to clear the override.
         </p>
       </li>
     </ol>

@@ -1,0 +1,544 @@
+import { Router } from "express";
+import { z } from "zod";
+import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { normalizeNameKey } from "../../lib/names.js";
+import { prisma } from "../../lib/prisma.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { CALCULATION_METHODS } from "./calculation-engine.js";
+import { decimalToNumber, TEMPLATE_STATUSES } from "./payroll.helpers.js";
+import { serializeSalaryTemplate } from "./serialize-payroll.js";
+import { validateTemplateLines } from "./template-validation.js";
+import type { CalculationMethod, ComponentType } from "./calculation-engine.js";
+
+const router = Router();
+const read = [
+  requireAuth,
+  requireAnyPermission("compensation.templates.manage", "compensation.view"),
+] as const;
+const manage = [requireAuth, requirePermission("compensation.templates.manage")] as const;
+
+const lineSchema = z.object({
+  componentId: z.string().uuid(),
+  calculationMethod: z.enum(CALCULATION_METHODS),
+  percent: z.number().min(0).max(100).optional().nullable(),
+  amount: z.number().min(0).optional().nullable(),
+  referenceComponentId: z.string().uuid().optional().nullable(),
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
+});
+
+const templateSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  currency: z.string().trim().length(3).optional(),
+  salaryGradeId: z.string().uuid().optional().nullable(),
+  status: z.enum(TEMPLATE_STATUSES).optional(),
+  lines: z.array(lineSchema).optional(),
+  /** Required when editing lines on an already-active template. */
+  sampleCtc: z.number().positive().optional(),
+});
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const templateInclude = {
+  lines: {
+    include: {
+      component: {
+        select: { id: true, name: true, componentType: true, status: true, taxable: true },
+      },
+    },
+    orderBy: { sortOrder: "asc" as const },
+  },
+};
+
+const loadValidationLines = async (entityId: string, lines: z.infer<typeof lineSchema>[]) => {
+  const ids = [...new Set(lines.map((l) => l.componentId))];
+  const refIds = [
+    ...new Set(lines.map((l) => l.referenceComponentId).filter((id): id is string => Boolean(id))),
+  ];
+  const components = await prisma.salaryComponent.findMany({
+    where: { entityId, id: { in: [...ids, ...refIds] } },
+  });
+  const byId = new Map(components.map((c) => [c.id, c]));
+  return lines.map((line, index) => {
+    const component = byId.get(line.componentId);
+    const reference = line.referenceComponentId ? byId.get(line.referenceComponentId) : null;
+    return {
+      componentId: line.componentId,
+      componentName: component?.name ?? line.componentId,
+      componentType: (component?.componentType ?? "earning") as ComponentType,
+      componentStatus: component?.status ?? "inactive",
+      calculationMethod: line.calculationMethod as CalculationMethod,
+      percent: line.percent,
+      amount: line.amount,
+      referenceComponentId: line.referenceComponentId ?? null,
+      referenceActive: reference ? reference.status === "active" : undefined,
+      taxable: component?.taxable ?? true,
+      sortOrder: line.sortOrder ?? index,
+    };
+  });
+};
+
+router.get("/", ...read, async (req: AuthedRequest, res) => {
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const rows = await prisma.salaryTemplate.findMany({
+    where: {
+      entityId: req.organizationId!,
+      ...(status ? { status } : {}),
+      ...(search ? { name: { contains: search } } : {}),
+    },
+    include: { _count: { select: { lines: true } } },
+    orderBy: { name: "asc" },
+  });
+  res.json({
+    success: true,
+    data: rows.map((row) => serializeSalaryTemplate(row, { lineCount: row._count.lines })),
+  });
+});
+
+router.post("/", ...manage, async (req: AuthedRequest, res) => {
+  const parsed = templateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+
+  const org = await prisma.organization.findUnique({
+    where: { id: req.organizationId! },
+    select: { currency: true },
+  });
+  const nameKey = normalizeNameKey(parsed.data.name);
+  const existing = await prisma.salaryTemplate.findFirst({
+    where: { entityId: req.organizationId!, nameKey },
+  });
+  if (existing) {
+    res.status(409).json({ success: false, message: "Template name already exists." });
+    return;
+  }
+
+  const lines = parsed.data.lines ?? [];
+  if (lines.length) {
+    const validationLines = await loadValidationLines(req.organizationId!, lines);
+    const missing = validationLines.filter(
+      (l) => l.componentStatus === "inactive" && !l.componentName,
+    );
+    // ensure all component ids exist
+    for (const line of lines) {
+      const found = await prisma.salaryComponent.findFirst({
+        where: { id: line.componentId, entityId: req.organizationId! },
+      });
+      if (!found) {
+        res
+          .status(400)
+          .json({ success: false, message: "Unknown salary component in template lines." });
+        return;
+      }
+      if (found.status !== "active") {
+        res.status(400).json({
+          success: false,
+          code: "template_component_inactive",
+          message: `${found.name} is inactive.`,
+        });
+        return;
+      }
+    }
+    void missing;
+  }
+
+  const status = parsed.data.status === "active" ? "draft" : (parsed.data.status ?? "draft");
+  const row = await prisma.salaryTemplate.create({
+    data: {
+      entityId: req.organizationId!,
+      name: parsed.data.name,
+      nameKey,
+      description: parsed.data.description ?? null,
+      currency: (parsed.data.currency ?? org?.currency ?? "INR").toUpperCase(),
+      salaryGradeId: parsed.data.salaryGradeId ?? null,
+      status,
+      lines: lines.length
+        ? {
+            create: lines.map((line, index) => ({
+              componentId: line.componentId,
+              calculationMethod: line.calculationMethod,
+              percent: line.percent ?? null,
+              amount: line.amount ?? null,
+              referenceComponentId: line.referenceComponentId ?? null,
+              sortOrder: line.sortOrder ?? index,
+            })),
+          }
+        : undefined,
+    },
+    include: templateInclude,
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "CREATE",
+    entityType: "salary_template",
+    entityId: row.id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: `Created salary template ${row.name}.`,
+  });
+
+  res.status(201).json({ success: true, data: serializeSalaryTemplate(row) });
+});
+
+router.get("/:id", ...read, async (req: AuthedRequest, res) => {
+  const row = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: templateInclude,
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+  res.json({ success: true, data: serializeSalaryTemplate(row) });
+});
+
+router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
+  const parsed = templateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+  const existing = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: { lines: true },
+  });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+
+  const nameKey = normalizeNameKey(parsed.data.name);
+  const clash = await prisma.salaryTemplate.findFirst({
+    where: { entityId: req.organizationId!, nameKey, NOT: { id: existing.id } },
+  });
+  if (clash) {
+    res.status(409).json({ success: false, message: "Template name already exists." });
+    return;
+  }
+
+  const lines = parsed.data.lines;
+  if (lines) {
+    for (const line of lines) {
+      const found = await prisma.salaryComponent.findFirst({
+        where: { id: line.componentId, entityId: req.organizationId! },
+      });
+      if (!found) {
+        res
+          .status(400)
+          .json({ success: false, message: "Unknown salary component in template lines." });
+        return;
+      }
+      // Allow inactive components already on template; block newly added inactive
+      const alreadyOnTemplate = existing.lines.some((l) => l.componentId === line.componentId);
+      if (!alreadyOnTemplate && found.status !== "active") {
+        res.status(400).json({
+          success: false,
+          code: "template_component_inactive",
+          message: `${found.name} is inactive and cannot be added.`,
+        });
+        return;
+      }
+    }
+  }
+
+  const wasActive = existing.status === "active";
+
+  if (wasActive && lines) {
+    const sampleCtc = parsed.data.sampleCtc;
+    if (!sampleCtc || !Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+      res.status(400).json({
+        success: false,
+        code: "sample_ctc_required",
+        message: "Provide a positive sampleCtc to re-validate an active template before saving.",
+      });
+      return;
+    }
+    const validationLines = await loadValidationLines(req.organizationId!, lines);
+    const result = validateTemplateLines(validationLines, {
+      sampleCtc,
+      requireActiveComponents: true,
+    });
+    if (!result.ok) {
+      res.status(400).json({
+        success: false,
+        code: result.errors[0]?.code ?? "template_invalid",
+        message: result.errors[0]?.message ?? "Template validation failed.",
+        errors: result.errors,
+      });
+      return;
+    }
+  }
+
+  const row = await prisma.$transaction(async (tx) => {
+    if (lines) {
+      await tx.salaryTemplateLine.deleteMany({ where: { templateId: existing.id } });
+      if (lines.length) {
+        await tx.salaryTemplateLine.createMany({
+          data: lines.map((line, index) => ({
+            templateId: existing.id,
+            componentId: line.componentId,
+            calculationMethod: line.calculationMethod,
+            percent: line.percent ?? null,
+            amount: line.amount ?? null,
+            referenceComponentId: line.referenceComponentId ?? null,
+            sortOrder: line.sortOrder ?? index,
+          })),
+        });
+      }
+    }
+
+    return tx.salaryTemplate.update({
+      where: { id: existing.id },
+      data: {
+        name: parsed.data.name,
+        nameKey,
+        description: parsed.data.description ?? null,
+        currency: parsed.data.currency ? parsed.data.currency.toUpperCase() : existing.currency,
+        salaryGradeId:
+          parsed.data.salaryGradeId === undefined
+            ? existing.salaryGradeId
+            : parsed.data.salaryGradeId,
+        version: wasActive && lines ? existing.version + 1 : existing.version,
+        // Active templates stay active only after re-validation above.
+        status: existing.status,
+      },
+      include: templateInclude,
+    });
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "UPDATE",
+    entityType: "salary_template",
+    entityId: row.id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: `Updated salary template ${row.name}.`,
+    ...snapshotDiff(
+      { name: existing.name, version: existing.version },
+      { name: row.name, version: row.version },
+    ),
+  });
+
+  res.json({ success: true, data: serializeSalaryTemplate(row) });
+});
+
+router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
+  const sampleCtc = Number(req.body?.sampleCtc);
+  if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+    res.status(400).json({
+      success: false,
+      message: "Provide a positive sampleCtc to validate this template.",
+    });
+    return;
+  }
+  const row = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: templateInclude,
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+
+  const lines = row.lines.map((line) => ({
+    componentId: line.componentId,
+    calculationMethod: line.calculationMethod as (typeof CALCULATION_METHODS)[number],
+    percent: decimalToNumber(line.percent),
+    amount: decimalToNumber(line.amount),
+    referenceComponentId: line.referenceComponentId,
+    sortOrder: line.sortOrder,
+  }));
+  const validationLines = await loadValidationLines(req.organizationId!, lines);
+  const result = validateTemplateLines(validationLines, {
+    sampleCtc,
+    requireActiveComponents: true,
+  });
+
+  res.json({
+    success: true,
+    data: {
+      ok: result.ok,
+      errors: result.errors,
+      sampleCtc,
+      preview: result.preview?.ok
+        ? {
+            allocationTotal: result.preview.allocationTotal,
+            lines: result.preview.lines.map((l) => ({
+              componentId: l.componentId,
+              componentName: l.componentName,
+              componentType: l.componentType,
+              annualAmount: l.annualAmount,
+            })),
+          }
+        : null,
+    },
+  });
+});
+
+router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
+  const sampleCtc = Number(req.body?.sampleCtc);
+  if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+    res.status(400).json({
+      success: false,
+      message: "Provide a positive sampleCtc to activate this template.",
+    });
+    return;
+  }
+  const row = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: templateInclude,
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+
+  const lines = row.lines.map((line) => ({
+    componentId: line.componentId,
+    calculationMethod: line.calculationMethod as (typeof CALCULATION_METHODS)[number],
+    percent: decimalToNumber(line.percent),
+    amount: decimalToNumber(line.amount),
+    referenceComponentId: line.referenceComponentId,
+    sortOrder: line.sortOrder,
+  }));
+  const validationLines = await loadValidationLines(req.organizationId!, lines);
+  const result = validateTemplateLines(validationLines, {
+    sampleCtc,
+    requireActiveComponents: true,
+  });
+  if (!result.ok) {
+    res.status(400).json({
+      success: false,
+      code: result.errors[0]?.code ?? "template_invalid",
+      message: result.errors[0]?.message ?? "Template validation failed.",
+      errors: result.errors,
+    });
+    return;
+  }
+
+  const updated = await prisma.salaryTemplate.update({
+    where: { id: row.id },
+    data: { status: "active" },
+    include: templateInclude,
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "CONFIGURATION_CHANGE",
+    entityType: "salary_template",
+    entityId: updated.id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: `Activated salary template ${updated.name}.`,
+  });
+
+  res.json({ success: true, data: serializeSalaryTemplate(updated) });
+});
+
+router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
+  const parsed = z.object({ status: z.enum(["active", "inactive", "draft"]) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Invalid status." });
+    return;
+  }
+  const existing = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: templateInclude,
+  });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+
+  if (parsed.data.status === "active") {
+    res.status(400).json({
+      success: false,
+      message: "Use the activate endpoint to activate a template after validation.",
+    });
+    return;
+  }
+
+  const updated = await prisma.salaryTemplate.update({
+    where: { id: existing.id },
+    data: { status: parsed.data.status },
+    include: templateInclude,
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: parsed.data.status === "inactive" ? "DISABLE" : "UPDATE",
+    entityType: "salary_template",
+    entityId: updated.id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: `Set salary template ${updated.name} to ${updated.status}.`,
+  });
+
+  res.json({ success: true, data: serializeSalaryTemplate(updated) });
+});
+
+router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
+  const existing = await prisma.salaryTemplate.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: templateInclude,
+  });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Template not found." });
+    return;
+  }
+  const assigned = await prisma.employeeCompensation.count({
+    where: { templateId: existing.id },
+  });
+  if (assigned > 0) {
+    const updated = await prisma.salaryTemplate.update({
+      where: { id: existing.id },
+      data: { status: "inactive" },
+      include: templateInclude,
+    });
+    res.status(409).json({
+      success: false,
+      code: "template_in_use",
+      message: "Template was assigned to employees. It was deactivated instead of deleted.",
+      data: serializeSalaryTemplate(updated),
+    });
+    return;
+  }
+
+  await prisma.salaryTemplate.delete({ where: { id: existing.id } });
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "DELETE",
+    entityType: "salary_template",
+    entityId: existing.id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: `Deleted salary template ${existing.name}.`,
+  });
+  res.json({ success: true, data: serializeSalaryTemplate(existing) });
+});
+
+export default router;

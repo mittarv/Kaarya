@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { verifyAuthToken } from "../lib/jwt.js";
-import type { Permission } from "../lib/permissions.js";
+import { verifyAuthToken, type PlatformEntityAccessClaim } from "../lib/jwt.js";
+import { ALL_PERMISSIONS, type Permission } from "../lib/permissions.js";
 import {
   ALL_INSTANCE_PANELS,
   hasInstancePanel,
@@ -21,11 +21,17 @@ export type AuthedRequest = Request & {
     isInstanceOwner: boolean;
     instancePanels: InstancePanelId[];
     colorScheme: unknown;
+    /** Set while Organization Superadmin is acting inside an entity. */
+    auditAsOrganizationSuperadmin?: boolean;
   };
   organizationId?: string;
   membershipId?: string;
   membershipRole?: string;
   permissions?: Permission[];
+  /** Claim from the session JWT (may be inactive until org header matches). */
+  platformEntityAccess?: PlatformEntityAccessClaim | null;
+  /** True after attachMembership accepts platform entity access for this request. */
+  platformEntityAccessActive?: boolean;
 };
 
 export const requireAuth = async (req: AuthedRequest, res: Response, next: NextFunction) => {
@@ -61,6 +67,8 @@ export const requireAuth = async (req: AuthedRequest, res: Response, next: NextF
         ? [...ALL_INSTANCE_PANELS]
         : [];
 
+    req.platformEntityAccess = payload.platformEntityAccess ?? null;
+    req.platformEntityAccessActive = false;
     req.user = {
       id: user.id,
       email: user.email,
@@ -130,6 +138,50 @@ const isOnboardingRoute = (req: Request) => {
   );
 };
 
+const attachPlatformEntityAccess = async (
+  req: AuthedRequest,
+  res: Response,
+  organizationId: string,
+) => {
+  if (!req.user?.isInstanceOwner || !req.user.isPlatformSuperadmin) {
+    return null;
+  }
+  if (req.platformEntityAccess?.organizationId !== organizationId) {
+    return null;
+  }
+
+  const organization = await prisma.organization.findUnique({ where: { id: organizationId } });
+  if (!organization) {
+    res.status(404).json({ success: false, message: "Entity not found." });
+    return null;
+  }
+  const blockedMessage = organizationStatusMessage(organization.status);
+  if (blockedMessage) {
+    res.status(403).json({
+      success: false,
+      code: "organization_stopped",
+      message: blockedMessage,
+    });
+    return null;
+  }
+
+  req.organizationId = organizationId;
+  req.membershipId = undefined;
+  req.membershipRole = "org_admin";
+  req.permissions = [...ALL_PERMISSIONS];
+  req.platformEntityAccessActive = true;
+  req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
+
+  return {
+    id: "",
+    roleSlug: "org_admin" as const,
+    isEmployed: false,
+    profileComplete: true,
+    organizationId,
+    organization,
+  };
+};
+
 const attachMembership = async (req: AuthedRequest, res: Response) => {
   const organizationId =
     [req.header("x-organization-id"), req.params.organizationId]
@@ -142,6 +194,15 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
   }
   if (!req.user) {
     res.status(401).json({ success: false, message: "Sign in required." });
+    return null;
+  }
+
+  const platformAccess = await attachPlatformEntityAccess(req, res, organizationId);
+  if (platformAccess) {
+    return platformAccess;
+  }
+  // attachPlatformEntityAccess may have already written an error response.
+  if (res.headersSent) {
     return null;
   }
 
@@ -177,6 +238,7 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
     roleSlug: membership.roleSlug,
     designationId: membership.designationId,
   });
+  req.platformEntityAccessActive = false;
 
   if (
     membership.roleSlug !== "org_admin" &&

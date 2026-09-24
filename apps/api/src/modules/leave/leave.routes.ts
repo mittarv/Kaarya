@@ -1,8 +1,14 @@
 import { Router, type NextFunction, type Response } from "express";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { actorDisplayName } from "../../lib/audit.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
 import {
@@ -28,28 +34,7 @@ const runAsync =
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) {
-    return null;
-  }
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
@@ -70,11 +55,14 @@ const membershipIdsForScope = async (
   return { scope, membershipIds: rows.map((row) => row.id) };
 };
 
+/** Actor membership for audit FKs; null when Organization Superadmin has no People row. */
+const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
+
 /** GET /api/org/leave/requests */
 router.get(
   "/requests",
   requireAuth,
-  requirePermission("leave.view"),
+  requireAnyPermission("leave.view", "leave.create"),
   runAsync(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
     const leaveTypeId =
@@ -82,9 +70,23 @@ router.get(
     const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
     const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
     const mine = req.query.mine === "true" || req.query.mine === "1";
-    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
+    // Own history is available with leave.create; team lists still need leave.view.
+    if (!mine && !hasTeamView) {
+      res.status(403).json({
+        success: false,
+        message: "Missing permission: leave.view",
+        code: "forbidden",
+      });
+      return;
+    }
+    const { membershipIds } = hasTeamView
+      ? await membershipIdsForScope(req, "leave.view")
+      : { membershipIds: [] as string[] };
     const scopedIds = mine
-      ? [req.membershipId!]
+      ? req.membershipId
+        ? [req.membershipId]
+        : []
       : membershipIds === null
         ? undefined
         : membershipIds;
@@ -118,7 +120,15 @@ router.post(
       return;
     }
 
-    const targetMembershipId = parsed.values.membershipId || req.membershipId!;
+    const targetMembershipId = parsed.values.membershipId || req.membershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to request leave for.",
+        code: "validation_error",
+      });
+      return;
+    }
     if (targetMembershipId !== req.membershipId) {
       // Creating on behalf of someone else requires leave.edit (HR) within view scope.
       const granted = new Set(req.permissions ?? []);
@@ -137,7 +147,7 @@ router.post(
 
     const row = await leaveService.createRequest({
       organizationId: req.organizationId!,
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       membershipId: targetMembershipId,
@@ -203,7 +213,7 @@ router.post(
     const row = await leaveService.approveRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
@@ -241,7 +251,7 @@ router.post(
     const row = await leaveService.rejectRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
@@ -292,7 +302,7 @@ router.post(
     const row = await leaveService.cancelRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
@@ -318,16 +328,34 @@ router.post(
 router.get(
   "/balances",
   requireAuth,
-  requirePermission("leave.view"),
+  requireAnyPermission("leave.view", "leave.create"),
   runAsync(async (req, res) => {
     const membershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()
         ? req.query.membershipId.trim()
-        : req.membershipId!;
-    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
-    if (membershipIds && !membershipIds.includes(membershipId)) {
-      res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        : req.membershipId;
+    if (!membershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Onboard as an employee or select a team member to view leave balances.",
+        code: "validation_error",
+      });
       return;
+    }
+    if (membershipId !== req.membershipId) {
+      if (!req.permissions?.includes("leave.view")) {
+        res.status(403).json({
+          success: false,
+          message: "Missing permission: leave.view",
+          code: "forbidden",
+        });
+        return;
+      }
+      const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+      if (membershipIds && !membershipIds.includes(membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        return;
+      }
     }
     await leaveService.assertMembershipInOrg(prisma, req.organizationId!, membershipId);
     const rows = await leaveService.listBalances(req.organizationId!, membershipId);
@@ -387,6 +415,58 @@ router.get(
       membershipIds,
     });
     res.json({ success: true, data: rows.map(serializeLeaveRequest) });
+  }),
+);
+
+/** GET /api/org/leave/export */
+router.get(
+  "/export",
+  requireAuth,
+  requirePermission("leave.export"),
+  runAsync(async (req, res) => {
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    const leaveTypeId =
+      typeof req.query.leaveTypeId === "string" ? req.query.leaveTypeId.trim() : undefined;
+    const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
+    const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+    const rows = await leaveService.listRequests({
+      organizationId: req.organizationId!,
+      membershipIds: membershipIds === null ? undefined : membershipIds,
+      status,
+      leaveTypeId: leaveTypeId || undefined,
+      from: from || undefined,
+      to: to || undefined,
+    });
+    const header = [
+      "employeeNumber",
+      "employeeName",
+      "leaveType",
+      "startDate",
+      "endDate",
+      "dayCount",
+      "status",
+      "reason",
+    ];
+    const lines = rows.map((row) => {
+      const serialized = serializeLeaveRequest(row);
+      return [
+        serialized.membership?.employeeNumber ?? "",
+        serialized.membership?.name ?? "",
+        serialized.leaveType?.name ?? "",
+        serialized.startDate,
+        serialized.endDate,
+        serialized.dayCount,
+        serialized.status,
+        serialized.reason ?? "",
+      ]
+        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+        .join(",");
+    });
+    const csv = [header.join(","), ...lines].join("\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="leave-export.csv"');
+    res.send(csv);
   }),
 );
 
