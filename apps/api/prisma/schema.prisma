@@ -1672,6 +1672,7 @@ model ReimbursementClaim {
   payrollCycleId     String?
   payrollRecordId    String?
   paidAt             DateTime?
+  readyForPayoutAt   DateTime?
   submittedAt        DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

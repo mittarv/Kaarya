@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Receipt, X } from "lucide-react";
-import { api } from "../lib/api";
+import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -28,6 +28,7 @@ type Claim = {
   amountApproved: string | null;
   exceededLimit: boolean;
   hasReceipt: boolean;
+  receiptFileName: string | null;
   reviewerComment: string | null;
   membership?: { name: string; email: string; employeeNumber: string | null };
   category?: { name: string; taxable: boolean };
@@ -192,6 +193,29 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       showSuccess("Finance threshold saved.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save threshold.");
+    }
+  };
+
+  const openReceipt = async (claim: Claim) => {
+    try {
+      const token = getToken();
+      const organizationId = localStorage.getItem("hrms_org");
+      const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(organizationId ? { "x-organization-id": organizationId } : {}),
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        throw new Error("Could not load receipt.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not open receipt.");
     }
   };
 
@@ -615,6 +639,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 {reviewClaim.expenseDate}
               </p>
               <p>{reviewClaim.description}</p>
+              <p>
+                Receipt:{" "}
+                {reviewClaim.hasReceipt ? (
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => void openReceipt(reviewClaim)}
+                  >
+                    View {reviewClaim.receiptFileName || "attachment"}
+                  </button>
+                ) : (
+                  <span className="muted">None attached</span>
+                )}
+              </p>
               <div>
                 <FieldLabel>Approved amount (partial)</FieldLabel>
                 <input value={reviewAmount} onChange={(e) => setReviewAmount(e.target.value)} />

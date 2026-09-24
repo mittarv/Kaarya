@@ -19,6 +19,8 @@ export const reviewCompensation = (annualCtc: number, lines: CalcLineInput[]): C
   return calc;
 };
 
+import { addDays } from "./payroll.helpers.js";
+
 export type OpenCompensationVersion = {
   id: string;
   status: "current" | "scheduled";
@@ -31,7 +33,15 @@ export type RevisionPlan =
       ok: true;
       status: "current" | "scheduled";
       supersedesId: string | null;
+      /** Close current immediately (status → historical). */
       closeCurrentId: string | null;
+      /**
+       * When scheduling a future version, bound the still-current row's
+       * effectiveTo to the day before D so date ranges do not stay open-ended.
+       * Status stays `current` until promoteDueCompensations runs on/after D.
+       */
+      boundCurrentId: string | null;
+      boundCurrentEffectiveTo: Date | null;
       removeScheduledIds: string[];
     };
 
@@ -59,6 +69,8 @@ export const planCompensationRevision = (
     status: isFuture ? "scheduled" : "current",
     supersedesId: current?.id ?? null,
     closeCurrentId: current && !isFuture ? current.id : null,
+    boundCurrentId: current && isFuture ? current.id : null,
+    boundCurrentEffectiveTo: current && isFuture ? addDays(effectiveFrom, -1) : null,
     removeScheduledIds: versions
       .filter(
         (row) =>

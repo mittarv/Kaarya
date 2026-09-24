@@ -68,7 +68,7 @@ router.get("/for-period", ...periodRead, async (req: AuthedRequest, res) => {
     where: {
       entityId: req.organizationId!,
       status: { in: ["ready_for_payout", "queued_for_payroll"] },
-      submittedAt: { gte: from, lte: new Date(`${toRaw}T23:59:59.999Z`) },
+      readyForPayoutAt: { gte: from, lte: new Date(`${toRaw}T23:59:59.999Z`) },
     },
     include: { category: { select: { id: true, taxable: true } } },
   });
@@ -154,9 +154,22 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
 router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
   const row = await prisma.reimbursementClaim.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: {
+      membership: {
+        select: {
+          id: true,
+          userId: true,
+          departmentId: true,
+          reportsToMembershipId: true,
+        },
+      },
+    },
   });
   if (!row?.receiptStorageKey) {
     res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, row.membership, "reimbursement.claims.review"))) {
     return;
   }
   const objectKey = reimbursementReceiptObjectKey(
@@ -282,6 +295,7 @@ router.post("/:id/review", ...review, async (req: AuthedRequest, res) => {
         status: toStatus,
         amountApproved,
         reviewerComment: parsed.data.comment ?? null,
+        ...(toStatus === "ready_for_payout" ? { readyForPayoutAt: new Date() } : {}),
       },
       include: claimInclude,
     });
@@ -335,7 +349,11 @@ router.post("/:id/finance-approve", ...finance, async (req: AuthedRequest, res) 
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.reimbursementClaim.update({
       where: { id: claim.id },
-      data: { status: "ready_for_payout", reviewerComment: comment ?? claim.reviewerComment },
+      data: {
+        status: "ready_for_payout",
+        readyForPayoutAt: new Date(),
+        reviewerComment: comment ?? claim.reviewerComment,
+      },
       include: claimInclude,
     });
     await appendEvent(tx, {
@@ -392,15 +410,23 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
   const data: {
     status?: string;
     paidAt?: Date | null;
+    readyForPayoutAt?: Date | null;
     reviewerComment?: string | null;
   } = {};
 
   if (parsed.data.action === "mark_ready") {
-    if (!["approved", "partially_approved", "payment_failed"].includes(claim.status)) {
-      res.status(409).json({ success: false, message: "Cannot mark ready from this status." });
+    // Only re-open failed payments. Approved / partially_approved must go through
+    // finance-approve (or land on ready_for_payout directly from first review).
+    if (claim.status !== "payment_failed") {
+      res.status(409).json({
+        success: false,
+        message:
+          "Only failed payments can be re-opened to ready. Use finance approve for pending finance claims.",
+      });
       return;
     }
     toStatus = "ready_for_payout";
+    data.readyForPayoutAt = new Date();
   } else if (parsed.data.action === "queue") {
     if (claim.status !== "ready_for_payout") {
       res.status(409).json({ success: false, message: "Only ready claims can be queued." });

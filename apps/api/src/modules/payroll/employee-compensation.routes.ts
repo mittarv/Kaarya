@@ -11,6 +11,7 @@ import {
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
+import { lockOpenCompensations, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
 import { type CalculationMethod, type ComponentType } from "./calculation-engine.js";
 import { addDays, decimalToNumber, parseDateOnly, toDateOnly } from "./payroll.helpers.js";
@@ -99,6 +100,10 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
   const scope = await resolvePermissionScope(req.organizationId!, viewer, "compensation.view");
   const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
 
+  await prisma.$transaction(async (tx) => {
+    await promoteDueCompensations(tx, req.organizationId!, membershipId);
+  });
+
   const rows = await prisma.employeeCompensation.findMany({
     where: {
       entityId: req.organizationId!,
@@ -149,6 +154,10 @@ router.get("/as-of", ...view, async (req: AuthedRequest, res) => {
   }
   if (!(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
 
+  await prisma.$transaction(async (tx) => {
+    await promoteDueCompensations(tx, req.organizationId!, membershipId);
+  });
+
   const row = await prisma.employeeCompensation.findFirst({
     where: {
       entityId: req.organizationId!,
@@ -160,7 +169,10 @@ router.get("/as-of", ...view, async (req: AuthedRequest, res) => {
     orderBy: { effectiveFrom: "desc" },
   });
 
-  res.json({ success: true, data: row ? serializeCompensation(row) : null });
+  res.json({
+    success: true,
+    data: row ? await presentCompensation(req, row) : null,
+  });
 });
 
 router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
@@ -190,6 +202,10 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
   }
   if (!(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
 
+  await prisma.$transaction(async (tx) => {
+    await promoteDueCompensations(tx, req.organizationId!, membershipId);
+  });
+
   const rows = await prisma.employeeCompensation.findMany({
     where: {
       entityId: req.organizationId!,
@@ -201,22 +217,38 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
     orderBy: { effectiveFrom: "asc" },
   });
 
+  const policies = await loadFieldPolicies(req.organizationId!);
+  const reveal = (req.permissions ?? []).includes("people.reveal_sensitive");
+  const self = req.membershipId === membershipId;
+
   res.json({
     success: true,
-    data: rows.map((row) => ({
-      compensationId: row.id,
-      membershipId: row.membershipId,
-      effectiveFrom: toDateOnly(row.effectiveFrom),
-      effectiveTo: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
-      annualCtc: String(row.annualCtc),
-      currency: row.currency,
-      lines: row.lines.map((line) => ({
-        componentId: line.componentId,
-        componentType: line.componentType,
-        annualAmount: String(line.annualAmount),
-        taxable: line.taxable,
-      })),
-    })),
+    data: rows.map((row) => {
+      const masked = maskCompensationAmounts(
+        {
+          annualCtc: String(row.annualCtc),
+          lines: row.lines.map((line) => ({
+            annualAmount: String(line.annualAmount),
+          })),
+        },
+        policies,
+        { self, reveal },
+      );
+      return {
+        compensationId: row.id,
+        membershipId: row.membershipId,
+        effectiveFrom: toDateOnly(row.effectiveFrom),
+        effectiveTo: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
+        annualCtc: masked.annualCtc,
+        currency: row.currency,
+        lines: row.lines.map((line, index) => ({
+          componentId: line.componentId,
+          componentType: line.componentType,
+          annualAmount: masked.lines?.[index]?.annualAmount ?? String(line.annualAmount),
+          taxable: line.taxable,
+        })),
+      };
+    }),
   });
 });
 
@@ -350,6 +382,9 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      await lockOpenCompensations(tx, req.organizationId!, parsed.data.membershipId);
+      await promoteDueCompensations(tx, req.organizationId!, parsed.data.membershipId, today);
+
       const versions = await tx.employeeCompensation.findMany({
         where: {
           entityId: req.organizationId!,
@@ -392,6 +427,11 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             status: "historical",
             effectiveTo: addDays(effectiveFrom, -1),
           },
+        });
+      } else if (plan.boundCurrentId && plan.boundCurrentEffectiveTo) {
+        await tx.employeeCompensation.update({
+          where: { id: plan.boundCurrentId },
+          data: { effectiveTo: plan.boundCurrentEffectiveTo },
         });
       }
 

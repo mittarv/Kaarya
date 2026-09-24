@@ -72,6 +72,8 @@ describe("planCompensationRevision", () => {
       status: "current",
       supersedesId: "current",
       closeCurrentId: "current",
+      boundCurrentId: null,
+      boundCurrentEffectiveTo: null,
       removeScheduledIds: ["future"],
     });
   });
@@ -86,6 +88,8 @@ describe("planCompensationRevision", () => {
     if (!plan.ok) return;
     expect(plan.status).toBe("scheduled");
     expect(plan.closeCurrentId).toBeNull();
+    expect(plan.boundCurrentId).toBe("current");
+    expect(plan.boundCurrentEffectiveTo).toEqual(day("2026-11-30"));
   });
 
   it("serializes concurrent revisions: second plan must see the first as current", () => {
@@ -111,6 +115,8 @@ describe("planCompensationRevision", () => {
       status: "current",
       supersedesId: "v2",
       closeCurrentId: "v2",
+      boundCurrentId: null,
+      boundCurrentEffectiveTo: null,
       removeScheduledIds: [],
     });
 
