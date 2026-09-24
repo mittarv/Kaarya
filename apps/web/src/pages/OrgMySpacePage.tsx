@@ -40,6 +40,7 @@ const SHORT_NAMES: Record<string, string> = {
   announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",

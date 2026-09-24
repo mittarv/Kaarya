@@ -61,12 +61,15 @@ import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./p
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
+import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
+import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import { emptyProfile, memberInclude, serializeMember } from "./serialize-member.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
 employeesRouter.use(assignmentRouter);
+employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
 const verificationStatus = z.enum(DOCUMENT_VERIFICATION_STATUSES).optional().nullable();
 
@@ -537,6 +540,7 @@ employeesRouter.get(
       companies,
       costCenters,
       revenueCenters,
+      legalEntities,
     ] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId, status: "active" },
@@ -587,6 +591,11 @@ employeesRouter.get(
         select: { id: true, name: true, code: true, status: true },
         orderBy: { name: "asc" },
       }),
+      prisma.legalEntity.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true, country: true, currency: true, status: true },
+        orderBy: { name: "asc" },
+      }),
     ]);
     res.json({
       success: true,
@@ -598,6 +607,7 @@ employeesRouter.get(
         companies,
         costCenters,
         revenueCenters,
+        legalEntities,
         managers: managers.map((row) => ({
           membershipId: row.id,
           userId: row.user.id,
@@ -1350,19 +1360,22 @@ employeesRouter.get(
       return;
     }
 
-    const [modules, departmentTools, policies, customFields, centers] = await Promise.all([
-      prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
-      loadDepartmentTools(membership.departmentId),
-      loadFieldPolicies(req.organizationId!),
-      loadCustomFieldValues(membership.id),
-      loadCurrentMemberCenters(req.organizationId!, membership.id),
-    ]);
+    const [modules, departmentTools, policies, customFields, centers, currentLegalEntity] =
+      await Promise.all([
+        prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
+        loadDepartmentTools(membership.departmentId),
+        loadFieldPolicies(req.organizationId!),
+        loadCustomFieldValues(membership.id),
+        loadCurrentMemberCenters(req.organizationId!, membership.id),
+        loadCurrentLegalEntity(req.organizationId!, membership.id),
+      ]);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
     res.json({
       success: true,
       data: {
         ...serializeMember(membership, modules, departmentTools, { policies }, customFields),
         ...centers,
+        currentLegalEntity,
         canRevealSensitive,
       },
     });

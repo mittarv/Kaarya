@@ -47,6 +47,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
   const canAssignCenters = permissions.includes("centers.assign");
+  const canAssignLegalEntity =
+    permissions.includes("legal_entity.manage") || permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
@@ -227,6 +229,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           body: JSON.stringify({
             costCenterId: form.costCenterId || null,
             revenueCenterId: form.revenueCenterId || null,
+          }),
+        });
+        const refreshed = await api<{ success: true; data: PersonRecord }>(path);
+        nextPerson = refreshed.data;
+      }
+      if (
+        canAssignLegalEntity &&
+        !pending &&
+        person?.membershipId &&
+        form.legalEntityId !== snapshot.legalEntityId
+      ) {
+        await api(`/api/org/employees/${person.membershipId}/legal-entity`, {
+          method: "PUT",
+          body: JSON.stringify({
+            legalEntityId: form.legalEntityId || null,
+            effectiveFrom: new Date().toISOString().slice(0, 10),
           }),
         });
         const refreshed = await api<{ success: true; data: PersonRecord }>(path);
@@ -539,6 +557,24 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     />
                   </label>
                 </div>
+              ) : null}
+              {canAssignLegalEntity && !pending ? (
+                <label>
+                  Legal entity
+                  <Select
+                    value={form.legalEntityId}
+                    onChange={(next) => set("legalEntityId", next)}
+                    disabled={locked}
+                    placeholder="Not assigned"
+                    options={[
+                      { value: "", label: "Not assigned" },
+                      ...(options?.legalEntities || []).map((row) => ({
+                        value: row.id,
+                        label: `${row.name} (${row.country})`,
+                      })),
+                    ]}
+                  />
+                </label>
               ) : null}
               <div className="grid-2">
                 <label>
@@ -1359,6 +1395,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     salaryGradeId: blank(person.salaryGradeId),
     costCenterId: blank(person.currentCostCenter?.center.id),
     revenueCenterId: blank(person.currentRevenueCenter?.center.id),
+    legalEntityId: blank(person.currentLegalEntity?.legalEntityId),
     reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
     employmentStatus: person.employmentStatus || "active",

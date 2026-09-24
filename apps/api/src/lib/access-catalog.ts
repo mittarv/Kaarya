@@ -184,6 +184,16 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     defaultScope: "ORGANIZATION",
   },
   {
+    id: "statutory_compliance",
+    moduleId: "payroll",
+    name: "Compliance & Statutory",
+    description: "Legal entities, statutory schemes, rates, and filing status.",
+    locked: false,
+    route: "/app/compliance",
+    productModuleId: "payroll",
+    defaultScope: "ORGANIZATION",
+  },
+  {
     id: "admin_overview",
     moduleId: "administration",
     name: "Dashboard",
@@ -643,6 +653,41 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "legal_entity.manage",
+    featureId: "statutory_compliance",
+    name: "Manage legal entities",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "statutory_scheme.manage",
+    featureId: "statutory_compliance",
+    name: "Manage statutory schemes",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "statutory_rate.manage",
+    featureId: "statutory_compliance",
+    name: "Manage scheme rates",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "filing_requirement.manage",
+    featureId: "statutory_compliance",
+    name: "Manage filing requirements",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "filing_status.track",
+    featureId: "statutory_compliance",
+    name: "Track filing status",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "dashboard.view",
     featureId: "admin_overview",
     name: "View",
@@ -719,6 +764,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "team_attendance",
   "knowledge_base",
   "announcements",
+  "statutory_compliance",
 ]);
 
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));

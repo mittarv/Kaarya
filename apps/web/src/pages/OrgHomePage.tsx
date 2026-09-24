@@ -70,6 +70,7 @@ const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
 const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
 const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
+const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
@@ -85,6 +86,7 @@ const KNOWN_SECTIONS = new Set([
   "leave",
   "attendance",
   "payroll",
+  "compliance",
   "knowledge",
   "announcements",
   "company",
@@ -240,6 +242,15 @@ export default function OrgHomePage() {
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
+  const canOpenCompliance =
+    can(permissions, "legal_entity.manage") ||
+    can(permissions, "statutory_scheme.manage") ||
+    can(permissions, "statutory_rate.manage") ||
+    can(permissions, "filing_requirement.manage") ||
+    can(permissions, "filing_status.track");
+  if (section === "compliance" && !canOpenCompliance) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -249,6 +260,7 @@ export default function OrgHomePage() {
     section !== "people" &&
     section !== "profile" &&
     section !== "knowledge" &&
+    section !== "compliance" &&
     section !== "announcements" &&
     needed &&
     !can(permissions, needed)
@@ -410,6 +422,11 @@ export default function OrgHomePage() {
         />
       ) : null}
       {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}
+      {section === "compliance" ? (
+        <Suspense fallback={<TypingLoader label="Loading compliance…" />}>
+          <OrgCompliancePage permissions={permissions} />
+        </Suspense>
+      ) : null}
       {section === "company" ? (
         <OrgCompanyPage
           permissions={permissions}
