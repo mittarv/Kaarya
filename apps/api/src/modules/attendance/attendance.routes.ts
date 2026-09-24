@@ -6,6 +6,7 @@ import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-d
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
+  requireOrgMember,
   requireAnyPermission,
   requirePermission,
   type AuthedRequest,
@@ -119,7 +120,15 @@ router.get(
 router.get(
   "/me",
   requireAuth,
-  requirePermission("attendance.view"),
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
   runAsync(async (req, res) => {
     if (!req.membershipId) {
       res.status(403).json({
@@ -167,7 +176,15 @@ router.get(
 router.post(
   "/punch",
   requireAuth,
-  requireAnyPermission("attendance.create", "attendance.view"),
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
   runAsync(async (req, res) => {
     if (!req.membershipId) {
       res.status(403).json({
@@ -184,6 +201,7 @@ router.post(
     const row = await attendanceService.punchToday({
       organizationId: req.organizationId!,
       membershipId: req.membershipId,
+      action: parsed.values.action,
       payroll: payrollFromReq(req, parsed.values),
     });
     res.status(201).json({ success: true, data: serializeAttendanceRecord(row) });

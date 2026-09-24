@@ -53,6 +53,22 @@ const inviteOrderSql = (sortBy: DirectorySortField, sortOrder: "asc" | "desc") =
   if (sortBy === "employeeNumber") {
     return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.employeeNumber')) ${direction}, i.createdAt DESC, i.id ASC`;
   }
+  if (sortBy === "email") {
+    return Prisma.sql`i.email ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "phone") {
+    return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.phone')) ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "designation") {
+    return Prisma.sql`jt.name ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "employmentStatus") {
+    return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.employmentStatus')) ${direction}, i.createdAt DESC, i.id ASC`;
+  }
+  if (sortBy === "manager") {
+    // Pending invites do not store a reporting manager yet — keep a stable order.
+    return Prisma.sql`i.createdAt ${direction}, i.id ASC`;
+  }
   if (sortBy === "joinedOn") {
     return Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.joinedOn')) ${direction}, i.createdAt DESC, i.id ASC`;
   }
@@ -81,6 +97,10 @@ export const loadPendingInvitePage = async (input: PendingInvitePageInput) => {
       LEFT JOIN hrms_ce_departments d
         ON d.id = JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.departmentId'))
        AND d.organizationId = i.organizationId
+      LEFT JOIN hrms_ce_designations jt
+        ON jt.id = JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.designationId'))
+       AND jt.organizationId = i.organizationId
+       AND jt.deletedAt IS NULL
       WHERE ${whereSql}
       ORDER BY ${orderSql}
       LIMIT ${limit} OFFSET ${offset}
