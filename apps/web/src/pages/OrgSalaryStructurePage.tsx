@@ -1300,7 +1300,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
                   Cancel
                 </Button>
-                <Button type="button" disabled={activateBusy} onClick={() => void confirmActivate()}>
+                <Button
+                  type="button"
+                  disabled={activateBusy}
+                  onClick={() => void confirmActivate()}
+                >
                   Activate
                 </Button>
               </div>

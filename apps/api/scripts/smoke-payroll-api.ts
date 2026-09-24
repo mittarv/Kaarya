@@ -25,7 +25,7 @@ const results: Result[] = [];
 const call = async (step: string, path: string, init?: RequestInit) => {
   const res = await fetch(`${base}${path}`, {
     ...init,
-    headers: { ...headers, ...(init?.headers ?? {}) },
+    headers: { ...headers, ...init?.headers },
   });
   const text = await res.text();
   let body: unknown = text;
@@ -108,10 +108,14 @@ const main = async () => {
       (tpl.body as { data?: { id?: string } }).data?.id;
 
     if (templateId) {
-      await call("POST activate template", `/api/org/payroll/salary-templates/${templateId}/activate`, {
-        method: "POST",
-        body: JSON.stringify({ sampleCtc: 100000 }),
-      });
+      await call(
+        "POST activate template",
+        `/api/org/payroll/salary-templates/${templateId}/activate`,
+        {
+          method: "POST",
+          body: JSON.stringify({ sampleCtc: 100000 }),
+        },
+      );
       await call(
         "PATCH template inactive",
         `/api/org/payroll/salary-templates/${templateId}/status`,

@@ -69,6 +69,8 @@ const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
+const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
+const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 /** Product surface for exit/resignation is temporarily disabled. */
 const EXIT_UI_ENABLED = false;
 
@@ -76,6 +78,8 @@ const KNOWN_SECTIONS = new Set([
   "home",
   "profile",
   "compensation",
+  "my-reimbursement",
+  "reimbursement",
   "complete-profile",
   "overview",
   "access",
@@ -215,6 +219,12 @@ export default function OrgHomePage() {
     can(permissions, "compensation.assign") ||
     can(permissions, "compensation.components.manage") ||
     can(permissions, "compensation.templates.manage");
+  const canOpenReimbursement =
+    can(permissions, "reimbursement.categories.manage") ||
+    can(permissions, "reimbursement.claims.review") ||
+    can(permissions, "reimbursement.claims.finance_approve") ||
+    can(permissions, "reimbursement.disbursement.manage") ||
+    can(permissions, "reimbursement.reports.view");
   if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
@@ -234,12 +244,17 @@ export default function OrgHomePage() {
   if (section === "payroll" && !canOpenPayroll) {
     return <Navigate to={navTo("")} replace />;
   }
+  if (section === "reimbursement" && !canOpenReimbursement) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (
     section !== "company" &&
     section !== "profile" &&
     section !== "knowledge" &&
     section !== "payroll" &&
     section !== "compensation" &&
+    section !== "reimbursement" &&
+    section !== "my-reimbursement" &&
     needed &&
     !can(permissions, needed)
   ) {
@@ -368,6 +383,11 @@ export default function OrgHomePage() {
           <OrgMyCompensationPage />
         </Suspense>
       ) : null}
+      {section === "my-reimbursement" ? (
+        <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
+          <OrgMyReimbursementPage />
+        </Suspense>
+      ) : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
@@ -380,6 +400,11 @@ export default function OrgHomePage() {
       {section === "payroll" ? (
         <Suspense fallback={<LoadingMark label="Loading salary structure" />}>
           <OrgSalaryStructurePage permissions={permissions} />
+        </Suspense>
+      ) : null}
+      {section === "reimbursement" ? (
+        <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
+          <OrgReimbursementPage permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "attendance" ? <OrgAttendancePage permissions={permissions} /> : null}

@@ -17,13 +17,13 @@
 
 ## 0. Epic context
 
-| Order | Ticket  | Feature            | Depends on 46?                                      |
-| ----- | ------- | ------------------ | --------------------------------------------------- |
-| 1     | HRMS-44 | Salary Structure   | Soft — keep separate from CTC                       |
-| 2     | HRMS-46 | Reimbursement      | — (this design)                                     |
-| 3     | HRMS-45 | Payroll Processing | **Hard** — pulls Ready-for-Payout claims by cutoff  |
-| 4     | HRMS-47 | Payslips           | Via 45                                              |
-| 4     | HRMS-49 | Payroll History    | Via 45                                              |
+| Order | Ticket  | Feature            | Depends on 46?                                     |
+| ----- | ------- | ------------------ | -------------------------------------------------- |
+| 1     | HRMS-44 | Salary Structure   | Soft — keep separate from CTC                      |
+| 2     | HRMS-46 | Reimbursement      | — (this design)                                    |
+| 3     | HRMS-45 | Payroll Processing | **Hard** — pulls Ready-for-Payout claims by cutoff |
+| 4     | HRMS-47 | Payslips           | Via 45                                             |
+| 4     | HRMS-49 | Payroll History    | Via 45                                             |
 
 **Epic rule:** 46 ships a stable **payroll payout queue** (`status = ready_for_payout` / `queued_for_payroll`) before 45 starts Pull Data. 44 must not absorb reimbursements as salary components.
 
@@ -42,22 +42,22 @@ My Space is the employee surface; Operations is categories + review + disburseme
 
 ## 2. Baseline vs target
 
-| Concern        | Today                         | HRMS-46 target                                      |
-| -------------- | ----------------------------- | --------------------------------------------------- |
-| Models         | None                          | Category + Claim + ClaimEvent (+ receipt object key) |
-| Permissions    | None                          | Five granular reimbursement permissions              |
-| Ops UI         | Payroll = Salary Structure only | Add Reimbursement section/tabs                     |
-| My Space       | Compensation only             | Reimbursement claims list + submit                   |
-| Payroll link   | None                          | Claim holds `payrollCycleId` / `payrollRecordId` stubs until 45 |
+| Concern      | Today                           | HRMS-46 target                                                  |
+| ------------ | ------------------------------- | --------------------------------------------------------------- |
+| Models       | None                            | Category + Claim + ClaimEvent (+ receipt object key)            |
+| Permissions  | None                            | Five granular reimbursement permissions                         |
+| Ops UI       | Payroll = Salary Structure only | Add Reimbursement section/tabs                                  |
+| My Space     | Compensation only               | Reimbursement claims list + submit                              |
+| Payroll link | None                            | Claim holds `payrollCycleId` / `payrollRecordId` stubs until 45 |
 
 ### Rejected alternatives
 
-| Rejected                                      | Why                                              |
-| --------------------------------------------- | ------------------------------------------------ |
-| Encode claims as `SalaryComponent` lines      | Recurring vs expense; PRD forbids mixing         |
-| Hardcoded Travel/Food categories              | PRD requires config                              |
-| Mutate claim amounts in place after approve   | Need claimed vs approved + audit history         |
-| Single `reimbursement.admin` permission       | PRD §13 requires independent capabilities        |
+| Rejected                                    | Why                                       |
+| ------------------------------------------- | ----------------------------------------- |
+| Encode claims as `SalaryComponent` lines    | Recurring vs expense; PRD forbids mixing  |
+| Hardcoded Travel/Food categories            | PRD requires config                       |
+| Mutate claim amounts in place after approve | Need claimed vs approved + audit history  |
+| Single `reimbursement.admin` permission     | PRD §13 requires independent capabilities |
 
 ---
 
@@ -129,15 +129,15 @@ Feature IDs (shipped):
 - `reimbursement` — Ops
 - `my_reimbursement` — My Space
 
-| Permission id                         | Capability                         | Default scope |
-| ------------------------------------- | ---------------------------------- | ------------- |
-| `reimbursement.categories.manage`     | Category CRUD / activate           | ORGANIZATION / ENTITY |
-| `reimbursement.claims.review`         | Approve / partial / reject         | TEAM → ENTITY configurable |
-| `reimbursement.claims.finance_approve`| Second-level approval              | ENTITY        |
-| `reimbursement.disbursement.manage`   | Queue / payment status             | ENTITY        |
-| `reimbursement.reports.view`          | Reports                            | ENTITY        |
-| `reimbursement.self.submit`           | Employee submit / withdraw         | SELF          |
-| `reimbursement.self.view`             | Employee view own claims           | SELF          |
+| Permission id                          | Capability                 | Default scope              |
+| -------------------------------------- | -------------------------- | -------------------------- |
+| `reimbursement.categories.manage`      | Category CRUD / activate   | ORGANIZATION / ENTITY      |
+| `reimbursement.claims.review`          | Approve / partial / reject | TEAM → ENTITY configurable |
+| `reimbursement.claims.finance_approve` | Second-level approval      | ENTITY                     |
+| `reimbursement.disbursement.manage`    | Queue / payment status     | ENTITY                     |
+| `reimbursement.reports.view`           | Reports                    | ENTITY                     |
+| `reimbursement.self.submit`            | Employee submit / withdraw | SELF                       |
+| `reimbursement.self.view`              | Employee view own claims   | SELF                       |
 
 Finance role template: include categories.manage, claims.review, disbursement.manage, reports.view.  
 Employee / job-role seed: self.submit + self.view.
@@ -189,12 +189,12 @@ Employee / job-role seed: self.submit + self.view.
 
 ### Ops (`/app/reimbursement` or Payroll hub tab)
 
-- Tabs: Categories | Review | Disbursement  
+- Tabs: Categories | Review | Disbursement
 - Match Salary Structure / Policies empty states (`structure-empty`, `app-hero`).
 
 ### My Space (`/app/reimbursement` under My Space)
 
-- List + status pills + Submit modal  
+- List + status pills + Submit modal
 - Detail drawer: amounts, receipt, events timeline
 
 ---
@@ -238,30 +238,32 @@ Sensitive keys: `reimbursement.amount`, `reimbursement.receipt` (mask in Ops wit
 
 ### Definition of done
 
-- [ ] No hardcoded categories
-- [ ] Category CRUD + deactivate blocks new claims
-- [ ] Employee submit with mandatory receipt enforcement
-- [ ] Approve / partial / reject with claimed vs approved amounts
-- [ ] Events history retained; resubmit via new claim + link
-- [ ] Ready-for-payout queue + `for-period` contract for HRMS-45
-- [ ] Granular permissions; Finance template updated
-- [ ] Audit on mutating actions
-- [ ] `pnpm check` + targeted tests green
+- [x] No hardcoded categories
+- [x] Category CRUD + deactivate blocks new claims
+- [x] Employee submit with mandatory receipt enforcement
+- [x] Approve / partial / reject with claimed vs approved amounts
+- [x] Events history retained; resubmit via new claim + link
+- [x] Ready-for-payout queue + `for-period` contract for HRMS-45
+- [x] Granular permissions; Finance template updated
+- [x] Audit on mutating actions
+- [x] `pnpm check` + targeted tests green
+
+**Status:** Implemented on `feat/HRMS-46-reimbursement` (MVP).
 
 ---
 
 ## 11. Locked MVP decisions
 
-| Decision            | Lock                                                                 |
-| ------------------- | -------------------------------------------------------------------- |
-| Separate from CTC   | Yes                                                                  |
-| Tables use `entityId` | Yes                                                                |
-| Multi-currency FX   | Out of MVP (store currency code only)                                |
-| Resubmit            | New claim + `resubmittedFromId`                                      |
-| Finance 2nd level   | Optional threshold; skip if unset                                    |
-| Payroll inclusion   | Contract only; real pull in HRMS-45                                  |
-| Notifications       | Soft — snackbar in UI MVP; email later                               |
-| Reports             | Basic Ops aggregates in Disbursement tab; full reports can follow    |
+| Decision              | Lock                                                              |
+| --------------------- | ----------------------------------------------------------------- |
+| Separate from CTC     | Yes                                                               |
+| Tables use `entityId` | Yes                                                               |
+| Multi-currency FX     | Out of MVP (store currency code only)                             |
+| Resubmit              | New claim + `resubmittedFromId`                                   |
+| Finance 2nd level     | Optional threshold; skip if unset                                 |
+| Payroll inclusion     | Contract only; real pull in HRMS-45                               |
+| Notifications         | Soft — snackbar in UI MVP; email later                            |
+| Reports               | Basic Ops aggregates in Disbursement tab; full reports can follow |
 
 ---
 

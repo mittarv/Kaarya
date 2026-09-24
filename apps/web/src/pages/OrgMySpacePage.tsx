@@ -34,12 +34,14 @@ const SHORT_NAMES: Record<string, string> = {
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
   admin_overview: "Dashboard",
   my_profile: "Profile",
   my_compensation: "Compensation",
+  my_reimbursement: "Reimbursement",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -52,7 +54,9 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
   salary_structure: LayoutDashboard,
+  reimbursement: LayoutDashboard,
   my_compensation: LayoutDashboard,
+  my_reimbursement: LayoutDashboard,
   company_profile: Building2,
   audit_trail: Fingerprint,
   org_settings: Settings,

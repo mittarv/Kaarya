@@ -68,6 +68,7 @@ const SHORT_NAMES: Record<string, string> = {
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
@@ -76,6 +77,7 @@ const SHORT_NAMES: Record<string, string> = {
   my_space_home: "My Space",
   my_profile: "Profile",
   my_compensation: "Compensation",
+  my_reimbursement: "Reimbursement",
   voluntary_exit: "Exit & Resignation",
   exit_management: "Exit and Resignation",
 };
@@ -96,7 +98,9 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   team_attendance: Clock3,
   payroll_admin: Wallet,
   salary_structure: Wallet,
+  reimbursement: Wallet,
   my_compensation: Wallet,
+  my_reimbursement: Wallet,
   voluntary_exit: LogOut,
   exit_management: LogOut,
 };
@@ -123,6 +127,7 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("compensation")) return Wallet;
+  if (to.includes("reimbursement")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
   if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
@@ -143,10 +148,12 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
     id === "my_space_home" ||
     id === "my_profile" ||
     id === "my_compensation" ||
+    id === "my_reimbursement" ||
     id === "voluntary_exit" ||
     to === orgBase ||
     to.startsWith(profilePrefix) ||
-    to.includes("/compensation")
+    to.includes("/compensation") ||
+    to.includes("/my-reimbursement")
   ) {
     return "space";
   }
