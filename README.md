@@ -41,7 +41,19 @@ packages/
 Org Admin "Sign in with Google" uses the shared relay in
 [mittarv/hrms-google-auth-relay](https://github.com/mittarv/hrms-google-auth-relay)
 (separate deploy). Point `GOOGLE_AUTH_RELAY_URL` / `GOOGLE_AUTH_RELAY_ISSUER_URL`
-at that service. Entity employee Google sign-in stays in this monorepo.
+at that service (hosted: `https://hrms-google-auth.mitarv.com`). Entity employee
+Google sign-in stays in this monorepo.
+
+### Redirect URIs — what you actually register
+
+| Path                                            | Who registers a Google Cloud redirect URI?                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Org Admin via shared relay (default)**        | **Nobody on your install.** Only the relay registers `{relay}/auth/google/callback` once.            |
+| **Org Admin via own OAuth** (Authentication UI) | You — once — add `{SUPERADMIN_APP_URL}/auth/complete` to _your_ Google client.                       |
+| **Entity employee Google**                      | You — once — add `{WEB_APP_URL}/login/google/callback` to that entity’s (or instance) Google client. |
+
+You do **not** add a new redirect URI on every login or for every open-source clone.
+Clear own Org Admin credentials anytime to fall back to the shared relay.
 
 ## Getting started
 
