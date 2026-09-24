@@ -68,8 +68,8 @@ export default function LoginPage() {
         <div className="auth-screen-fields">
           {!googleReady ? (
             <p className="auth-screen-hint">
-              Google sign-in is not configured. Ask the platform operator to set the auth relay or
-              own OAuth credentials.
+              Google sign-in is not configured. Set the shared auth relay ( GOOGLE_AUTH_RELAY_URL)
+              or save own OAuth credentials under Authentication.
             </p>
           ) : null}
           <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />

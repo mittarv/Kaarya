@@ -16,6 +16,21 @@ export type { DirectoryMember, DirectoryViewer, AccessScope };
 export { directoryScopeFilter, memberInDirectoryScope, resolvePermissionScope };
 
 export const loadDirectoryViewer = async (req: AuthedRequest): Promise<DirectoryViewer | null> => {
+  if (!req.user || !req.organizationId) {
+    return null;
+  }
+
+  // Organization Superadmin enters without a People membership row.
+  if (req.platformEntityAccessActive) {
+    return {
+      membershipId: "",
+      userId: req.user.id,
+      departmentId: null,
+      roleSlug: "org_admin",
+      designationId: null,
+    };
+  }
+
   if (!req.membershipId) {
     return null;
   }

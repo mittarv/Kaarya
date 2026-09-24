@@ -3,8 +3,9 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
 import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
-import { actorDisplayName } from "../../lib/audit.js";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { signPlatformEnterToken } from "../../lib/jwt.js";
 import {
   adminUserSelect,
   addExistingAdmin,
@@ -15,10 +16,13 @@ import {
   removeOrgAdmin,
   writeAdminTransferAudit,
 } from "../../lib/org-admin-transfer.js";
+import { organizationStatusMessage } from "../../lib/org-status.js";
+import { platformEnterUrl } from "../../lib/platform-entity-access.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
+  requireInstanceOwner,
   requireInstancePanel,
   requireSuperadmin,
   type AuthedRequest,
@@ -960,6 +964,81 @@ organizationRouter.patch(
     res.json({
       success: true,
       message: `Invitation sent to ${nextEmail}. They will become the administrator of ${existing.name} after they accept.`,
+    });
+  },
+);
+
+organizationRouter.post(
+  "/:id/enter",
+  requireAuth,
+  requireSuperadmin,
+  requireInstanceOwner,
+  requireInstancePanel("organizations"),
+  async (req: AuthedRequest, res) => {
+    const organization = await prisma.organization.findUnique({
+      where: { id: String(req.params.id) },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
+      },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+
+    const blockedMessage = organizationStatusMessage(organization.status);
+    if (blockedMessage) {
+      res.status(403).json({
+        success: false,
+        code: "organization_stopped",
+        message: blockedMessage,
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { id: true, email: true, tokenVersion: true },
+    });
+    if (!user) {
+      res.status(401).json({ success: false, message: "Account not found." });
+      return;
+    }
+
+    const enterToken = signPlatformEnterToken({
+      sub: user.id,
+      email: user.email,
+      organizationId: organization.id,
+      tokenVersion: user.tokenVersion,
+    });
+    const enterUrl = platformEnterUrl(organization.slug, enterToken);
+
+    await writeAuditLog(prisma, {
+      organizationId: organization.id,
+      actorUserId: req.user!.id,
+      actorName: "Organization Superadmin",
+      action: "LOGIN",
+      entityType: "organization",
+      entityId: organization.id,
+      module: "platform",
+      feature: "organizations",
+      description: `Organization Superadmin opened ${organization.name} from the Entities panel.`,
+      metadata: {
+        accessMode: "organization_superadmin",
+        source: "platform_entities_enter",
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        enterUrl,
+        organizationId: organization.id,
+        organizationSlug: organization.slug,
+      },
     });
   },
 );

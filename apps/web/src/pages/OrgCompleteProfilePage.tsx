@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  CircleHelp,
-  Info,
-  LockKeyhole,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { Check, ChevronRight, Info, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
@@ -90,7 +81,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   const [photoError, setPhotoError] = useState("");
   const [activeSection, setActiveSection] = useState<SectionId>("about");
   const [showNeededBanner, setShowNeededBanner] = useState(true);
-  const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
   const [attempted, setAttempted] = useState(false);
   const aboutRef = useRef<HTMLElement | null>(null);
   const addressRef = useRef<HTMLElement | null>(null);
@@ -113,7 +103,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
           if (raw) {
             const draft = JSON.parse(raw) as Record<string, string>;
             merged = { ...fromApi, ...draft };
-            setDraftSavedAt(new Date());
           }
         } catch {
           /* ignore corrupt draft */
@@ -138,7 +127,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     if (loading || !meta) return;
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form));
-      setDraftSavedAt(new Date());
     } catch {
       /* private mode / quota */
     }
@@ -280,30 +268,8 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     return <LoadingMark label="Loading your profile" fullPage showText />;
   }
 
-  const draftLabel = draftSavedAt
-    ? `Draft saved ${draftSavedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    : "Draft saves as you type";
-
   return (
     <div className="profile-setup">
-      <header className="profile-setup-topbar">
-        <div className="profile-setup-brand">{orgName || "Karya"}</div>
-        <p className="profile-setup-top-status">Profile setup · {percent}% complete</p>
-        <div className="profile-setup-top-actions">
-          <span className="profile-setup-draft">{draftLabel}</span>
-          <a className="profile-setup-help" href="#profile-setup-help" aria-label="Help">
-            <CircleHelp size={16} strokeWidth={2} />
-          </a>
-          <PersonAvatar
-            firstName={meta?.firstName}
-            lastName={meta?.lastName}
-            email={meta?.email}
-            avatarUrl={photoPreview || meta?.avatarUrl}
-            size="sm"
-          />
-        </div>
-      </header>
-
       <div className="profile-setup-body">
         <nav className="profile-setup-crumb" aria-label="Breadcrumb">
           <Link to={home}>My Space</Link>
@@ -418,10 +384,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
               <div className="profile-setup-progress-track" aria-hidden>
                 <div className="profile-setup-progress-fill" style={{ width: `${percent}%` }} />
               </div>
-              <p className="profile-setup-autosave">
-                <CheckCircle2 size={16} strokeWidth={2} aria-hidden />
-                {draftLabel}
-              </p>
             </section>
 
             {showNeededBanner && missingRequired.length ? (
@@ -742,16 +704,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
               </section>
 
               <footer className="profile-setup-actions">
-                <p className="profile-setup-actions-hint">
-                  <Check className="is-ok" size={16} strokeWidth={2.2} aria-hidden />
-                  Progress is saved as a draft on this device
-                </p>
-                <p className="profile-setup-actions-lock">
-                  <LockKeyhole size={14} strokeWidth={2} aria-hidden />
-                  {canContinue
-                    ? "Ready to continue to My Space"
-                    : `Complete ${missingRequired.length} required field${missingRequired.length === 1 ? "" : "s"} to continue`}
-                </p>
                 <Button
                   type="submit"
                   disabled={saving || !canContinue}

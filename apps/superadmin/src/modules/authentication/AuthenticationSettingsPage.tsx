@@ -24,7 +24,9 @@ export default function AuthenticationSettingsPage() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(google);
   const [copied, setCopied] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const canEdit = google.isEditable !== false;
+  const usingOwn = google.googleOAuthMode === "own" && google.secretSet;
 
   useEffect(() => {
     if (!editing) {
@@ -65,6 +67,42 @@ export default function AuthenticationSettingsPage() {
     await reloadGoogle();
   }, setError);
 
+  const onClearOwn = async () => {
+    if (!canEdit || !usingOwn) {
+      return;
+    }
+    setClearing(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>("/api/platform/google", {
+        method: "DELETE",
+      });
+      setNotice(body.message);
+      setGoogle({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setDraft({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setEditing(false);
+      await reloadGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setClearing(false);
+    }
+  };
+
   const onCancel = () => {
     setDraft(google);
     setEditing(false);
@@ -90,7 +128,7 @@ export default function AuthenticationSettingsPage() {
     <div className="auth-settings">
       <AdminPageHeader
         title="Google OAuth"
-        description="Organization admin sign-in uses your own Google Client ID/secret when saved here. If they are not set, it falls back to the shared Google auth relay (entity employee Google stays separate)."
+        description="Organization admin sign-in uses the shared auth relay by default (no Google Console redirect on this install). Save your own Client ID/secret here to override; clear them to fall back to the relay. Entity employee Google stays separate."
         actions={
           <LearnMoreButton
             onClick={() => setGuideOpen(true)}
@@ -104,11 +142,16 @@ export default function AuthenticationSettingsPage() {
       <div className="admin-page-body">
         <div className="admin-card admin-form-card" style={{ marginBottom: "1rem" }}>
           <p>
-            Org Admin mode:{" "}
-            <strong>{google.googleOAuthMode === "own" ? "Own OAuth" : "Shared relay"}</strong>
-            {google.googleOAuthMode === "relay" && !google.relayConfigured
-              ? " (relay URL not configured on this server)"
+            Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
+            {!usingOwn && !google.relayConfigured
+              ? " (relay URL not configured on this server — set GOOGLE_AUTH_RELAY_URL)"
               : null}
+          </p>
+          <p className="admin-inline-note">
+            Shared relay: you do <strong>not</strong> add a redirect URI in Google Cloud for this
+            install — MittArv’s relay already has the only registered callback. Own OAuth: add the
+            organization-admin redirect URI below to <em>your</em> Google Cloud client once (not on
+            every login).
           </p>
           <p className="admin-inline-note">
             Entity employee Google sign-in continues to use per-entity credentials (or these
@@ -119,15 +162,27 @@ export default function AuthenticationSettingsPage() {
         <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
-              <h2>Own Google OAuth (preferred when set)</h2>
+              <h2>Own Google OAuth (optional override)</h2>
               {canEdit && !editing ? (
-                <Button
-                  type="button"
-                  className="admin-btn-primary"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </Button>
+                <div style={{ display: "flex", gap: "0.5rem" }}>
+                  {usingOwn ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={clearing}
+                      onClick={() => void onClearOwn()}
+                    >
+                      {clearing ? "Clearing…" : "Use shared relay"}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    className="admin-btn-primary"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit
+                  </Button>
+                </div>
               ) : null}
             </div>
 
@@ -144,8 +199,8 @@ export default function AuthenticationSettingsPage() {
                       <IconInfo width={14} height={14} />
                     </button>
                     <span className="admin-info-tip-bubble" role="tooltip">
-                      Used by /superadmin Google sign-in. Add it to the same Google Cloud OAuth
-                      client as the entity URI.
+                      Needed only when using own OAuth below. Add it once to your Google Cloud
+                      client. Relay mode ignores this URI in Google Console.
                     </span>
                   </span>
                 </span>
@@ -186,8 +241,8 @@ export default function AuthenticationSettingsPage() {
                       <IconInfo width={14} height={14} />
                     </button>
                     <span className="admin-info-tip-bubble" role="tooltip">
-                      Used by entity Google sign-in. Add both URIs to the same Google Cloud OAuth
-                      client.
+                      Used by entity (employee) Google sign-in. Add it to the same Google Cloud
+                      client as the organization-admin URI when you use own OAuth.
                     </span>
                   </span>
                 </span>
@@ -273,7 +328,8 @@ export default function AuthenticationSettingsPage() {
         {google.isEditable === false ? (
           <p className="admin-inline-note">
             Configured from environment variables. Those values take precedence and cannot be edited
-            here.
+            here. Remove GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET from the API env to use the shared
+            relay again.
           </p>
         ) : null}
       </div>
