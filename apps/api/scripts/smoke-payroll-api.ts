@@ -25,7 +25,7 @@ const results: Result[] = [];
 const call = async (step: string, path: string, init?: RequestInit) => {
   const res = await fetch(`${base}${path}`, {
     ...init,
-    headers: { ...headers, ...(init?.headers ?? {}) },
+    headers: { ...headers, ...init?.headers },
   });
   const text = await res.text();
   let body: unknown = text;
