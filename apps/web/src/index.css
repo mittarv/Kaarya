@@ -1911,9 +1911,28 @@ input.color-hex {
 
 .people-invite-success {
   display: grid;
-  gap: 0.65rem;
-  padding: 0.35rem 0 0.15rem;
+  justify-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 1rem 0.5rem;
   text-align: center;
+}
+
+.people-invite-success-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-top: 0.2rem;
+}
+
+.people-invite-success-icon-badge {
+  display: grid;
+  place-items: center;
+  width: 7.2rem;
+  height: 7.2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 16%, #dfeff6);
+  color: var(--teal-deep);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 .people-invite-success-icon {
@@ -1923,6 +1942,34 @@ input.color-hex {
 
 .people-invite-success h2 {
   margin: 0;
+  font-size: clamp(2.1rem, 3vw, 3.2rem);
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.people-invite-success-copy {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.people-invite-success-copy strong {
+  color: var(--text);
+}
+
+.people-invite-success-btn {
+  min-width: min(100%, 18rem);
+  min-height: 3.8rem;
+  margin-top: 0.2rem;
+  border-radius: 0.8rem;
+  background: #0f2f41 !important;
+  color: #ffffff !important;
+  font-size: 1.1rem !important;
+  font-weight: 700 !important;
 }
 
 .people-invite-success-name {
@@ -12154,9 +12201,13 @@ html[data-theme="dark"] .profile-fold-badge.is-warning {
 }
 
 .employee-profile-progress-list em {
-  color: #079669;
+  color: var(--muted);
   font-size: 0.78rem;
   font-style: normal;
+}
+
+.employee-profile-progress-list em.is-complete {
+  color: #079669;
 }
 
 .employee-profile-detail-grid {

@@ -1767,59 +1767,27 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <X size={16} />
                 </button>
               </div>
-              <div
-                className="people-invite-success"
-                style={{
-                  display: "grid",
-                  justifyItems: "center",
-                  gap: "0.65rem",
-                  padding: "0.25rem 1rem 1.25rem",
-                  textAlign: "center",
-                }}
-              >
-                <CheckCircle2
-                  size={44}
-                  strokeWidth={2}
-                  aria-hidden
-                  className="people-invite-success-icon"
-                />
-                <h2 id="people-invite-success-title" style={{ margin: 0, fontSize: "1.5rem" }}>
+              <div className="people-invite-success" role="document">
+                <div className="people-invite-success-icon-wrap" aria-hidden="true">
+                  <div className="people-invite-success-icon-badge">
+                    <CheckCircle2 size={42} strokeWidth={2.2} />
+                  </div>
+                </div>
+                <h2 id="people-invite-success-title">
                   {inviteSuccess.mode === "employed" ? "Employee Added!" : "Invite sent"}
                 </h2>
-                <p className="hint">
+                <p className="people-invite-success-copy">
                   {inviteSuccess.mode === "employed" ? (
                     <>
-                      They are now on the employee roster as{" "}
-                      <strong>{inviteSuccess.roleName}</strong>
-                      {inviteSuccess.department ? (
-                        <>
-                          {" "}
-                          in <strong>{inviteSuccess.department}</strong>
-                        </>
-                      ) : null}
-                      . Next they complete personal details in Profile — the same fields as any new
-                      employee.
+                      An onboarding invitation has been sent to <strong>{inviteSuccess.email}</strong>.
                     </>
                   ) : (
                     <>
-                      An email was sent to <strong>{inviteSuccess.email}</strong>. They&apos;ll
-                      complete personal details after joining. Access comes from{" "}
-                      <strong>{inviteSuccess.roleName}</strong>
-                      {inviteSuccess.department ? (
-                        <>
-                          {" "}
-                          in <strong>{inviteSuccess.department}</strong>
-                        </>
-                      ) : null}
-                      .
+                      An onboarding invitation has been sent to <strong>{inviteSuccess.email}</strong>.
                     </>
                   )}
                 </p>
-                <Button
-                  type="button"
-                  onClick={closeInviteModal}
-                  style={{ minWidth: "12rem", marginTop: "0.7rem" }}
-                >
+                <Button type="button" onClick={closeInviteModal} className="people-invite-success-btn">
                   Done
                 </Button>
               </div>
