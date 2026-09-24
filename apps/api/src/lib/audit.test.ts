@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { humanAuditDescription, sanitizeAuditValues, snapshotDiff } from "./audit.js";
+import {
+  ORGANIZATION_SUPERADMIN_ACTOR,
+  actorDisplayName,
+  humanAuditDescription,
+  sanitizeAuditValues,
+  snapshotDiff,
+} from "./audit.js";
 
 describe("audit service helpers", () => {
   it("redacts secrets from audit payloads", () => {
@@ -61,5 +67,23 @@ describe("audit service helpers", () => {
       previousValues: { token: "[redacted]" },
       updatedValues: { token: "[redacted]" },
     });
+  });
+
+  it("labels Organization Superadmin actors while platform entity access is active", () => {
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+        auditAsOrganizationSuperadmin: true,
+      }),
+    ).toBe(ORGANIZATION_SUPERADMIN_ACTOR);
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+      }),
+    ).toBe("Ada Lovelace");
   });
 });

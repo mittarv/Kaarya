@@ -12,6 +12,7 @@ import {
   Gauge,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Settings,
@@ -65,8 +66,10 @@ const SHORT_NAMES: Record<string, string> = {
   org_structure: "Entity structure",
   leave_management: "Leave & Attendance",
   knowledge_base: "Entity Policies",
+  announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
@@ -74,8 +77,8 @@ const SHORT_NAMES: Record<string, string> = {
   my_space: "My Space",
   my_space_home: "My Space",
   my_profile: "Profile",
-  voluntary_exit: "Exit & Resignation",
-  exit_management: "Exit and Resignation",
+  voluntary_exit: "Voluntary Exit",
+  exit_management: "Exit & Offboarding",
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
@@ -91,8 +94,10 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   org_settings: Settings,
   leave_management: CalendarDays,
   knowledge_base: BookOpen,
+  announcements: Megaphone,
   team_attendance: Clock3,
   payroll_admin: Wallet,
+  statutory_compliance: ClipboardList,
   voluntary_exit: LogOut,
   exit_management: LogOut,
 };
@@ -118,7 +123,9 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("leave")) return CalendarDays;
   if (to.includes("attendance")) return Clock3;
   if (to.includes("payroll")) return Wallet;
+  if (to.includes("compliance")) return ClipboardList;
   if (to.includes("knowledge")) return BookOpen;
+  if (to.includes("announcements")) return Megaphone;
   if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
 };

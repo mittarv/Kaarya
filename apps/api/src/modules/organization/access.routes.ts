@@ -193,6 +193,22 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
 
 export const currentAccess = async (req: AuthedRequest) => {
   await seedOrgRoles(prisma, req.organizationId!);
+  const enabled = await enabledProductModuleIds(req.organizationId!);
+
+  if (req.platformEntityAccessActive) {
+    const permissions = [...new Set(["space.view", ...(req.permissions || [])])];
+    return serializeMeAccess({
+      role: {
+        id: "organization_superadmin",
+        slug: PROTECTED_ROLE_SLUG,
+        name: "Organization Superadmin",
+      },
+      grants: permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
+      enabledProductModuleIds: enabled,
+      navigation: buildNavigation(permissions, enabled),
+    });
+  }
+
   const membership = await prisma.membership.findUnique({
     where: {
       userId_organizationId: {
@@ -206,7 +222,6 @@ export const currentAccess = async (req: AuthedRequest) => {
       },
     },
   });
-  const enabled = await enabledProductModuleIds(req.organizationId!);
   const permissionIds = membership
     ? await permissionsForMember(req.organizationId!, {
         roleSlug: membership.roleSlug,

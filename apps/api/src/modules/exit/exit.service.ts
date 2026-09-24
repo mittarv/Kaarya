@@ -24,6 +24,50 @@ const ALLOWED_STAGE_TRANSITIONS: Record<ExitCaseStatus, ExitCaseStatus[]> = {
   closed: [],
 };
 
+/** Nested clearance + settlement payload for case detail (ops checklist / settlement form). */
+const exitCasePipelineInclude = {
+  clearanceRun: {
+    include: {
+      completedBy: {
+        select: {
+          id: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+      items: {
+        orderBy: { createdAt: "asc" as const },
+        include: {
+          actor: {
+            select: {
+              id: true,
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  settlementCase: {
+    include: {
+      completedBy: {
+        select: {
+          id: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+      document: {
+        select: {
+          id: true,
+          title: true,
+          fileName: true,
+          fileSize: true,
+          mimeType: true,
+        },
+      },
+    },
+  },
+} as const;
+
 export const getFieldDefinitions = async (
   organizationId: string,
   options: {
@@ -32,10 +76,22 @@ export const getFieldDefinitions = async (
     activeOnly?: boolean;
   },
 ): Promise<ExitFieldDefinitionRecord[]> => {
-  // Ensure default definitions are seeded
+  if (!organizationId) {
+    throw new Error("Organization is required to load exit field definitions.");
+  }
+
+  // Ensure default definitions are seeded (idempotent upserts; concurrent first-loads are safe).
   const count = await prisma.exitFieldDefinition.count({ where: { organizationId } });
   if (count === 0) {
-    await seedExitFieldDefinitions(prisma, organizationId);
+    try {
+      await seedExitFieldDefinitions(prisma, organizationId);
+    } catch (err) {
+      // Another request may have seeded between count and upsert; re-check before failing.
+      const after = await prisma.exitFieldDefinition.count({ where: { organizationId } });
+      if (after === 0) {
+        throw err;
+      }
+    }
   }
 
   const where: Prisma.ExitFieldDefinitionWhereInput = {
@@ -310,19 +366,7 @@ export const getExitCaseById = async (
           },
         },
       },
-      clearanceRun: {
-        select: {
-          id: true,
-          status: true,
-          items: { select: { id: true, title: true, required: true, status: true } },
-        },
-      },
-      settlementCase: {
-        select: {
-          id: true,
-          status: true,
-        },
-      },
+      ...exitCasePipelineInclude,
     },
   });
 
@@ -552,7 +596,7 @@ export const createOffboardingCase = async (
 export const acknowledgeVoluntaryCase = async (
   organizationId: string,
   exitCaseId: string,
-  actorMembershipId: string,
+  actorMembershipId: string | null,
 ): Promise<ExitCaseRecord> => {
   const target = await prisma.exitCase.findFirst({
     where: { id: exitCaseId, organizationId },
@@ -596,7 +640,7 @@ export const advanceCaseStage = async (
   organizationId: string,
   exitCaseId: string,
   targetStatus: ExitCaseStatus,
-  actorMembershipId: string,
+  actorMembershipId: string | null,
   note?: string,
 ): Promise<ExitCaseRecord> => {
   const currentCase = await prisma.exitCase.findFirst({
