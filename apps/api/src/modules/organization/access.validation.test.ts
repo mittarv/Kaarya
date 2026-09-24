@@ -23,6 +23,7 @@ describe("validateAccessConfig", () => {
       "space.view",
       "exit.create_voluntary",
       "profile.edit",
+      "compensation.self.view",
       "leave.view",
       "leave.approve",
     ]);
