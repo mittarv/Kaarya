@@ -11,8 +11,7 @@ import {
   employeeCompletionPercent,
   employeeCompletionSections,
 } from "../lib/employee-profile-completion";
-import type { PeopleOptions, PersonRecord } from "../lib/types";
-import Button from "../ui/Button";
+import type { PersonRecord } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
@@ -23,60 +22,31 @@ type Props = {
   onClose?: () => void;
 };
 
-const blank = (value: string | null | undefined) => value || "";
-
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
-const formFrom = (person: PersonRecord): Record<string, string> => ({
-  email: person.email,
-  firstName: person.firstName,
-  lastName: person.lastName,
-  phone: blank(person.phone),
-  employeeNumber: blank(person.employeeNumber),
-  departmentId: blank(person.departmentId),
-  designationId: blank(person.designationId),
-  workLocation: blank(person.workLocation),
-  employmentType: blank(person.employmentType),
-  employmentStatus: person.employmentStatus || "active",
-  joinedOn: person.joinedOn || "",
-  country: blank(person.profile?.country),
-});
-
-export default function OrgEmployeePage({ personId, inviteId, permissions, onClose }: Props) {
-  const { showError, showSuccess } = useAppSnackbar();
+export default function OrgEmployeePage({
+  personId,
+  inviteId,
+  permissions: _permissions,
+  onClose,
+}: Props) {
+  const { showError } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const [searchParams] = useSearchParams();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const [person, setPerson] = useState<PersonRecord | null>(null);
-  const [options, setOptions] = useState<PeopleOptions | null>(null);
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [snapshot, setSnapshot] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const roster = searchParams.get("roster");
   const isOffboarding = roster === "offboarding";
   const isOffboarded = roster === "offboarded";
-  const canEdit = permissions.includes("people.edit") || permissions.includes("people.invite");
-  const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
-  const locked = !canEdit;
 
   const load = async () => {
-    const [personBody, optionsBody] = await Promise.all([
-      api<{ success: true; data: PersonRecord }>(path),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
-    ]);
-
-    const next = formFrom(personBody.data);
+    const personBody = await api<{ success: true; data: PersonRecord }>(path);
     setPerson(personBody.data);
-    setOptions(optionsBody.data);
-    setForm(next);
-    setSnapshot(next);
-    setEditing(false);
   };
 
   useEffect(() => {
@@ -84,9 +54,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       showError(err instanceof Error ? err.message : "Could not load this person."),
     );
   }, [path, showError]);
-
-  const setField = (key: string, value: string) =>
-    setForm((current) => ({ ...current, [key]: value }));
 
   const displayName = person
     ? personDisplayName(
@@ -97,56 +64,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       ) || person.email
     : "";
 
-  const onCancel = () => {
-    setForm({ ...snapshot });
-    setEditing(false);
-  };
-
-  const dirty = editing && JSON.stringify(form) !== JSON.stringify(snapshot);
-
   const requestClose = () => {
-    if (!onClose) {
-      return;
-    }
-    if (dirty) {
-      return;
-    }
-    onClose();
-  };
-
-  const onSave = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaving(true);
-    try {
-      const body = await api<{ success: true; message: string; data: PersonRecord }>(path, {
-        method: "PATCH",
-        body: JSON.stringify({
-          email: pending ? form.email : undefined,
-          firstName: form.firstName,
-          lastName: form.lastName,
-          phone: form.phone || null,
-          employeeNumber: form.employeeNumber || null,
-          departmentId: form.departmentId || null,
-          designationId: form.designationId || null,
-          workLocation: form.workLocation || null,
-          employmentType: form.employmentType || null,
-          employmentStatus: form.employmentStatus || "active",
-          joinedOn: form.joinedOn || null,
-        }),
-      });
-
-      const nextPerson = body.data;
-      const next = formFrom(nextPerson);
-      setPerson(nextPerson);
-      setForm(next);
-      setSnapshot(next);
-      setEditing(false);
-      showSuccess(body.message);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save this employee.");
-    } finally {
-      setSaving(false);
-    }
+    onClose?.();
   };
 
   if (!person) {

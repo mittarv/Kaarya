@@ -8,7 +8,6 @@ import {
   Layers3,
   Network,
   Wallet,
-  Search,
   UserMinus,
   UserPlus,
   UsersRound,
@@ -941,6 +940,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() =>
     searchParams.get("sortOrder") === "desc" ? "desc" : "asc",
   );
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
@@ -989,32 +989,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     setDesignationFilter("");
     setStatusFilter("");
     setEmploymentTypeFilter("");
-  };
-
-  const toggleDirectorySort = (column: string) => {
-    setPage(1);
-    if (sortBy === column) {
-      setSortOrder((current) => (current === "asc" ? "desc" : "asc"));
-      return;
-    }
-    setSortBy(column);
-    setSortOrder("asc");
-  };
-
-  const sortHeader = (column: string, label: string) => {
-    const active = sortBy === column;
-    return (
-      <th aria-sort={active ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
-        <button
-          type="button"
-          className={`people-col-sort${active ? " is-active" : ""}`}
-          onClick={() => toggleDirectorySort(column)}
-        >
-          <span>{label}</span>
-          <ArrowUpDown size={13} strokeWidth={2.2} aria-hidden />
-        </button>
-      </th>
-    );
   };
 
   useEffect(() => {
