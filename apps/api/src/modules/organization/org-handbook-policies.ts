@@ -115,14 +115,23 @@ const copyTemplateFileToEntity = async (
   version: Pick<TemplateVersionFile, "storageKey" | "fileName" | "mimeType" | "fileSize">,
 ) => {
   if (!version.storageKey) return null;
-  const buffer = await getBlobStorage().getObject(
-    handbookPolicyObjectKey(templateId, version.storageKey),
-  );
-  await getBlobStorage().putObject(
-    companyPolicyObjectKey(organizationId, policyId, version.storageKey),
-    buffer,
-    version.mimeType || "application/octet-stream",
-  );
+  const objectKey = handbookPolicyObjectKey(templateId, version.storageKey);
+  try {
+    const buffer = await getBlobStorage().getObject(objectKey);
+    await getBlobStorage().putObject(
+      companyPolicyObjectKey(organizationId, policyId, version.storageKey),
+      buffer,
+      version.mimeType || "application/octet-stream",
+    );
+  } catch (error) {
+    // Dev/stage DBs can reference handbook blobs that were never uploaded (or were deleted).
+    // Still materialize the policy metadata so entity create is not blocked.
+    console.warn(
+      `[handbook] skipped file copy for template ${templateId} (${objectKey}):`,
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
   return {
     storageKey: version.storageKey,
     fileName: version.fileName,

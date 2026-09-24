@@ -14,17 +14,10 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
-import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type {
-  AttendanceRecord,
-  MeAccess,
-  OrgSetupProgress,
-  PeopleOptions,
-  Workspace,
-} from "../lib/types";
+import type { MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
@@ -40,12 +33,14 @@ const SHORT_NAMES: Record<string, string> = {
   announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  salary_structure: "Salary Structure",
   statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
   admin_overview: "Dashboard",
   my_profile: "Profile",
+  my_compensation: "Compensation",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -57,6 +52,9 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   announcements: ClipboardList,
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
+  salary_structure: LayoutDashboard,
+  statutory_compliance: LayoutDashboard,
+  my_compensation: LayoutDashboard,
   company_profile: Building2,
   audit_trail: Fingerprint,
   org_settings: Settings,
@@ -185,21 +183,21 @@ export default function OrgMySpacePage({
           <h1>
             {setupInProgress ? "Getting started" : operatorOnly ? "Entity admin" : "Welcome back"}
           </h1>
-          {operatorOnly ? (
+          {/* {operatorOnly ? (
             <p className="hint">
               You can run this entity with full admin access. You are not on the employee roster
               until you onboard as an employee.
             </p>
-          ) : null}
+          ) : null} */}
         </div>
       </header>
 
       {operatorOnly ? (
         <section className="myspace-onboard" aria-label="Employee onboarding">
-          <Callout title="Onboard as an employee" tone="info" dismissible={false}>
+          {/* <Callout title="Onboard as an employee" tone="info" dismissible={false}>
             Keep your admin access, and join the people directory so personal HR features (profile,
             resignation, and self-service) become available.
-          </Callout>
+          </Callout> */}
           {options && (options.departments.length || options.designations.length) ? (
             <div className="myspace-onboard-form">
               <label>
@@ -261,23 +259,22 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {!operatorOnly && isEmployed ? <MySpaceAttendancePunchWidget /> : null}
-
       {!operatorOnly && isEmployed ? (
         <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
       ) : null}
 
-      {isEmployed && !permissions.includes("exit.view") ? (
+      {/* Exit / resignation entry points are temporarily hidden from My Space. */}
+      {/* {isEmployed && !permissions.includes("exit.view") ? (
         <Callout
-          title="Voluntary Exit"
+          title="Resignation & Exit"
           action={{
             label: "Open",
             to: rewriteNavRoute(slug, "/app/exit"),
           }}
         >
-          Submit or track your voluntary exit and status.
+          Submit or track your resignation and exit status.
         </Callout>
-      ) : null}
+      ) : null} */}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
@@ -439,92 +436,12 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
           title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
           action={{
             label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/announcements"),
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
           }}
         >
           Stay up to date with company notices targeted to you.
         </Callout>
       ) : null}
-    </section>
-  );
-}
-
-function MySpaceAttendancePunchWidget() {
-  const { showError, showSuccess } = useAppSnackbar();
-  const [busy, setBusy] = useState(false);
-  const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
-
-  const loadToday = useCallback(async () => {
-    try {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const params = new URLSearchParams({
-        perPage: "1",
-        from: todayIso,
-        to: todayIso,
-      });
-      const body = await api<{ success: true; data: AttendanceRecord[] }>(
-        `/api/org/attendance/me?${params}`,
-      );
-      setTodayRecord(body.data[0] ?? null);
-    } catch {
-      /* best effort */
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadToday();
-  }, [loadToday]);
-
-  const punch = async (action: "check_in" | "check_out") => {
-    setBusy(true);
-    try {
-      const body = await api<{ success: true; data: AttendanceRecord }>(
-        "/api/org/attendance/punch",
-        {
-          method: "POST",
-          body: JSON.stringify({ action }),
-        },
-      );
-      setTodayRecord(body.data);
-      showSuccess(action === "check_out" ? "Checked out." : "Checked in.");
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not record attendance.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const statusText = todayRecord?.checkOut
-    ? `Checked in at ${new Date(todayRecord.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Checked out at ${new Date(todayRecord.checkOut).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    : todayRecord?.checkIn
-      ? `Checked in at ${new Date(todayRecord.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-      : "Not checked in yet today.";
-
-  return (
-    <section className="card card-compact myspace-punch-card" aria-label="Daily attendance">
-      <div className="section-head">
-        <div className="section-head-copy">
-          <h2>Daily attendance</h2>
-          <p className="muted">{statusText}</p>
-        </div>
-        <div className="section-head-actions row-actions">
-          <Button
-            type="button"
-            disabled={busy || Boolean(todayRecord?.checkIn)}
-            onClick={() => void punch("check_in")}
-          >
-            {busy ? "Saving…" : "Check In"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={busy || !todayRecord?.checkIn || Boolean(todayRecord?.checkOut)}
-            onClick={() => void punch("check_out")}
-          >
-            {busy ? "Saving…" : "Check Out"}
-          </Button>
-        </div>
-      </div>
     </section>
   );
 }

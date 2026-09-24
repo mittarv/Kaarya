@@ -72,6 +72,8 @@ const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
 const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
 const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
+const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
+const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
 const EXIT_UI_ENABLED = true;
@@ -79,6 +81,7 @@ const EXIT_UI_ENABLED = true;
 const KNOWN_SECTIONS = new Set([
   "home",
   "profile",
+  "compensation",
   "complete-profile",
   "overview",
   "access",
@@ -107,7 +110,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   overview: "dashboard.view",
   leave: "leave.view",
   attendance: "attendance.view",
-  payroll: "payroll.view",
+  payroll: "compensation.view",
   knowledge: "knowledge.view",
   announcements: "announcements.view",
 };
@@ -242,6 +245,14 @@ export default function OrgHomePage() {
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
+  const canOpenPayroll =
+    can(permissions, "compensation.view") ||
+    can(permissions, "compensation.assign") ||
+    can(permissions, "compensation.components.manage") ||
+    can(permissions, "compensation.templates.manage");
+  if (section === "payroll" && !canOpenPayroll) {
+    return <Navigate to={navTo("")} replace />;
+  }
   const canOpenCompliance =
     can(permissions, "legal_entity.manage") ||
     can(permissions, "statutory_scheme.manage") ||
@@ -260,6 +271,8 @@ export default function OrgHomePage() {
     section !== "people" &&
     section !== "profile" &&
     section !== "knowledge" &&
+    section !== "payroll" &&
+    section !== "compensation" &&
     section !== "compliance" &&
     section !== "announcements" &&
     needed &&
@@ -387,6 +400,11 @@ export default function OrgHomePage() {
           onDirtyChange={setProfileDirty}
         />
       ) : null}
+      {section === "compensation" ? (
+        <Suspense fallback={<LoadingMark label="Loading compensation" />}>
+          <OrgMyCompensationPage />
+        </Suspense>
+      ) : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (
         <OrgAccessPage permissions={permissions} onDirtyChange={setAccessDirty} />
@@ -414,6 +432,11 @@ export default function OrgHomePage() {
           surface="announcements"
         />
       ) : null}
+      {section === "payroll" ? (
+        <Suspense fallback={<LoadingMark label="Loading salary structure" />}>
+          <OrgSalaryStructurePage permissions={permissions} />
+        </Suspense>
+      ) : null}
       {section === "attendance" ? (
         <OrgAttendancePage
           permissions={permissions}
@@ -421,7 +444,6 @@ export default function OrgHomePage() {
           initialTab="mine"
         />
       ) : null}
-      {section === "payroll" ? <Navigate to={navTo("")} replace /> : null}
       {section === "compliance" ? (
         <Suspense fallback={<TypingLoader label="Loading compliance…" />}>
           <OrgCompliancePage permissions={permissions} />
