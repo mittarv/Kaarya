@@ -46,3 +46,4 @@ export const isSchemeType = (value: string): value is SchemeType =>
 
 export const isFilingFrequency = (value: string): value is FilingFrequency =>
   (FILING_FREQUENCIES as readonly string[]).includes(value);
+
