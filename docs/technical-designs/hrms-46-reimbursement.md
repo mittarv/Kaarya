@@ -107,6 +107,8 @@ submitted|under_review → withdrawn
 rejected → (resubmit creates new claim row linked via resubmittedFromId OR new submission event)
 ```
 
+**`under_review`:** set automatically on first Ops GET of a `submitted` claim (start-review event). Review queue lists both `submitted` and `under_review`.
+
 **MVP resubmit:** create a **new claim** with `resubmittedFromId` pointing at the rejected claim; keep old claim immutable.
 
 ### Money
@@ -162,7 +164,7 @@ Employee / job-role seed: self.submit + self.view.
 ### Claims (Me)
 
 - `GET/POST /api/org/me/reimbursement-claims`
-- `PUT /:id` (draft / submitted only)
+- `PUT /:id` (draft or submitted; field edits on submitted **keep** `submitted` — use `withdraw` to demote)
 - `POST /:id/submit`, `POST /:id/withdraw`
 - `POST /:id/receipt` multipart
 - `GET /:id/receipt`
@@ -170,8 +172,10 @@ Employee / job-role seed: self.submit + self.view.
 ### Payroll read contract (for HRMS-45)
 
 - `GET /api/org/payroll/reimbursement-claims/for-period?from=&to=`  
-  Returns claims in `ready_for_payout` (and optionally `queued_for_payroll`) overlapping cutoff rules.  
-  Response shape: `{ claimId, membershipId, amountApproved, taxable, currency, categoryId }`.
+  MVP returns claims in `ready_for_payout` only (keyed off `readyForPayoutAt` within the window).  
+  Disbursement `queue` moves rows to `queued_for_payroll`, which removes them from this contract.  
+  HRMS-45 must still treat pulls as idempotent (`payrollRecordId` / skip already-linked rows) if it ever re-queries.  
+  Response shape: `{ claimId, membershipId, amountApproved, taxable, currency, categoryId, status }`.
 
 ---
 

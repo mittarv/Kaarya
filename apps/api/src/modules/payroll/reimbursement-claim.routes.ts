@@ -67,7 +67,7 @@ router.get("/for-period", ...periodRead, async (req: AuthedRequest, res) => {
   const rows = await prisma.reimbursementClaim.findMany({
     where: {
       entityId: req.organizationId!,
-      status: { in: ["ready_for_payout", "queued_for_payroll"] },
+      status: { in: ["ready_for_payout"] },
       readyForPayoutAt: { gte: from, lte: new Date(`${toRaw}T23:59:59.999Z`) },
     },
     include: { category: { select: { id: true, taxable: true } } },
@@ -148,7 +148,45 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
   if (!(await ensureMemberAccessible(req, res, row.membership, "reimbursement.claims.review"))) {
     return;
   }
-  res.json({ success: true, data: serializeReimbursementClaim(row) });
+
+  // First Ops open moves submitted → under_review so the design state machine is real.
+  let claim = row;
+  if (row.status === "submitted") {
+    await prisma.$transaction(async (tx) => {
+      await tx.reimbursementClaim.update({
+        where: { id: row.id },
+        data: { status: "under_review" },
+      });
+      await appendEvent(tx, {
+        claimId: row.id,
+        actorUserId: req.user!.id,
+        action: "start_review",
+        fromStatus: "submitted",
+        toStatus: "under_review",
+        amountClaimed: decimalToNumber(row.amountClaimed),
+        comment: null,
+      });
+    });
+    const refreshed = await prisma.reimbursementClaim.findFirst({
+      where: { id: row.id, entityId: req.organizationId! },
+      include: {
+        ...claimInclude,
+        membership: {
+          select: {
+            id: true,
+            employeeNumber: true,
+            userId: true,
+            departmentId: true,
+            reportsToMembershipId: true,
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+    if (refreshed) claim = refreshed;
+  }
+
+  res.json({ success: true, data: serializeReimbursementClaim(claim) });
 });
 
 router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
@@ -272,8 +310,24 @@ router.post("/:id/review", ...review, async (req: AuthedRequest, res) => {
   }
 
   const amountApproved =
-    parsed.data.action === "approve" ? claimed : (parsed.data.amountApproved ?? claimed);
-  if (amountApproved <= 0 || amountApproved > claimed + 0.005) {
+    parsed.data.action === "approve" ? claimed : (parsed.data.amountApproved as number);
+  if (parsed.data.action === "partial") {
+    if (parsed.data.amountApproved === undefined) {
+      res.status(400).json({
+        success: false,
+        message: "amountApproved is required for partial approval.",
+      });
+      return;
+    }
+    if (parsed.data.amountApproved <= 0 || parsed.data.amountApproved >= claimed - 0.005) {
+      res.status(400).json({
+        success: false,
+        message:
+          "Partial amount must be positive and strictly less than claimed (use approve for full).",
+      });
+      return;
+    }
+  } else if (amountApproved <= 0 || amountApproved > claimed + 0.005) {
     res.status(400).json({
       success: false,
       message: "Approved amount must be positive and not exceed claimed.",

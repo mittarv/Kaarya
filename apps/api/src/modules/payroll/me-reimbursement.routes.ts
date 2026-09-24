@@ -240,7 +240,13 @@ const createOrUpdateClaim = async (
   }
 
   const fromStatus = existing?.status ?? null;
-  const toStatus: ClaimStatus = wantSubmit ? "submitted" : "draft";
+  // Keep submitted claims in the Ops queue when saving field tweaks without
+  // re-submit; only explicit withdraw (or a fresh draft create) should demote.
+  const toStatus: ClaimStatus = wantSubmit
+    ? "submitted"
+    : existing?.status === "submitted"
+      ? "submitted"
+      : "draft";
 
   const row = await prisma.$transaction(async (tx) => {
     const data = {
@@ -294,7 +300,11 @@ const createOrUpdateClaim = async (
     entityId: row.id,
     module: "my_space",
     feature: "my_reimbursement",
-    description: wantSubmit ? "Submitted reimbursement claim." : "Saved reimbursement claim draft.",
+    description: wantSubmit
+      ? "Submitted reimbursement claim."
+      : existing?.status === "submitted"
+        ? "Updated submitted reimbursement claim."
+        : "Saved reimbursement claim draft.",
   });
 
   res.status(existing ? 200 : 201).json({

@@ -219,8 +219,32 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     }
   };
 
+  const openReview = async (row: Claim) => {
+    setReviewClaim(row);
+    setReviewAmount(row.amountClaimed);
+    setReviewComment("");
+    try {
+      // Triggers submitted → under_review on first Ops open.
+      const body = await api<{ success: true; data: Claim }>(
+        `/api/org/payroll/reimbursement-claims/${row.id}`,
+      );
+      setReviewClaim(body.data);
+      setReviewAmount(body.data.amountClaimed);
+    } catch {
+      // Keep list snapshot if detail fetch fails.
+    }
+  };
+
   const runReview = async (action: "approve" | "partial" | "reject") => {
     if (!reviewClaim) return;
+    if (action === "partial") {
+      const amount = Number(reviewAmount);
+      const claimed = Number(reviewClaim.amountClaimed);
+      if (!Number.isFinite(amount) || amount <= 0 || amount >= claimed) {
+        showError("Enter a partial amount greater than 0 and less than claimed.");
+        return;
+      }
+    }
     try {
       await api(`/api/org/payroll/reimbursement-claims/${reviewClaim.id}/review`, {
         method: "POST",
@@ -417,10 +441,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         <button
                           type="button"
                           className="text-btn"
-                          onClick={() => {
-                            setReviewClaim(row);
-                            setReviewAmount(row.amountClaimed);
-                          }}
+                          onClick={() => void openReview(row)}
                         >
                           Review
                         </button>
