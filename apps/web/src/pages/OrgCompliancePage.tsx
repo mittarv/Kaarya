@@ -487,13 +487,15 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                           type="button"
                           variant="ghost"
                           onClick={() => {
+                            const latest = row.versions?.[0];
+                            const cfg = latest?.calculationConfig ?? row.calculationRule;
                             setVersionScheme(row);
                             setVersionForm({
                               versionLabel: "",
                               effectiveFrom: todayIso(),
-                              employeeRate: String(row.calculationRule?.employeeRate ?? ""),
-                              employerRate: String(row.calculationRule?.employerRate ?? ""),
-                              wageCeiling: String(row.calculationRule?.wageCeiling ?? ""),
+                              employeeRate: String(cfg?.employeeRate ?? ""),
+                              employerRate: String(cfg?.employerRate ?? ""),
+                              wageCeiling: String(cfg?.wageCeiling ?? ""),
                             });
                           }}
                         >

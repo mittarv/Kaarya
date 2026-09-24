@@ -452,6 +452,11 @@ schemeRouter.post("/:id/versions", ...rateWrite, async (req: AuthedRequest, res)
           calculationConfig: parsed.data.calculationConfig,
         },
       });
+      // Keep scheme.calculationRule as the latest-rate default for UI / defaults.
+      await tx.statutoryScheme.update({
+        where: { id: existing.id },
+        data: { calculationRule: parsed.data.calculationConfig },
+      });
       await writeAuditLog(tx, {
         ...actor,
         action: "STATUTORY_SCHEME_VERSION_CREATED",

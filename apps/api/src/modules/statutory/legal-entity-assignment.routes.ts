@@ -44,7 +44,14 @@ legalEntityAssignmentRouter.get(
       return;
     }
 
-    const access = await ensureMemberAccessible(authed, res, membership, "people.read");
+    const access = await ensureMemberAccessible(
+      authed,
+      res,
+      membership,
+      (authed.permissions || []).includes("legal_entity.manage")
+        ? "legal_entity.manage"
+        : "people.read",
+    );
     if (!access) return;
 
     const [history, current] = await Promise.all([
@@ -87,7 +94,14 @@ legalEntityAssignmentRouter.put("/:membershipId/legal-entity", ...assignWrite, a
     return;
   }
 
-  const access = await ensureMemberAccessible(authed, res, membership, "people.edit");
+  const access = await ensureMemberAccessible(
+    authed,
+    res,
+    membership,
+    (authed.permissions || []).includes("legal_entity.manage")
+      ? "legal_entity.manage"
+      : "people.edit",
+  );
   if (!access) return;
 
   const organizationId = authed.organizationId!;

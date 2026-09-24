@@ -647,6 +647,11 @@ export type StatutoryScheme = {
     versionLabel: string;
     effectiveFrom: string | null;
     effectiveTo: string | null;
+    calculationConfig?: {
+      employeeRate?: number | null;
+      employerRate?: number | null;
+      wageCeiling?: number | null;
+    };
   }>;
   filingRequirements?: Array<{
     id: string;

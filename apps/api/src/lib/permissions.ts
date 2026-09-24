@@ -108,6 +108,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     isSystem: true,
     permissions: [
       "company.read",
+      "people.read",
+      "people.edit",
       "payroll.view",
       "payroll.create",
       "payroll.edit",

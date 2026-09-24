@@ -59,6 +59,8 @@ const materializeRecords = async (
     frequency: FilingFrequency;
     dueDay: string;
     generateAhead?: number;
+    /** When frequency changed, drop non-filed periods that no longer match the schedule. */
+    pruneOrphanPending?: boolean;
   },
 ) => {
   const count = input.generateAhead ?? defaultGenerateAhead(input.frequency);
@@ -68,8 +70,10 @@ const materializeRecords = async (
     from: toDateOnly(todayIsoDate()),
     count,
   });
+  const today = toDateOnly(todayIsoDate());
+
   for (const period of periods) {
-    await tx.filingRecord.upsert({
+    const existing = await tx.filingRecord.findUnique({
       where: {
         requirementId_periodStart_periodEnd: {
           requirementId: input.requirementId,
@@ -77,15 +81,56 @@ const materializeRecords = async (
           periodEnd: period.periodEnd,
         },
       },
-      create: {
+    });
+
+    if (!existing) {
+      await tx.filingRecord.create({
+        data: {
+          organizationId: input.organizationId,
+          requirementId: input.requirementId,
+          periodStart: period.periodStart,
+          periodEnd: period.periodEnd,
+          dueDate: period.dueDate,
+          status: "pending",
+        },
+      });
+      continue;
+    }
+
+    // Filed / revised history keeps its original due date.
+    if (existing.status === "filed" || existing.status === "revised") {
+      continue;
+    }
+
+    const nextStatus =
+      period.dueDate < today
+        ? "overdue"
+        : existing.status === "overdue"
+          ? "pending"
+          : existing.status;
+
+    await tx.filingRecord.update({
+      where: { id: existing.id },
+      data: {
+        dueDate: period.dueDate,
+        status: nextStatus,
+      },
+    });
+  }
+
+  if (input.pruneOrphanPending) {
+    await tx.filingRecord.deleteMany({
+      where: {
         organizationId: input.organizationId,
         requirementId: input.requirementId,
-        periodStart: period.periodStart,
-        periodEnd: period.periodEnd,
-        dueDate: period.dueDate,
-        status: "pending",
+        status: { in: ["pending", "overdue"] },
+        NOT: {
+          OR: periods.map((period) => ({
+            periodStart: period.periodStart,
+            periodEnd: period.periodEnd,
+          })),
+        },
       },
-      update: {},
     });
   }
 };
@@ -226,6 +271,9 @@ filingRouter.patch("/requirements/:id", ...requirementWrite, async (req: AuthedR
         requirementId: row.id,
         frequency: nextFrequency,
         dueDay: nextDueDay,
+        pruneOrphanPending: Boolean(
+          parsed.data.frequency && parsed.data.frequency !== existing.frequency,
+        ),
       });
     }
     await writeAuditLog(tx, {
