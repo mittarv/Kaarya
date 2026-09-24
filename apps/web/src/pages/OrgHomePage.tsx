@@ -29,7 +29,6 @@ import { submitHandler } from "../lib/catalog";
 import { notifyOrgDataChanged, ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { employeeCompletionPercent } from "../lib/employee-profile-completion";
 import {
   membershipBySlug,
   rewriteNavRoute,
@@ -482,7 +481,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "structure" ? <StructureTab permissions={permissions} /> : null}
       {section === "people" && !personId && !inviteId ? (
-        <PeopleTab orgSlug={slug} permissions={permissions} />
+        <PeopleTab orgSlug={slug} permissions={permissions} employeeView={isEmployeeNav} />
       ) : null}
       {section === "people" && (personId || inviteId) ? (
         can(permissions, "people.read") || inviteId ? (
@@ -882,7 +881,15 @@ const formatPeopleDate = (value: string) => {
     : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
+function PeopleTab({
+  orgSlug,
+  permissions,
+  employeeView,
+}: {
+  orgSlug: string;
+  permissions: string[];
+  employeeView: boolean;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
   const canInvite = permissions.includes("people.invite");
@@ -890,7 +897,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     canInvite ||
     permissions.includes("people.edit") ||
     permissions.includes("people.reveal_sensitive");
-  const canViewEmployeeDetail = permissions.includes("people.read");
+  const canViewEmployeeDetail = permissions.includes("people.read") && !employeeView;
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -1079,6 +1086,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         return;
       }
       setPeople(peopleBody.data);
+      setProfileCompletionById(
+        Object.fromEntries([
+          ...peopleBody.data.members.map((member) => [member.id, member.profileCompletion ?? 0]),
+          ...peopleBody.data.pendingInvites.map((invite) => [invite.id, invite.profileCompletion ?? 0]),
+        ]),
+      );
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
       setOptions(optionsBody.data);
       if (setupBody) {
@@ -1108,52 +1121,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       throw err;
     }
   };
-
-  useEffect(() => {
-    const members = people?.members ?? [];
-    const pendingInvites = people?.pendingInvites ?? [];
-    if (
-      (!members.length && !pendingInvites.length) ||
-      roster === "offboarding" ||
-      roster === "offboarded"
-    ) {
-      return;
-    }
-    const controller = new AbortController();
-    void Promise.all([
-      ...members.map(async (member) => {
-        try {
-          const response = await api<{
-            success: true;
-            data: { profile?: Record<string, string | null>; tools?: unknown[] };
-          }>(`/api/org/employees/${member.id}`, { signal: controller.signal });
-          return [member.id, employeeCompletionPercent(response.data)] as const;
-        } catch {
-          return null;
-        }
-      }),
-      ...pendingInvites.map(async (invite) => {
-        try {
-          const response = await api<{
-            success: true;
-            data: { profile?: Record<string, string | null>; tools?: unknown[] };
-          }>(`/api/org/employees/invites/${invite.id}`, { signal: controller.signal });
-          return [invite.id, employeeCompletionPercent(response.data)] as const;
-        } catch {
-          return null;
-        }
-      }),
-    ]).then((entries) => {
-      if (controller.signal.aborted) return;
-      setProfileCompletionById((current) => ({
-        ...current,
-        ...Object.fromEntries(
-          entries.filter((entry): entry is readonly [string, number] => entry !== null),
-        ),
-      }));
-    });
-    return () => controller.abort();
-  }, [people, roster]);
 
   useEffect(() => {
     let active = true;
@@ -1514,6 +1481,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     onClick={() => setFiltersOpen((current) => !current)}
                   >
                     <Filter size={16} strokeWidth={2} aria-hidden />
+                    <span>Filter</span>
                   </button>
                   {filtersOpen ? (
                     <>
@@ -1727,9 +1695,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   type="button"
                                   className="employee-table-sort"
                                   onClick={() => changeSort("designation")}
-                                  aria-label={`Sort by position ${sortBy === "designation" && sortOrder === "asc" ? "descending" : "ascending"}`}
+                                  aria-label={`Sort by job type ${sortBy === "designation" && sortOrder === "asc" ? "descending" : "ascending"}`}
                                 >
-                                  Position <span aria-hidden>{sortIndicator("designation")}</span>
+                                  Job type <span aria-hidden>{sortIndicator("designation")}</span>
                                 </button>
                               </th>
                               <th>
@@ -1737,7 +1705,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   ? "Last Working Day"
                                   : "Profile Completion"}
                               </th>
-                              {canViewEmployeeDetail ? <th>View</th> : null}
+                              <th>{canViewEmployeeDetail ? "View" : "Manager"}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1814,16 +1782,18 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     </div>
                                   )}
                                 </td>
-                                {canViewEmployeeDetail ? (
-                                  <td>
+                                <td className={!canViewEmployeeDetail && !member.reportsTo ? "is-empty-cell" : undefined}>
+                                  {canViewEmployeeDetail ? (
                                     <Link
                                       className="text-btn"
                                       to={`${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`}
                                     >
                                       View
                                     </Link>
-                                  </td>
-                                ) : null}
+                                  ) : (
+                                    member.reportsTo?.name || "—"
+                                  )}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -1845,7 +1815,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                               <th>Employee</th>
                               <th>Employee ID</th>
                               <th>Departments</th>
-                              <th>Position</th>
+                              <th>Job type</th>
                               <th>Profile Completion</th>
                               {canViewEmployeeDetail ? <th>Actions</th> : null}
                             </tr>

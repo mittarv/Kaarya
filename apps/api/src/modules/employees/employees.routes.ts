@@ -296,6 +296,42 @@ const revealFieldSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+const hasCompletionValue = (value: unknown) =>
+  value instanceof Date ? !Number.isNaN(value.getTime()) : Boolean(String(value ?? "").trim());
+
+const profileCompletionPercent = (record: {
+  user?: { phone?: string | null };
+  profile?: Record<string, unknown> | null;
+  documents?: unknown[] | null;
+}) => {
+  const profile = record.profile ?? {};
+  const sections = [
+    [
+      record.user?.phone,
+      profile.dateOfBirth,
+      profile.gender,
+      profile.addressLine1,
+      profile.city,
+      profile.country,
+      profile.emergencyContactName,
+      profile.emergencyContactPhone,
+    ],
+    [profile.identityDocumentType, profile.identityIssuingCountry, profile.identityVerificationStatus],
+    [
+      profile.bankAccountHolderName,
+      profile.bankName,
+      profile.bankAccountType,
+      profile.bankVerificationStatus,
+      profile.bankAccountNumber,
+    ],
+    [profile.governmentId, profile.taxIdentifier],
+    [record.documents?.length ? "uploaded" : undefined],
+  ];
+  return Math.round(
+    (sections.filter((section) => section.every(hasCompletionValue)).length / sections.length) * 100,
+  );
+};
+
 employeesRouter.get(
   "/",
   requireAuth,
@@ -392,6 +428,8 @@ employeesRouter.get(
               department: true,
               designation: true,
               reportsTo: { include: { user: true } },
+              profile: true,
+              documents: { select: { id: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
                 select: { id: true, exitType: true, status: true },
@@ -458,6 +496,11 @@ employeesRouter.get(
         roleName: roleLabel(invite.roleSlug),
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        profileCompletion: profileCompletionPercent({
+          user: { phone: draft.phone },
+          profile: draft.profile,
+          documents: [],
+        }),
         expiresAt: invite.expiresAt,
       };
     });
@@ -497,6 +540,7 @@ employeesRouter.get(
             openExitCase: openExit
               ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
               : null,
+            profileCompletion: profileCompletionPercent(membership),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
