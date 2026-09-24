@@ -176,11 +176,10 @@ export default function LoginPage() {
         setMethods(result.data);
 
         // Google SSO: pick entity if needed, then show Google — do not auto-send OTP.
-        if (result.data.google && googleOrgs.length > 1) {
-          return true;
-        }
-        if (result.data.google && googleOrgs.length === 1) {
-          setSelectedOrganizationId(googleOrgs[0].id);
+        // Do not auto-select a single Google org: methods.organizations only lists
+        // Google-capable employers, and setting preferredOrganizationId would skip
+        // SelectEntityPage after OTP (hiding OTP-only memberships).
+        if (result.data.google && googleOrgs.length >= 1) {
           return true;
         }
 
@@ -253,12 +252,16 @@ export default function LoginPage() {
       handoffToGodSession(result.data.token, result.data.user);
       return;
     }
+    // Multi-entity OTP always picks after verify — the Google org list is incomplete
+    // (OTP-only memberships are withheld until the code succeeds).
     navigate(
       acceptSession(result.data.token, result.data.user, {
-        preferredOrganizationId: selectedOrganizationId ?? undefined,
+        preferredOrganizationId: methods?.multiEntity
+          ? undefined
+          : (selectedOrganizationId ?? undefined),
       }),
     );
-  }, [code, email, navigate, selectedOrganizationId]);
+  }, [code, email, methods?.multiEntity, navigate, selectedOrganizationId]);
 
   const onVerify = submitHandler(async () => {
     await runVerify();
@@ -352,11 +355,7 @@ export default function LoginPage() {
     (Boolean(selectedOrganization) ||
       Boolean(methods?.multiEntity && methods.otp && !methods.google));
   // OTP field only after a code was sent. When Google is on, wait until the user asks for email.
-  const showOtp =
-    Boolean(methods?.otp) &&
-    !showEntityPicker &&
-    Boolean(otpMeta) &&
-    (authReady || Boolean(otpMeta));
+  const showOtp = Boolean(methods?.otp) && !showEntityPicker && Boolean(otpMeta);
   const showGoogle =
     authReady &&
     (Boolean(selectedOrganization?.googleLoginEnabled) ||
