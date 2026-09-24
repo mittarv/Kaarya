@@ -313,10 +313,14 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
-  const sampleCtc =
-    typeof req.body?.sampleCtc === "number" && req.body.sampleCtc > 0
-      ? req.body.sampleCtc
-      : 100_000;
+  const sampleCtc = Number(req.body?.sampleCtc);
+  if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+    res.status(400).json({
+      success: false,
+      message: "Provide a positive sampleCtc to validate this template.",
+    });
+    return;
+  }
   const row = await prisma.salaryTemplate.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,
@@ -363,10 +367,14 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
-  const sampleCtc =
-    typeof req.body?.sampleCtc === "number" && req.body.sampleCtc > 0
-      ? req.body.sampleCtc
-      : 100_000;
+  const sampleCtc = Number(req.body?.sampleCtc);
+  if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+    res.status(400).json({
+      success: false,
+      message: "Provide a positive sampleCtc to activate this template.",
+    });
+    return;
+  }
   const row = await prisma.salaryTemplate.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },
     include: templateInclude,

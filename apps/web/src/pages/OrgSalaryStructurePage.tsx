@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, Layers, Pencil, Plus, Trash2, UserRoundPlus, Wallet, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
+import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 
 type ComponentType = "earning" | "deduction" | "employer_contribution";
@@ -175,6 +176,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [assignBusy, setAssignBusy] = useState(false);
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+  const [activateFor, setActivateFor] = useState<SalaryTemplate | null>(null);
+  const [activateSampleCtc, setActivateSampleCtc] = useState("");
+  const [activateBusy, setActivateBusy] = useState(false);
 
   const loadId = useRef(0);
 
@@ -376,16 +381,31 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const activateTemplate = async (row: SalaryTemplate) => {
+  const openActivate = (row: SalaryTemplate) => {
+    setActivateFor(row);
+    setActivateSampleCtc("");
+  };
+
+  const confirmActivate = async () => {
+    if (!activateFor) return;
+    const sampleCtc = Number(activateSampleCtc);
+    if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+      showError("Enter any positive annual CTC to validate this template.");
+      return;
+    }
+    setActivateBusy(true);
     try {
-      await api(`/api/org/payroll/salary-templates/${row.id}/activate`, {
+      await api(`/api/org/payroll/salary-templates/${activateFor.id}/activate`, {
         method: "POST",
-        body: JSON.stringify({ sampleCtc: 100000 }),
+        body: JSON.stringify({ sampleCtc }),
       });
       showSuccess("Template activated.");
+      setActivateFor(null);
       await loadTemplates();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not activate template.");
+    } finally {
+      setActivateBusy(false);
     }
   };
 
@@ -498,12 +518,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   return (
-    <div className="stack-lg">
-      <header className="page-header">
-        <div>
+    <div className="org-stack org-stack-compact">
+      <header className="app-hero salary-structure-hero">
+        <div className="salary-structure-hero-copy">
           <h1>Salary Structure</h1>
-          <p className="muted">Components, templates, and employee CTC assignment.</p>
+          <p className="lede">Set up how pay is broken down, then assign CTC to people.</p>
         </div>
+        <button
+          type="button"
+          className="text-btn salary-structure-help"
+          onClick={() => setShowGuide(true)}
+        >
+          <BookOpen size={16} aria-hidden />
+          How it works
+        </button>
       </header>
 
       <div className="segmented" role="tablist">
@@ -513,6 +541,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           onClick={() => setTab("components")}
         >
           Components
+          {components.length > 0 ? (
+            <span className="salary-tab-count">{components.length}</span>
+          ) : null}
         </button>
         <button
           type="button"
@@ -520,6 +551,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           onClick={() => setTab("templates")}
         >
           Templates
+          {templates.length > 0 ? (
+            <span className="salary-tab-count">{templates.length}</span>
+          ) : null}
         </button>
         <button
           type="button"
@@ -527,203 +561,276 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           onClick={() => setTab("assignments")}
         >
           Employee CTC
+          {compensations.length > 0 ? (
+            <span className="salary-tab-count">{compensations.length}</span>
+          ) : null}
         </button>
       </div>
 
       {tab === "components" ? (
         <section className="stack">
-          <div className="toolbar">
-            <div />
-            {canComponents ? (
-              <Button type="button" onClick={openCreateComponent}>
-                <Plus size={16} /> Add component
-              </Button>
-            ) : null}
-          </div>
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Method</th>
-                  <th>Taxable</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {components.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="muted">
-                      No salary components yet. Create the building blocks for your templates.
-                    </td>
-                  </tr>
-                ) : (
-                  components.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>{COMPONENT_TYPE_LABEL[row.componentType]}</td>
-                      <td>{METHOD_LABEL[row.calculationMethod]}</td>
-                      <td>{row.taxable ? "Yes" : "No"}</td>
-                      <td>{row.status}</td>
-                      <td className="row-actions">
-                        {canComponents ? (
-                          <>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => openEditComponent(row)}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => void toggleComponentStatus(row)}
-                            >
-                              {row.status === "active" ? "Deactivate" : "Activate"}
-                            </button>
-                          </>
-                        ) : null}
-                      </td>
+          {components.length === 0 ? (
+            <div className="structure-empty">
+              <Wallet size={28} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No salary components yet</h3>
+                <p>
+                  Create the building blocks for your templates — Basic, HRA, PF, and similar items.
+                </p>
+              </div>
+              {canComponents ? (
+                <Button type="button" onClick={openCreateComponent}>
+                  <Plus size={16} /> Add component
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="toolbar">
+                <p className="muted salary-toolbar-meta">
+                  {components.length} component{components.length === 1 ? "" : "s"}
+                </p>
+                {canComponents ? (
+                  <Button type="button" onClick={openCreateComponent}>
+                    <Plus size={16} /> Add component
+                  </Button>
+                ) : null}
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Method</th>
+                      <th>Taxable</th>
+                      <th>Status</th>
+                      <th />
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {components.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.name}</td>
+                        <td>{COMPONENT_TYPE_LABEL[row.componentType]}</td>
+                        <td>{METHOD_LABEL[row.calculationMethod]}</td>
+                        <td>{row.taxable ? "Yes" : "No"}</td>
+                        <td>
+                          <span
+                            className={`status-pill${row.status !== "active" ? " is-inactive" : ""}`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td className="row-actions">
+                          {canComponents ? (
+                            <>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={() => openEditComponent(row)}
+                              >
+                                <Pencil size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => void toggleComponentStatus(row)}
+                              >
+                                {row.status === "active" ? "Deactivate" : "Activate"}
+                              </button>
+                            </>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 
       {tab === "templates" ? (
         <section className="stack">
-          <div className="toolbar">
-            <div />
-            {canTemplates ? (
-              <Button type="button" onClick={openCreateTemplate}>
-                <Plus size={16} /> Add template
-              </Button>
-            ) : null}
-          </div>
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Status</th>
-                  <th>Currency</th>
-                  <th>Lines</th>
-                  <th>Version</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {templates.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="muted">
-                      No templates yet. Combine active components into a reusable structure.
-                    </td>
-                  </tr>
-                ) : (
-                  templates.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>{row.status}</td>
-                      <td>{row.currency}</td>
-                      <td>{row.lineCount}</td>
-                      <td>{row.version}</td>
-                      <td className="row-actions">
-                        {canTemplates ? (
-                          <>
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              onClick={() => void openEditTemplate(row)}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            {row.status !== "active" ? (
-                              <button
-                                type="button"
-                                className="text-btn"
-                                onClick={() => void activateTemplate(row)}
-                              >
-                                Activate
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="text-btn"
-                                onClick={() => void deactivateTemplate(row)}
-                              >
-                                Deactivate
-                              </button>
-                            )}
-                          </>
-                        ) : null}
-                      </td>
+          {templates.length === 0 ? (
+            <div className="structure-empty">
+              <Layers size={28} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No templates yet</h3>
+                <p>
+                  {activeComponents.length === 0
+                    ? "Add and activate at least one component first, then combine them into a reusable structure."
+                    : "Combine active components into a reusable structure, then activate it before assigning CTC."}
+                </p>
+              </div>
+              {canTemplates && activeComponents.length > 0 ? (
+                <Button type="button" onClick={openCreateTemplate}>
+                  <Plus size={16} /> Add template
+                </Button>
+              ) : canComponents && activeComponents.length === 0 ? (
+                <Button type="button" onClick={() => setTab("components")}>
+                  Go to Components
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="toolbar">
+                <p className="muted salary-toolbar-meta">
+                  {templates.length} template{templates.length === 1 ? "" : "s"}
+                </p>
+                {canTemplates ? (
+                  <Button type="button" onClick={openCreateTemplate}>
+                    <Plus size={16} /> Add template
+                  </Button>
+                ) : null}
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Status</th>
+                      <th>Currency</th>
+                      <th>Components</th>
+                      <th>Version</th>
+                      <th />
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {templates.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.name}</td>
+                        <td>
+                          <span
+                            className={`status-pill${row.status !== "active" ? " is-inactive" : ""}`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td>{row.currency}</td>
+                        <td>{row.lineCount}</td>
+                        <td>{row.version}</td>
+                        <td className="row-actions">
+                          {canTemplates ? (
+                            <>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={() => void openEditTemplate(row)}
+                              >
+                                <Pencil size={16} />
+                              </button>
+                              {row.status !== "active" ? (
+                                <button
+                                  type="button"
+                                  className="text-btn"
+                                  onClick={() => openActivate(row)}
+                                >
+                                  Activate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="text-btn"
+                                  onClick={() => void deactivateTemplate(row)}
+                                >
+                                  Deactivate
+                                </button>
+                              )}
+                            </>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 
       {tab === "assignments" ? (
         <section className="stack">
-          <div className="toolbar">
-            <div />
-            {canAssign ? (
-              <Button type="button" onClick={() => void openAssign()}>
-                <Plus size={16} /> Assign / revise CTC
-              </Button>
-            ) : null}
-          </div>
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Template</th>
-                  <th>Annual CTC</th>
-                  <th>Effective from</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {compensations.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="muted">
-                      No employee compensation assigned yet.
-                    </td>
-                  </tr>
-                ) : (
-                  compensations.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.employee?.name || row.employee?.email || row.membershipId}</td>
-                      <td>{row.templateName}</td>
-                      <td>{formatCtc(row.currency, row.annualCtc)}</td>
-                      <td>{row.effectiveFrom}</td>
-                      <td>{row.status}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void openHistory(row)}
-                        >
-                          History
-                        </button>
-                      </td>
+          {compensations.length === 0 ? (
+            <div className="structure-empty">
+              <UserRoundPlus size={28} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No employee CTC assigned yet</h3>
+                <p>
+                  {activeTemplates.length === 0
+                    ? "Activate a salary template first, then assign annual CTC to employees."
+                    : "Pick an employee, an active template, and an annual CTC with an effective date."}
+                </p>
+              </div>
+              {canAssign && activeTemplates.length > 0 ? (
+                <Button type="button" onClick={() => void openAssign()}>
+                  <Plus size={16} /> Assign / revise CTC
+                </Button>
+              ) : canTemplates && activeTemplates.length === 0 ? (
+                <Button type="button" onClick={() => setTab("templates")}>
+                  Go to Templates
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="toolbar">
+                <p className="muted salary-toolbar-meta">
+                  {compensations.length} current assignment
+                  {compensations.length === 1 ? "" : "s"}
+                </p>
+                {canAssign ? (
+                  <Button type="button" onClick={() => void openAssign()}>
+                    <Plus size={16} /> Assign / revise CTC
+                  </Button>
+                ) : null}
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Template</th>
+                      <th>Annual CTC</th>
+                      <th>Effective from</th>
+                      <th>Status</th>
+                      <th />
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {compensations.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.employee?.name || row.employee?.email || row.membershipId}</td>
+                        <td>{row.templateName}</td>
+                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
+                        <td>{row.effectiveFrom}</td>
+                        <td>
+                          <span
+                            className={`status-pill${row.status !== "current" ? " is-inactive" : ""}`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void openHistory(row)}
+                          >
+                            History
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 
@@ -834,7 +941,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </LabeledField>
               <div className="stack">
                 <div className="toolbar">
-                  <strong>Lines</strong>
+                  <div>
+                    <strong>Salary items</strong>
+                    <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+                      Each item is a component plus how it is calculated (for example Basic = 50% of
+                      CTC).
+                    </p>
+                  </div>
                   <Button
                     type="button"
                     variant="ghost"
@@ -855,9 +968,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                     disabled={!activeComponents.length}
                   >
-                    <Plus size={16} /> Add line
+                    <Plus size={16} /> Add component
                   </Button>
                 </div>
+                {templateForm.lines.length === 0 ? (
+                  <p className="muted">
+                    No items yet. Add Basic, HRA, and the rest of your structure here.
+                  </p>
+                ) : null}
                 {templateForm.lines.map((line, index) => (
                   <div key={index} className="card stack-sm">
                     <LabeledField label="Component">
@@ -880,7 +998,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         ))}
                       </select>
                     </LabeledField>
-                    <LabeledField label="Method">
+                    <LabeledField label="How it is calculated">
                       <select
                         value={line.calculationMethod}
                         onChange={(e) =>
@@ -938,7 +1056,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       </LabeledField>
                     ) : null}
                     {line.calculationMethod === "percent_of_component" ? (
-                      <LabeledField label="Reference component">
+                      <LabeledField label="Based on which component">
                         <select
                           value={line.referenceComponentId}
                           onChange={(e) =>
@@ -1144,6 +1262,87 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             )}
           </div>
         </div>
+      ) : null}
+
+      {activateFor ? (
+        <div className="guide-overlay" role="presentation">
+          <div className="guide-modal" role="dialog" aria-modal="true">
+            <div className="guide-modal-header">
+              <h2>Activate {activateFor.name}</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setActivateFor(null)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="stack">
+              <p className="muted">
+                Enter any sample annual CTC to check that this template’s rules allocate correctly.
+                There is no maximum. Fixed amounts in the template only need the sample (and later
+                assignments) to be large enough that Remaining CTC stays non-negative.
+              </p>
+              <LabeledField label="Sample annual CTC" required>
+                <input
+                  type="number"
+                  min={1}
+                  step="0.01"
+                  value={activateSampleCtc}
+                  onChange={(e) => setActivateSampleCtc(e.target.value)}
+                  placeholder="e.g. 800000"
+                  required
+                  autoFocus
+                />
+              </LabeledField>
+              <div className="row-actions">
+                <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
+                  Cancel
+                </Button>
+                <Button type="button" disabled={activateBusy} onClick={() => void confirmActivate()}>
+                  Activate
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showGuide ? (
+        <GuideModal title="How salary structure works" onClose={() => setShowGuide(false)}>
+          <ol className="guide-steps">
+            <li>
+              <h3>1. Add pay pieces (Components)</h3>
+              <p>
+                Things like Basic, HRA, or Employer PF. Each piece has a type (earning, deduction,
+                or employer contribution) and a simple rule for how its amount is calculated.
+              </p>
+            </li>
+            <li>
+              <h3>2. Make a package (Templates)</h3>
+              <p>
+                Group those pieces into a reusable package — for example “IC Standard”. Activate the
+                template when it is ready to use.
+              </p>
+            </li>
+            <li>
+              <h3>3. Give it to someone (Employee CTC)</h3>
+              <p>
+                Choose the person, pick the template, enter their annual CTC, and set when it
+                starts. Preview the breakup, then confirm.
+              </p>
+            </li>
+            <li>
+              <h3>Safe to change later</h3>
+              <p>
+                Editing a template does not change people who already have CTC assigned. Changing
+                someone’s pay creates a new record with a new start date — older ones stay in
+                history.
+              </p>
+            </li>
+          </ol>
+        </GuideModal>
       ) : null}
     </div>
   );

@@ -15,6 +15,7 @@ export const ensureOrgModules = async (
     (module) => (module.core || module.defaultEnabled) && !have.has(module.id),
   );
   if (!missing.length) return;
+  // Concurrent workspace loads can race on the same missing modules.
   await db.organizationModule.createMany({
     data: missing.map((module) => ({
       organizationId,
@@ -22,5 +23,6 @@ export const ensureOrgModules = async (
       enabled: true,
       employeeAccess: module.employeeDefault,
     })),
+    skipDuplicates: true,
   });
 };

@@ -181,21 +181,21 @@ export default function OrgMySpacePage({
           <h1>
             {setupInProgress ? "Getting started" : operatorOnly ? "Entity admin" : "Welcome back"}
           </h1>
-          {operatorOnly ? (
+          {/* {operatorOnly ? (
             <p className="hint">
               You can run this entity with full admin access. You are not on the employee roster
               until you onboard as an employee.
             </p>
-          ) : null}
+          ) : null} */}
         </div>
       </header>
 
       {operatorOnly ? (
         <section className="myspace-onboard" aria-label="Employee onboarding">
-          <Callout title="Onboard as an employee" tone="info" dismissible={false}>
+          {/* <Callout title="Onboard as an employee" tone="info" dismissible={false}>
             Keep your admin access, and join the people directory so personal HR features (profile,
             resignation, and self-service) become available.
-          </Callout>
+          </Callout> */}
           {options && (options.departments.length || options.designations.length) ? (
             <div className="myspace-onboard-form">
               <label>
