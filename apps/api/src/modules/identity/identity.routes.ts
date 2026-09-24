@@ -122,23 +122,28 @@ const loadUserByEmail = async (email: string) => {
   });
 };
 
-const memberAuthPayload = (org: {
+const memberAuthPayload = async (org: {
   id: string;
   name: string;
   slug?: string;
   googleLoginEnabled: boolean;
   googleClientId: string | null;
-}) => ({
-  role: "member" as const,
-  organizationId: org.id,
-  organizationName: org.name,
-  otp: true,
-  password: false,
-  google: org.googleLoginEnabled,
-  googleClientId: org.googleLoginEnabled ? org.googleClientId : null,
-});
+  googleClientSecret: string | null;
+}) => {
+  const creds = org.googleLoginEnabled ? await resolveGoogleCredentials(org) : null;
+  const google = Boolean(org.googleLoginEnabled && creds);
+  return {
+    role: "member" as const,
+    organizationId: org.id,
+    organizationName: org.name,
+    otp: true,
+    password: false,
+    google,
+    googleClientId: google && creds ? creds.clientId : null,
+  };
+};
 
-const organizationsAuthPayload = (
+const organizationsAuthPayload = async (
   memberships: Array<{
     roleSlug: string;
     organization: {
@@ -148,6 +153,7 @@ const organizationsAuthPayload = (
       status: Parameters<typeof organizationStatusMessage>[0];
       googleLoginEnabled: boolean;
       googleClientId: string | null;
+      googleClientSecret: string | null;
     };
   }>,
 ) => {
@@ -158,10 +164,9 @@ const organizationsAuthPayload = (
   }
   // Single entity: same payload as before (one employer name).
   if (live.length <= 1) {
+    const base = await memberAuthPayload(primary);
     return {
-      ...memberAuthPayload(primary),
-      google: Boolean(primary.googleLoginEnabled),
-      googleClientId: primary.googleLoginEnabled ? primary.googleClientId : null,
+      ...base,
       organizations: undefined,
       multiEntity: false,
     };
@@ -169,16 +174,31 @@ const organizationsAuthPayload = (
 
   // Multi-entity: do not leak the full employer roster before OTP.
   // OTP picks the entity after verify (SelectEntityPage). Google still needs an
-  // org id up front — expose only Google-enabled entities for that path.
-  const googleOrgs = live.filter((row) => row.organization.googleLoginEnabled);
-  const googleOrg = googleOrgs[0]?.organization;
+  // org id up front — expose only Google-enabled entities that can actually start OAuth.
+  const googleCandidates = live.filter((row) => row.organization.googleLoginEnabled);
+  const googleOrgs: Array<{
+    roleSlug: string;
+    organization: (typeof live)[number]["organization"];
+    clientId: string;
+  }> = [];
+  for (const row of googleCandidates) {
+    const creds = await resolveGoogleCredentials(row.organization);
+    if (creds) {
+      googleOrgs.push({
+        roleSlug: row.roleSlug,
+        organization: row.organization,
+        clientId: creds.clientId,
+      });
+    }
+  }
+  const googleOrg = googleOrgs[0];
   return {
     role: "member" as const,
     otp: true,
     password: false,
     multiEntity: true,
     google: googleOrgs.length > 0,
-    googleClientId: googleOrg?.googleClientId ?? null,
+    googleClientId: googleOrg?.clientId ?? null,
     organizations:
       googleOrgs.length > 0
         ? googleOrgs.map((row) => ({
@@ -186,10 +206,8 @@ const organizationsAuthPayload = (
             name: row.organization.name,
             slug: row.organization.slug,
             roleSlug: row.roleSlug,
-            googleLoginEnabled: row.organization.googleLoginEnabled,
-            googleClientId: row.organization.googleLoginEnabled
-              ? row.organization.googleClientId
-              : null,
+            googleLoginEnabled: true,
+            googleClientId: row.clientId,
           }))
         : undefined,
   };
@@ -333,7 +351,7 @@ identityRouter.post("/methods", async (req, res) => {
       });
       return;
     }
-    const payload = organizationsAuthPayload(user.memberships);
+    const payload = await organizationsAuthPayload(user.memberships);
     if (!payload) {
       res.status(404).json({ success: false, message: OTP_MESSAGES.notFound });
       return;
@@ -355,7 +373,7 @@ identityRouter.post("/methods", async (req, res) => {
       }
       res.json({
         success: true,
-        data: memberAuthPayload(pendingInvite.organization),
+        data: await memberAuthPayload(pendingInvite.organization),
       });
       return;
     }
