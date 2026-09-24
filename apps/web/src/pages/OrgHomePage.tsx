@@ -444,7 +444,7 @@ export default function OrgHomePage() {
           initialTab="mine"
         />
       ) : null}
-            {section === "compliance" ? (
+      {section === "compliance" ? (
         <Suspense fallback={<TypingLoader label="Loading compliance…" />}>
           <OrgCompliancePage permissions={permissions} />
         </Suspense>

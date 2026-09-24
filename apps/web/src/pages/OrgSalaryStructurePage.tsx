@@ -153,6 +153,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     name: "",
     description: "",
     currency: "INR",
+    sampleCtc: "",
     lines: [] as Array<{
       componentId: string;
       calculationMethod: CalcMethod;
@@ -315,7 +316,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   const openCreateTemplate = () => {
-    setTemplateForm({ name: "", description: "", currency: "INR", lines: [] });
+    setTemplateForm({ name: "", description: "", currency: "INR", sampleCtc: "", lines: [] });
     setTemplateModal("create");
   };
 
@@ -328,6 +329,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         name: res.data.name,
         description: res.data.description ?? "",
         currency: res.data.currency,
+        sampleCtc: "",
         lines: (res.data.lines ?? []).map((line) => ({
           componentId: line.componentId,
           calculationMethod: line.calculationMethod,
@@ -366,9 +368,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         });
         showSuccess("Template created.");
       } else if (templateModal) {
+        const sampleCtc = Number(templateForm.sampleCtc);
+        if (templateModal.status === "active" && (!Number.isFinite(sampleCtc) || sampleCtc <= 0)) {
+          showError("Enter a positive sample CTC to re-validate this active template.");
+          return;
+        }
         await api(`/api/org/payroll/salary-templates/${templateModal.id}`, {
           method: "PUT",
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            ...(templateModal.status === "active" ? { sampleCtc } : {}),
+          }),
         });
         showSuccess("Template updated.");
       }
@@ -939,6 +949,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   required
                 />
               </LabeledField>
+              {templateModal !== "create" && templateModal.status === "active" ? (
+                <LabeledField label="Sample annual CTC (re-validate)">
+                  <input
+                    type="number"
+                    min={1}
+                    step="0.01"
+                    value={templateForm.sampleCtc}
+                    onChange={(e) => setTemplateForm((f) => ({ ...f, sampleCtc: e.target.value }))}
+                    required
+                    placeholder="Required to save changes on an active template"
+                  />
+                </LabeledField>
+              ) : null}
               <div className="stack">
                 <div className="toolbar">
                   <div>
@@ -1300,7 +1323,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
                   Cancel
                 </Button>
-                <Button type="button" disabled={activateBusy} onClick={() => void confirmActivate()}>
+                <Button
+                  type="button"
+                  disabled={activateBusy}
+                  onClick={() => void confirmActivate()}
+                >
                   Activate
                 </Button>
               </div>

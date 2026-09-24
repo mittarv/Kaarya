@@ -2,6 +2,7 @@ import { Router } from "express";
 import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
@@ -17,6 +18,10 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "No membership in this organization." });
     return;
   }
+
+  await prisma.$transaction(async (tx) => {
+    await promoteDueCompensations(tx, req.organizationId!, req.membershipId!);
+  });
 
   const row = await prisma.employeeCompensation.findFirst({
     where: {
@@ -47,6 +52,10 @@ router.get("/history", ...self, async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "No membership in this organization." });
     return;
   }
+
+  await prisma.$transaction(async (tx) => {
+    await promoteDueCompensations(tx, req.organizationId!, req.membershipId!);
+  });
 
   const rows = await prisma.employeeCompensation.findMany({
     where: {

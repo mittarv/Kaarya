@@ -707,6 +707,7 @@ model EmployeeCompensationLine {
 
   @@index([compensationId, sortOrder])
   @@map("hrms_ce_employee_compensation_lines")
+}
 
 model CostCenter {
   id                  String   @id @default(uuid())

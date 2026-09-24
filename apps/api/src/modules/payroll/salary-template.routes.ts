@@ -38,6 +38,8 @@ const templateSchema = z.object({
   salaryGradeId: z.string().uuid().optional().nullable(),
   status: z.enum(TEMPLATE_STATUSES).optional(),
   lines: z.array(lineSchema).optional(),
+  /** Required when editing lines on an already-active template. */
+  sampleCtc: z.number().positive().optional(),
 });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
@@ -255,6 +257,33 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   }
 
   const wasActive = existing.status === "active";
+
+  if (wasActive && lines) {
+    const sampleCtc = parsed.data.sampleCtc;
+    if (!sampleCtc || !Number.isFinite(sampleCtc) || sampleCtc <= 0) {
+      res.status(400).json({
+        success: false,
+        code: "sample_ctc_required",
+        message: "Provide a positive sampleCtc to re-validate an active template before saving.",
+      });
+      return;
+    }
+    const validationLines = await loadValidationLines(req.organizationId!, lines);
+    const result = validateTemplateLines(validationLines, {
+      sampleCtc,
+      requireActiveComponents: true,
+    });
+    if (!result.ok) {
+      res.status(400).json({
+        success: false,
+        code: result.errors[0]?.code ?? "template_invalid",
+        message: result.errors[0]?.message ?? "Template validation failed.",
+        errors: result.errors,
+      });
+      return;
+    }
+  }
+
   const row = await prisma.$transaction(async (tx) => {
     if (lines) {
       await tx.salaryTemplateLine.deleteMany({ where: { templateId: existing.id } });
@@ -285,8 +314,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
             ? existing.salaryGradeId
             : parsed.data.salaryGradeId,
         version: wasActive && lines ? existing.version + 1 : existing.version,
-        // Keep active only if re-validated separately via activate; structural edits stay active
-        // but do not rewrite employee assignments (FR-08).
+        // Active templates stay active only after re-validation above.
         status: existing.status,
       },
       include: templateInclude,
@@ -339,11 +367,10 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
     sortOrder: line.sortOrder,
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
-  // For activate validation of existing templates, allow inactive components already on template
-  const result = validateTemplateLines(
-    validationLines.map((l) => ({ ...l, componentStatus: "active" })),
-    { sampleCtc, requireActiveComponents: false },
-  );
+  const result = validateTemplateLines(validationLines, {
+    sampleCtc,
+    requireActiveComponents: true,
+  });
 
   res.json({
     success: true,
@@ -395,7 +422,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
     sampleCtc,
-    requireActiveComponents: false,
+    requireActiveComponents: true,
   });
   if (!result.ok) {
     res.status(400).json({
