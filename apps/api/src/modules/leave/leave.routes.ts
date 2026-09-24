@@ -343,6 +343,14 @@ router.get(
       return;
     }
     if (membershipId !== req.membershipId) {
+      if (!req.permissions?.includes("leave.view")) {
+        res.status(403).json({
+          success: false,
+          message: "Missing permission: leave.view",
+          code: "forbidden",
+        });
+        return;
+      }
       const { membershipIds } = await membershipIdsForScope(req, "leave.view");
       if (membershipIds && !membershipIds.includes(membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });

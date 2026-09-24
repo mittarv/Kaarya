@@ -584,9 +584,14 @@ function LeaveSection({
     permissions.includes("attendance.correct") ||
     permissions.includes("attendance.approve");
   const canCreate = permissions.includes("leave.create");
-  const canMyLeave = canCreate || permissions.includes("leave.view");
+  const canMyLeave =
+    canCreate || permissions.includes("leave.view") || permissions.includes("leave.approve");
   // Personal punch/history is self-service for employed members with leave or attendance access.
-  const canMyAttendance = canAttendance || canMyLeave || permissions.includes("attendance.create");
+  const canMyAttendance =
+    canAttendance ||
+    canMyLeave ||
+    permissions.includes("attendance.create") ||
+    permissions.includes("attendance.approve");
   const isLeaveAdmin = canConfigurePolicies || canApprove;
 
   type LeaveTab =

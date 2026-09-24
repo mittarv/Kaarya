@@ -120,6 +120,14 @@ router.get(
 router.get(
   "/me",
   requireAuth,
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
   requireOrgMember,
   runAsync(async (req, res) => {
     if (!req.membershipId) {
@@ -168,6 +176,14 @@ router.get(
 router.post(
   "/punch",
   requireAuth,
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
   requireOrgMember,
   runAsync(async (req, res) => {
     if (!req.membershipId) {
