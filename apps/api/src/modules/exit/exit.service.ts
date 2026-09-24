@@ -76,10 +76,22 @@ export const getFieldDefinitions = async (
     activeOnly?: boolean;
   },
 ): Promise<ExitFieldDefinitionRecord[]> => {
-  // Ensure default definitions are seeded
+  if (!organizationId) {
+    throw new Error("Organization is required to load exit field definitions.");
+  }
+
+  // Ensure default definitions are seeded (idempotent upserts; concurrent first-loads are safe).
   const count = await prisma.exitFieldDefinition.count({ where: { organizationId } });
   if (count === 0) {
-    await seedExitFieldDefinitions(prisma, organizationId);
+    try {
+      await seedExitFieldDefinitions(prisma, organizationId);
+    } catch (err) {
+      // Another request may have seeded between count and upsert; re-check before failing.
+      const after = await prisma.exitFieldDefinition.count({ where: { organizationId } });
+      if (after === 0) {
+        throw err;
+      }
+    }
   }
 
   const where: Prisma.ExitFieldDefinitionWhereInput = {

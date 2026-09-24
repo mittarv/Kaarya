@@ -103,6 +103,7 @@ const membershipIdsForScope = async (req: AuthedRequest) => {
 exitRouter.get(
   "/field-definitions",
   requireAuth,
+  requireAnyPermission("exit.view", "exit.create_voluntary", "exit.configure_fields"),
   runAsync(async (req, res) => {
     const exitType =
       typeof req.query.exitType === "string" &&
@@ -351,6 +352,7 @@ exitRouter.put(
 exitRouter.get(
   "/notice-preview",
   requireAuth,
+  requireAnyPermission("exit.create_voluntary", "exit.view", "exit.create_offboarding"),
   runAsync(async (req, res) => {
     const callerMembershipId = req.membershipId ?? null;
     const requestedMembershipId =
@@ -967,6 +969,7 @@ exitRouter.post(
 exitRouter.put(
   "/cases/:id/values",
   requireAuth,
+  requireAnyPermission("exit.create_voluntary", "exit.manage_pipeline", "exit.create_offboarding"),
   runAsync(async (req, res) => {
     const callerIsOps = isOpsUser(req);
     const permissions = req.permissions || [];
