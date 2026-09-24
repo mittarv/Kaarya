@@ -119,6 +119,11 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "compensation.templates.manage",
       "compensation.assign",
       "compensation.view",
+      "reimbursement.categories.manage",
+      "reimbursement.claims.review",
+      "reimbursement.claims.finance_approve",
+      "reimbursement.disbursement.manage",
+      "reimbursement.reports.view",
       "cost_center.reports",
       "revenue_center.reports",
       "legal_entity.manage",
@@ -143,6 +148,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "knowledge.view",
       "announcements.view",
       "exit.view",
+      "reimbursement.claims.review",
     ],
     scopes: {
       "leave.view": "TEAM",
@@ -151,6 +157,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "attendance.view": "TEAM",
       "attendance.approve": "TEAM",
       "exit.view": "TEAM",
+      "reimbursement.claims.review": "TEAM",
     },
   },
   {
