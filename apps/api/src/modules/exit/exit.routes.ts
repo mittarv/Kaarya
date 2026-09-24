@@ -969,11 +969,7 @@ exitRouter.post(
 exitRouter.put(
   "/cases/:id/values",
   requireAuth,
-  requireAnyPermission(
-    "exit.create_voluntary",
-    "exit.manage_pipeline",
-    "exit.create_offboarding",
-  ),
+  requireAnyPermission("exit.create_voluntary", "exit.manage_pipeline", "exit.create_offboarding"),
   runAsync(async (req, res) => {
     const callerIsOps = isOpsUser(req);
     const permissions = req.permissions || [];
