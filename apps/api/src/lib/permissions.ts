@@ -24,8 +24,26 @@ export type RoleTemplate = {
   scopes?: Partial<Record<Permission, AccessScope>>;
 };
 
-const hrPermissions: Permission[] = [
+export const isHrAdminTitle = (name: string | null | undefined) =>
+  Boolean(name && /hr\s*admin/i.test(name));
+
+/**
+ * Admin-only grants removed from the HR Admin template and from any member
+ * whose role is `hr` or whose job title matches {@link isHrAdminTitle}.
+ * Seed deletes these from the org HR role so older rows cannot keep them.
+ */
+export const HR_ADMIN_EXCLUDED_PERMISSIONS = [
   "dashboard.view",
+  "audit.view",
+  "audit.export",
+  "sensitivity.manage",
+  "settings.manage",
+  "roles.manage",
+  "company.read",
+  "company.manage",
+] as const satisfies readonly Permission[];
+
+const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
   "people.edit",
@@ -70,9 +88,6 @@ const hrPermissions: Permission[] = [
   "announcements.edit",
   "announcements.delete",
   "announcements.stats",
-  "audit.view",
-  "audit.export",
-  "sensitivity.manage",
   "exit.view",
   "exit.create_offboarding",
   "exit.acknowledge",
@@ -96,10 +111,14 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   },
   {
     slug: "hr",
-    name: "HR",
-    description: "Onboard people, manage structure, and review the directory.",
+    name: "HR Admin",
+    description:
+      "Onboard people, manage structure, and operate leave and attendance for the organization.",
     isSystem: true,
     permissions: hrPermissions,
+    scopes: Object.fromEntries(
+      hrPermissions.map((permission) => [permission, "ORGANIZATION"]),
+    ) as Partial<Record<Permission, AccessScope>>,
   },
   {
     slug: "finance",
@@ -243,6 +262,24 @@ export const seedOrgRoles = async (
         })),
         skipDuplicates: true,
       });
+    }
+
+    if (template.slug === "hr") {
+      await tx.orgRolePermission.deleteMany({
+        where: {
+          roleId: role.id,
+          permission: { in: [...HR_ADMIN_EXCLUDED_PERMISSIONS] },
+        },
+      });
+    }
+
+    if (template.scopes) {
+      for (const [permission, scope] of Object.entries(template.scopes)) {
+        await tx.orgRolePermission.updateMany({
+          where: { roleId: role.id, permission, NOT: { scope } },
+          data: { scope },
+        });
+      }
     }
   }
 };

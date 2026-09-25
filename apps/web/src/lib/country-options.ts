@@ -174,6 +174,32 @@ export const dialCodeForCountry = (
   return COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
 };
 
+const dialCodesLongestFirst = () =>
+  [...new Set(Object.values(COUNTRY_DIAL_CODES))].toSorted((a, b) => b.length - a.length);
+
+/** Calling code already present on the number, if it matches a known prefix. */
+export const matchingDialCode = (phone: string | null | undefined): string | null => {
+  const compact = (phone?.trim() ?? "").replace(/[\s()-]/g, "");
+  if (!compact.startsWith("+")) return null;
+  return dialCodesLongestFirst().find((dial) => compact.startsWith(dial)) ?? null;
+};
+
+/** Split a stored phone into its calling code and the national number. */
+export const splitPhone = (phone: string | null | undefined, fallbackDial = "+91") => {
+  const trimmed = phone?.trim() ?? "";
+  const dials = dialCodesLongestFirst();
+  const knownFallback = dials.includes(fallbackDial) ? fallbackDial : "+91";
+  if (!trimmed) {
+    return { dial: knownFallback, national: "" };
+  }
+  const matched = matchingDialCode(trimmed);
+  if (matched) {
+    const compact = trimmed.replace(/[\s()-]/g, "");
+    return { dial: matched, national: compact.slice(matched.length) };
+  }
+  return { dial: knownFallback, national: trimmed.replace(/^\+/, "") };
+};
+
 /** True when the phone is empty or only contains a known dial-code prefix. */
 export const isDialCodeOnlyPhone = (phone: string | null | undefined): boolean => {
   const trimmed = phone?.trim() ?? "";

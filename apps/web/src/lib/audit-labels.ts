@@ -42,7 +42,7 @@ const FEATURE_LABELS: Record<string, string> = {
 const MODULE_LABELS: Record<string, string> = {
   administration: "Administration",
   operations: "Operations",
-  my_space: "My Space",
+  my_space: "Dashboard",
 };
 
 const ENTITY_LABELS: Record<string, string> = {

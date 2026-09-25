@@ -1,21 +1,11 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import {
-  CalendarCheck,
-  CalendarPlus,
-  CircleAlert,
-  Mail,
-  MapPin,
-  Pencil,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { CircleAlert, Mail, MapPin, Pencil, UserRound, UsersRound } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
-import { rewriteNavRoute } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { dialCodeForCountry, findCountryOption, withCountryDialCode } from "../lib/country-options";
+import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
@@ -29,6 +19,7 @@ import {
   fullName,
   GENDER_LABELS,
   IDENTITY_DOCUMENT_OPTIONS,
+  identityExpiryRule,
   VERIFICATION_STATUS_OPTIONS,
 } from "../lib/profile-display";
 import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
@@ -43,6 +34,7 @@ import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import PhoneDialField from "../ui/PhoneDialField";
 import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
 import SettingsFold from "../ui/SettingsFold";
 
@@ -118,7 +110,6 @@ function ReadField({
 
 export default function OrgProfilePage({
   roleName,
-  permissions = [],
   onUserNameChange,
   onDirtyChange,
 }: {
@@ -150,24 +141,11 @@ export default function OrgProfilePage({
   const countries = useCountryCatalog();
   const selectedCountry = findCountryOption(countries, form.country);
   const phoneDial = dialCodeForCountry(countries, form.country);
-  const phonePlaceholder = phoneDial ? `${phoneDial} 98765 43210` : "+91 98765 43210";
   const postalLabel = selectedCountry?.postalLabel || "Postal code";
   const revealPath = "/api/org/me/profile/reveal-field";
 
   const onCountryChange = (next: string) => {
-    const previousDial = dialCodeForCountry(countries, form.country);
-    const nextDial = dialCodeForCountry(countries, next);
-    setForm((current) => ({
-      ...current,
-      country: next,
-      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
-      alternatePhone: withCountryDialCode(current.alternatePhone || "", previousDial, nextDial),
-      emergencyContactPhone: withCountryDialCode(
-        current.emergencyContactPhone || "",
-        previousDial,
-        nextDial,
-      ),
-    }));
+    setForm((current) => ({ ...current, country: next }));
   };
 
   useEffect(() => {
@@ -298,7 +276,10 @@ export default function OrgProfilePage({
               section: "identity" as const,
               identityDocumentType: form.identityDocumentType || null,
               identityIssuingCountry: form.identityIssuingCountry || null,
-              identityExpiresOn: form.identityExpiresOn || null,
+              identityExpiresOn:
+                identityExpiryRule(form.identityDocumentType) === "none"
+                  ? null
+                  : form.identityExpiresOn || null,
               governmentId: fieldValue("governmentId", "profile.governmentId"),
             }
           : editingSection === "bank"
@@ -511,7 +492,7 @@ export default function OrgProfilePage({
       <header className="app-hero profile-page-head">
         <div>
           <p className="eyebrow">
-            <Link to={orgPath(slug, "")}>My Space</Link>
+            <Link to={orgPath(slug, "")}>Dashboard</Link>
             <span aria-hidden> / </span>
             Profile
           </p>
@@ -584,61 +565,6 @@ export default function OrgProfilePage({
             <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>{manager}</dd>
           </div>
         </dl>
-        {permissions.includes("leave.create") ? (
-          <div
-            className="profile-leave-actions"
-            style={{
-              display: "flex",
-              gap: "0.75rem",
-              paddingTop: "0.85rem",
-              borderTop: "1px solid var(--line, #e5e7eb)",
-              flexWrap: "wrap",
-            }}
-          >
-            <Link
-              to={rewriteNavRoute(slug, "/app/leave?action=request")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.5rem",
-                padding: "0.6rem 1rem",
-                background: "var(--color-primary, #2563eb)",
-                color: "white",
-                borderRadius: "0.55rem",
-                textDecoration: "none",
-                fontSize: "0.875rem",
-                fontWeight: 600,
-                lineHeight: 1.2,
-                border: "1px solid var(--color-primary, #2563eb)",
-                transition: "all 120ms ease",
-              }}
-            >
-              <CalendarPlus size={15} strokeWidth={2.1} aria-hidden />
-              Request Leave
-            </Link>
-            <Link
-              to={rewriteNavRoute(slug, "/app/leave?focus=requests")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.5rem",
-                padding: "0.6rem 1rem",
-                background: "var(--surface, white)",
-                color: "var(--text, #111827)",
-                borderRadius: "0.55rem",
-                textDecoration: "none",
-                fontSize: "0.875rem",
-                fontWeight: 600,
-                lineHeight: 1.2,
-                border: "1px solid var(--line, #d1d5db)",
-                transition: "all 120ms ease",
-              }}
-            >
-              <CalendarCheck size={15} strokeWidth={2.1} aria-hidden />
-              My Requests
-            </Link>
-          </div>
-        ) : null}
       </section>
 
       <form
@@ -864,23 +790,20 @@ export default function OrgProfilePage({
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Phone</FieldLabel>
-                    <input
+                    <FieldLabel required>Contact number</FieldLabel>
+                    <PhoneDialField
                       value={form.phone || ""}
-                      onChange={(e) => set("phone", e.target.value)}
+                      onChange={(next) => set("phone", next)}
+                      suggestedDial={phoneDial}
                       required
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder={phonePlaceholder}
                     />
                   </label>
                   <label>
                     Alternate phone
-                    <input
+                    <PhoneDialField
                       value={form.alternatePhone || ""}
-                      onChange={(e) => set("alternatePhone", e.target.value)}
-                      inputMode="tel"
-                      placeholder={phonePlaceholder}
+                      onChange={(next) => set("alternatePhone", next)}
+                      suggestedDial={phoneDial}
                     />
                   </label>
                 </div>
@@ -948,7 +871,7 @@ export default function OrgProfilePage({
                 </div>
                 <div className="profile-emergency-grid">
                   <label>
-                    <FieldLabel required>Emergency contact</FieldLabel>
+                    <FieldLabel required>Name</FieldLabel>
                     <input
                       value={form.emergencyContactName || ""}
                       onChange={(e) => set("emergencyContactName", e.target.value)}
@@ -956,13 +879,12 @@ export default function OrgProfilePage({
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Emergency mobile</FieldLabel>
-                    <input
+                    <FieldLabel required>Mobile number</FieldLabel>
+                    <PhoneDialField
                       value={form.emergencyContactPhone || ""}
-                      onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                      onChange={(next) => set("emergencyContactPhone", next)}
+                      suggestedDial={phoneDial}
                       required
-                      inputMode="tel"
-                      placeholder={phonePlaceholder}
                     />
                   </label>
                   <label>
@@ -1002,7 +924,10 @@ export default function OrgProfilePage({
                     label="Personal email"
                     value={displayValue(meta.profile.personalEmail)}
                   />
-                  <ReadField label="Phone" value={displayValue(meta.phone || meta.profile.phone)} />
+                  <ReadField
+                    label="Contact number"
+                    value={displayValue(meta.phone || meta.profile.phone)}
+                  />
                   <ReadField
                     label="Alternate phone"
                     value={displayValue(meta.profile.alternatePhone)}
@@ -1037,22 +962,14 @@ export default function OrgProfilePage({
               <div className="profile-read-section">
                 <h3>Emergency contact</h3>
                 <div className="profile-read-grid-inner">
+                  <ReadField label="Name" value={displayValue(meta.profile.emergencyContactName)} />
                   <ReadField
-                    label="Emergency contact"
-                    value={
-                      meta.profile.emergencyContactName
-                        ? `${meta.profile.emergencyContactName}${
-                            meta.profile.emergencyContactRelation
-                              ? ` · ${meta.profile.emergencyContactRelation}`
-                              : ""
-                          }${
-                            meta.profile.emergencyContactPhone
-                              ? ` · ${meta.profile.emergencyContactPhone}`
-                              : ""
-                          }`
-                        : EMPTY_VALUE
-                    }
-                    wide
+                    label="Mobile number"
+                    value={displayValue(meta.profile.emergencyContactPhone)}
+                  />
+                  <ReadField
+                    label="Relationship"
+                    value={displayValue(meta.profile.emergencyContactRelation)}
                   />
                 </div>
               </div>
@@ -1083,7 +1000,10 @@ export default function OrgProfilePage({
                   Document type
                   <Select
                     value={form.identityDocumentType || ""}
-                    onChange={(next) => set("identityDocumentType", next)}
+                    onChange={(next) => {
+                      set("identityDocumentType", next);
+                      if (identityExpiryRule(next) === "none") set("identityExpiresOn", "");
+                    }}
                     options={IDENTITY_DOCUMENT_OPTIONS}
                   />
                 </label>
@@ -1125,7 +1045,13 @@ export default function OrgProfilePage({
                   Expiry date
                   <input
                     type="date"
-                    value={form.identityExpiresOn || ""}
+                    value={
+                      identityExpiryRule(form.identityDocumentType) === "none"
+                        ? ""
+                        : form.identityExpiresOn || ""
+                    }
+                    disabled={identityExpiryRule(form.identityDocumentType) === "none"}
+                    required={identityExpiryRule(form.identityDocumentType) === "required"}
                     onChange={(e) => set("identityExpiresOn", e.target.value)}
                   />
                 </label>

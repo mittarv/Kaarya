@@ -71,6 +71,7 @@ export default function OrgEmployeeDocuments({
   const [documentType, setDocumentType] = useState("other");
   const [title, setTitle] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
+  const expiryEnabled = documentTypes.find((type) => type.key === documentType)?.hasExpiry === true;
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [educationVisible, setEducationVisible] = useState(false);
@@ -116,6 +117,10 @@ export default function OrgEmployeeDocuments({
     onBindUpload?.(openUpload);
   }, [onBindUpload]);
 
+  useEffect(() => {
+    if (!expiryEnabled && expiresOn) setExpiresOn("");
+  }, [expiryEnabled, expiresOn]);
+
   const onUpload = async () => {
     if (!file) {
       showError("Choose a document file.");
@@ -131,7 +136,7 @@ export default function OrgEmployeeDocuments({
       form.append("documentType", documentType);
       form.append("title", title.trim());
       form.append("document", file);
-      if (expiresOn) {
+      if (expiryEnabled && expiresOn) {
         form.append("expiresOn", expiresOn);
       }
       const response = await fetch(base, {
@@ -379,7 +384,8 @@ export default function OrgEmployeeDocuments({
           Expiry date
           <input
             type="date"
-            value={expiresOn}
+            value={expiryEnabled ? expiresOn : ""}
+            disabled={!expiryEnabled}
             onChange={(event) => setExpiresOn(event.target.value)}
           />
         </label>

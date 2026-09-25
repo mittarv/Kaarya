@@ -37,7 +37,17 @@ import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 
-type Tab = "cases" | "fields" | "notice" | "clearance";
+type Tab = "cases" | "offboarding" | "offboarded" | "fields" | "notice" | "clearance";
+type PeopleExitRoster = "offboarding" | "offboarded";
+
+const EXIT_STAGE_LABEL: Record<string, string> = {
+  draft: "Draft",
+  acknowledged: "Acknowledged",
+  notice: "Notice Period",
+  clearance: "Clearance",
+  settlement: "Settlement",
+  closed: "Closed",
+};
 
 const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
   { key: "draft", label: "Draft" },
@@ -77,6 +87,9 @@ export default function OrgExitManagementPage({
   embedded = false,
   initialCaseId = null,
   openOffboard = false,
+  initialOffboardMembershipId = null,
+  initialPeopleRoster = null,
+  onPeopleRosterChange,
   onOffboardHandled,
   onCaseClosed,
 }: {
@@ -84,11 +97,14 @@ export default function OrgExitManagementPage({
   embedded?: boolean;
   initialCaseId?: string | null;
   openOffboard?: boolean;
+  initialOffboardMembershipId?: string | null;
+  initialPeopleRoster?: PeopleExitRoster | null;
+  onPeopleRosterChange?: (roster: PeopleExitRoster | null) => void;
   onOffboardHandled?: () => void;
   onCaseClosed?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const [tab, setTab] = useState<Tab>("cases");
+  const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
   // Cases Tab State
@@ -98,6 +114,14 @@ export default function OrgExitManagementPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCase, setSelectedCase] = useState<ExitCase | null>(null);
   const [_caseLoading, setCaseLoading] = useState(false);
+
+  // People roster lists (offboarding / offboarded)
+  const [rosterPeople, setRosterPeople] = useState<PeopleDirectory | null>(null);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
+  const [offboardingTotal, setOffboardingTotal] = useState(0);
+  const [offboardedTotal, setOffboardedTotal] = useState(0);
 
   // Advance stage modal & notes
   const [advanceModal, setAdvanceModal] = useState<{
@@ -244,12 +268,99 @@ export default function OrgExitManagementPage({
   const loadInitial = useCallback(async () => {
     setLoading(true);
     await Promise.all([loadCases(), loadFieldDefs(), loadNoticePolicy(), loadClearanceTemplates()]);
+    // Prefetch roster counts for tab labels.
+    try {
+      const [offboardingBody, offboardedBody] = await Promise.all([
+        api<{ success: true; data: PeopleDirectory }>(
+          "/api/org/employees?roster=offboarding&perPage=1",
+        ),
+        api<{ success: true; data: PeopleDirectory }>(
+          "/api/org/employees?roster=offboarded&perPage=1",
+        ),
+      ]);
+      setOffboardingTotal(
+        offboardingBody.data.offboardingTotal ?? offboardingBody.data.pagination?.total ?? 0,
+      );
+      setOffboardedTotal(
+        offboardedBody.data.offboardedTotal ??
+          offboardedBody.data.deactivatedTotal ??
+          offboardedBody.data.pagination?.total ??
+          0,
+      );
+    } catch {
+      /* counts are best-effort */
+    }
     setLoading(false);
   }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates]);
 
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
+
+  useEffect(() => {
+    if (initialPeopleRoster && initialPeopleRoster !== tab) {
+      setTab(initialPeopleRoster);
+    }
+  }, [initialPeopleRoster]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedRosterSearch(rosterSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [rosterSearch]);
+
+  const loadRosterPeople = useCallback(
+    async (roster: PeopleExitRoster) => {
+      setRosterLoading(true);
+      try {
+        const params = new URLSearchParams({
+          roster,
+          perPage: "50",
+          page: "1",
+          sortBy: "name",
+          sortOrder: "asc",
+        });
+        if (debouncedRosterSearch) params.set("search", debouncedRosterSearch);
+        const body = await api<{ success: true; data: PeopleDirectory }>(
+          `/api/org/employees?${params}`,
+        );
+        setRosterPeople(body.data);
+        if (roster === "offboarding") {
+          setOffboardingTotal(body.data.offboardingTotal ?? body.data.pagination?.total ?? 0);
+        } else {
+          setOffboardedTotal(
+            body.data.offboardedTotal ??
+              body.data.deactivatedTotal ??
+              body.data.pagination?.total ??
+              0,
+          );
+        }
+      } catch (err) {
+        showError(err instanceof Error ? err.message : "Failed to load people.");
+      } finally {
+        setRosterLoading(false);
+      }
+    },
+    [debouncedRosterSearch, showError],
+  );
+
+  useEffect(() => {
+    if (tab === "offboarding" || tab === "offboarded") {
+      void loadRosterPeople(tab);
+      onPeopleRosterChange?.(tab);
+    } else if (tab === "cases") {
+      onPeopleRosterChange?.(null);
+    }
+  }, [tab, loadRosterPeople, onPeopleRosterChange]);
+
+  const selectExitTab = (next: Tab) => {
+    setTab(next);
+    setSelectedCase(null);
+    if (next === "offboarding" || next === "offboarded") {
+      onPeopleRosterChange?.(next);
+    } else if (next === "cases") {
+      onPeopleRosterChange?.(null);
+    }
+  };
 
   useEffect(() => {
     if (!initialCaseId) return;
@@ -270,7 +381,16 @@ export default function OrgExitManagementPage({
       );
       setPeople(activePeople);
       setOffboardFields((fieldsRes.data || []).filter((f) => !f.isLocked));
-      setOffboardMembershipId(activePeople[0]?.membershipId ?? activePeople[0]?.id ?? "");
+      const preferred = activePeople.find(
+        (person) => (person.membershipId ?? person.id) === initialOffboardMembershipId,
+      );
+      setOffboardMembershipId(
+        preferred?.membershipId ??
+          preferred?.id ??
+          activePeople[0]?.membershipId ??
+          activePeople[0]?.id ??
+          "",
+      );
       setOffboardLastWorkingDay(new Date().toISOString().split("T")[0]);
       setOffboardNoticeApplicable(true);
       setOffboardFieldValues({});
@@ -278,7 +398,7 @@ export default function OrgExitManagementPage({
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to prepare offboarding dialog.");
     }
-  }, [showError]);
+  }, [initialOffboardMembershipId, showError]);
 
   const onOffboardHandledRef = useRef(onOffboardHandled);
   onOffboardHandledRef.current = onOffboardHandled;
@@ -657,6 +777,14 @@ export default function OrgExitManagementPage({
         {(
           [
             { id: "cases", label: "Exit Cases" },
+            {
+              id: "offboarding",
+              label: `Offboarding in progress${offboardingTotal ? ` (${offboardingTotal})` : ""}`,
+            },
+            {
+              id: "offboarded",
+              label: `Offboarded${offboardedTotal ? ` (${offboardedTotal})` : ""}`,
+            },
             { id: "fields", label: "Field Configuration" },
             { id: "notice", label: "Notice Policy" },
             { id: "clearance", label: "Clearance Checklist" },
@@ -668,7 +796,7 @@ export default function OrgExitManagementPage({
             role="tab"
             aria-selected={tab === t.id}
             className={`people-chip-tab${tab === t.id ? " is-active" : ""}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectExitTab(t.id)}
           >
             {t.label}
           </button>
@@ -1658,6 +1786,119 @@ export default function OrgExitManagementPage({
                     </Button>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {(tab === "offboarding" || tab === "offboarded") && (
+        <>
+          <div className="people-directory-toolbar exit-cases-toolbar">
+            <label className="people-search-field">
+              <Search size={16} strokeWidth={2} aria-hidden />
+              <input
+                className="people-filter-control"
+                type="search"
+                placeholder="Search by name, email, or employee ID"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+              />
+            </label>
+          </div>
+          {rosterLoading ? (
+            <LoadingMark
+              label={tab === "offboarding" ? "Loading offboarding" : "Loading offboarded"}
+            />
+          ) : !(rosterPeople?.members.length ?? 0) ? (
+            <div className="exit-empty-state">
+              <UserMinus size={48} strokeWidth={1.5} aria-hidden />
+              <p>
+                {tab === "offboarding"
+                  ? "No offboarding in progress"
+                  : "No offboarded employees yet"}
+              </p>
+            </div>
+          ) : (
+            <div className="people-group">
+              <div className="people-group-head">
+                <h2>{tab === "offboarding" ? "Offboarding in progress" : "Offboarded"}</h2>
+                <span className="people-group-count">{rosterPeople?.members.length ?? 0}</span>
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table people-directory-table exit-cases-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>ID</th>
+                      <th>Department</th>
+                      <th>Job title</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rosterPeople!.members.map((member) => (
+                      <tr key={member.id}>
+                        <td>
+                          <div className="people-name-cell">
+                            <strong>
+                              {[member.firstName, member.lastName]
+                                .filter(Boolean)
+                                .join(" ")
+                                .trim() || member.email}
+                            </strong>
+                            <span className="muted">{member.email}</span>
+                          </div>
+                        </td>
+                        <td>{member.employeeNumber || "—"}</td>
+                        <td>{member.department || "—"}</td>
+                        <td>{member.designation || member.roleName || "—"}</td>
+                        <td>
+                          <div className="people-status-cell">
+                            <span
+                              className={`status-pill people-status-pill${
+                                member.employmentStatus === "exited" ? " is-attention" : ""
+                              }`}
+                            >
+                              {member.employmentStatus === "exited"
+                                ? "Offboarded"
+                                : member.employmentStatus.replace(/_/g, " ")}
+                            </span>
+                            {member.openExitCase ? (
+                              <button
+                                type="button"
+                                className="people-exit-chip"
+                                onClick={() => {
+                                  selectExitTab("cases");
+                                  void loadCaseDetail(member.openExitCase!.id);
+                                }}
+                              >
+                                Offboarding ·{" "}
+                                {EXIT_STAGE_LABEL[member.openExitCase.status] ||
+                                  member.openExitCase.status.replace(/_/g, " ")}
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          {member.openExitCase ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => {
+                                selectExitTab("cases");
+                                void loadCaseDetail(member.openExitCase!.id);
+                              }}
+                            >
+                              Open case
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

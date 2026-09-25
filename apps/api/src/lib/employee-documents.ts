@@ -15,17 +15,27 @@ export const allowedDocumentMime = (mime: string) => Object.hasOwn(DOC_TYPES, mi
 export const maxDocumentBytes = 10 * 1024 * 1024;
 
 export const EMPLOYEE_DOCUMENT_TYPES = [
-  { key: "offer_letter", label: "Offer letter", category: "Employment" },
-  { key: "employment_contract", label: "Employment contract", category: "Employment" },
-  { key: "id_proof", label: "ID proof", category: "Identity" },
-  { key: "address_proof", label: "Address proof", category: "Identity" },
-  { key: "resume", label: "Resume / CV", category: "Career" },
-  { key: "education_certificate", label: "Education certificate", category: "Education" },
-  { key: "experience_letter", label: "Experience letter", category: "Career" },
-  { key: "salary_slip", label: "Salary slip", category: "Payroll" },
-  { key: "tax_form", label: "Tax form", category: "Statutory" },
-  { key: "bank_details", label: "Bank details", category: "Banking" },
-  { key: "other", label: "Other", category: "Other" },
+  { key: "offer_letter", label: "Offer letter", category: "Employment", hasExpiry: false },
+  {
+    key: "employment_contract",
+    label: "Employment contract",
+    category: "Employment",
+    hasExpiry: true,
+  },
+  { key: "id_proof", label: "ID proof", category: "Identity", hasExpiry: true },
+  { key: "address_proof", label: "Address proof", category: "Identity", hasExpiry: false },
+  { key: "resume", label: "Resume / CV", category: "Career", hasExpiry: false },
+  {
+    key: "education_certificate",
+    label: "Education certificate",
+    category: "Education",
+    hasExpiry: false,
+  },
+  { key: "experience_letter", label: "Experience letter", category: "Career", hasExpiry: false },
+  { key: "salary_slip", label: "Salary slip", category: "Payroll", hasExpiry: false },
+  { key: "tax_form", label: "Tax form", category: "Statutory", hasExpiry: false },
+  { key: "bank_details", label: "Bank details", category: "Banking", hasExpiry: false },
+  { key: "other", label: "Other", category: "Other", hasExpiry: false },
 ] as const;
 
 export type EmployeeDocumentTypeKey = (typeof EMPLOYEE_DOCUMENT_TYPES)[number]["key"];
@@ -37,6 +47,9 @@ export const documentTypeLabel = (key: string) =>
 
 export const documentCategory = (key: string) =>
   EMPLOYEE_DOCUMENT_TYPES.find((row) => row.key === key)?.category ?? "Other";
+
+export const documentTypeHasExpiry = (key: string) =>
+  EMPLOYEE_DOCUMENT_TYPES.find((row) => row.key === key)?.hasExpiry === true;
 
 export const DOCUMENT_VERIFICATION_STATUSES = ["unverified", "pending", "verified"] as const;
 

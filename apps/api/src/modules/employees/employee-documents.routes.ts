@@ -3,6 +3,7 @@ import path from "node:path";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   deleteEmployeeDocumentFile,
+  documentTypeHasExpiry,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   saveEmployeeDocument,
@@ -101,7 +102,9 @@ router.post(
       return;
     }
     const expiresOn =
-      upload.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
+      documentTypeHasExpiry(meta.documentType) &&
+      upload.expiresOn &&
+      /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
         ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
         : null;
     try {

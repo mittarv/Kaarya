@@ -33,6 +33,7 @@ import {
 import {
   deleteEmployeeDocumentFile,
   EMPLOYEE_DOCUMENT_TYPES,
+  documentTypeHasExpiry,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   saveEmployeeDocument,
@@ -900,7 +901,9 @@ workspaceRouter.post(
       return;
     }
     const expiresOn =
-      upload.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
+      documentTypeHasExpiry(meta.documentType) &&
+      upload.expiresOn &&
+      /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
         ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
         : null;
     try {

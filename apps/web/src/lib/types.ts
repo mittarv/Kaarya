@@ -232,6 +232,7 @@ export type PersonSummary = {
   designation: string | null;
   employmentType?: string | null;
   employmentStatus: string;
+  joinedOn?: string | null;
   reportsTo?: { userId: string; name: string } | null;
   openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];
@@ -423,6 +424,7 @@ export type EmployeeDocumentType = {
   key: string;
   label: string;
   category?: string;
+  hasExpiry?: boolean;
 };
 
 export type LeaveType = {
