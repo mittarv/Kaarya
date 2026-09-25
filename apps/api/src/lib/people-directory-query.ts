@@ -11,7 +11,17 @@ import type { Prisma } from "./prisma.js";
 export const orgAdminExclusion = employedMembershipFilter;
 
 /** Allowed `sortBy` query values for `GET /api/org/employees`. */
-export const DIRECTORY_SORT_FIELDS = ["name", "employeeNumber", "department", "joinedOn"] as const;
+export const DIRECTORY_SORT_FIELDS = [
+  "name",
+  "employeeNumber",
+  "email",
+  "phone",
+  "department",
+  "designation",
+  "manager",
+  "employmentStatus",
+  "joinedOn",
+] as const;
 export type DirectorySortField = (typeof DIRECTORY_SORT_FIELDS)[number];
 
 export const isDirectorySortField = (value: string): value is DirectorySortField =>
@@ -108,8 +118,27 @@ export const directoryOrderBy = (
   if (sortBy === "employeeNumber") {
     return [{ employeeNumber: sortOrder }, { user: { firstName: "asc" } }];
   }
+  if (sortBy === "email") {
+    return [{ user: { email: sortOrder } }, { user: { firstName: "asc" } }];
+  }
+  if (sortBy === "phone") {
+    return [{ user: { phone: sortOrder } }, { user: { firstName: "asc" } }];
+  }
   if (sortBy === "department") {
     return [{ department: { name: sortOrder } }, { user: { firstName: "asc" } }];
+  }
+  if (sortBy === "designation") {
+    return [{ designation: { name: sortOrder } }, { user: { firstName: "asc" } }];
+  }
+  if (sortBy === "manager") {
+    return [
+      { reportsTo: { user: { firstName: sortOrder } } },
+      { reportsTo: { user: { lastName: sortOrder } } },
+      { user: { firstName: "asc" } },
+    ];
+  }
+  if (sortBy === "employmentStatus") {
+    return [{ employmentStatus: sortOrder }, { user: { firstName: "asc" } }];
   }
   if (sortBy === "joinedOn") {
     return [{ joinedOn: sortOrder }, { user: { firstName: "asc" } }];

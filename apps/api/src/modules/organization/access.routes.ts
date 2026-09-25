@@ -19,6 +19,7 @@ import { prisma } from "../../lib/prisma.js";
 import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
+import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import {
   accessSnapshot,
   serializeAccessConfig,
@@ -34,6 +35,7 @@ const notFound = (res: { status: (code: number) => { json: (body: unknown) => vo
 };
 
 const enabledProductModuleIds = async (organizationId: string) => {
+  await ensureOrgModules(prisma, organizationId);
   const rows = await prisma.organizationModule.findMany({
     where: { organizationId, enabled: true },
     select: { moduleId: true },
@@ -193,6 +195,22 @@ accessRouter.put("/:roleId/access", ...accessAdmin, async (req: AuthedRequest, r
 
 export const currentAccess = async (req: AuthedRequest) => {
   await seedOrgRoles(prisma, req.organizationId!);
+  const enabled = await enabledProductModuleIds(req.organizationId!);
+
+  if (req.platformEntityAccessActive) {
+    const permissions = [...new Set(["space.view", ...(req.permissions || [])])];
+    return serializeMeAccess({
+      role: {
+        id: "organization_superadmin",
+        slug: PROTECTED_ROLE_SLUG,
+        name: "Organization Superadmin",
+      },
+      grants: permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
+      enabledProductModuleIds: enabled,
+      navigation: buildNavigation(permissions, enabled),
+    });
+  }
+
   const membership = await prisma.membership.findUnique({
     where: {
       userId_organizationId: {
@@ -206,7 +224,6 @@ export const currentAccess = async (req: AuthedRequest) => {
       },
     },
   });
-  const enabled = await enabledProductModuleIds(req.organizationId!);
   const permissionIds = membership
     ? await permissionsForMember(req.organizationId!, {
         roleSlug: membership.roleSlug,
