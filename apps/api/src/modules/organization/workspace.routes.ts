@@ -57,7 +57,12 @@ import {
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
-const selfProfileEdit = [requireAuth, requireOrgMember, requirePermission("profile.edit")] as const;
+/** Job section needs people.edit; other sections need profile.edit — see handler. */
+const selfProfileEdit = [
+  requireAuth,
+  requireOrgMember,
+  requireAnyPermission("profile.edit", "people.edit"),
+] as const;
 const selfDocumentsManage = [
   requireAuth,
   requireOrgMember,
@@ -614,6 +619,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         employmentType: updated.employmentType,
       },
     });
+    return;
+  }
+
+  if (!grants(req, "profile.edit")) {
+    res.status(403).json({ success: false, message: "You cannot edit profile details." });
     return;
   }
 
