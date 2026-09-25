@@ -134,7 +134,6 @@ export default function OrgLeaveOpsPage({
   const canApproveAttendance = permissions.includes("attendance.approve");
   const canApprove = canApproveLeave || canApproveAttendance;
   const showApprovals = mode === "approvals" || mode === "inbox";
-  const showRegularizations = mode === "approvals" || mode === "regularization";
   const showLeave = mode === "leave" || mode === "request";
   const showRequests = mode === "leave" || mode === "requests";
   const showHero = mode === "approvals" || mode === "leave";

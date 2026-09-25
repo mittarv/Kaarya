@@ -664,49 +664,6 @@ const structureTabVisible = (id: StructurePane, permissions: string[]) => {
   return true;
 };
 
-function EmployeeLeaveAttendance({
-  permissions,
-  canAttendance,
-  canLeave,
-  isEmployed = true,
-}: {
-  permissions: string[];
-  canAttendance: boolean;
-  canLeave: boolean;
-  isEmployed?: boolean;
-}) {
-  const initial: "leave" | "attendance" = canLeave ? "leave" : "attendance";
-  const [view, setView] = useState<"leave" | "attendance">(initial);
-  const [applyLeaveOpen, setApplyLeaveOpen] = useState(false);
-
-  if (view === "attendance" && canAttendance) {
-    return (
-      <OrgMyAttendancePage
-        permissions={permissions}
-        isEmployed={isEmployed}
-        onOpenLeave={canLeave ? () => setView("leave") : undefined}
-        onApplyLeave={
-          canLeave
-            ? () => {
-                setApplyLeaveOpen(true);
-                setView("leave");
-              }
-            : undefined
-        }
-      />
-    );
-  }
-
-  return (
-    <OrgMyLeavePage
-      permissions={permissions}
-      onOpenAttendance={canAttendance ? () => setView("attendance") : undefined}
-      initialApplyOpen={applyLeaveOpen}
-      onClearInitialApply={() => setApplyLeaveOpen(false)}
-    />
-  );
-}
-
 function LeaveSection({
   permissions,
   isEmployed = true,
