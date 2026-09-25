@@ -316,6 +316,9 @@ export default function OrgAccessPage({
       } else {
         selected.add(permissionId);
       }
+      if (!turningOff && permissionId === "people.invite") {
+        selected.add("people.read");
+      }
       if (role.protected && permissionId === "roles.manage" && turningOff) {
         return current;
       }

@@ -548,6 +548,44 @@ instanceRouter.put(
   },
 );
 
+instanceRouter.delete(
+  "/google",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("authentication"),
+  async (_req, res) => {
+    if (isInstanceGoogleFromEnvironment()) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Google sign-in is configured from environment and cannot be cleared here. Remove GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET from the API env to fall back to the shared relay.",
+      });
+      return;
+    }
+
+    await prisma.googleOAuthSettings.deleteMany({ where: { id: 1 } });
+    await setGoogleOAuthMode("relay");
+
+    res.json({
+      success: true,
+      message:
+        "Own Google OAuth cleared. Organization admin sign-in now uses the shared auth relay again.",
+      data: {
+        configured: false,
+        clientId: "",
+        secretSet: false,
+        source: null,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer),
+        authCompleteUrl: orgAdminAuthCompleteUrl(),
+        instanceRedirectUri: instanceGoogleRedirectUri(),
+        organizationRedirectUri: organizationGoogleRedirectUri(),
+      },
+    });
+  },
+);
+
 const brandingGuards = [requireAuth, requireSuperadmin, requireInstancePanel("branding")] as const;
 
 instanceRouter.get("/branding", ...brandingGuards, async (_req, res) => {

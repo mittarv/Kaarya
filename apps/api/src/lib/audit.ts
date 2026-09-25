@@ -50,6 +50,11 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "uan",
   "pfnumber",
   "esicnumber",
+  "annualctc",
+  "ctc",
+  "salary",
+  "annualamount",
+  "defaultamount",
 ]);
 
 const SENSITIVE_KEY_PATTERN =
@@ -235,9 +240,23 @@ export const writeAuditLog = async (
 /** Preferred contract name for feature teams. */
 export const recordAuditEvent = writeAuditLog;
 
+/** Actor label when the Organization Superadmin is acting inside an entity. */
+export const ORGANIZATION_SUPERADMIN_ACTOR = "Organization Superadmin";
+
 export const actorDisplayName = (
-  user?: { firstName?: string | null; lastName?: string | null; email?: string | null } | null,
-) => `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+  user?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    email?: string | null;
+    /** Set on the request user while platform entity access is active. */
+    auditAsOrganizationSuperadmin?: boolean;
+  } | null,
+) => {
+  if (user?.auditAsOrganizationSuperadmin) {
+    return ORGANIZATION_SUPERADMIN_ACTOR;
+  }
+  return `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+};
 
 export const snapshotDiff = (before: Record<string, unknown>, after: Record<string, unknown>) => {
   const changedFields: string[] = [];

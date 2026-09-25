@@ -144,7 +144,7 @@ export default function OrgExitManagementPage({
   const [fieldLabel, setFieldLabel] = useState("");
   const [fieldType, setFieldType] = useState<ExitFieldType>("text");
   const [fieldAppliesTo, setFieldAppliesTo] = useState<ExitFieldAppliesTo>("both");
-  const [fieldVisibility, setFieldVisibility] = useState<ExitFieldVisibility>("both");
+  const [fieldVisibility, setFieldVisibility] = useState<ExitFieldVisibility>("operations");
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldOptionsText, setFieldOptionsText] = useState("");
   const [savingField, setSavingField] = useState(false);
@@ -230,12 +230,12 @@ export default function OrgExitManagementPage({
 
   const loadClearanceTemplates = useCallback(async () => {
     try {
-      const res = await api<{ success: true; data: ExitClearanceTemplate[] }>(
+      const res = await api<{ success: true; data: ExitClearanceTemplate }>(
         "/api/org/exit/clearance/templates",
       );
-      const first = res.data?.[0] || null;
-      setClearanceTemplate(first);
-      setTemplateItems(first?.items || []);
+      const template = res.data || null;
+      setClearanceTemplate(template);
+      setTemplateItems(template?.items || []);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to load clearance templates.");
     }
@@ -269,7 +269,7 @@ export default function OrgExitManagementPage({
         (p) => p.employmentStatus !== "exited",
       );
       setPeople(activePeople);
-      setOffboardFields(fieldsRes.data || []);
+      setOffboardFields((fieldsRes.data || []).filter((f) => !f.isLocked));
       setOffboardMembershipId(activePeople[0]?.membershipId ?? activePeople[0]?.id ?? "");
       setOffboardLastWorkingDay(new Date().toISOString().split("T")[0]);
       setOffboardNoticeApplicable(true);
@@ -632,7 +632,7 @@ export default function OrgExitManagementPage({
         <header className="app-hero">
           <div className="people-page-head">
             <div>
-              <h1>Exit &amp; Offboarding Operations</h1>
+              <h1>Exit &amp; Offboarding</h1>
               <p className="lede">
                 Orchestrate employee voluntary resignations, company offboarding, clearance
                 checklists, and final settlements.
@@ -712,7 +712,7 @@ export default function OrgExitManagementPage({
               options={[
                 { value: "all", label: "All Types" },
                 { value: "voluntary", label: "Voluntary resignation" },
-                { value: "offboarding", label: "Company offboarding" },
+                { value: "offboarding", label: "Offboarding" },
               ]}
             />
           </div>
@@ -755,9 +755,7 @@ export default function OrgExitManagementPage({
                             {exitEmployeeNumber(c)}
                           </td>
                           <td>
-                            {c.exitType === "voluntary"
-                              ? "Voluntary resignation"
-                              : "Company offboarding"}
+                            {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
                           </td>
                           <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
                             {c.lastWorkingDay
@@ -857,7 +855,7 @@ export default function OrgExitManagementPage({
                       >
                         {selectedCase.exitType === "voluntary"
                           ? "Voluntary Resignation"
-                          : "Company Offboarding"}
+                          : "Offboarding"}
                       </span>
                       <span
                         className={`status-pill ${selectedCase.status === "closed" ? "is-success" : "is-attention"}`}
@@ -962,7 +960,7 @@ export default function OrgExitManagementPage({
                         variant="primary"
                         onClick={() => void handleAcknowledge(selectedCase.id)}
                       >
-                        <Check size={16} /> Acknowledge Resignation
+                        <Check size={16} /> Acknowledge Voluntary Exit
                       </Button>
                     )}
                     {selectedCase.status === "acknowledged" && (
@@ -1526,7 +1524,7 @@ export default function OrgExitManagementPage({
                     marginBottom: "1rem",
                   }}
                 >
-                  <h3 style={{ margin: 0 }}>Initiate Company Offboarding</h3>
+                  <h3 style={{ margin: 0 }}>Initiate Offboarding</h3>
                   <button
                     type="button"
                     style={{ background: "transparent", border: "none", cursor: "pointer" }}
@@ -1686,7 +1684,7 @@ export default function OrgExitManagementPage({
                 setFieldLabel("");
                 setFieldType("text");
                 setFieldAppliesTo("both");
-                setFieldVisibility("both");
+                setFieldVisibility("operations");
                 setFieldRequired(false);
                 setFieldOptionsText("");
                 setFieldModalOpen(true);
@@ -1870,8 +1868,8 @@ export default function OrgExitManagementPage({
                       onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
                     >
                       <option value="both">Both (Voluntary &amp; Offboarding)</option>
-                      <option value="voluntary">Voluntary Resignations Only</option>
-                      <option value="offboarding">Company Offboarding Only</option>
+                      <option value="voluntary">Voluntary Exit Only</option>
+                      <option value="offboarding">Offboarding Only</option>
                     </select>
                   </label>
                   <label>

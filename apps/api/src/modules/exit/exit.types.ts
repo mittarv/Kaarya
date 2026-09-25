@@ -89,11 +89,52 @@ export type ExitCaseRecord = {
   fieldValues?: ExitFieldValueRecord[];
   clearanceRun?: {
     id: string;
+    exitCaseId?: string;
     status: string;
-    items: Array<{ id: string; title: string; required: boolean; status: string }>;
+    completedAt?: Date | null;
+    completedByMembershipId?: string | null;
+    items: Array<{
+      id: string;
+      runId?: string;
+      title: string;
+      description?: string | null;
+      required: boolean;
+      status: string;
+      actorMembershipId?: string | null;
+      actionNote?: string | null;
+      createdAt?: Date;
+      updatedAt?: Date;
+      actor?: {
+        id: string;
+        user: { firstName: string; lastName: string; email: string };
+      } | null;
+    }>;
+    completedBy?: {
+      id: string;
+      user: { firstName: string; lastName: string; email: string };
+    } | null;
   } | null;
   settlementCase?: {
     id: string;
+    exitCaseId?: string;
     status: string;
+    notes?: string | null;
+    amountsJson?: Record<string, unknown> | null;
+    completedAt?: Date | null;
+    completedByMembershipId?: string | null;
+    documentId?: string | null;
+    createdAt?: Date;
+    updatedAt?: Date;
+    completedBy?: {
+      id: string;
+      user: { firstName: string; lastName: string; email: string };
+    } | null;
+    document?: {
+      id: string;
+      title: string;
+      fileName: string;
+      fileSize: number;
+      mimeType: string;
+    } | null;
   } | null;
 };
