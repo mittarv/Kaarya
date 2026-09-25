@@ -17,6 +17,8 @@ describe("validateAccessConfig", () => {
       "my_profile",
       "my_compensation",
       "my_reimbursement",
+      "my_attendance",
+      "my_leave",
       "voluntary_exit",
       "leave_management",
     ]);

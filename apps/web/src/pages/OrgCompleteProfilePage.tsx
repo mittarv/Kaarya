@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, ChevronRight, Info, LockKeyhole, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Info, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { dialCodeForCountry, findCountryOption, withCountryDialCode } from "../lib/country-options";
+import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import { getToken, readUser, saveSession, userOrgPath } from "../lib/auth";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
@@ -17,6 +17,7 @@ import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import PhoneDialField from "../ui/PhoneDialField";
 
 type SelfProfile = {
   firstName: string;
@@ -47,16 +48,16 @@ const EMERGENCY_FIELDS = [
 ] as const;
 
 const REQUIRED_FIELDS = [
-  { key: "phone", label: "Phone", section: "about" as const },
+  { key: "phone", label: "Contact number", section: "about" as const },
   { key: "dateOfBirth", label: "Date of birth", section: "about" as const },
   { key: "gender", label: "Gender", section: "about" as const },
   { key: "addressLine1", label: "Address", section: "address" as const },
   { key: "city", label: "City", section: "address" as const },
   { key: "country", label: "Country", section: "address" as const },
-  { key: "emergencyContactName", label: "Contact person", section: "emergency" as const },
+  { key: "emergencyContactName", label: "Name", section: "emergency" as const },
   {
     key: "emergencyContactPhone",
-    label: "Contact person's mobile",
+    label: "Mobile number",
     section: "emergency" as const,
   },
 ] as const;
@@ -136,7 +137,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   const countries = useCountryCatalog();
   const selectedCountry = findCountryOption(countries, form.country);
   const phoneDial = dialCodeForCountry(countries, form.country);
-  const phonePlaceholder = phoneDial ? `${phoneDial} 98765 43210` : "+91 98765 43210";
   const postalLabel = selectedCountry?.postalLabel || "Postal code";
 
   const missingRequired = useMemo(
@@ -165,18 +165,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     : "";
 
   const onCountryChange = (next: string) => {
-    const previousDial = dialCodeForCountry(countries, form.country);
-    const nextDial = dialCodeForCountry(countries, next);
-    setForm((current) => ({
-      ...current,
-      country: next,
-      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
-      emergencyContactPhone: withCountryDialCode(
-        current.emergencyContactPhone || "",
-        previousDial,
-        nextDial,
-      ),
-    }));
+    set("country", next);
   };
 
   const jumpTo = (section: SectionId) => {
@@ -213,7 +202,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
       form.country,
     );
     if (emergencyPhoneError) {
-      showError(`Contact person's mobile: ${emergencyPhoneError}`);
+      showError(`Mobile number: ${emergencyPhoneError}`);
       jumpTo("emergency");
       return;
     }
@@ -256,7 +245,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
         }
       }
       sessionStorage.removeItem(DRAFT_KEY);
-      showSuccess("Profile saved. Welcome to My Space.");
+      showSuccess("Profile saved. Welcome to your dashboard.");
       navigate(home, { replace: true });
       window.location.assign(home);
     } finally {
@@ -272,7 +261,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     <div className="profile-setup">
       <div className="profile-setup-body">
         <nav className="profile-setup-crumb" aria-label="Breadcrumb">
-          <Link to={home}>My Space</Link>
+          <Link to={home}>Dashboard</Link>
           <ChevronRight size={12} strokeWidth={2} aria-hidden />
           <span>Profile setup</span>
         </nav>
@@ -356,7 +345,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
             <section className="profile-setup-card" id="profile-setup-help">
               <h3>What happens next?</h3>
               <p>
-                Once required details are complete, you&apos;ll land on My Space. Your access is
+                Once required details are complete, you&apos;ll land on Dashboard. Your access is
                 controlled by your role.
               </p>
             </section>
@@ -472,27 +461,13 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
 
                 <div className="profile-setup-grid">
                   <label>
-                    <FieldLabel required>Phone</FieldLabel>
-                    <div className={`profile-setup-phone${filled(form.phone) ? " is-ok" : ""}`}>
-                      {phoneDial ? <span className="profile-setup-dial">{phoneDial}</span> : null}
-                      <input
-                        value={form.phone || ""}
-                        onChange={(e) => set("phone", e.target.value)}
-                        onFocus={() => setActiveSection("about")}
-                        required
-                        inputMode="tel"
-                        autoComplete="tel"
-                        placeholder={phonePlaceholder}
-                      />
-                      {filled(form.phone) ? (
-                        <Check
-                          className="profile-setup-ok"
-                          size={16}
-                          strokeWidth={2.2}
-                          aria-hidden
-                        />
-                      ) : null}
-                    </div>
+                    <FieldLabel required>Contact number</FieldLabel>
+                    <PhoneDialField
+                      value={form.phone || ""}
+                      onChange={(next) => set("phone", next)}
+                      suggestedDial={phoneDial}
+                      required
+                    />
                     {fieldError("phone") ? (
                       <span className="field-error">{fieldError("phone")}</span>
                     ) : null}
@@ -648,7 +623,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                 </div>
                 <div className="profile-setup-grid">
                   <label>
-                    <FieldLabel required>Contact person</FieldLabel>
+                    <FieldLabel required>Name</FieldLabel>
                     <input
                       value={form.emergencyContactName || ""}
                       onChange={(e) => set("emergencyContactName", e.target.value)}
@@ -661,28 +636,13 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     ) : null}
                   </label>
                   <label>
-                    <FieldLabel required>Contact person&apos;s mobile</FieldLabel>
-                    <div
-                      className={`profile-setup-phone${filled(form.emergencyContactPhone) ? " is-ok" : ""}`}
-                    >
-                      <input
-                        value={form.emergencyContactPhone || ""}
-                        onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                        onFocus={() => setActiveSection("emergency")}
-                        required
-                        inputMode="tel"
-                        autoComplete="tel"
-                        placeholder={phonePlaceholder}
-                      />
-                      {filled(form.emergencyContactPhone) ? (
-                        <Check
-                          className="profile-setup-ok"
-                          size={16}
-                          strokeWidth={2.2}
-                          aria-hidden
-                        />
-                      ) : null}
-                    </div>
+                    <FieldLabel required>Mobile number</FieldLabel>
+                    <PhoneDialField
+                      value={form.emergencyContactPhone || ""}
+                      onChange={(next) => set("emergencyContactPhone", next)}
+                      suggestedDial={phoneDial}
+                      required
+                    />
                     {fieldError("emergencyContactPhone") ? (
                       <span className="field-error">{fieldError("emergencyContactPhone")}</span>
                     ) : null}

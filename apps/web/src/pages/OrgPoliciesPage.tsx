@@ -20,7 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
-type PoliciesView = "leaves" | "attendance" | "all";
+type PoliciesView = "leaves" | "attendance" | "holidays" | "leaves-holidays" | "all";
 
 type AttachedHolidayCalendar = {
   id: string;
@@ -91,7 +91,7 @@ const WEEKDAYS = [
 const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
   { id: "leave", label: "Leave Types", icon: ClipboardList },
   { id: "holidays", label: "Holiday Calendars", icon: CalendarDays },
-  { id: "shifts", label: "Shift & Attendance Policies", icon: BriefcaseBusiness },
+  { id: "shifts", label: "Shifts", icon: BriefcaseBusiness },
 ];
 
 const configuredLabel = (count: number) => `${count} configured`;
@@ -106,10 +106,13 @@ export default function OrgPoliciesPage({
   permissions,
   view = "leaves",
   employeeHolidaysOnly = false,
+  embedded = false,
 }: {
   permissions: string[];
   view?: PoliciesView;
   employeeHolidaysOnly?: boolean;
+  /** Hide page hero when nested under another screen (e.g. Leave & Attendance Overview). */
+  embedded?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canEdit =
@@ -127,14 +130,20 @@ export default function OrgPoliciesPage({
         })
       : view === "attendance"
         ? [TABS[2]!]
-        : [TABS[0]!, TABS[1]!];
+        : view === "holidays"
+          ? [TABS[1]!]
+          : view === "leaves-holidays"
+            ? [TABS[0]!, TABS[1]!]
+            : [TABS[0]!];
   const defaultTab: Tab = employeeHolidaysOnly
     ? "holidays"
     : view === "attendance"
       ? "shifts"
-      : view === "all" && !canEdit && canEditShifts
-        ? "shifts"
-        : "leave";
+      : view === "holidays"
+        ? "holidays"
+        : view === "all" && !canEdit && canEditShifts
+          ? "shifts"
+          : "leave";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -381,13 +390,13 @@ export default function OrgPoliciesPage({
   };
 
   return (
-    <div className="org-stack policies-page">
+    <div className={`org-stack policies-page${embedded ? " is-embedded" : ""}`}>
       {employeeHolidaysOnly ? (
         <header className="app-hero">
           <h1>Holidays</h1>
           <p className="lede">Public and company holidays for your entity.</p>
         </header>
-      ) : (
+      ) : embedded ? null : (
         <header className="policies-hero">
           <div className="policies-hero-icon" aria-hidden>
             <CalendarClock size={20} strokeWidth={2} />
@@ -397,21 +406,25 @@ export default function OrgPoliciesPage({
               {view === "all"
                 ? "Policies"
                 : view === "attendance"
-                  ? "Shift & Attendance Policies"
-                  : "Leave Types & Holiday Calendars"}
+                  ? "Shifts"
+                  : view === "holidays"
+                    ? "Holiday Calendars"
+                    : "Leave Types"}
             </h1>
             <p className="lede">
               {view === "all"
-                ? "Leave types and shift & attendance rules are Entity-level (local labor rules). Holiday calendars are Organization-level and attached from the platform."
+                ? "Leave types and shift rules are Entity-level (local labor rules). Holiday calendars are Organization-level and attached from the platform."
                 : view === "attendance"
-                  ? "Entity-level shift and attendance rules (working hours, overtime, late marks). Configure per entity — rules differ by country."
-                  : "Leave types are Entity-level. Holiday calendars are Organization-level (managed in superadmin, attached to this entity)."}
+                  ? "Entity-level shift rules (working hours, overtime, late marks). Configure per entity — rules differ by country."
+                  : view === "holidays"
+                    ? "Organization-level calendars managed in superadmin and attached to this entity."
+                    : "Leave types are Entity-level. Configure paid/unpaid rules and allowances for this entity."}
             </p>
           </div>
         </header>
       )}
 
-      {employeeHolidaysOnly ? null : (
+      {employeeHolidaysOnly || visibleTabs.length <= 1 ? null : (
         <div className="policies-tabs" role="tablist" aria-label="Policies sections">
           {visibleTabs.map((item) => {
             const Icon = item.icon;
@@ -551,8 +564,9 @@ export default function OrgPoliciesPage({
             </div>
           </div>
           <p className="hint" style={{ marginTop: 0 }}>
-            Organization-level calendars attached from superadmin. Leave types and shift rules on
-            this page are Entity-level.
+            {employeeHolidaysOnly
+              ? "Public and company holidays published for your entity."
+              : "Organization-level calendars attached from superadmin."}
           </p>
           {loading ? (
             <PoliciesSkeleton
@@ -733,6 +747,7 @@ export default function OrgPoliciesPage({
       ) : null}
 
       <FormModal
+        drawer
         open={leaveModal}
         title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."

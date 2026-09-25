@@ -4,7 +4,13 @@ import {
   LOCKED_PERMISSION_IDS,
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
-import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
+import {
+  isHrAdminTitle,
+  MEMBER_ROLE_SLUG,
+  PERMISSIONS,
+  PROTECTED_ROLE_SLUG,
+  ROLE_TEMPLATES,
+} from "./permissions.js";
 
 export { MEMBER_ROLE_SLUG } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
@@ -54,7 +60,9 @@ export const permissionsForMember = async (
 ): Promise<Permission[]> => {
   const granted = new Set<string>(LOCKED_PERMISSION_IDS);
 
-  if (isOrgAdminRole(input.roleSlug)) {
+  // Job titles grant access for regular members. System roles such as HR Admin
+  // also carry their own permission set, which job-title defaults do not include.
+  if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     const role = await prisma.orgRole.findUnique({
       where: { organizationId_slug: { organizationId, slug: input.roleSlug } },
       include: { permissions: true },
@@ -62,18 +70,48 @@ export const permissionsForMember = async (
     for (const row of role?.permissions ?? []) {
       granted.add(row.permission);
     }
-    return [...granted].filter((permission) =>
-      (PERMISSIONS as readonly string[]).includes(permission),
-    ) as Permission[];
+    if (isOrgAdminRole(input.roleSlug)) {
+      return [...granted].filter((permission) =>
+        (PERMISSIONS as readonly string[]).includes(permission),
+      ) as Permission[];
+    }
   }
 
+  let designationName: string | null = null;
   if (input.designationId) {
-    const rows = await prisma.designationPermission.findMany({
-      where: { designationId: input.designationId },
-      select: { permission: true },
+    const designation = await prisma.designation.findUnique({
+      where: { id: input.designationId },
+      select: { name: true, permissions: { select: { permission: true } } },
     });
-    for (const row of rows) {
+    designationName = designation?.name ?? null;
+    if (isHrAdminTitle(designation?.name) || input.roleSlug === "hr") {
+      const hr = ROLE_TEMPLATES.find((role) => role.slug === "hr");
+      for (const permission of hr?.permissions ?? []) {
+        granted.add(permission);
+      }
+    }
+    for (const row of designation?.permissions ?? []) {
       granted.add(row.permission);
+    }
+  } else if (input.roleSlug === "hr") {
+    const hr = ROLE_TEMPLATES.find((role) => role.slug === "hr");
+    for (const permission of hr?.permissions ?? []) {
+      granted.add(permission);
+    }
+  }
+
+  if (input.roleSlug === "hr" || isHrAdminTitle(designationName)) {
+    for (const permission of [
+      "dashboard.view",
+      "audit.view",
+      "audit.export",
+      "sensitivity.manage",
+      "settings.manage",
+      "roles.manage",
+      "company.read",
+      "company.manage",
+    ]) {
+      granted.delete(permission);
     }
   }
 

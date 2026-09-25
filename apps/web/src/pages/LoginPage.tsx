@@ -72,6 +72,7 @@ export default function LoginPage() {
   const { showError } = useAppSnackbar();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null, null, null, null]);
   const [methods, setMethods] = useState<Methods | null>(null);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
@@ -482,29 +483,78 @@ export default function LoginPage() {
             {showOtp ? (
               <label>
                 <FieldLabel required>One-time code</FieldLabel>
-                <input
-                  id="org-login-otp"
-                  name="org-login-otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  className="otp-input"
-                  value={code}
-                  onChange={(e) => {
-                    const next = e.target.value.replace(/\D/g, "").slice(0, 6);
-                    if (next !== code) {
+                <div
+                  className="otp-boxes"
+                  role="group"
+                  aria-label="One-time code"
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+                    if (!pasted) return;
+                    e.preventDefault();
+                    if (pasted !== code) {
                       autoSubmittedCode.current = null;
                     }
-                    setCode(next);
+                    setCode(pasted);
                     setAuthError("");
+                    const focusIndex = Math.min(pasted.length, 5);
+                    otpInputRefs.current[focusIndex]?.focus();
                   }}
-                  required
-                  autoFocus
-                  placeholder="6-digit code"
-                  disabled={busy}
-                />
+                >
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <input
+                      key={index}
+                      ref={(el) => {
+                        otpInputRefs.current[index] = el;
+                      }}
+                      id={index === 0 ? "org-login-otp" : undefined}
+                      name={index === 0 ? "org-login-otp" : undefined}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={index === 0 ? "one-time-code" : "off"}
+                      maxLength={1}
+                      className="otp-box"
+                      value={code[index] ?? ""}
+                      aria-label={`Digit ${index + 1}`}
+                      autoFocus={index === 0}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const digit = e.target.value.replace(/\D/g, "").slice(-1);
+                        const chars = code.padEnd(6, " ").split("");
+                        chars[index] = digit || " ";
+                        const next = chars.join("").replace(/ /g, "").slice(0, 6);
+                        if (next !== code) {
+                          autoSubmittedCode.current = null;
+                        }
+                        setCode(next);
+                        setAuthError("");
+                        if (digit && index < 5) {
+                          otpInputRefs.current[index + 1]?.focus();
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Backspace" && !code[index] && index > 0) {
+                          e.preventDefault();
+                          const chars = code.padEnd(6, " ").split("");
+                          chars[index - 1] = " ";
+                          const next = chars.join("").replace(/ /g, "").slice(0, 6);
+                          if (next !== code) {
+                            autoSubmittedCode.current = null;
+                          }
+                          setCode(next);
+                          otpInputRefs.current[index - 1]?.focus();
+                        }
+                        if (e.key === "ArrowLeft" && index > 0) {
+                          e.preventDefault();
+                          otpInputRefs.current[index - 1]?.focus();
+                        }
+                        if (e.key === "ArrowRight" && index < 5) {
+                          e.preventDefault();
+                          otpInputRefs.current[index + 1]?.focus();
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
                 {authError ? (
                   <span className="field-error" role="alert">
                     {authError}

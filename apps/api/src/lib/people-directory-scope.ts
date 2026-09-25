@@ -4,7 +4,7 @@ import {
   isAccessScope,
   type AccessScope,
 } from "./access-catalog.js";
-import type { Permission } from "./permissions.js";
+import { isHrAdminTitle, type Permission } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
@@ -23,6 +23,17 @@ export type DirectoryMember = {
   reportsToMembershipId: string | null;
 };
 
+const SCOPE_RANK: Record<AccessScope, number> = {
+  SELF: 0,
+  TEAM: 1,
+  DEPARTMENT: 2,
+  ENTITY: 3,
+  ORGANIZATION: 4,
+};
+
+const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
+  SCOPE_RANK[left] >= SCOPE_RANK[right] ? left : right;
+
 export const resolvePermissionScope = async (
   organizationId: string,
   viewer: Pick<DirectoryViewer, "roleSlug" | "designationId">,
@@ -32,29 +43,41 @@ export const resolvePermissionScope = async (
     return "ORGANIZATION";
   }
 
+  let designationScope: AccessScope | null = null;
   if (viewer.designationId) {
-    const row = await prisma.designationPermission.findUnique({
-      where: {
-        designationId_permission: {
-          designationId: viewer.designationId,
-          permission,
-        },
+    const designation = await prisma.designation.findUnique({
+      where: { id: viewer.designationId },
+      select: {
+        name: true,
+        permissions: { where: { permission }, select: { scope: true } },
       },
-      select: { scope: true },
     });
-    if (row?.scope && isAccessScope(row.scope)) {
-      return row.scope;
+    if (isHrAdminTitle(designation?.name) || viewer.roleSlug === "hr") {
+      return "ORGANIZATION";
     }
+    const row = designation?.permissions[0];
+    if (row?.scope && isAccessScope(row.scope)) {
+      designationScope = row.scope;
+    }
+  } else if (viewer.roleSlug === "hr") {
+    return "ORGANIZATION";
   }
 
+  let roleScope: AccessScope | null = null;
   const role = await prisma.orgRole.findUnique({
     where: { organizationId_slug: { organizationId, slug: viewer.roleSlug } },
     include: { permissions: { where: { permission } } },
   });
   const grant = role?.permissions[0];
   if (grant?.scope && isAccessScope(grant.scope)) {
-    return grant.scope;
+    roleScope = grant.scope;
   }
+
+  if (designationScope && roleScope) {
+    return widerScope(designationScope, roleScope);
+  }
+  if (designationScope) return designationScope;
+  if (roleScope) return roleScope;
 
   return defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
 };
