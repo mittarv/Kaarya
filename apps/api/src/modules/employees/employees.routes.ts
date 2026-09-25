@@ -316,7 +316,11 @@ const profileCompletionPercent = (record: {
       profile.emergencyContactName,
       profile.emergencyContactPhone,
     ],
-    [profile.identityDocumentType, profile.identityIssuingCountry, profile.identityVerificationStatus],
+    [
+      profile.identityDocumentType,
+      profile.identityIssuingCountry,
+      profile.identityVerificationStatus,
+    ],
     [
       profile.bankAccountHolderName,
       profile.bankName,
@@ -328,7 +332,8 @@ const profileCompletionPercent = (record: {
     [record.documents?.length ? "uploaded" : undefined],
   ];
   return Math.round(
-    (sections.filter((section) => section.every(hasCompletionValue)).length / sections.length) * 100,
+    (sections.filter((section) => section.every(hasCompletionValue)).length / sections.length) *
+      100,
   );
 };
 

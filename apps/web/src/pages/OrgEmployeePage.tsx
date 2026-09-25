@@ -55,7 +55,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState(false);
+  const [editingSection, setEditingSection] = useState<"job" | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
@@ -87,7 +87,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     const next = formFrom(personBody.data);
     setForm(next);
     setSnapshot(next);
-    setEditing(false);
+    setEditingSection(null);
     setRevealedFields(new Set());
   };
 
@@ -263,12 +263,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
   const onCancel = () => {
     setForm({ ...snapshot });
-    setEditing(false);
+    setEditingSection(null);
     setRevealedFields(new Set());
     setConfirmClose(false);
   };
 
+  const editing = editingSection === "job";
   const dirty = editing && JSON.stringify(form) !== JSON.stringify(snapshot);
+  const detailsLocked = !canEdit || editing;
 
   const requestClose = () => {
     if (!onClose) {
@@ -368,17 +370,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             {person.workLocation || "--"}
           </span>
         </div>
-        <div className="profile-modal-head-actions">
-          {canEdit && !editing ? (
-            <Button type="button" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-          ) : null}
-        </div>
       </header>
 
       <form className={editing ? "" : "is-readonly"} onSubmit={onSave}>
-        <SettingsFold title="Job Details" openWhen={editing}>
+        <SettingsFold
+          title="Job Details"
+          openWhen={editing}
+          actions={
+            canEdit && !editing ? (
+              <Button type="button" onClick={() => setEditingSection("job")}>
+                Edit
+              </Button>
+            ) : null
+          }
+        >
           <div className="grid-2">
             <label>
               <FieldLabel required={editing}>First name</FieldLabel>
@@ -689,8 +694,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
       {!pending ? (
         <>
-          <form className={editing ? "" : "is-readonly"} onSubmit={onSave}>
-            <SettingsFold title="Personal details" openWhen={editing}>
+          <form className="is-readonly" onSubmit={onSave}>
+            <SettingsFold title="Personal details" openWhen={false}>
               <div className="grid-2">
                 <SensitiveField
                   fieldKey="profile.dateOfBirth"
@@ -703,7 +708,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     reasonFields,
                     "profile.dateOfBirth",
                   )}
-                  disabled={locked}
+                  disabled={detailsLocked}
                   onRevealed={(value) => {
                     markRevealed("profile.dateOfBirth");
                     set("dateOfBirth", dateInputValue(value) || value);
@@ -723,7 +728,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <Select
                     value={form.gender}
                     onChange={(next) => set("gender", next)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     placeholder="Not set"
                     options={[
                       { value: "", label: "Not set" },
@@ -738,7 +743,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.nationality}
                     onChange={(e) => set("nationality", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <label>
@@ -746,7 +751,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <Select
                     value={form.maritalStatus}
                     onChange={(next) => set("maritalStatus", next)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     placeholder="Not set"
                     options={[
                       { value: "", label: "Not set" },
@@ -769,7 +774,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     reasonFields,
                     "profile.personalEmail",
                   )}
-                  disabled={locked}
+                  disabled={detailsLocked}
                   onRevealed={(value) => {
                     markRevealed("profile.personalEmail");
                     set("personalEmail", value);
@@ -789,12 +794,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.bloodGroup}
                     onChange={(e) => set("bloodGroup", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
               </div>
 
-              <SettingsFold title="Residential Address" openWhen={editing} nested>
+              <SettingsFold title="Residential Address" openWhen={false} nested>
                 <SensitiveField
                   fieldKey="profile.addressLine1"
                   label="Address line 1"
@@ -806,7 +811,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     reasonFields,
                     "profile.addressLine1",
                   )}
-                  disabled={locked}
+                  disabled={detailsLocked}
                   onRevealed={(value) => {
                     markRevealed("profile.addressLine1");
                     set("addressLine1", value);
@@ -825,7 +830,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.addressLine2}
                     onChange={(e) => set("addressLine2", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <div className="grid-2">
@@ -834,7 +839,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.city}
                       onChange={(e) => set("city", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -842,7 +847,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.state}
                       onChange={(e) => set("state", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                 </div>
@@ -852,7 +857,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.postalCode}
                       onChange={(e) => set("postalCode", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -860,19 +865,19 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <CountrySelect
                       value={form.country}
                       onChange={onCountryChange}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                 </div>
               </SettingsFold>
 
-              <SettingsFold title="Permanent Address" openWhen={editing} nested>
+              <SettingsFold title="Permanent Address" openWhen={false} nested>
                 <label>
                   Address line 1
                   <input
                     value={form.permanentAddressLine1}
                     onChange={(e) => set("permanentAddressLine1", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <label>
@@ -880,7 +885,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.permanentAddressLine2}
                     onChange={(e) => set("permanentAddressLine2", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <div className="grid-2">
@@ -889,7 +894,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.permanentCity}
                       onChange={(e) => set("permanentCity", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -897,7 +902,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.permanentState}
                       onChange={(e) => set("permanentState", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                 </div>
@@ -907,7 +912,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.permanentPostalCode}
                       onChange={(e) => set("permanentPostalCode", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -915,13 +920,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <CountrySelect
                       value={form.permanentCountry}
                       onChange={(next) => set("permanentCountry", next)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                 </div>
               </SettingsFold>
 
-              <SettingsFold title="Emergency Contact" openWhen={editing} nested>
+              <SettingsFold title="Emergency Contact" openWhen={false} nested>
                 <div className="grid-2">
                   <SensitiveField
                     fieldKey="profile.emergencyContactName"
@@ -934,7 +939,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       reasonFields,
                       "profile.emergencyContactName",
                     )}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.emergencyContactName");
                       set("emergencyContactName", value);
@@ -959,7 +964,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       reasonFields,
                       "profile.emergencyContactPhone",
                     )}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.emergencyContactPhone");
                       set("emergencyContactPhone", value);
@@ -981,7 +986,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.emergencyContactRelation}
                     onChange={(e) => set("emergencyContactRelation", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <label>
@@ -989,7 +994,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <input
                     value={form.emergencyContactAddress}
                     onChange={(e) => set("emergencyContactAddress", e.target.value)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                   />
                 </label>
                 <SensitiveField
@@ -999,7 +1004,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   masked={fieldIsMasked(masked, "profile.alternatePhone")}
                   userId={person.id}
                   canReveal={canReveal}
-                  disabled={locked}
+                  disabled={detailsLocked}
                   onRevealed={(value) => {
                     markRevealed("profile.alternatePhone");
                     set("alternatePhone", value);
@@ -1016,7 +1021,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </SensitiveField>
               </SettingsFold>
 
-              <SettingsFold title="Identity" openWhen={editing} nested>
+              <SettingsFold title="Identity" openWhen={false} nested>
                 <div className="grid-2">
                   <label>
                     Document type
@@ -1028,7 +1033,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           set("identityExpiresOn", "");
                         }
                       }}
-                      disabled={locked}
+                      disabled={detailsLocked}
                       placeholder="Select document type"
                       options={IDENTITY_DOCUMENT_OPTIONS.filter((row) => row.value)}
                     />
@@ -1044,7 +1049,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       reasonFields,
                       "profile.governmentId",
                     )}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.governmentId");
                       set("governmentId", value);
@@ -1065,7 +1070,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <CountrySelect
                       value={form.identityIssuingCountry}
                       onChange={(next) => set("identityIssuingCountry", next)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   {identityExpiryRule(form.identityDocumentType) === "none" ? (
@@ -1085,7 +1090,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         type="date"
                         value={form.identityExpiresOn}
                         onChange={(e) => set("identityExpiresOn", e.target.value)}
-                        disabled={locked}
+                        disabled={detailsLocked}
                         required={
                           editing && identityExpiryRule(form.identityDocumentType) === "required"
                         }
@@ -1098,20 +1103,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <Select
                     value={form.identityVerificationStatus}
                     onChange={(next) => set("identityVerificationStatus", next)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     placeholder="Select status"
                     options={VERIFICATION_STATUS_OPTIONS}
                   />
                 </label>
               </SettingsFold>
-              <SettingsFold title="Bank details" openWhen={editing} nested>
+              <SettingsFold title="Bank details" openWhen={false} nested>
                 <div className="grid-2">
                   <label>
                     Account holder name
                     <input
                       value={form.bankAccountHolderName}
                       onChange={(e) => set("bankAccountHolderName", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -1119,7 +1124,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.bankName}
                       onChange={(e) => set("bankName", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                 </div>
@@ -1131,7 +1136,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.bankAccountNumber")}
                     userId={person.id}
                     canReveal={canReveal}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.bankAccountNumber");
                       set("bankAccountNumber", value);
@@ -1152,7 +1157,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.bankCode")}
                     userId={person.id}
                     canReveal={canReveal}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.bankCode");
                       set("bankCode", value);
@@ -1173,7 +1178,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <input
                       value={form.bankBranch}
                       onChange={(e) => set("bankBranch", e.target.value)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                     />
                   </label>
                   <label>
@@ -1181,7 +1186,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <Select
                       value={form.bankAccountType}
                       onChange={(next) => set("bankAccountType", next)}
-                      disabled={locked}
+                      disabled={detailsLocked}
                       options={BANK_ACCOUNT_TYPE_OPTIONS}
                     />
                   </label>
@@ -1191,13 +1196,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <Select
                     value={form.bankVerificationStatus}
                     onChange={(next) => set("bankVerificationStatus", next)}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     placeholder="Select status"
                     options={VERIFICATION_STATUS_OPTIONS}
                   />
                 </label>
               </SettingsFold>
-              <SettingsFold title="Statutory details" openWhen={editing} nested>
+              <SettingsFold title="Statutory details" openWhen={false} nested>
                 <div className="grid-2">
                   <SensitiveField
                     fieldKey="profile.taxIdentifier"
@@ -1210,7 +1215,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       reasonFields,
                       "profile.taxIdentifier",
                     )}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.taxIdentifier");
                       set("taxIdentifier", value);
@@ -1231,7 +1236,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.uan")}
                     userId={person.id}
                     canReveal={canReveal}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.uan");
                       set("uan", value);
@@ -1254,7 +1259,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.pfNumber")}
                     userId={person.id}
                     canReveal={canReveal}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.pfNumber");
                       set("pfNumber", value);
@@ -1275,7 +1280,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.esicNumber")}
                     userId={person.id}
                     canReveal={canReveal}
-                    disabled={locked}
+                    disabled={detailsLocked}
                     onRevealed={(value) => {
                       markRevealed("profile.esicNumber");
                       set("esicNumber", value);
@@ -1292,7 +1297,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </div>
               </SettingsFold>
               {sensitivityPolicies.some((row) => row.custom) ? (
-                <SettingsFold title="Custom fields" openWhen={editing} nested>
+                <SettingsFold title="Custom fields" openWhen={false} nested>
                   <div className="employee-custom-fields">
                     <div className="grid-2">
                       {sensitivityPolicies
@@ -1313,7 +1318,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                                 reasonFields,
                                 row.key,
                               )}
-                              disabled={locked}
+                              disabled={detailsLocked}
                               onRevealed={(value) => {
                                 markRevealed(row.key);
                                 set(formKey, value);
@@ -1333,16 +1338,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   </div>
                 </SettingsFold>
               ) : null}
-              {canEdit && editing ? (
-                <div className="form-save-actions">
-                  <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={saving}>
-                    {saving ? "Saving…" : "Save personal details"}
-                  </Button>
-                </div>
-              ) : null}
+              {null}
             </SettingsFold>
           </form>
           {!pending && personId ? (

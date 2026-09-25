@@ -1089,7 +1089,10 @@ function PeopleTab({
       setProfileCompletionById(
         Object.fromEntries([
           ...peopleBody.data.members.map((member) => [member.id, member.profileCompletion ?? 0]),
-          ...peopleBody.data.pendingInvites.map((invite) => [invite.id, invite.profileCompletion ?? 0]),
+          ...peopleBody.data.pendingInvites.map((invite) => [
+            invite.id,
+            invite.profileCompletion ?? 0,
+          ]),
         ]),
       );
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
@@ -1782,7 +1785,13 @@ function PeopleTab({
                                     </div>
                                   )}
                                 </td>
-                                <td className={!canViewEmployeeDetail && !member.reportsTo ? "is-empty-cell" : undefined}>
+                                <td
+                                  className={
+                                    !canViewEmployeeDetail && !member.reportsTo
+                                      ? "is-empty-cell"
+                                      : undefined
+                                  }
+                                >
                                   {canViewEmployeeDetail ? (
                                     <Link
                                       className="text-btn"
