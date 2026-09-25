@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { logout, readUser } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
 import BrandMark from "../../ui/BrandMark";
@@ -11,7 +11,6 @@ type Props = {
 };
 
 export default function InstanceAdminShell({ children }: Props) {
-  const navigate = useNavigate();
   const user = readUser();
   const organizationName = user?.organizationName?.trim() || "Organization admin";
   const userLabel = user ? `${user.firstName} ${user.lastName}` : "Organization admin";
@@ -103,7 +102,9 @@ export default function InstanceAdminShell({ children }: Props) {
             className="instance-admin-signout"
             onClick={() => {
               logout();
-              navigate("/login", { replace: true });
+              // Full navigation so App boot state remounts on the login screen
+              // (client navigate after a hard refresh could leave a blank view).
+              window.location.assign(`${window.location.origin}/superadmin/login`);
             }}
           >
             <IconSignOut />

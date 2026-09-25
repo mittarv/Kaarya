@@ -34,6 +34,24 @@ const notFound = (res: { status: (code: number) => { json: (body: unknown) => vo
 };
 
 const enabledProductModuleIds = async (organizationId: string) => {
+  // Entities with Organization handbook policies attached need the Policies surface.
+  const handbookAttached = await prisma.organizationHandbookPolicy.count({
+    where: { organizationId },
+  });
+  if (handbookAttached > 0) {
+    await prisma.organizationModule.upsert({
+      where: {
+        organizationId_moduleId: { organizationId, moduleId: "knowledge" },
+      },
+      create: {
+        organizationId,
+        moduleId: "knowledge",
+        enabled: true,
+        employeeAccess: true,
+      },
+      update: { enabled: true },
+    });
+  }
   const rows = await prisma.organizationModule.findMany({
     where: { organizationId, enabled: true },
     select: { moduleId: true },

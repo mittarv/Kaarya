@@ -477,6 +477,22 @@ export const syncOrganizationHandbookPolicies = async (
     });
   }
 
+  // Attaching Organization handbook policies requires the Policies product surface.
+  if (uniqueIds.length > 0) {
+    await tx.organizationModule.upsert({
+      where: {
+        organizationId_moduleId: { organizationId, moduleId: "knowledge" },
+      },
+      create: {
+        organizationId,
+        moduleId: "knowledge",
+        enabled: true,
+        employeeAccess: true,
+      },
+      update: { enabled: true },
+    });
+  }
+
   return { ok: true };
 };
 
