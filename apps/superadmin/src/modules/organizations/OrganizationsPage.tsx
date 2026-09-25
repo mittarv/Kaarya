@@ -13,6 +13,7 @@ import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import GuideModal from "../../ui/GuideModal";
 import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
 import { orgPath } from "../../lib/paths";
 import { useEffect, useState } from "react";
 
@@ -29,11 +30,14 @@ export default function OrganizationsPage() {
     setNotice,
     setError,
   } = usePlatform();
+  const sessionUser = readUser();
+  const canEnterAsOrganizationSuperadmin = Boolean(sessionUser?.isInstanceOwner);
   const [onboardOpen, setOnboardOpen] = useState(false);
   const [editing, setEditing] = useState<OrgRow | null>(null);
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [enteringOrgId, setEnteringOrgId] = useState<string | null>(null);
   const smtpReady = Boolean(smtp.passwordSet);
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
@@ -44,6 +48,22 @@ export default function OrganizationsPage() {
       return orgs.find((row) => row.id === current.id) ?? current;
     });
   }, [orgs]);
+
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
+    setEnteringOrgId(org.id);
+    setError("");
+    try {
+      const body = await api<{
+        success: true;
+        data: { enterUrl: string };
+      }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
+      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open entity.");
+    } finally {
+      setEnteringOrgId(null);
+    }
+  };
 
   const onStopOrg = async () => {
     if (!confirmStop) return;
@@ -155,7 +175,11 @@ export default function OrganizationsPage() {
               {orgs.map((org) => {
                 const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
                 const pendingInvites = org.invites ?? [];
-                const canOpenEntity = admins.length > 0;
+                const canOpenEntity = canEnterAsOrganizationSuperadmin || admins.length > 0;
+                const entitySignInHref = `${orgPath(org.slug || org.subdomain)}?signin=1`;
+                const openTitle = canEnterAsOrganizationSuperadmin
+                  ? `Open ${org.name} as Organization Superadmin`
+                  : `Open ${org.name} entity sign-in`;
                 const enabled = new Set(
                   org.modules?.filter((item) => item.enabled).map((item) => item.moduleId),
                 );
@@ -179,16 +203,31 @@ export default function OrganizationsPage() {
                             {orgStatusLabel(org.status)}
                           </span>
                           {canOpenEntity ? (
-                            <a
-                              className="org-table-open"
-                              href={`${orgPath(org.slug || org.subdomain)}?signin=1`}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={`Open ${org.name} entity sign-in`}
-                              aria-label={`Open ${org.name} entity sign-in`}
-                            >
-                              <IconArrowUpRight width={14} height={14} />
-                            </a>
+                            canEnterAsOrganizationSuperadmin ? (
+                              <button
+                                type="button"
+                                className="org-table-open"
+                                disabled={enteringOrgId === org.id || org.status !== "ACTIVE"}
+                                title={
+                                  org.status !== "ACTIVE" ? "This entity is not active" : openTitle
+                                }
+                                aria-label={openTitle}
+                                onClick={() => void openEntityAsOrganizationSuperadmin(org)}
+                              >
+                                <IconArrowUpRight width={14} height={14} />
+                              </button>
+                            ) : (
+                              <a
+                                className="org-table-open"
+                                href={entitySignInHref}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={openTitle}
+                                aria-label={openTitle}
+                              >
+                                <IconArrowUpRight width={14} height={14} />
+                              </a>
+                            )
                           ) : (
                             <span
                               className="org-table-open is-disabled"

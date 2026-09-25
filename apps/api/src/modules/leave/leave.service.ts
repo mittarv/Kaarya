@@ -3,6 +3,7 @@ import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { sendMail } from "../notifications/mailer.js";
 import {
   ACTIVE_EMPLOYMENT_STATUSES,
   LEAVE_MESSAGES,
@@ -11,7 +12,14 @@ import {
   LEAVE_SOURCE_LEAVE_REQUEST,
   LEAVE_SOURCE_OPENING,
 } from "./leave.constants.js";
-import { addUnits, compareUnits, formatUnits, parseUnits, rangesOverlap } from "./leave-units.js";
+import {
+  addUnits,
+  compareUnits,
+  computeDayCount,
+  formatUnits,
+  parseUnits,
+  rangesOverlap,
+} from "./leave-units.js";
 import type { AdjustBalanceInput } from "./leave.validation.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -19,6 +27,112 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+
+const todayKey = () => dateKey(new Date());
+
+const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5] as const;
+
+const notifyQuietly = (promise: Promise<unknown>) => {
+  void promise.catch((err) => {
+    console.warn("[leave/mail]", err instanceof Error ? err.message : err);
+  });
+};
+
+const membershipMailTarget = async (membershipId: string, organizationId: string) => {
+  const row = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: {
+      id: true,
+      reportsToMembershipId: true,
+      user: { select: { email: true, firstName: true } },
+      organization: { select: { name: true } },
+    },
+  });
+  if (!row?.user?.email) return null;
+  return {
+    email: row.user.email,
+    firstName: row.user.firstName || "there",
+    orgName: row.organization.name,
+    reportsToMembershipId: row.reportsToMembershipId,
+  };
+};
+
+/** Holidays attached to this entity within [startDate, endDate]. */
+export const holidayDatesInRange = async (
+  db: Db,
+  organizationId: string,
+  startDate: string,
+  endDate: string,
+): Promise<Set<string>> => {
+  const rows = await db.organizationHolidayCalendar.findMany({
+    where: { organizationId },
+    select: {
+      calendar: {
+        select: {
+          holidays: {
+            where: {
+              date: { gte: toDate(startDate), lte: toDate(endDate) },
+            },
+            select: { date: true },
+          },
+        },
+      },
+    },
+  });
+  const out = new Set<string>();
+  for (const row of rows) {
+    for (const holiday of row.calendar.holidays) {
+      out.add(dateKey(holiday.date));
+    }
+  }
+  return out;
+};
+
+/** Prefer an active shift's workingDays; fall back to Mon–Fri. */
+export const workingDaysForOrg = async (db: Db, organizationId: string): Promise<number[]> => {
+  const shift = await db.shiftType.findFirst({
+    where: { organizationId, status: "active" },
+    orderBy: { createdAt: "asc" },
+    select: { workingDays: true },
+  });
+  if (!shift?.workingDays) {
+    return [...DEFAULT_WORKING_DAYS];
+  }
+  if (Array.isArray(shift.workingDays)) {
+    const days = shift.workingDays.filter(
+      (d): d is number => typeof d === "number" && d >= 0 && d <= 6,
+    );
+    return days.length ? days : [...DEFAULT_WORKING_DAYS];
+  }
+  return [...DEFAULT_WORKING_DAYS];
+};
+
+/** Sum of pending leave day counts that soft-hold balance for a type. */
+export const sumPendingHold = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    leaveTypeId: string;
+    excludeRequestId?: string;
+  },
+): Promise<string> => {
+  const rows = await db.leaveRequest.findMany({
+    where: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      leaveTypeId: args.leaveTypeId,
+      status: "pending",
+      ...(args.excludeRequestId ? { id: { not: args.excludeRequestId } } : {}),
+    },
+    select: { dayCount: true },
+  });
+  let minor = 0;
+  for (const row of rows) {
+    minor += parseUnits(row.dayCount);
+  }
+  return formatUnits(minor);
+};
 
 /** Deterministic opening-ledger source for a membership + leave type + year. */
 export const openingBalanceSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
@@ -179,15 +293,21 @@ export const ensureOpeningBalance = async (
   }
 };
 
-/** Stub for attendance recompute after leave cancel — day engine lands in a later slice. */
-export const recomputeAttendanceForLeave = async (_args: {
+/** Recompute attendance days after leave approve/cancel (day engine). */
+export const recomputeAttendanceForLeave = async (args: {
   organizationId: string;
   membershipId: string;
   startDate: Date;
   endDate: Date;
   leaveRequestId: string;
 }): Promise<void> => {
-  // no-op until attendance day engine (slice 4)
+  const { recomputeAttendanceRange } = await import("../attendance/attendance-day-engine.js");
+  await recomputeAttendanceRange(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: dateKey(args.startDate),
+    endDate: dateKey(args.endDate),
+  });
 };
 
 export const sumBalance = async (
@@ -312,7 +432,9 @@ export const assertNoOverlap = async (
 
 export const createRequest = async (args: {
   organizationId: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
+  actorUserId: string;
+  actorName: string | null;
   membershipId: string;
   leaveTypeId: string;
   startDate: string;
@@ -354,6 +476,26 @@ export const createRequest = async (args: {
     endHalfDay: args.endHalfDay,
   });
 
+  const [excludeDates, workingDays] = await Promise.all([
+    holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
+    workingDaysForOrg(prisma, args.organizationId),
+  ]);
+  const dayCount = computeDayCount(
+    {
+      startDate: args.startDate,
+      endDate: args.endDate,
+      startHalfDay: args.startHalfDay as "am" | "pm" | null,
+      endHalfDay: args.endHalfDay as "am" | "pm" | null,
+    },
+    { excludeDates, workingDays },
+  );
+  if (compareUnits(dayCount, "0.00") <= 0) {
+    throw new HttpError(
+      400,
+      "No working days in this range after excluding weekends and holidays.",
+    );
+  }
+
   const balanceYear = toDate(args.startDate).getUTCFullYear();
   await ensureOpeningBalance(prisma, {
     organizationId: args.organizationId,
@@ -372,15 +514,21 @@ export const createRequest = async (args: {
     args.leaveTypeId,
     balanceYear,
   );
+  const pendingHold = await sumPendingHold(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveTypeId: args.leaveTypeId,
+  });
+  const available = addUnits(balance, `-${pendingHold}`);
 
   if (
     !leaveType.negativeBalanceAllowed &&
-    compareUnits(addUnits(balance, `-${args.dayCount}`), "0.00") < 0
+    compareUnits(addUnits(available, `-${dayCount}`), "0.00") < 0
   ) {
     throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
   }
 
-  return prisma.leaveRequest.create({
+  const row = await prisma.leaveRequest.create({
     data: {
       organizationId: args.organizationId,
       membershipId: args.membershipId,
@@ -389,7 +537,7 @@ export const createRequest = async (args: {
       endDate: toDate(args.endDate),
       startHalfDay: args.startHalfDay,
       endHalfDay: args.endHalfDay,
-      dayCount: args.dayCount,
+      dayCount,
       status: "pending",
       balanceAtSubmit: balance,
       reason: args.reason,
@@ -405,272 +553,458 @@ export const createRequest = async (args: {
       },
     },
   });
+
+  await writeAuditLog(prisma, {
+    organizationId: args.organizationId,
+    actorUserId: args.actorUserId,
+    actorName: args.actorName,
+    action: "CREATE",
+    entityType: "leave_request",
+    entityId: row.id,
+    feature: "leave",
+    description: `Submitted leave request (${dayCount} days).`,
+    metadata: {
+      leaveTypeId: args.leaveTypeId,
+      startDate: args.startDate,
+      endDate: args.endDate,
+      dayCount,
+      status: "pending",
+    },
+  });
+
+  const target = await membershipMailTarget(args.membershipId, args.organizationId);
+  if (target) {
+    notifyQuietly(
+      sendMail(target.email, "leaveSubmitted", {
+        firstName: target.firstName,
+        orgName: target.orgName,
+        leaveType: row.leaveType?.name ?? leaveType.name,
+        startDate: args.startDate,
+        endDate: args.endDate,
+        dayCount,
+        status: "pending",
+      }),
+    );
+    if (target.reportsToMembershipId) {
+      const manager = await membershipMailTarget(target.reportsToMembershipId, args.organizationId);
+      if (manager) {
+        notifyQuietly(
+          sendMail(manager.email, "leavePendingApproval", {
+            firstName: manager.firstName,
+            orgName: target.orgName,
+            employeeName:
+              [row.membership?.user?.firstName, row.membership?.user?.lastName]
+                .filter(Boolean)
+                .join(" ") ||
+              row.membership?.user?.email ||
+              "A teammate",
+            leaveType: row.leaveType?.name ?? leaveType.name,
+            startDate: args.startDate,
+            endDate: args.endDate,
+            dayCount,
+          }),
+        );
+      }
+    }
+  }
+
+  return row;
 };
 
 export const approveRequest = async (args: {
   organizationId: string;
   requestId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string | null;
   decisionNote?: string | null;
 }) => {
-  return prisma.$transaction(async (tx) => {
-    const pending = await tx.leaveRequest.findFirst({
-      where: {
-        id: args.requestId,
-        organizationId: args.organizationId,
-        status: "pending",
-      },
-    });
-    if (!pending) {
-      const existing = await tx.leaveRequest.findFirst({
-        where: { id: args.requestId, organizationId: args.organizationId },
-        select: { id: true, status: true },
-      });
-      if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
-      throw new HttpError(409, LEAVE_MESSAGES.notPending);
-    }
-
-    await assertPayrollUnlocked(
-      tx,
-      args.organizationId,
-      dateKey(pending.startDate),
-      dateKey(pending.endDate),
-    );
-
-    const leaveType = await tx.leaveType.findFirst({
-      where: { id: pending.leaveTypeId, organizationId: args.organizationId },
-    });
-    if (!leaveType) {
-      throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
-    }
-
-    const balanceYear = pending.startDate.getUTCFullYear();
-    await ensureOpeningBalance(tx, {
-      organizationId: args.organizationId,
-      membershipId: pending.membershipId,
-      leaveTypeId: leaveType.id,
-      annualAllowance: leaveType.annualAllowance,
-      carryForward: leaveType.carryForward,
-      maxCarryForward: leaveType.maxCarryForward,
-      year: balanceYear,
-    });
-
-    const balance = await sumBalance(
-      tx,
-      args.organizationId,
-      pending.membershipId,
-      pending.leaveTypeId,
-      balanceYear,
-    );
-    if (
-      !leaveType.negativeBalanceAllowed &&
-      compareUnits(addUnits(balance, `-${pending.dayCount}`), "0.00") < 0
-    ) {
-      throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
-    }
-
-    const updated = await tx.leaveRequest.updateMany({
-      where: {
-        id: pending.id,
-        organizationId: args.organizationId,
-        status: "pending",
-      },
-      data: {
-        status: "approved",
-        approvedByMembershipId: args.approverMembershipId,
-        approvedAt: new Date(),
-        decisionNote: args.decisionNote ?? null,
-      },
-    });
-    if (updated.count !== 1) {
-      throw new HttpError(409, LEAVE_MESSAGES.notPending);
-    }
-
-    const debitAmount = formatUnits(-parseUnits(pending.dayCount));
-    try {
-      await tx.leaveBalanceLedger.create({
-        data: {
+  return prisma
+    .$transaction(async (tx) => {
+      const pending = await tx.leaveRequest.findFirst({
+        where: {
+          id: args.requestId,
           organizationId: args.organizationId,
-          membershipId: pending.membershipId,
-          leaveTypeId: pending.leaveTypeId,
-          amount: debitAmount,
-          entryType: "request_debit",
-          sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
-          sourceId: pending.id,
-          note: args.decisionNote ?? null,
-          effectiveFrom: pending.startDate,
-          effectiveTo: pending.endDate,
+          status: "pending",
         },
       });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      if (!pending) {
+        const existing = await tx.leaveRequest.findFirst({
+          where: { id: args.requestId, organizationId: args.organizationId },
+          select: { id: true, status: true },
+        });
+        if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
         throw new HttpError(409, LEAVE_MESSAGES.notPending);
       }
-      throw error;
-    }
 
-    await writeAuditLog(tx, {
-      organizationId: args.organizationId,
-      actorUserId: args.approverUserId,
-      actorName: args.approverName,
-      action: "UPDATE",
-      entityType: "leave_request",
-      entityId: pending.id,
-      feature: "leave",
-      description: `Approved leave request (${pending.dayCount} days).`,
-      metadata: { status: "approved", decisionNote: args.decisionNote ?? null },
-    });
+      await assertPayrollUnlocked(
+        tx,
+        args.organizationId,
+        dateKey(pending.startDate),
+        dateKey(pending.endDate),
+      );
 
-    return tx.leaveRequest.findFirstOrThrow({
-      where: { id: pending.id },
-      include: {
-        leaveType: { select: { id: true, name: true, code: true } },
-        membership: {
-          select: {
-            id: true,
-            employeeNumber: true,
-            user: { select: { firstName: true, lastName: true, email: true } },
+      const leaveType = await tx.leaveType.findFirst({
+        where: { id: pending.leaveTypeId, organizationId: args.organizationId },
+      });
+      if (!leaveType) {
+        throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+      }
+
+      const balanceYear = pending.startDate.getUTCFullYear();
+      await ensureOpeningBalance(tx, {
+        organizationId: args.organizationId,
+        membershipId: pending.membershipId,
+        leaveTypeId: leaveType.id,
+        annualAllowance: leaveType.annualAllowance,
+        carryForward: leaveType.carryForward,
+        maxCarryForward: leaveType.maxCarryForward,
+        year: balanceYear,
+      });
+
+      const balance = await sumBalance(
+        tx,
+        args.organizationId,
+        pending.membershipId,
+        pending.leaveTypeId,
+        balanceYear,
+      );
+      if (
+        !leaveType.negativeBalanceAllowed &&
+        compareUnits(addUnits(balance, `-${pending.dayCount}`), "0.00") < 0
+      ) {
+        throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+      }
+
+      const updated = await tx.leaveRequest.updateMany({
+        where: {
+          id: pending.id,
+          organizationId: args.organizationId,
+          status: "pending",
+        },
+        data: {
+          status: "approved",
+          approvedByMembershipId: args.approverMembershipId,
+          approvedAt: new Date(),
+          decisionNote: args.decisionNote ?? null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new HttpError(409, LEAVE_MESSAGES.notPending);
+      }
+
+      const debitAmount = formatUnits(-parseUnits(pending.dayCount));
+      try {
+        await tx.leaveBalanceLedger.create({
+          data: {
+            organizationId: args.organizationId,
+            membershipId: pending.membershipId,
+            leaveTypeId: pending.leaveTypeId,
+            amount: debitAmount,
+            entryType: "request_debit",
+            sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+            sourceId: pending.id,
+            note: args.decisionNote ?? null,
+            effectiveFrom: pending.startDate,
+            effectiveTo: pending.endDate,
+          },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new HttpError(409, LEAVE_MESSAGES.notPending);
+        }
+        throw error;
+      }
+
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.approverUserId,
+        actorName: args.approverName,
+        action: "UPDATE",
+        entityType: "leave_request",
+        entityId: pending.id,
+        feature: "leave",
+        description: `Approved leave request (${pending.dayCount} days).`,
+        metadata: { status: "approved", decisionNote: args.decisionNote ?? null },
+      });
+
+      const approved = await tx.leaveRequest.findFirstOrThrow({
+        where: { id: pending.id },
+        include: {
+          leaveType: { select: { id: true, name: true, code: true } },
+          membership: {
+            select: {
+              id: true,
+              employeeNumber: true,
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
           },
         },
-      },
+      });
+
+      return approved;
+    })
+    .then(async (approved) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: approved.membershipId,
+        startDate: approved.startDate,
+        endDate: approved.endDate,
+        leaveRequestId: approved.id,
+      });
+
+      // Comp-off single path: consume credits for this leave type only when enough
+      // available days exist. Consume is transactional (all-or-nothing).
+      const credits = await prisma.compOffCredit.findMany({
+        where: {
+          organizationId: args.organizationId,
+          membershipId: approved.membershipId,
+          leaveTypeId: approved.leaveTypeId,
+          status: "available",
+        },
+        select: { amount: true, consumedAmount: true },
+      });
+      if (credits.length) {
+        const availableMinor = credits.reduce((sum, credit) => {
+          const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
+          return sum + Math.max(0, available);
+        }, 0);
+        const neededMinor = parseUnits(approved.dayCount);
+        if (availableMinor < neededMinor) {
+          throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
+        }
+        const { consumeCompOffForLeave } = await import("../attendance/attendance.service.js");
+        await consumeCompOffForLeave({
+          organizationId: args.organizationId,
+          leaveRequestId: approved.id,
+        });
+      }
+
+      const email = approved.membership?.user?.email;
+      if (email) {
+        const org = await prisma.organization.findFirst({
+          where: { id: args.organizationId },
+          select: { name: true },
+        });
+        notifyQuietly(
+          sendMail(email, "leaveDecision", {
+            firstName: approved.membership?.user?.firstName || "there",
+            orgName: org?.name ?? "your organization",
+            leaveType: approved.leaveType?.name ?? "Leave",
+            startDate: dateKey(approved.startDate),
+            endDate: dateKey(approved.endDate),
+            dayCount: approved.dayCount,
+            status: "approved",
+            decisionNote: args.decisionNote ?? "",
+          }),
+        );
+      }
+      return approved;
     });
-  });
 };
 
 export const rejectRequest = async (args: {
   organizationId: string;
   requestId: string;
-  approverMembershipId: string;
+  approverMembershipId: string | null;
   approverUserId: string;
   approverName: string | null;
   decisionNote: string;
 }) => {
-  return prisma.$transaction(async (tx) => {
-    const updated = await tx.leaveRequest.updateMany({
-      where: {
-        id: args.requestId,
-        organizationId: args.organizationId,
-        status: "pending",
-      },
-      data: {
-        status: "rejected",
-        approvedByMembershipId: args.approverMembershipId,
-        approvedAt: new Date(),
-        decisionNote: args.decisionNote,
-      },
-    });
-    if (updated.count !== 1) {
-      const existing = await tx.leaveRequest.findFirst({
-        where: { id: args.requestId, organizationId: args.organizationId },
-        select: { id: true },
+  return prisma
+    .$transaction(async (tx) => {
+      const updated = await tx.leaveRequest.updateMany({
+        where: {
+          id: args.requestId,
+          organizationId: args.organizationId,
+          status: "pending",
+        },
+        data: {
+          status: "rejected",
+          approvedByMembershipId: args.approverMembershipId,
+          approvedAt: new Date(),
+          decisionNote: args.decisionNote,
+        },
       });
-      if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
-      throw new HttpError(409, LEAVE_MESSAGES.notPending);
-    }
+      if (updated.count !== 1) {
+        const existing = await tx.leaveRequest.findFirst({
+          where: { id: args.requestId, organizationId: args.organizationId },
+          select: { id: true },
+        });
+        if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+        throw new HttpError(409, LEAVE_MESSAGES.notPending);
+      }
 
-    await writeAuditLog(tx, {
-      organizationId: args.organizationId,
-      actorUserId: args.approverUserId,
-      actorName: args.approverName,
-      action: "UPDATE",
-      entityType: "leave_request",
-      entityId: args.requestId,
-      feature: "leave",
-      description: "Rejected leave request.",
-      metadata: { status: "rejected", decisionNote: args.decisionNote },
-    });
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.approverUserId,
+        actorName: args.approverName,
+        action: "UPDATE",
+        entityType: "leave_request",
+        entityId: args.requestId,
+        feature: "leave",
+        description: "Rejected leave request.",
+        metadata: { status: "rejected", decisionNote: args.decisionNote },
+      });
 
-    return tx.leaveRequest.findFirstOrThrow({
-      where: { id: args.requestId },
-      include: {
-        leaveType: { select: { id: true, name: true, code: true } },
-        membership: {
-          select: {
-            id: true,
-            employeeNumber: true,
-            user: { select: { firstName: true, lastName: true, email: true } },
+      return tx.leaveRequest.findFirstOrThrow({
+        where: { id: args.requestId },
+        include: {
+          leaveType: { select: { id: true, name: true, code: true } },
+          membership: {
+            select: {
+              id: true,
+              employeeNumber: true,
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
           },
         },
-      },
+      });
+    })
+    .then(async (rejected) => {
+      const email = rejected.membership?.user?.email;
+      if (email) {
+        const org = await prisma.organization.findFirst({
+          where: { id: args.organizationId },
+          select: { name: true },
+        });
+        notifyQuietly(
+          sendMail(email, "leaveDecision", {
+            firstName: rejected.membership?.user?.firstName || "there",
+            orgName: org?.name ?? "your organization",
+            leaveType: rejected.leaveType?.name ?? "Leave",
+            startDate: dateKey(rejected.startDate),
+            endDate: dateKey(rejected.endDate),
+            dayCount: rejected.dayCount,
+            status: "rejected",
+            decisionNote: args.decisionNote,
+          }),
+        );
+      }
+      return rejected;
     });
-  });
 };
 
 export const cancelRequest = async (args: {
   organizationId: string;
   requestId: string;
-  actorMembershipId: string;
+  actorMembershipId: string | null;
+  actorUserId: string;
+  actorName: string | null;
   cancelReason?: string | null;
+  /** HR/admin may cancel started leave; employees cannot. */
+  allowCancelStarted?: boolean;
   payroll?: PayrollWriteContext;
 }) => {
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.leaveRequest.findFirst({
-      where: { id: args.requestId, organizationId: args.organizationId },
-    });
-    if (!existing) {
-      throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
-    }
-    if (existing.status === "cancelled" || existing.status === "rejected") {
-      throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
-    }
-
-    await assertPayrollUnlocked(
-      tx,
-      args.organizationId,
-      dateKey(existing.startDate),
-      dateKey(existing.endDate),
-      args.payroll,
-    );
-
-    if (existing.status === "approved") {
-      await tx.leaveBalanceLedger.create({
-        data: {
-          organizationId: args.organizationId,
-          membershipId: existing.membershipId,
-          leaveTypeId: existing.leaveTypeId,
-          amount: existing.dayCount,
-          entryType: "request_credit",
-          sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
-          sourceId: existing.id,
-          note: args.cancelReason ?? "Leave cancelled — balance restored",
-          effectiveFrom: existing.startDate,
-          effectiveTo: existing.endDate,
-        },
+  return prisma
+    .$transaction(async (tx) => {
+      const existing = await tx.leaveRequest.findFirst({
+        where: { id: args.requestId, organizationId: args.organizationId },
       });
-    }
+      if (!existing) {
+        throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+      }
+      if (existing.status === "cancelled" || existing.status === "rejected") {
+        throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+      }
 
-    const updated = await tx.leaveRequest.update({
-      where: { id: existing.id },
-      data: {
-        status: "cancelled",
-        cancelledAt: new Date(),
-        cancelledByMembershipId: args.actorMembershipId,
-        cancelReason: args.cancelReason ?? null,
-      },
-      include: {
-        leaveType: { select: { id: true, name: true, code: true } },
-        membership: {
-          select: {
-            id: true,
-            employeeNumber: true,
-            user: { select: { firstName: true, lastName: true, email: true } },
+      const start = dateKey(existing.startDate);
+      if (start <= todayKey() && !args.allowCancelStarted) {
+        throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
+      }
+
+      await assertPayrollUnlocked(
+        tx,
+        args.organizationId,
+        dateKey(existing.startDate),
+        dateKey(existing.endDate),
+        args.payroll,
+      );
+
+      if (existing.status === "approved") {
+        await tx.leaveBalanceLedger.create({
+          data: {
+            organizationId: args.organizationId,
+            membershipId: existing.membershipId,
+            leaveTypeId: existing.leaveTypeId,
+            amount: existing.dayCount,
+            entryType: "request_credit",
+            sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+            sourceId: existing.id,
+            note: args.cancelReason ?? "Leave cancelled — balance restored",
+            effectiveFrom: existing.startDate,
+            effectiveTo: existing.endDate,
+          },
+        });
+      }
+
+      const updated = await tx.leaveRequest.update({
+        where: { id: existing.id },
+        data: {
+          status: "cancelled",
+          cancelledAt: new Date(),
+          cancelledByMembershipId: args.actorMembershipId,
+          cancelReason: args.cancelReason ?? null,
+        },
+        include: {
+          leaveType: { select: { id: true, name: true, code: true } },
+          membership: {
+            select: {
+              id: true,
+              employeeNumber: true,
+              user: { select: { firstName: true, lastName: true, email: true } },
+            },
           },
         },
-      },
-    });
+      });
 
-    await recomputeAttendanceForLeave({
-      organizationId: args.organizationId,
-      membershipId: existing.membershipId,
-      startDate: existing.startDate,
-      endDate: existing.endDate,
-      leaveRequestId: existing.id,
-    });
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.actorUserId,
+        actorName: args.actorName,
+        action: "CANCEL",
+        entityType: "leave_request",
+        entityId: existing.id,
+        feature: "leave",
+        description: "Cancelled leave request.",
+        metadata: {
+          previousStatus: existing.status,
+          cancelReason: args.cancelReason ?? null,
+        },
+      });
 
-    return updated;
-  });
+      return updated;
+    })
+    .then(async (updated) => {
+      await recomputeAttendanceForLeave({
+        organizationId: args.organizationId,
+        membershipId: updated.membershipId,
+        startDate: updated.startDate,
+        endDate: updated.endDate,
+        leaveRequestId: updated.id,
+      });
+
+      const email = updated.membership?.user?.email;
+      if (email) {
+        const org = await prisma.organization.findFirst({
+          where: { id: args.organizationId },
+          select: { name: true },
+        });
+        notifyQuietly(
+          sendMail(email, "leaveDecision", {
+            firstName: updated.membership?.user?.firstName || "there",
+            orgName: org?.name ?? "your organization",
+            leaveType: updated.leaveType?.name ?? "Leave",
+            startDate: dateKey(updated.startDate),
+            endDate: dateKey(updated.endDate),
+            dayCount: updated.dayCount,
+            status: "cancelled",
+            decisionNote: args.cancelReason ?? "",
+          }),
+        );
+      }
+      return updated;
+    });
 };
 
 export const adjustBalance = async (args: {
@@ -758,12 +1092,48 @@ export const listBalances = async (organizationId: string, membershipId: string)
           year: calendarYear,
         });
       }
+      const balance = await sumBalance(
+        prisma,
+        organizationId,
+        membershipId,
+        leaveType.id,
+        calendarYear,
+      );
+      const ledgerRows = await prisma.leaveBalanceLedger.findMany({
+        where: { organizationId, membershipId, leaveTypeId: leaveType.id },
+        select: {
+          amount: true,
+          entryType: true,
+          effectiveFrom: true,
+          effectiveTo: true,
+          createdAt: true,
+        },
+      });
+      let usedMinor = 0;
+      for (const row of ledgerRows) {
+        if (row.entryType === "request_debit" && ledgerAppliesToYear(row, calendarYear)) {
+          usedMinor += Math.abs(parseUnits(row.amount));
+        }
+        if (row.entryType === "request_credit" && ledgerAppliesToYear(row, calendarYear)) {
+          usedMinor -= parseUnits(row.amount);
+        }
+      }
+      if (usedMinor < 0) usedMinor = 0;
+      const pending = await sumPendingHold(prisma, {
+        organizationId,
+        membershipId,
+        leaveTypeId: leaveType.id,
+      });
+      const available = addUnits(balance, `-${pending}`);
       return {
         leaveTypeId: leaveType.id,
         leaveTypeName: leaveType.name,
         leaveTypeCode: leaveType.code,
         annualAllowance: leaveType.annualAllowance,
-        balance: await sumBalance(prisma, organizationId, membershipId, leaveType.id, calendarYear),
+        balance,
+        used: formatUnits(usedMinor),
+        pending,
+        available,
         status: leaveType.status,
       };
     }),
@@ -792,6 +1162,9 @@ export const listRequests = (args: {
   organizationId: string;
   membershipIds?: string[];
   status?: string;
+  leaveTypeId?: string;
+  from?: string;
+  to?: string;
 }) =>
   prisma.leaveRequest.findMany({
     where: {
@@ -799,6 +1172,15 @@ export const listRequests = (args: {
       ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
       ...(args.status
         ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
+        : {}),
+      ...(args.leaveTypeId ? { leaveTypeId: args.leaveTypeId } : {}),
+      ...(args.from || args.to
+        ? {
+            AND: [
+              ...(args.to ? [{ startDate: { lte: toDate(args.to) } }] : []),
+              ...(args.from ? [{ endDate: { gte: toDate(args.from) } }] : []),
+            ],
+          }
         : {}),
     },
     include: requestInclude,

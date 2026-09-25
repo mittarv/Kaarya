@@ -72,6 +72,9 @@ export const serializeBalance = (row: {
   leaveTypeName: string;
   leaveTypeCode: string;
   balance: string;
+  used?: string;
+  pending?: string;
+  available?: string;
   annualAllowance?: number;
   status?: string;
 }) => ({
@@ -79,6 +82,9 @@ export const serializeBalance = (row: {
   leaveTypeName: row.leaveTypeName,
   leaveTypeCode: row.leaveTypeCode,
   balance: row.balance,
+  used: row.used ?? "0.00",
+  pending: row.pending ?? "0.00",
+  available: row.available ?? row.balance,
   annualAllowance: row.annualAllowance ?? null,
   status: row.status,
 });

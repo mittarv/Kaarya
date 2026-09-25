@@ -41,6 +41,19 @@ describe("computeDayCount", () => {
       }),
     ).toBe("2.00");
   });
+
+  it("excludes holidays and non-working weekdays", () => {
+    // 2026-09-01 Tue … 2026-09-04 Fri; exclude Wed holiday and weekends via Mon–Fri
+    expect(
+      computeDayCount(
+        { startDate: "2026-09-01", endDate: "2026-09-06" },
+        {
+          excludeDates: new Set(["2026-09-02"]),
+          workingDays: [1, 2, 3, 4, 5],
+        },
+      ),
+    ).toBe("3.00"); // Tue, Thu, Fri (Wed holiday; Sat/Sun off)
+  });
 });
 
 describe("rangesOverlap half-day AM/PM", () => {

@@ -19,6 +19,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
+import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import { currentAccess } from "./access.routes.js";
 import { serializeJobRole } from "./serialize-job-role.js";
 import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
@@ -38,6 +39,7 @@ import {
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
+import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import {
   parseDocumentUpload,
   type DocumentUploadRequest,
@@ -132,6 +134,7 @@ const withCatalog = (
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   await seedOrgRoles(prisma, organizationId);
+  await ensureOrgModules(prisma, organizationId);
   const [
     organization,
     modules,
@@ -169,9 +172,14 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
-  const isEmployed = membership ? membership.isEmployed !== false : true;
-  const profileComplete =
-    (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
+  const isEmployed = req.platformEntityAccessActive
+    ? false
+    : membership
+      ? membership.isEmployed !== false
+      : true;
+  const profileComplete = req.platformEntityAccessActive
+    ? true
+    : (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
   const personalProfileFields = membership
     ? {
         phone: membership.user.phone,
@@ -410,7 +418,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [modules, departmentTools, policies, customFields, documents] = await Promise.all([
+  const [modules, departmentTools, policies, customFields, documents, centers] = await Promise.all([
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadFieldPolicies(req.organizationId!),
@@ -422,6 +430,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       },
       orderBy: { createdAt: "desc" },
     }),
+    loadCurrentMemberCenters(req.organizationId!, membership.id),
   ]);
   const record = serializeMember(membership, modules, departmentTools, undefined, customFields);
   const selfPolicies = policies.filter((policy) => SELF_PROFILE_MASK_KEYS.has(policy.key));
@@ -440,6 +449,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     success: true,
     data: {
       ...record,
+      ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {
         ...record.profile,

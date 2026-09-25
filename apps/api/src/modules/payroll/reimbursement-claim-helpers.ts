@@ -1,0 +1,91 @@
+import { prisma } from "../../lib/prisma.js";
+import { decimalToNumber } from "./payroll.helpers.js";
+import { amountsEqual, monthBoundsUtc, MONTH_USAGE_STATUSES } from "./reimbursement-policy.js";
+
+export const claimInclude = {
+  category: true,
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true } },
+    },
+  },
+  events: { orderBy: { createdAt: "asc" as const } },
+};
+
+export const appendEvent = async (
+  tx: Pick<typeof prisma, "reimbursementClaimEvent">,
+  input: {
+    claimId: string;
+    actorUserId: string | null;
+    action: string;
+    fromStatus: string | null;
+    toStatus: string | null;
+    amountClaimed?: number | null;
+    amountApproved?: number | null;
+    comment?: string | null;
+  },
+) => {
+  await tx.reimbursementClaimEvent.create({
+    data: {
+      claimId: input.claimId,
+      actorUserId: input.actorUserId,
+      action: input.action,
+      fromStatus: input.fromStatus,
+      toStatus: input.toStatus,
+      amountClaimed: input.amountClaimed ?? null,
+      amountApproved: input.amountApproved ?? null,
+      comment: input.comment ?? null,
+    },
+  });
+};
+
+export const monthOtherTotal = async (
+  entityId: string,
+  membershipId: string,
+  categoryId: string,
+  expenseDate: Date,
+  excludeClaimId?: string,
+) => {
+  const { from, to } = monthBoundsUtc(expenseDate);
+  const rows = await prisma.reimbursementClaim.findMany({
+    where: {
+      entityId,
+      membershipId,
+      categoryId,
+      expenseDate: { gte: from, lte: to },
+      status: { in: MONTH_USAGE_STATUSES },
+      ...(excludeClaimId ? { NOT: { id: excludeClaimId } } : {}),
+    },
+    select: { amountClaimed: true, amountApproved: true, status: true },
+  });
+  return rows.reduce((sum, row) => {
+    const approved = decimalToNumber(row.amountApproved);
+    const claimed = decimalToNumber(row.amountClaimed) ?? 0;
+    return sum + (approved ?? claimed);
+  }, 0);
+};
+
+export const findDuplicateOpen = async (input: {
+  entityId: string;
+  membershipId: string;
+  categoryId: string;
+  expenseDate: Date;
+  amountClaimed: number;
+  excludeClaimId?: string;
+}) => {
+  const rows = await prisma.reimbursementClaim.findMany({
+    where: {
+      entityId: input.entityId,
+      membershipId: input.membershipId,
+      categoryId: input.categoryId,
+      expenseDate: input.expenseDate,
+      status: { in: ["submitted", "under_review"] },
+      ...(input.excludeClaimId ? { NOT: { id: input.excludeClaimId } } : {}),
+    },
+  });
+  return rows.find((row) =>
+    amountsEqual(decimalToNumber(row.amountClaimed) ?? 0, input.amountClaimed),
+  );
+};

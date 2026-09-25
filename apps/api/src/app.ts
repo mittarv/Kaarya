@@ -38,7 +38,15 @@ import orgChartRouter from "./modules/knowledge/org-chart.routes.js";
 import orgHolidayCalendarsRouter from "./modules/organization/org-holiday-calendars.routes.js";
 import { exitRouter } from "./modules/exit/exit.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
+import payrollRouter from "./modules/payroll/payroll.routes.js";
+import meCompensationRouter from "./modules/payroll/me-compensation.routes.js";
+import meReimbursementRouter from "./modules/payroll/me-reimbursement.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
+import costCenterRouter from "./modules/centers/cost-center.routes.js";
+import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
+import legalEntityRouter from "./modules/statutory/legal-entity.routes.js";
+import schemeRouter from "./modules/statutory/scheme.routes.js";
+import filingRouter from "./modules/statutory/filing.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -95,6 +103,11 @@ export function createApp(): Express {
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
+  app.use("/api/org/cost-centers", costCenterRouter);
+  app.use("/api/org/revenue-centers", revenueCenterRouter);
+  app.use("/api/org/legal-entities", legalEntityRouter);
+  app.use("/api/org/statutory-schemes", schemeRouter);
+  app.use("/api/org/filings", filingRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
   app.use("/api/org/setup-progress", setupProgressRouter);
@@ -111,6 +124,9 @@ export function createApp(): Express {
   app.use("/api/org/exit", exitRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
+  app.use("/api/org/payroll", payrollRouter);
+  app.use("/api/org/me/compensation", meCompensationRouter);
+  app.use("/api/org/me/reimbursement-claims", meReimbursementRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);

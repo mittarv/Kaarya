@@ -107,6 +107,7 @@ export const parseBulkCorrect = (body: unknown) => {
 
 export const parsePunch = (body: unknown) => {
   const schema = z.object({
+    action: z.enum(["check_in", "check_out"]).optional(),
     payrollOverrideReason: z.string().trim().max(500).optional().nullable(),
   });
   const parsed = schema.safeParse(body ?? {});
@@ -123,7 +124,7 @@ export const parseCompOffCredit = (body: unknown) => {
     sourceWorkDate: dateSchema,
     amount: z.string().trim().min(1),
     sourceNote: z.string().trim().max(500).optional().nullable(),
-    attendanceRecordId: z.string().trim().min(1).optional(),
+    attendanceRecordId: z.string().trim().min(1, ATTENDANCE_MESSAGES.compOffSourceRequired),
     payrollOverrideReason: z.string().trim().max(500).optional().nullable(),
   });
   const parsed = schema.safeParse(body);

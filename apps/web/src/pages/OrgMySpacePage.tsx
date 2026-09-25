@@ -33,11 +33,16 @@ const SHORT_NAMES: Record<string, string> = {
   announcements: "Announcements",
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
+  salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
+  statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
   admin_overview: "Dashboard",
   my_profile: "Profile",
+  my_compensation: "Compensation",
+  my_reimbursement: "Reimbursement",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -49,6 +54,11 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   announcements: ClipboardList,
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
+  salary_structure: LayoutDashboard,
+  reimbursement: LayoutDashboard,
+  statutory_compliance: LayoutDashboard,
+  my_compensation: LayoutDashboard,
+  my_reimbursement: LayoutDashboard,
   company_profile: Building2,
   audit_trail: Fingerprint,
   org_settings: Settings,
@@ -177,21 +187,21 @@ export default function OrgMySpacePage({
           <h1>
             {setupInProgress ? "Getting started" : operatorOnly ? "Entity admin" : "Welcome back"}
           </h1>
-          {operatorOnly ? (
+          {/* {operatorOnly ? (
             <p className="hint">
               You can run this entity with full admin access. You are not on the employee roster
               until you onboard as an employee.
             </p>
-          ) : null}
+          ) : null} */}
         </div>
       </header>
 
       {operatorOnly ? (
         <section className="myspace-onboard" aria-label="Employee onboarding">
-          <Callout title="Onboard as an employee" tone="info" dismissible={false}>
+          {/* <Callout title="Onboard as an employee" tone="info" dismissible={false}>
             Keep your admin access, and join the people directory so personal HR features (profile,
             resignation, and self-service) become available.
-          </Callout>
+          </Callout> */}
           {options && (options.departments.length || options.designations.length) ? (
             <div className="myspace-onboard-form">
               <label>

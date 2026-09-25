@@ -78,7 +78,7 @@ export const updateSettlementCase = async (
     amounts?: SettlementAmounts;
     documentId?: string | null;
   },
-  actorMembershipId: string,
+  actorMembershipId: string | null,
 ): Promise<SettlementCaseRecord> => {
   const current = await getOrInitSettlementCase(organizationId, exitCaseId);
 

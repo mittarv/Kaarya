@@ -1,10 +1,12 @@
 import { Router, type NextFunction, type Response } from "express";
-import { actorDisplayName } from "../../lib/audit.js";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
+  requireOrgMember,
   requireAnyPermission,
   requirePermission,
   type AuthedRequest,
@@ -36,28 +38,7 @@ const runAsync =
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const viewerFromReq = async (req: AuthedRequest) => {
-  const membership = await prisma.membership.findFirst({
-    where: { id: req.membershipId!, organizationId: req.organizationId! },
-    select: {
-      id: true,
-      userId: true,
-      departmentId: true,
-      roleSlug: true,
-      designationId: true,
-    },
-  });
-  if (!membership) {
-    return null;
-  }
-  return {
-    membershipId: membership.id,
-    userId: membership.userId,
-    departmentId: membership.departmentId,
-    roleSlug: membership.roleSlug,
-    designationId: membership.designationId,
-  };
-};
+const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
@@ -77,6 +58,8 @@ const membershipIdsForScope = async (
   });
   return { scope, membershipIds: rows.map((row) => row.id) };
 };
+
+const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
 
 const payrollFromReq = (req: AuthedRequest, body: { payrollOverrideReason?: string | null }) => ({
   grantedPermissions: req.permissions,
@@ -137,11 +120,26 @@ router.get(
 router.get(
   "/me",
   requireAuth,
-  requirePermission("attendance.view"),
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before using personal attendance.",
+      });
+      return;
+    }
     const parsed = parseListQuery({
       ...req.query,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
     } as Record<string, unknown>);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
@@ -153,7 +151,7 @@ router.get(
     );
     const { total, rows } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
-      membershipIds: [req.membershipId!],
+      membershipIds: [req.membershipId],
       from: parsed.values.from,
       to: parsed.values.to,
       status: parsed.values.status,
@@ -178,8 +176,23 @@ router.get(
 router.post(
   "/punch",
   requireAuth,
-  requireAnyPermission("attendance.create", "attendance.view"),
+  requireAnyPermission(
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before punching attendance.",
+      });
+      return;
+    }
     const parsed = parsePunch(req.body);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message });
@@ -187,7 +200,8 @@ router.post(
     }
     const row = await attendanceService.punchToday({
       organizationId: req.organizationId!,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
+      action: parsed.values.action,
       payroll: payrollFromReq(req, parsed.values),
     });
     res.status(201).json({ success: true, data: serializeAttendanceRecord(row) });
@@ -200,6 +214,13 @@ router.post(
   requireAuth,
   requireAnyPermission("attendance.create", "attendance.view"),
   runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before requesting attendance corrections.",
+      });
+      return;
+    }
     const parsed = parseCreateRegularization(req.body);
     if (!parsed.ok) {
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
@@ -207,7 +228,9 @@ router.post(
     }
     const row = await attendanceService.createRegularization({
       organizationId: req.organizationId!,
-      membershipId: req.membershipId!,
+      membershipId: req.membershipId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
       attendanceRecordId: parsed.values.attendanceRecordId,
       proposedCheckIn: parsed.values.proposedCheckIn,
       proposedCheckOut: parsed.values.proposedCheckOut,
@@ -260,7 +283,7 @@ router.post(
     const row = await attendanceService.decideRegularization({
       organizationId: req.organizationId!,
       regularizationId: existing.id,
-      approverMembershipId: req.membershipId!,
+      approverMembershipId: actorMembershipId(req),
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user) ?? "Unknown",
       decision: parsed.values.decision,
@@ -363,7 +386,15 @@ router.post(
       res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
       return;
     }
-    const targetMembershipId = parsed.values.membershipId ?? req.membershipId!;
+    const targetMembershipId = parsed.values.membershipId ?? req.membershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Select a team member to credit comp-off for.",
+        code: "validation_error",
+      });
+      return;
+    }
     if (targetMembershipId !== req.membershipId) {
       const { membershipIds } = await membershipIdsForScope(req, "attendance.correct");
       if (membershipIds && !membershipIds.includes(targetMembershipId)) {
@@ -375,7 +406,7 @@ router.post(
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user) ?? "Unknown",
-      actorMembershipId: req.membershipId!,
+      actorMembershipId: actorMembershipId(req),
       membershipId: targetMembershipId,
       leaveTypeId: parsed.values.leaveTypeId,
       sourceWorkDate: parsed.values.sourceWorkDate,
@@ -405,6 +436,163 @@ router.post(
       compOffCreditIds: parsed.values.compOffCreditIds,
     });
     res.json({ success: true, data: result });
+  }),
+);
+
+const payrollLockGuards = [
+  requireAuth,
+  requireAnyPermission(
+    "leave.payroll_exception",
+    "attendance.payroll_exception",
+    "payroll.edit",
+    "policies.configure",
+  ),
+] as const;
+
+/** GET /api/org/attendance/payroll-locks */
+router.get(
+  "/payroll-locks",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const rows = await prisma.payrollPeriodLock.findMany({
+      where: { organizationId: req.organizationId! },
+      orderBy: [{ startDate: "desc" }],
+    });
+    res.json({
+      success: true,
+      data: rows.map((row) => ({
+        id: row.id,
+        periodName: row.periodName,
+        startDate: row.startDate.toISOString().slice(0, 10),
+        endDate: row.endDate.toISOString().slice(0, 10),
+        locked: row.locked,
+        lockedAt: row.lockedAt.toISOString(),
+        unlockReason: row.unlockReason,
+        unlockedAt: row.unlockedAt?.toISOString() ?? null,
+      })),
+    });
+  }),
+);
+
+/** POST /api/org/attendance/payroll-locks */
+router.post(
+  "/payroll-locks",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const periodName = typeof req.body?.periodName === "string" ? req.body.periodName.trim() : "";
+    const startDate = typeof req.body?.startDate === "string" ? req.body.startDate.trim() : "";
+    const endDate = typeof req.body?.endDate === "string" ? req.body.endDate.trim() : "";
+    if (
+      !periodName ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "periodName, startDate, and endDate (YYYY-MM-DD) are required.",
+      });
+      return;
+    }
+    if (endDate < startDate) {
+      res.status(400).json({ success: false, message: "endDate must be on or after startDate." });
+      return;
+    }
+    const overlap = await prisma.payrollPeriodLock.findFirst({
+      where: {
+        organizationId: req.organizationId!,
+        locked: true,
+        startDate: { lte: new Date(`${endDate}T00:00:00.000Z`) },
+        endDate: { gte: new Date(`${startDate}T00:00:00.000Z`) },
+      },
+      select: { id: true, periodName: true },
+    });
+    if (overlap) {
+      res.status(409).json({
+        success: false,
+        message: `Overlaps locked period "${overlap.periodName}".`,
+      });
+      return;
+    }
+    const row = await prisma.payrollPeriodLock.create({
+      data: {
+        organizationId: req.organizationId!,
+        periodName,
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        endDate: new Date(`${endDate}T00:00:00.000Z`),
+        locked: true,
+        lockedById: req.user!.id,
+      },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "CREATE",
+      entityType: "payroll_period_lock",
+      entityId: row.id,
+      feature: "attendance",
+      description: `Locked payroll period ${periodName} (${startDate}–${endDate}).`,
+    });
+    res.status(201).json({
+      success: true,
+      data: {
+        id: row.id,
+        periodName: row.periodName,
+        startDate,
+        endDate,
+        locked: true,
+      },
+    });
+  }),
+);
+
+/** PATCH /api/org/attendance/payroll-locks/:id — unlock */
+router.patch(
+  "/payroll-locks/:id",
+  ...payrollLockGuards,
+  runAsync(async (req, res) => {
+    const unlockReason =
+      typeof req.body?.unlockReason === "string" ? req.body.unlockReason.trim() : "";
+    if (!unlockReason) {
+      res.status(400).json({ success: false, message: "unlockReason is required." });
+      return;
+    }
+    const existing = await prisma.payrollPeriodLock.findFirst({
+      where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Payroll lock not found." });
+      return;
+    }
+    const row = await prisma.payrollPeriodLock.update({
+      where: { id: existing.id },
+      data: {
+        locked: false,
+        unlockReason,
+        unlockedById: req.user!.id,
+        unlockedAt: new Date(),
+      },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "payroll_period_lock",
+      entityId: row.id,
+      feature: "attendance",
+      description: `Unlocked payroll period ${row.periodName}.`,
+      metadata: { unlockReason },
+    });
+    res.json({
+      success: true,
+      data: {
+        id: row.id,
+        periodName: row.periodName,
+        locked: false,
+        unlockReason: row.unlockReason,
+      },
+    });
   }),
 );
 

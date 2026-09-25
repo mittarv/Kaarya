@@ -14,7 +14,7 @@ const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
   { key: "notice", label: "Notice Period" },
   { key: "clearance", label: "Clearance" },
   { key: "settlement", label: "Settlement" },
-  { key: "closed", label: "Completed" },
+  { key: "closed", label: "Closed" },
 ];
 
 const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key === status);
@@ -61,9 +61,8 @@ export default function OrgVoluntaryExitPage() {
         ]);
         setNoticePreview(previewRes.data);
         setLastWorkingDay(previewRes.data.earliestRelievingDate);
-        // Only show fields visible to employee
         const empFields = (fieldsRes.data || []).filter(
-          (f) => f.visibility === "employee" || f.visibility === "both",
+          (f) => !f.isLocked && (f.visibility === "employee" || f.visibility === "both"),
         );
         setFields(empFields);
       }
@@ -137,9 +136,9 @@ export default function OrgVoluntaryExitPage() {
         <header className="app-hero">
           <div className="badge-line">
             <span className="status-pill is-attention">Exit in Progress</span>
-            <span className="badge is-info">Voluntary Resignation</span>
+            <span className="badge is-info">Voluntary Exit</span>
           </div>
-          <h1>Resignation &amp; Exit Status</h1>
+          <h1>Voluntary Exit Status</h1>
           <p className="lede">
             Track your exit process stages from acknowledgment and notice period through clearance
             and final settlement.
@@ -421,7 +420,7 @@ export default function OrgVoluntaryExitPage() {
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Submit Resignation</h1>
+        <h1>Submit Voluntary Exit</h1>
         <p className="lede">
           Initiate your voluntary exit process. Once submitted, your manager and HR will review and
           acknowledge your resignation.
@@ -460,7 +459,7 @@ export default function OrgVoluntaryExitPage() {
       >
         <div className="section-head">
           <div className="section-head-copy">
-            <h2>Resignation Details</h2>
+            <h2>Voluntary Exit Details</h2>
             <p className="hint">Please provide proposed dates and handover information.</p>
           </div>
         </div>
@@ -560,7 +559,7 @@ export default function OrgVoluntaryExitPage() {
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "1rem" }}>
           <Button type="submit" variant="primary" disabled={submitting}>
             {submitting ? <TypingLoader size="sm" /> : <Send size={16} />}
-            Submit Resignation
+            Submit Voluntary Exit
           </Button>
         </div>
       </form>
@@ -601,7 +600,7 @@ export default function OrgVoluntaryExitPage() {
                 <AlertCircle size={24} />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Confirm Resignation Submission</h3>
+                <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Confirm Voluntary Exit Submission</h3>
                 <p
                   style={{
                     margin: "0.5rem 0 1rem",
@@ -653,9 +652,7 @@ export default function OrgVoluntaryExitPage() {
                 }}
               >
                 <div>
-                  <strong>
-                    {c.exitType === "voluntary" ? "Voluntary Resignation" : "Offboarding"}
-                  </strong>
+                  <strong>{c.exitType === "voluntary" ? "Voluntary Exit" : "Offboarding"}</strong>
                   <p
                     style={{
                       margin: "0.25rem 0 0",
