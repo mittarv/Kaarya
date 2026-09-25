@@ -124,7 +124,8 @@ instanceRouter.get(
       }),
       prisma.invite.groupBy({
         by: ["organizationId"],
-        where: { acceptedAt: null },
+        // Match Entities: open ORG_ADMIN invites only (not employee onboarding invites).
+        where: { acceptedAt: null, kind: "ORG_ADMIN" },
         _count: { _all: true },
       }),
       prisma.membership.count({
@@ -134,7 +135,7 @@ instanceRouter.get(
         where: { createdAt: { gte: monthStart } },
       }),
       prisma.invite.count({
-        where: { acceptedAt: null, expiresAt: { lt: now } },
+        where: { acceptedAt: null, kind: "ORG_ADMIN", expiresAt: { lt: now } },
       }),
       prisma.membership.count({
         where: {

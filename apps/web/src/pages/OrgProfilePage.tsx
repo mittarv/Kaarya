@@ -134,7 +134,7 @@ export default function OrgProfilePage({
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [editingSection, setEditingSection] = useState<
-    "personal" | "identity" | "bank" | "statutory" | null
+    "personal" | "identity" | "bank" | "statutory" | "job" | null
   >(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -216,6 +216,8 @@ export default function OrgProfilePage({
       uan: data.profile.uan || "",
       pfNumber: data.profile.pfNumber || "",
       esicNumber: data.profile.esicNumber || "",
+      workLocation: data.workLocation || "",
+      employmentType: data.employmentType || "",
     };
     setMeta(data);
     setForm(next);
@@ -285,55 +287,61 @@ export default function OrgProfilePage({
       return value || null;
     };
     const payload =
-      editingSection === "identity"
+      editingSection === "job"
         ? {
-            section: "identity" as const,
-            identityDocumentType: form.identityDocumentType || null,
-            identityIssuingCountry: form.identityIssuingCountry || null,
-            identityExpiresOn: form.identityExpiresOn || null,
-            governmentId: fieldValue("governmentId", "profile.governmentId"),
+            section: "job" as const,
+            workLocation: form.workLocation || null,
+            employmentType: form.employmentType || null,
           }
-        : editingSection === "bank"
+        : editingSection === "identity"
           ? {
-              section: "bank" as const,
-              bankAccountHolderName: form.bankAccountHolderName || null,
-              bankName: form.bankName || null,
-              bankCode: fieldValue("bankCode", "profile.bankCode"),
-              bankBranch: form.bankBranch || null,
-              bankAccountType: form.bankAccountType || null,
-              bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
+              section: "identity" as const,
+              identityDocumentType: form.identityDocumentType || null,
+              identityIssuingCountry: form.identityIssuingCountry || null,
+              identityExpiresOn: form.identityExpiresOn || null,
+              governmentId: fieldValue("governmentId", "profile.governmentId"),
             }
-          : editingSection === "statutory"
+          : editingSection === "bank"
             ? {
-                section: "statutory" as const,
-                taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
-                uan: fieldValue("uan", "profile.uan"),
-                pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
-                esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
+                section: "bank" as const,
+                bankAccountHolderName: form.bankAccountHolderName || null,
+                bankName: form.bankName || null,
+                bankCode: fieldValue("bankCode", "profile.bankCode"),
+                bankBranch: form.bankBranch || null,
+                bankAccountType: form.bankAccountType || null,
+                bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
               }
-            : {
-                section: "personal" as const,
-                firstName: form.firstName,
-                lastName: form.lastName,
-                phone: form.phone,
-                preferredName: form.preferredName || null,
-                alternatePhone: form.alternatePhone || null,
-                dateOfBirth: form.dateOfBirth,
-                gender: form.gender,
-                nationality: form.nationality || null,
-                maritalStatus: form.maritalStatus || null,
-                personalEmail: form.personalEmail || null,
-                bloodGroup: form.bloodGroup || null,
-                emergencyContactName: form.emergencyContactName,
-                emergencyContactPhone: form.emergencyContactPhone,
-                emergencyContactRelation: form.emergencyContactRelation || null,
-                addressLine1: form.addressLine1,
-                addressLine2: form.addressLine2 || null,
-                city: form.city,
-                state: form.state || null,
-                postalCode: form.postalCode || null,
-                country: form.country,
-              };
+            : editingSection === "statutory"
+              ? {
+                  section: "statutory" as const,
+                  taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
+                  uan: fieldValue("uan", "profile.uan"),
+                  pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
+                  esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
+                }
+              : {
+                  section: "personal" as const,
+                  firstName: form.firstName,
+                  lastName: form.lastName,
+                  phone: form.phone,
+                  preferredName: form.preferredName || null,
+                  alternatePhone: form.alternatePhone || null,
+                  dateOfBirth: form.dateOfBirth,
+                  gender: form.gender,
+                  nationality: form.nationality || null,
+                  maritalStatus: form.maritalStatus || null,
+                  personalEmail: form.personalEmail || null,
+                  bloodGroup: form.bloodGroup || null,
+                  emergencyContactName: form.emergencyContactName,
+                  emergencyContactPhone: form.emergencyContactPhone,
+                  emergencyContactRelation: form.emergencyContactRelation || null,
+                  addressLine1: form.addressLine1,
+                  addressLine2: form.addressLine2 || null,
+                  city: form.city,
+                  state: form.state || null,
+                  postalCode: form.postalCode || null,
+                  country: form.country,
+                };
     setSaving(true);
     try {
       const body = await api<{
@@ -431,10 +439,11 @@ export default function OrgProfilePage({
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
+  const canEditJob = Boolean(meta.permissions?.canEditJob);
   const canManageDocuments = Boolean(meta.permissions?.canManageDocuments);
   const missing = (value: string | null | undefined) => !value?.trim();
   const sectionEdit = (
-    section: "personal" | "identity" | "bank" | "statutory",
+    section: "personal" | "identity" | "bank" | "statutory" | "job",
     canEdit: boolean,
   ) => {
     if (!canEdit || editingSection === section) return null;
@@ -452,7 +461,7 @@ export default function OrgProfilePage({
   };
 
   const sectionFooterActions = (
-    section: "personal" | "identity" | "bank" | "statutory",
+    section: "personal" | "identity" | "bank" | "statutory" | "job",
     canEdit: boolean,
   ) => {
     if (!canEdit || editingSection !== section) return null;
@@ -632,29 +641,94 @@ export default function OrgProfilePage({
         ) : null}
       </section>
 
-      <SettingsFold title="Job details" defaultOpen>
-        <div className="profile-read-grid">
-          <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
-          <ReadField label="Employee status" value={status} />
-          <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
-          <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
-          <ReadField label="Department" value={department} />
-          <ReadField label="Job role" value={role} />
-          <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
-          <ReadField label="Employment type" value={employmentType} />
-          <ReadField
-            label="Cost center"
-            value={displayValue(meta.currentCostCenter?.center.name)}
-          />
-          <ReadField
-            label="Revenue center"
-            value={displayValue(meta.currentRevenueCenter?.center.name)}
-          />
-          <ReadField label="Reporting manager" value={manager} />
-          <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
-          <ReadField label="Work location" value={displayValue(meta.workLocation)} />
-        </div>
-      </SettingsFold>
+      <form
+        className={`profile-personal-form${editingSection === "job" ? " is-editing" : " is-readonly"}`}
+        onSubmit={(event) => {
+          if (editingSection !== "job") {
+            event.preventDefault();
+            return;
+          }
+          void onSave(event);
+        }}
+      >
+        <SettingsFold
+          title="Job details"
+          defaultOpen
+          openWhen={editingSection === "job"}
+          actions={sectionEdit("job", canEditJob)}
+        >
+          {editingSection === "job" ? (
+            <div className="profile-details-fields">
+              <div className="profile-read-grid">
+                <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
+                <ReadField label="Employee status" value={status} />
+                <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
+                <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
+                <ReadField label="Department" value={department} />
+                <ReadField label="Job role" value={role} />
+                <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
+                <label>
+                  <FieldLabel>Employment type</FieldLabel>
+                  <Select
+                    value={form.employmentType}
+                    onChange={(next) => set("employmentType", next)}
+                    placeholder="Not set"
+                    options={[
+                      { value: "", label: "Not set" },
+                      { value: "User", label: "User" },
+                      { value: "Full-time", label: "Full time" },
+                      { value: "Part-time", label: "Part time" },
+                      { value: "Intern", label: "Intern" },
+                      { value: "Contract", label: "Contract" },
+                    ]}
+                  />
+                </label>
+                <ReadField
+                  label="Cost center"
+                  value={displayValue(meta.currentCostCenter?.center.name)}
+                />
+                <ReadField
+                  label="Revenue center"
+                  value={displayValue(meta.currentRevenueCenter?.center.name)}
+                />
+                <ReadField label="Reporting manager" value={manager} />
+                <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
+                <label>
+                  <FieldLabel>Work location</FieldLabel>
+                  <input
+                    value={form.workLocation}
+                    onChange={(e) => set("workLocation", e.target.value)}
+                    placeholder="Office / city"
+                  />
+                </label>
+              </div>
+              {sectionFooterActions("job", canEditJob)}
+            </div>
+          ) : (
+            <div className="profile-read-grid">
+              <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
+              <ReadField label="Employee status" value={status} />
+              <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
+              <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
+              <ReadField label="Department" value={department} />
+              <ReadField label="Job role" value={role} />
+              <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
+              <ReadField label="Employment type" value={employmentType} />
+              <ReadField
+                label="Cost center"
+                value={displayValue(meta.currentCostCenter?.center.name)}
+              />
+              <ReadField
+                label="Revenue center"
+                value={displayValue(meta.currentRevenueCenter?.center.name)}
+              />
+              <ReadField label="Reporting manager" value={manager} />
+              <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
+              <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+            </div>
+          )}
+        </SettingsFold>
+      </form>
 
       <form
         className={`profile-personal-form${editingSection === "personal" ? " is-editing" : " is-readonly"}`}
