@@ -391,7 +391,6 @@ employeesRouter.get(
               user: true,
               department: true,
               designation: true,
-              profile: { select: { dateOfBirth: true } },
               reportsTo: { include: { user: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
@@ -488,9 +487,8 @@ employeesRouter.get(
             employmentType: membership.employmentType,
             employmentStatus: membership.employmentStatus,
             joinedOn: membership.joinedOn ? membership.joinedOn.toISOString().slice(0, 10) : null,
-            dateOfBirth: membership.profile?.dateOfBirth
-              ? membership.profile.dateOfBirth.toISOString().slice(0, 10)
-              : null,
+            // Birth year stays off the roster. Masking only covers profile.dateOfBirth;
+            // upcoming birthdays are month and day on GET /birthdays.
             reportsTo: membership.reportsTo
               ? {
                   userId: membership.reportsTo.user.id,

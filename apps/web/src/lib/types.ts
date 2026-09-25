@@ -233,7 +233,6 @@ export type PersonSummary = {
   employmentType?: string | null;
   employmentStatus: string;
   joinedOn?: string | null;
-  dateOfBirth?: string | null;
   reportsTo?: { userId: string; name: string } | null;
   openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assignableRoleSlugs } from "./permissions.js";
+import {
+  assignableRoleSlugs,
+  HR_ADMIN_EXCLUDED_PERMISSIONS,
+  isHrAdminTitle,
+  ROLE_TEMPLATES,
+} from "./permissions.js";
 
 describe("assignableRoleSlugs", () => {
   it("lets roles.manage assign org admin only", () => {
@@ -12,5 +17,31 @@ describe("assignableRoleSlugs", () => {
 
   it("returns empty for read-only people access", () => {
     expect(assignableRoleSlugs(["people.read"])).toEqual([]);
+  });
+});
+
+describe("HR Admin template", () => {
+  const hr = ROLE_TEMPLATES.find((role) => role.slug === "hr");
+
+  it("is named HR Admin and scoped to the organization", () => {
+    expect(hr?.name).toBe("HR Admin");
+    expect(hr?.permissions.length).toBeGreaterThan(0);
+    for (const permission of hr?.permissions ?? []) {
+      expect(hr?.scopes?.[permission]).toBe("ORGANIZATION");
+    }
+  });
+
+  it("does not include audit, settings, or other admin-only grants", () => {
+    for (const permission of HR_ADMIN_EXCLUDED_PERMISSIONS) {
+      expect(hr?.permissions).not.toContain(permission);
+    }
+  });
+
+  it("treats HR Admin titles as HR Admin and leaves other titles alone", () => {
+    expect(isHrAdminTitle("HR Admin")).toBe(true);
+    expect(isHrAdminTitle("hr admin")).toBe(true);
+    expect(isHrAdminTitle("Senior HR Admin")).toBe(true);
+    expect(isHrAdminTitle("Finance")).toBe(false);
+    expect(isHrAdminTitle(null)).toBe(false);
   });
 });

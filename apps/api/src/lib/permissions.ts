@@ -27,6 +27,22 @@ export type RoleTemplate = {
 export const isHrAdminTitle = (name: string | null | undefined) =>
   Boolean(name && /hr\s*admin/i.test(name));
 
+/**
+ * Admin-only grants removed from the HR Admin template and from any member
+ * whose role is `hr` or whose job title matches {@link isHrAdminTitle}.
+ * Seed deletes these from the org HR role so older rows cannot keep them.
+ */
+export const HR_ADMIN_EXCLUDED_PERMISSIONS = [
+  "dashboard.view",
+  "audit.view",
+  "audit.export",
+  "sensitivity.manage",
+  "settings.manage",
+  "roles.manage",
+  "company.read",
+  "company.manage",
+] as const satisfies readonly Permission[];
+
 const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
@@ -252,18 +268,7 @@ export const seedOrgRoles = async (
       await tx.orgRolePermission.deleteMany({
         where: {
           roleId: role.id,
-          permission: {
-            in: [
-              "dashboard.view",
-              "audit.view",
-              "audit.export",
-              "sensitivity.manage",
-              "settings.manage",
-              "roles.manage",
-              "company.read",
-              "company.manage",
-            ],
-          },
+          permission: { in: [...HR_ADMIN_EXCLUDED_PERMISSIONS] },
         },
       });
     }
