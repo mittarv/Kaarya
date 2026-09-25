@@ -10936,11 +10936,14 @@ html[data-theme="dark"] .palette-preset.is-active {
 
 .profile-selection-summary {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 1.25rem;
-  padding: 1.2rem 0 0.5rem;
-  border-bottom: 1px solid var(--line);
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid #dfe5eb;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .profile-selection-person {
@@ -11018,18 +11021,18 @@ html[data-theme="dark"] .palette-preset.is-active {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 1.25rem;
-  min-width: 26rem;
+  gap: 1rem;
+  min-width: 20rem;
   padding-left: 1.5rem;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid #e5e7eb;
 }
 
 .profile-completion-ring {
   position: relative;
   display: grid;
   place-items: center;
-  width: 8rem;
-  height: 8rem;
+  width: 6.25rem;
+  height: 6.25rem;
   border-radius: 50%;
   background: conic-gradient(#0b5875 0 60%, #dfe6ec 60% 100%);
 }
@@ -11037,7 +11040,7 @@ html[data-theme="dark"] .palette-preset.is-active {
 .profile-completion-ring::before {
   content: "";
   position: absolute;
-  inset: 0.85rem;
+  inset: 0.7rem;
   border-radius: 50%;
   background: #ffffff;
   border: 1px solid #d9e1e8;
@@ -11140,14 +11143,8 @@ html[data-theme="dark"] .palette-preset.is-active {
   background: #ffffff;
   color: var(--text);
   text-align: left;
-  cursor: pointer;
-  transition: all 120ms ease;
-}
-
-.profile-selection-row:hover,
-.profile-selection-row:focus-visible {
-  border-color: #c9d5df;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+  cursor: default;
+  transition: none;
 }
 
 .profile-selection-row-copy {
@@ -11173,10 +11170,10 @@ html[data-theme="dark"] .palette-preset.is-active {
 }
 
 .profile-selection-row-actions {
-  display: flex;
   display: grid;
   grid-template-columns: 7.8rem 7.8rem;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.9rem;
   margin-left: auto;
   flex-shrink: 0;
@@ -11221,12 +11218,20 @@ html[data-theme="dark"] .palette-preset.is-active {
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .profile-selection-button.is-complete {
   border-color: #0d5872;
   background: #0d5872;
   color: #ffffff;
+}
+
+.profile-selection-button.is-static {
+  cursor: default;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
 }
 
 .profile-selection-button span {

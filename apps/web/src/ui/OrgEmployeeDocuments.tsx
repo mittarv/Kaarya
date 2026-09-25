@@ -244,6 +244,8 @@ export default function OrgEmployeeDocuments({
     </Button>
   ) : null;
 
+  const documentExpiryUnavailable = (type: string) => ["id_proof", "address_proof"].includes(type);
+
   const profileDocumentTypes = [
     {
       key: "id_proof",
@@ -450,7 +452,7 @@ export default function OrgEmployeeDocuments({
 
   return (
     <>
-      {wrapBody(nested ? profileList : list)}
+      {wrapBody(list)}
       <FormModal
         open={uploadOpen}
         title="Upload document"
@@ -469,7 +471,12 @@ export default function OrgEmployeeDocuments({
           Document type
           <Select
             value={documentType}
-            onChange={setDocumentType}
+            onChange={(next) => {
+              setDocumentType(next);
+              if (documentExpiryUnavailable(next)) {
+                setExpiresOn("");
+              }
+            }}
             options={documentTypes.map((type) => ({ value: type.key, label: type.label }))}
           />
         </label>
@@ -483,14 +490,30 @@ export default function OrgEmployeeDocuments({
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-        <label>
-          Expiry date
-          <input
-            type="date"
-            value={expiresOn}
-            onChange={(event) => setExpiresOn(event.target.value)}
-          />
-        </label>
+        <div style={{ display: "grid", gap: "0.35rem" }}>
+          <label>
+            Expiry date
+            <input
+              type="date"
+              value={expiresOn}
+              onChange={(event) => setExpiresOn(event.target.value)}
+              disabled={documentExpiryUnavailable(documentType)}
+              aria-disabled={documentExpiryUnavailable(documentType)}
+            />
+          </label>
+          {documentExpiryUnavailable(documentType) ? (
+            <small
+              style={{
+                color: "#64748b",
+                fontSize: "0.75rem",
+                lineHeight: 1.4,
+                display: "block",
+              }}
+            >
+              Expiry not required for this document type.
+            </small>
+          ) : null}
+        </div>
         <label>
           File
           <FilePicker

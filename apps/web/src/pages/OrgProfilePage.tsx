@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
+  ArrowLeft,
   CalendarCheck,
   CalendarPlus,
   CircleAlert,
@@ -28,6 +29,7 @@ import {
   fullName,
   GENDER_LABELS,
   IDENTITY_DOCUMENT_OPTIONS,
+  identityExpiryRule,
   VERIFICATION_STATUS_OPTIONS,
 } from "../lib/profile-display";
 import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
@@ -531,6 +533,8 @@ export default function OrgProfilePage({
 
   const completedSections = profileSections.filter((section) => section.isComplete).length;
   const profileCompletionPercent = Math.round((completedSections / profileSections.length) * 100);
+  const identityExpiry = identityExpiryRule(form.identityDocumentType);
+  const identityExpiryDisabled = identityExpiry === "none";
 
   return (
     <div className="org-stack profile-page">
@@ -567,7 +571,7 @@ export default function OrgProfilePage({
                     <strong>{workLocation || EMPTY_VALUE}</strong>
                   </span>
                   <span>
-                    <small>Type</small>
+                    <small>Employee type</small>
                     <strong>{employmentType}</strong>
                   </span>
                   <span>
@@ -611,91 +615,128 @@ export default function OrgProfilePage({
             </p>
 
             <div className="profile-selection-list">
-              {profileSections.map((section) => (
-                <button
-                  key={section.key}
-                  type="button"
-                  className="profile-selection-row"
-                  onClick={() => {
-                    if (section.isComplete) {
-                      if (section.key === "documents") {
-                        setViewingSection(section.key);
-                      } else {
-                        setViewingSection(section.key);
-                        setEditingSection(section.key);
-                      }
-                    } else if (section.key !== "documents") {
-                      setViewingSection(section.key);
-                      setEditingSection(section.key);
-                    } else {
-                      setViewingSection("documents");
-                    }
-                  }}
-                >
-                  <div className="profile-selection-row-copy">
-                    <strong>{section.title}</strong>
-                    <span>{section.description}</span>
-                  </div>
+              {profileSections.map((section) => {
+                const openSection = () => {
+                  if (section.key === "documents") {
+                    setViewingSection(section.key);
+                    return;
+                  }
 
-                  <div className="profile-selection-row-actions">
-                    <span
-                      className={`profile-selection-badge ${section.isComplete ? "is-complete" : "is-progress"}`}
-                    >
-                      {section.isComplete ? "Completed" : "In progress"}
-                    </span>
-                    <span
-                      className={`profile-selection-button ${section.isComplete ? "is-complete" : ""}`}
-                    >
-                      {section.isComplete ? "View" : "Complete"}
-                      <span aria-hidden>›</span>
-                    </span>
+                  if (section.isComplete) {
+                    setViewingSection(section.key);
+                    setEditingSection(section.key);
+                    return;
+                  }
+
+                  setViewingSection(section.key);
+                  setEditingSection(section.key);
+                };
+
+                return (
+                  <div key={section.key} className="profile-selection-row">
+                    <div className="profile-selection-row-copy">
+                      <strong>{section.title}</strong>
+                      <span>{section.description}</span>
+                    </div>
+
+                    <div className="profile-selection-row-actions">
+                      <span
+                        className={`profile-selection-badge ${section.isComplete ? "is-complete" : "is-progress"}`}
+                      >
+                        {section.isComplete ? "Completed" : "In progress"}
+                      </span>
+                      {section.isComplete ? (
+                        <button
+                          type="button"
+                          className="profile-selection-button is-complete"
+                          onClick={openSection}
+                        >
+                          View
+                          <span aria-hidden>›</span>
+                        </button>
+                      ) : (
+                        <span className="profile-selection-button is-static">Complete</span>
+                      )}
+                    </div>
                   </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
       ) : (
         <>
           <div className={viewingSection ? "profile-view-shell" : "profile-edit-shell"}>
-            {!editingSection ? (
-              <header className="app-hero profile-page-head">
-                <div>
-                  {viewingSection ? (
-                    <>
-                      <h1>
-                        {profileSections.find((section) => section.key === viewingSection)?.title}
-                      </h1>
-                      <p className="profile-view-description">
-                        {
-                          profileSections.find((section) => section.key === viewingSection)
-                            ?.description
-                        }
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="eyebrow">
-                        <Link to={orgPath(slug, "")}>My Space</Link>
-                        <span aria-hidden> / </span>
-                        Profile
-                      </p>
-                      <h1>Profile</h1>
-                    </>
-                  )}
-                </div>
-                {viewingSection && viewingSection !== "documents" ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="profile-fold-action profile-view-back"
-                    onClick={() => setViewingSection(null)}
-                  >
-                    Back to profile
-                  </Button>
-                ) : null}
+            {(viewingSection || editingSection) && (
+              <header
+                className="app-hero profile-page-head"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  justifyContent: "flex-start",
+                  gap: "0.4rem",
+                }}
+              >
+                <button
+                  type="button"
+                  className="profile-fold-action profile-view-back"
+                  aria-label="Back"
+                  onClick={() => {
+                    setViewingSection(null);
+                    setEditingSection(null);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    border: "none",
+                    background: "transparent",
+                    padding: "0.15rem 0",
+                    margin: "0 0 0.25rem",
+                    color: "#0f172a",
+                    fontSize: "0.93rem",
+                    fontWeight: 600,
+                    lineHeight: 1.4,
+                    cursor: "pointer",
+                    letterSpacing: "-0.01em",
+                    textDecoration: "none",
+                  }}
+                  onMouseEnter={(event) => {
+                    event.currentTarget.style.color = "#1f2937";
+                  }}
+                  onMouseLeave={(event) => {
+                    event.currentTarget.style.color = "#0f172a";
+                  }}
+                >
+                  <ArrowLeft size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Back</span>
+                </button>
+
+                {viewingSection ? (
+                  <>
+                    <h1 style={{ margin: 0 }}>
+                      {profileSections.find((section) => section.key === viewingSection)?.title}
+                    </h1>
+                    <p className="profile-view-description" style={{ margin: 0 }}>
+                      {
+                        profileSections.find((section) => section.key === viewingSection)
+                          ?.description
+                      }
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="eyebrow" style={{ margin: 0 }}>
+                      <Link to={orgPath(slug, "")}>My Space</Link>
+                      <span aria-hidden> / </span>
+                      Profile
+                    </p>
+                    <h1 style={{ margin: 0 }}>Profile</h1>
+                  </>
+                )}
               </header>
-            ) : null}
+            )}
 
             {viewingSection && !editingSection && viewingSection !== "documents" ? (
               <div className="profile-view-completion">
@@ -1243,7 +1284,12 @@ export default function OrgProfilePage({
                           Document type
                           <Select
                             value={form.identityDocumentType || ""}
-                            onChange={(next) => set("identityDocumentType", next)}
+                            onChange={(next) => {
+                              set("identityDocumentType", next);
+                              if (identityExpiryRule(next) === "none") {
+                                set("identityExpiresOn", "");
+                              }
+                            }}
                             options={IDENTITY_DOCUMENT_OPTIONS}
                           />
                         </label>
@@ -1281,14 +1327,30 @@ export default function OrgProfilePage({
                             onChange={(next) => set("identityIssuingCountry", next)}
                           />
                         </label>
-                        <label>
-                          Expiry date
-                          <input
-                            type="date"
-                            value={form.identityExpiresOn || ""}
-                            onChange={(e) => set("identityExpiresOn", e.target.value)}
-                          />
-                        </label>
+                        <div style={{ display: "grid", gap: "0.35rem" }}>
+                          <label>
+                            Expiry date
+                            <input
+                              type="date"
+                              value={form.identityExpiresOn || ""}
+                              onChange={(e) => set("identityExpiresOn", e.target.value)}
+                              disabled={identityExpiryDisabled}
+                              aria-disabled={identityExpiryDisabled}
+                            />
+                          </label>
+                          {identityExpiryDisabled ? (
+                            <small
+                              style={{
+                                color: "#64748b",
+                                display: "block",
+                                fontSize: "0.8rem",
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              Expiry is not required for this document type.
+                            </small>
+                          ) : null}
+                        </div>
                       </div>
                       <ReadField
                         label="Verification status"
