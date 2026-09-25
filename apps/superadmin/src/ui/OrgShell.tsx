@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { logout } from "../lib/auth";
 import Button from "./Button";
 import SiteHeader from "./SiteHeader";
@@ -15,8 +15,6 @@ type Props = {
 };
 
 export default function OrgShell({ orgName, logoUrl, userName, nav = [], children }: Props) {
-  const navigate = useNavigate();
-
   return (
     <div className="app-shell org-workspace">
       <SiteHeader
@@ -29,7 +27,7 @@ export default function OrgShell({ orgName, logoUrl, userName, nav = [], childre
               variant="ghost"
               onClick={() => {
                 logout();
-                navigate("/login", { replace: true });
+                window.location.assign(`${window.location.origin}/superadmin/login`);
               }}
             >
               Sign out

@@ -465,7 +465,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       documents: documents.map(serializeEmployeeDocument),
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
-        canEditJob: false,
+        canEditJob: grants(req, "people.edit"),
         canEditPersonal: grants(req, "profile.edit"),
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
@@ -480,7 +480,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
 const requiredPersonal = z.string().trim().min(1).max(191);
 const employeeSelfProfileSchema = z
   .object({
-    section: z.enum(["personal", "identity", "bank", "statutory"]).optional(),
+    section: z.enum(["personal", "identity", "bank", "statutory", "job"]).optional(),
     firstName: z.string().trim().min(1).max(191).optional(),
     lastName: z.string().trim().min(1).max(191).optional(),
     phone: z.string().trim().min(1).max(191).optional(),
@@ -515,6 +515,8 @@ const employeeSelfProfileSchema = z
     uan: optionalText,
     pfNumber: optionalText,
     esicNumber: optionalText,
+    workLocation: optionalText,
+    employmentType: optionalText,
   })
   .superRefine((data, ctx) => {
     if ((data.section ?? "personal") !== "personal") {
@@ -565,6 +567,56 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
 
   const values = parsed.data;
   const section = values.section ?? "personal";
+
+  if (section === "job") {
+    if (!grants(req, "people.edit")) {
+      res.status(403).json({ success: false, message: "You cannot edit job details." });
+      return;
+    }
+    const before = {
+      workLocation: membership.workLocation,
+      employmentType: membership.employmentType,
+    };
+    const updated = await prisma.membership.update({
+      where: { id: membership.id },
+      data: {
+        ...(values.workLocation !== undefined ? { workLocation: values.workLocation } : {}),
+        ...(values.employmentType !== undefined ? { employmentType: values.employmentType } : {}),
+      },
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "membership",
+      entityId: membership.id,
+      module: "my_space",
+      feature: "my_profile",
+      source: "profile",
+      description: "Updated job details from Profile.",
+      ...snapshotDiff(before, {
+        workLocation: updated.workLocation,
+        employmentType: updated.employmentType,
+      }),
+    });
+    res.json({
+      success: true,
+      message: "Job details saved.",
+      data: {
+        profileComplete: membership.profileComplete,
+        firstName: membership.user.firstName,
+        lastName: membership.user.lastName,
+        email: membership.user.email,
+        phone: membership.user.phone,
+        avatarUrl: membership.user.avatarUrl ?? null,
+        workLocation: updated.workLocation,
+        employmentType: updated.employmentType,
+      },
+    });
+    return;
+  }
+
   const current = membership.profile;
   let dateOfBirth: Date | null | undefined;
   if (section === "personal") {

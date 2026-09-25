@@ -147,7 +147,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
           departmentId: form.departmentId || null,
-          designationId: isAdmin ? undefined : form.designationId || null,
+          designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
@@ -401,34 +401,30 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </label>
           </div>
           <div className="grid-2">
-            {isAdmin ? null : (
-              <label>
-                <FieldLabel required={editing && pending}>Job role</FieldLabel>
-                <Select
-                  value={form.designationId}
-                  onChange={(nextRoleId) => {
-                    const role = options?.designations.find((row) => row.id === nextRoleId);
-                    setForm((prev) => ({
-                      ...prev,
-                      designationId: nextRoleId,
-                      departmentId: role?.departmentId || prev.departmentId,
-                    }));
-                  }}
-                  disabled={locked}
-                  required={editing && pending}
-                  placeholder={pending ? "Select job role" : "Unassigned"}
-                  options={[
-                    { value: "", label: pending ? "Select job role" : "Unassigned" },
-                    ...titleOptions.map((row) => ({
-                      value: row.id,
-                      label: row.department?.name
-                        ? `${row.name} · ${row.department.name}`
-                        : row.name,
-                    })),
-                  ]}
-                />
-              </label>
-            )}
+            <label>
+              <FieldLabel required={editing && pending && !isAdmin}>Job type</FieldLabel>
+              <Select
+                value={form.designationId}
+                onChange={(nextRoleId) => {
+                  const role = options?.designations.find((row) => row.id === nextRoleId);
+                  setForm((prev) => ({
+                    ...prev,
+                    designationId: nextRoleId,
+                    departmentId: role?.departmentId || prev.departmentId,
+                  }));
+                }}
+                disabled={locked}
+                required={editing && pending && !isAdmin}
+                placeholder={pending ? "Select job type" : "Unassigned"}
+                options={[
+                  { value: "", label: pending ? "Select job type" : "Unassigned" },
+                  ...titleOptions.map((row) => ({
+                    value: row.id,
+                    label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
+                  })),
+                ]}
+              />
+            </label>
             <label>
               <FieldLabel required={editing && pending}>Department</FieldLabel>
               <Select
