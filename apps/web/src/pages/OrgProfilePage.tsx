@@ -5,8 +5,14 @@ import {
   CalendarCheck,
   CalendarPlus,
   CircleAlert,
+  FileText,
+  Landmark,
   Mail,
   MapPin,
+  PencilLine,
+  Phone,
+  RotateCcw,
+  ShieldCheck,
   UserRound,
   UsersRound,
 } from "lucide-react";
@@ -46,6 +52,7 @@ import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
 import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
 import SettingsFold from "../ui/SettingsFold";
+import PhoneInput from "../ui/PhoneInput";
 
 type ProfilePermissions = {
   canEditJob: boolean;
@@ -90,32 +97,45 @@ function ReadField({
   value,
   wide,
   alert,
+  badge,
+  badgeTone = "neutral",
+  className,
   children,
 }: {
   label: string;
   value?: string;
   wide?: boolean;
   alert?: boolean;
+  badge?: string;
+  badgeTone?: "neutral" | "blue" | "amber";
+  className?: string;
   children?: ReactNode;
 }) {
   const empty = alert ?? (!children && (!value || value === EMPTY_VALUE));
   return (
-    <div className={`profile-read-field${empty ? " is-empty" : ""}${wide ? " is-wide" : ""}`}>
-      <span className="profile-read-label">
-        {label}
-        {empty ? (
-          <CircleAlert
-            className="profile-field-alert"
-            size={14}
-            strokeWidth={2.2}
-            aria-label="Not provided"
-          />
-        ) : null}
-      </span>
-      <span className="profile-read-value">{children || value || EMPTY_VALUE}</span>
+    <div
+      className={`profile-read-field${empty ? " is-empty" : ""}${wide ? " is-wide" : ""}${className ? ` ${className}` : ""}`}
+    >
+      <div className="profile-read-label-row">
+        <span className="profile-read-label">
+          {label}
+          {empty ? (
+            <CircleAlert
+              className="profile-field-alert"
+              size={14}
+              strokeWidth={2.2}
+              aria-label="Not provided"
+            />
+          ) : null}
+        </span>
+        {badge ? <span className={`profile-read-label-badge is-${badgeTone}`}>{badge}</span> : null}
+      </div>
+      <div className="profile-read-value">{children || value || EMPTY_VALUE}</div>
     </div>
   );
 }
+
+const missing = (value: string | null | undefined) => !value?.trim();
 
 export default function OrgProfilePage({
   roleName,
@@ -433,12 +453,70 @@ export default function OrgProfilePage({
   const countryName =
     findCountryOption(countries, meta.profile.country)?.name ||
     displayValue(meta.profile.country === "IN" ? "India" : meta.profile.country);
+  const canEditJob = Boolean(meta.permissions?.canEditJob || permissions.includes("people.edit"));
   const canEditPersonal = Boolean(meta.permissions?.canEditPersonal);
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
   const canManageDocuments = Boolean(meta.permissions?.canManageDocuments);
-  const missing = (value: string | null | undefined) => !value?.trim();
+  const canEditSection = (
+    section: "personal" | "identity" | "bank" | "statutory" | "documents",
+  ) => {
+    if (section === "personal") return canEditPersonal;
+    if (section === "identity") return canEditIdentity;
+    if (section === "bank") return canEditBank;
+    if (section === "statutory") return canEditStatutory;
+    if (section === "documents") return canManageDocuments;
+    return false;
+  };
+  const clearSectionFields = (section: "personal" | "identity" | "bank" | "statutory") => {
+    if (section === "personal") {
+      setForm((current) => ({
+        ...current,
+        firstName: "",
+        lastName: "",
+        preferredName: "",
+        gender: "",
+        dateOfBirth: "",
+        personalEmail: "",
+        phone: "",
+        alternatePhone: "",
+        addressLine1: "",
+        addressLine2: "",
+        city: "",
+        state: "",
+        postalCode: "",
+        emergencyContactName: "",
+        emergencyContactRelation: "",
+        emergencyContactPhone: "",
+      }));
+    } else if (section === "identity") {
+      setForm((current) => ({
+        ...current,
+        identityDocumentType: "",
+        governmentId: "",
+        identityIssuingCountry: "",
+        identityExpiresOn: "",
+      }));
+    } else if (section === "bank") {
+      setForm((current) => ({
+        ...current,
+        bankAccountNumber: "",
+        bankCode: "",
+        bankName: "",
+        bankAccountType: "",
+      }));
+    } else if (section === "statutory") {
+      setForm((current) => ({
+        ...current,
+        taxIdentifier: "",
+        uan: "",
+        pfNumber: "",
+        esicNumber: "",
+      }));
+    }
+  };
+
   const sectionFooterActions = (
     section: "personal" | "identity" | "bank" | "statutory",
     canEdit: boolean,
@@ -446,18 +524,34 @@ export default function OrgProfilePage({
     if (!canEdit || editingSection !== section) return null;
     return (
       <div className="profile-form-footer-actions">
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          className="profile-fold-action profile-cancel-button"
-          onClick={discardEdits}
+          className="profile-fold-action profile-clear-button"
+          onClick={() => clearSectionFields(section)}
           disabled={saving}
+          title="Clear all fields in this section"
         >
-          Cancel
-        </Button>
-        <Button type="submit" className="profile-fold-action profile-save-button" disabled={saving}>
-          {saving ? "Saving…" : "Save"}
-        </Button>
+          <RotateCcw size={14} strokeWidth={2.1} aria-hidden="true" />
+          <span>Clear all</span>
+        </button>
+        <div className="profile-form-footer-end">
+          <Button
+            type="button"
+            variant="ghost"
+            className="profile-fold-action profile-cancel-button"
+            onClick={discardEdits}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            className="profile-fold-action profile-save-button"
+            disabled={saving}
+          >
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
     );
   };
@@ -532,6 +626,7 @@ export default function OrgProfilePage({
   ] as const;
 
   const completedSections = profileSections.filter((section) => section.isComplete).length;
+  const remainingSections = Math.max(profileSections.length - completedSections, 0);
   const profileCompletionPercent = Math.round((completedSections / profileSections.length) * 100);
   const identityExpiry = identityExpiryRule(form.identityDocumentType);
   const identityExpiryDisabled = identityExpiry === "none";
@@ -541,9 +636,39 @@ export default function OrgProfilePage({
       {!editingSection && !viewingSection ? (
         <div className="profile-selection-shell">
           <header className="profile-selection-header">
-            <h1>My Profile</h1>
-            <p>Complete your profile to help us keep your information up to date.</p>
+            <div>
+              <h1>My Profile</h1>
+              <p>Complete your profile to help us keep your information up to date.</p>
+            </div>
+            {remainingSections > 0 ? (
+              <button
+                type="button"
+                className="profile-fold-action profile-view-edit"
+                onClick={() => {
+                  const firstIncomplete = profileSections.find((s) => !s.isComplete);
+                  if (firstIncomplete) {
+                    setViewingSection(firstIncomplete.key);
+                    if (
+                      firstIncomplete.key !== "documents" &&
+                      canEditSection(firstIncomplete.key)
+                    ) {
+                      setEditingSection(firstIncomplete.key);
+                    }
+                  }
+                }}
+              >
+                <PencilLine size={14} strokeWidth={2.1} aria-hidden="true" />
+                <span>Complete Profile</span>
+              </button>
+            ) : null}
           </header>
+
+          {meta.profileComplete === false && meta.missingFields?.length ? (
+            <Callout title="Complete your profile" items={meta.missingFields}>
+              A few required details are still empty. Click any incomplete section below to complete
+              them.
+            </Callout>
+          ) : null}
 
           <div className="profile-selection-summary">
             <div className="profile-selection-person">
@@ -555,7 +680,16 @@ export default function OrgProfilePage({
                 size="lg"
               />
               <div className="profile-selection-person-copy">
-                <h2>{name}</h2>
+                <div className="profile-selection-title">
+                  <h2>{name}</h2>
+                  <span
+                    className={`profile-selection-status${
+                      meta.employmentStatus === "active" ? " is-active" : " is-attention"
+                    }`}
+                  >
+                    {status}
+                  </span>
+                </div>
                 <p className="profile-selection-role">{role}</p>
                 <div className="profile-selection-meta">
                   <span>
@@ -586,22 +720,35 @@ export default function OrgProfilePage({
               <div
                 className="profile-completion-ring"
                 style={{
-                  background: `conic-gradient(#0b5875 0 ${profileCompletionPercent}%, #dfe6ec ${profileCompletionPercent}% 100%)`,
+                  background: `conic-gradient(var(--color-primary, #0d5872) 0 ${profileCompletionPercent}%, var(--line-muted, #dfe6ec) ${profileCompletionPercent}% 100%)`,
                 }}
               >
                 <div className="profile-completion-ring-inner">
                   <div>
                     <strong>{profileCompletionPercent}%</strong>
+                    <span>DONE</span>
                   </div>
                 </div>
               </div>
               <div className="profile-completion-copy">
-                <span className="profile-completion-label">Profile completion</span>
+                <div className="profile-completion-header">
+                  <span className="profile-completion-label">Profile completion</span>
+                  {remainingSections > 0 ? (
+                    <span className="profile-completion-pill">
+                      <span aria-hidden="true">●</span>
+                      {remainingSections} left
+                    </span>
+                  ) : null}
+                </div>
                 <div className="profile-completion-status">
                   <strong>{completedSections}</strong>
-                  <span> of {profileSections.length} required</span>
+                  <span> of {profileSections.length} required completed</span>
                 </div>
-                <p>selection completed</p>
+                <div className="profile-completion-track" aria-hidden="true">
+                  {Array.from({ length: profileSections.length }).map((_, index) => (
+                    <span key={index} className={index < completedSections ? "is-filled" : ""} />
+                  ))}
+                </div>
                 <small>Complete your profile to finish onboarding.</small>
               </div>
             </div>
@@ -616,24 +763,45 @@ export default function OrgProfilePage({
 
             <div className="profile-selection-list">
               {profileSections.map((section) => {
+                const canEditCurrentSection =
+                  section.key === "documents" ? canManageDocuments : canEditSection(section.key);
                 const openSection = () => {
+                  setViewingSection(section.key);
                   if (section.key === "documents") {
-                    setViewingSection(section.key);
+                    setEditingSection(null);
                     return;
                   }
 
                   if (section.isComplete) {
-                    setViewingSection(section.key);
-                    setEditingSection(section.key);
+                    setEditingSection(null);
                     return;
                   }
 
-                  setViewingSection(section.key);
-                  setEditingSection(section.key);
+                  if (canEditCurrentSection) {
+                    setEditingSection(section.key);
+                  }
                 };
+                const rowActionLabel = section.isComplete
+                  ? "View"
+                  : canEditCurrentSection
+                    ? "Complete"
+                    : "View";
 
                 return (
-                  <div key={section.key} className="profile-selection-row">
+                  <div
+                    key={section.key}
+                    className="profile-selection-row"
+                    onClick={openSection}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openSection();
+                      }
+                    }}
+                    style={{ cursor: "pointer" }}
+                  >
                     <div className="profile-selection-row-copy">
                       <strong>{section.title}</strong>
                       <span>{section.description}</span>
@@ -645,127 +813,137 @@ export default function OrgProfilePage({
                       >
                         {section.isComplete ? "Completed" : "In progress"}
                       </span>
-                      {section.isComplete ? (
-                        <button
-                          type="button"
-                          className="profile-selection-button is-complete"
-                          onClick={openSection}
-                        >
-                          View
-                          <span aria-hidden>›</span>
-                        </button>
-                      ) : (
-                        <span className="profile-selection-button is-static">Complete</span>
-                      )}
+                      <button
+                        type="button"
+                        className={`profile-selection-button ${
+                          section.isComplete ? "is-complete" : "is-progress"
+                        }`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openSection();
+                        }}
+                      >
+                        {rowActionLabel}
+                        <span aria-hidden>›</span>
+                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          <SettingsFold
+            title="Job details"
+            hint="View your organization, department and reporting role"
+            defaultOpen
+            actions={
+              canEditJob ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => window.location.assign(orgPath(slug, `people/${meta.id}`))}
+                >
+                  Edit
+                </Button>
+              ) : null
+            }
+          >
+            <div className="profile-read-grid">
+              <div className="profile-read-section">
+                <h3>
+                  <span className="profile-section-icon" aria-hidden="true">
+                    <UserRound size={13} strokeWidth={2.2} />
+                  </span>
+                  Job & organizational details
+                </h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
+                  <ReadField label="Employee status" value={status} />
+                  <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
+                  <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
+                  <ReadField label="Department" value={department} />
+                  <ReadField label="Job role" value={role} />
+                  <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
+                  <ReadField label="Employment type" value={employmentType} />
+                  <ReadField label="Reporting manager" value={manager} />
+                  <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
+                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+                </div>
+              </div>
+            </div>
+          </SettingsFold>
         </div>
       ) : (
         <>
           <div className={viewingSection ? "profile-view-shell" : "profile-edit-shell"}>
             {(viewingSection || editingSection) && (
-              <header
-                className="app-hero profile-page-head"
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-start",
-                  justifyContent: "flex-start",
-                  gap: "0.4rem",
-                }}
-              >
-                <button
-                  type="button"
-                  className="profile-fold-action profile-view-back"
-                  aria-label="Back"
-                  onClick={() => {
-                    setViewingSection(null);
-                    setEditingSection(null);
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                    border: "none",
-                    background: "transparent",
-                    padding: "0.15rem 0",
-                    margin: "0 0 0.25rem",
-                    color: "#0f172a",
-                    fontSize: "0.93rem",
-                    fontWeight: 600,
-                    lineHeight: 1.4,
-                    cursor: "pointer",
-                    letterSpacing: "-0.01em",
-                    textDecoration: "none",
-                  }}
-                  onMouseEnter={(event) => {
-                    event.currentTarget.style.color = "#1f2937";
-                  }}
-                  onMouseLeave={(event) => {
-                    event.currentTarget.style.color = "#0f172a";
-                  }}
-                >
-                  <ArrowLeft size={15} strokeWidth={2.2} aria-hidden="true" />
-                  <span>Back</span>
-                </button>
+              <header className="app-hero profile-page-head profile-view-header">
+                <div className="profile-view-topbar">
+                  <button
+                    type="button"
+                    className="profile-fold-action profile-view-back"
+                    aria-label="Back"
+                    onClick={() => {
+                      setViewingSection(null);
+                      setEditingSection(null);
+                    }}
+                  >
+                    <ArrowLeft size={15} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                </div>
 
-                {viewingSection ? (
-                  <>
-                    <h1 style={{ margin: 0 }}>
-                      {profileSections.find((section) => section.key === viewingSection)?.title}
-                    </h1>
-                    <p className="profile-view-description" style={{ margin: 0 }}>
-                      {
-                        profileSections.find((section) => section.key === viewingSection)
-                          ?.description
-                      }
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="eyebrow" style={{ margin: 0 }}>
-                      <Link to={orgPath(slug, "")}>My Space</Link>
-                      <span aria-hidden> / </span>
-                      Profile
-                    </p>
-                    <h1 style={{ margin: 0 }}>Profile</h1>
-                  </>
-                )}
+                <div className="profile-view-hero">
+                  <div className="profile-view-heading-copy">
+                    {viewingSection ? (
+                      <>
+                        <h1>
+                          {profileSections.find((section) => section.key === viewingSection)?.title}
+                        </h1>
+                        <p className="profile-view-description">
+                          {
+                            profileSections.find((section) => section.key === viewingSection)
+                              ?.description
+                          }
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="eyebrow" style={{ margin: 0 }}>
+                          <Link to={orgPath(slug, "")}>My Space</Link>
+                          <span aria-hidden> / </span>
+                          Profile
+                        </p>
+                        <h1>Profile</h1>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="profile-view-hero-actions">
+                    {viewingSection &&
+                    !editingSection &&
+                    viewingSection !== "documents" &&
+                    canEditSection(viewingSection) ? (
+                      <button
+                        type="button"
+                        className="profile-fold-action profile-view-edit"
+                        onClick={() => setEditingSection(viewingSection)}
+                      >
+                        <PencilLine size={14} strokeWidth={2.1} aria-hidden="true" />
+                        <span>Edit Details</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               </header>
             )}
-
-            {viewingSection && !editingSection && viewingSection !== "documents" ? (
-              <div className="profile-view-completion">
-                <div
-                  className="profile-completion-ring"
-                  style={{
-                    background: `conic-gradient(#0b5875 0 ${profileCompletionPercent}%, #dfe6ec ${profileCompletionPercent}% 100%)`,
-                  }}
-                >
-                  <div className="profile-completion-ring-inner">
-                    <strong>{profileCompletionPercent}%</strong>
-                  </div>
-                </div>
-                <div className="profile-completion-copy">
-                  <span className="profile-completion-label">Profile completion</span>
-                  <div className="profile-completion-status">
-                    <strong>{completedSections}</strong>
-                    <span> of {profileSections.length} required</span>
-                  </div>
-                  <small>Complete your profile to finish onboarding.</small>
-                </div>
-              </div>
-            ) : null}
 
             {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
               <Callout title="Complete your profile" items={meta.missingFields}>
                 {editingSection
                   ? "Fill these required fields, then save."
-                  : "A few required personal details are still empty. Open Personal details and choose Edit to add them."}
+                  : "A few required details are still empty. Open the section to continue and complete them."}
               </Callout>
             ) : null}
 
@@ -785,9 +963,9 @@ export default function OrgProfilePage({
                   </div>
                   <div className="profile-summary-copy">
                     <div className="profile-summary-title">
-                      <h2>{name}</h2>
+                      <h2 title={name}>{name}</h2>
                       <span
-                        className={`status-pill${meta.employmentStatus === "active" ? "" : " is-attention"}`}
+                        className={`status-pill${meta.employmentStatus === "active" ? " is-active" : " is-attention"}`}
                       >
                         {status}
                       </span>
@@ -890,7 +1068,21 @@ export default function OrgProfilePage({
             ) : null}
 
             {!viewingSection ? (
-              <SettingsFold title="Job details" defaultOpen>
+              <SettingsFold
+                title="Job details"
+                defaultOpen
+                actions={
+                  canEditJob ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => window.location.assign(orgPath(slug, `people/${meta.id}`))}
+                    >
+                      Edit
+                    </Button>
+                  ) : null
+                }
+              >
                 <div className="profile-read-grid">
                   <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
                   <ReadField label="Employee status" value={status} />
@@ -919,7 +1111,7 @@ export default function OrgProfilePage({
                 }}
               >
                 <SettingsFold
-                  title="Personal details"
+                  title={viewingSection ? "" : "Personal details"}
                   openWhen={
                     editingSection === "personal" ||
                     viewingSection === "personal" ||
@@ -961,6 +1153,7 @@ export default function OrgProfilePage({
                                 <input
                                   value={form.firstName || ""}
                                   onChange={(e) => set("firstName", e.target.value)}
+                                  maxLength={100}
                                   required
                                 />
                               </label>
@@ -969,6 +1162,7 @@ export default function OrgProfilePage({
                                 <input
                                   value={form.lastName || ""}
                                   onChange={(e) => set("lastName", e.target.value)}
+                                  maxLength={100}
                                   required
                                 />
                               </label>
@@ -977,6 +1171,7 @@ export default function OrgProfilePage({
                                 <input
                                   value={form.preferredName || ""}
                                   onChange={(e) => set("preferredName", e.target.value)}
+                                  maxLength={100}
                                 />
                               </label>
                               <label>
@@ -1002,6 +1197,7 @@ export default function OrgProfilePage({
                                 <input
                                   value={form.nationality || ""}
                                   onChange={(e) => set("nationality", e.target.value)}
+                                  maxLength={80}
                                 />
                               </label>
                               <label>
@@ -1017,6 +1213,7 @@ export default function OrgProfilePage({
                                 <input
                                   value={form.bloodGroup || ""}
                                   onChange={(e) => set("bloodGroup", e.target.value)}
+                                  maxLength={10}
                                 />
                               </label>
                             </div>
@@ -1042,25 +1239,27 @@ export default function OrgProfilePage({
                               type="email"
                               value={form.personalEmail || ""}
                               onChange={(e) => set("personalEmail", e.target.value)}
+                              maxLength={120}
                             />
                           </label>
                           <label>
                             <FieldLabel required>Phone</FieldLabel>
-                            <input
+                            <PhoneInput
                               value={form.phone || ""}
-                              onChange={(e) => set("phone", e.target.value)}
-                              required
-                              inputMode="tel"
-                              autoComplete="tel"
+                              onChange={(val) => set("phone", val)}
+                              countries={countries}
+                              country={form.country}
                               placeholder={phonePlaceholder}
+                              required
                             />
                           </label>
                           <label>
                             Alternate phone
-                            <input
+                            <PhoneInput
                               value={form.alternatePhone || ""}
-                              onChange={(e) => set("alternatePhone", e.target.value)}
-                              inputMode="tel"
+                              onChange={(val) => set("alternatePhone", val)}
+                              countries={countries}
+                              country={form.country}
                               placeholder={phonePlaceholder}
                             />
                           </label>
@@ -1089,6 +1288,7 @@ export default function OrgProfilePage({
                               value={form.postalCode || ""}
                               onChange={(e) => set("postalCode", e.target.value)}
                               placeholder={selectedCountry?.postalHint || postalLabel}
+                              maxLength={20}
                             />
                           </label>
                           <label>
@@ -1096,6 +1296,7 @@ export default function OrgProfilePage({
                             <input
                               value={form.city || ""}
                               onChange={(e) => set("city", e.target.value)}
+                              maxLength={80}
                               required
                             />
                           </label>
@@ -1104,6 +1305,7 @@ export default function OrgProfilePage({
                             <input
                               value={form.state || ""}
                               onChange={(e) => set("state", e.target.value)}
+                              maxLength={80}
                             />
                           </label>
                           <label className="is-wide">
@@ -1111,6 +1313,7 @@ export default function OrgProfilePage({
                             <input
                               value={form.addressLine1 || ""}
                               onChange={(e) => set("addressLine1", e.target.value)}
+                              maxLength={180}
                               required
                             />
                           </label>
@@ -1119,6 +1322,7 @@ export default function OrgProfilePage({
                             <input
                               value={form.addressLine2 || ""}
                               onChange={(e) => set("addressLine2", e.target.value)}
+                              maxLength={180}
                             />
                           </label>
                         </div>
@@ -1137,17 +1341,19 @@ export default function OrgProfilePage({
                             <input
                               value={form.emergencyContactName || ""}
                               onChange={(e) => set("emergencyContactName", e.target.value)}
+                              maxLength={100}
                               required
                             />
                           </label>
                           <label>
                             <FieldLabel required>Emergency mobile</FieldLabel>
-                            <input
+                            <PhoneInput
                               value={form.emergencyContactPhone || ""}
-                              onChange={(e) => set("emergencyContactPhone", e.target.value)}
-                              required
-                              inputMode="tel"
+                              onChange={(val) => set("emergencyContactPhone", val)}
+                              countries={countries}
+                              country={form.country}
                               placeholder={phonePlaceholder}
+                              required
                             />
                           </label>
                           <label>
@@ -1155,6 +1361,7 @@ export default function OrgProfilePage({
                             <input
                               value={form.emergencyContactRelation || ""}
                               onChange={(e) => set("emergencyContactRelation", e.target.value)}
+                              maxLength={60}
                             />
                           </label>
                         </div>
@@ -1164,12 +1371,19 @@ export default function OrgProfilePage({
                   ) : (
                     <div className="profile-read-grid">
                       <div className="profile-read-section">
-                        <h3>Basic information</h3>
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <UserRound size={13} strokeWidth={2.2} />
+                          </span>
+                          Basic information
+                        </h3>
                         <div className="profile-read-grid-inner">
                           <ReadField label="Full name" value={displayValue(name)} />
                           <ReadField
                             label="Preferred name"
                             value={displayValue(meta.profile.preferredName)}
+                            badge={!meta.profile.preferredName ? "Action needed" : undefined}
+                            badgeTone="amber"
                           />
                           <ReadField
                             label="Date of birth"
@@ -1183,9 +1397,19 @@ export default function OrgProfilePage({
                       </div>
 
                       <div className="profile-read-section">
-                        <h3>Contact information</h3>
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <Mail size={13} strokeWidth={2.2} />
+                          </span>
+                          Contact information
+                        </h3>
                         <div className="profile-read-grid-inner">
-                          <ReadField label="Work email" value={displayValue(meta.email)} />
+                          <ReadField
+                            label="Work email"
+                            value={displayValue(meta.email)}
+                            badge="Primary"
+                            badgeTone="blue"
+                          />
                           <ReadField
                             label="Personal email"
                             value={displayValue(meta.profile.personalEmail)}
@@ -1214,7 +1438,12 @@ export default function OrgProfilePage({
                       </div>
 
                       <div className="profile-read-section">
-                        <h3>Address</h3>
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <MapPin size={13} strokeWidth={2.2} />
+                          </span>
+                          Address
+                        </h3>
                         <div className="profile-read-grid-inner">
                           <ReadField
                             label="Country"
@@ -1234,26 +1463,41 @@ export default function OrgProfilePage({
                         </div>
                       </div>
 
-                      <div className="profile-read-section">
-                        <h3>Emergency contact</h3>
-                        <div className="profile-read-grid-inner">
+                      <div className="profile-read-section profile-read-section-emergency">
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <UsersRound size={13} strokeWidth={2.2} />
+                          </span>
+                          Emergency contact
+                        </h3>
+                        <div className="profile-read-grid-inner profile-read-grid-inner-emergency">
                           <ReadField
                             label="Emergency contact"
-                            value={
-                              meta.profile.emergencyContactName
-                                ? `${meta.profile.emergencyContactName}${
-                                    meta.profile.emergencyContactRelation
-                                      ? ` · ${meta.profile.emergencyContactRelation}`
-                                      : ""
-                                  }${
-                                    meta.profile.emergencyContactPhone
-                                      ? ` · ${meta.profile.emergencyContactPhone}`
-                                      : ""
-                                  }`
-                                : EMPTY_VALUE
-                            }
                             wide
-                          />
+                            className="profile-read-field-emergency"
+                            badge="Primary Contact"
+                            badgeTone="amber"
+                          >
+                            <div className="profile-emergency-read-row">
+                              <span className="profile-emergency-read-copy">
+                                {meta.profile.emergencyContactName
+                                  ? `${meta.profile.emergencyContactName}${
+                                      meta.profile.emergencyContactRelation
+                                        ? ` · ${meta.profile.emergencyContactRelation}`
+                                        : ""
+                                    }${
+                                      meta.profile.emergencyContactPhone
+                                        ? ` · ${meta.profile.emergencyContactPhone}`
+                                        : ""
+                                    }`
+                                  : EMPTY_VALUE}
+                              </span>
+                              <button type="button" className="profile-emergency-call-button">
+                                <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
+                                <span>Call</span>
+                              </button>
+                            </div>
+                          </ReadField>
                         </div>
                       </div>
                     </div>
@@ -1274,7 +1518,7 @@ export default function OrgProfilePage({
                 }}
               >
                 <SettingsFold
-                  title="Identity details"
+                  title={viewingSection ? "" : "Identity details"}
                   openWhen={editingSection === "identity" || viewingSection === "identity"}
                 >
                   {editingSection === "identity" ? (
@@ -1314,6 +1558,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("governmentId", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1363,29 +1608,42 @@ export default function OrgProfilePage({
                     </div>
                   ) : (
                     <div className="profile-read-grid">
-                      <ReadField label="Document type" value={identityType} />
-                      <ReadField label="Document number" alert={missing(meta.profile.governmentId)}>
-                        {sensitive(
-                          "profile.governmentId",
-                          "Document number",
-                          meta.profile.governmentId,
-                        )}
-                      </ReadField>
-                      <ReadField
-                        label="Issuing country"
-                        value={displayValue(meta.profile.identityIssuingCountry)}
-                      />
-                      <ReadField
-                        label="Expiry date"
-                        value={displayDate(meta.profile.identityExpiresOn)}
-                      />
-                      <ReadField
-                        label="Verification status"
-                        value={optionLabel(
-                          meta.profile.identityVerificationStatus,
-                          VERIFICATION_STATUS_OPTIONS,
-                        )}
-                      />
+                      <div className="profile-read-section">
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <ShieldCheck size={13} strokeWidth={2.2} />
+                          </span>
+                          Identity details
+                        </h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField label="Document type" value={identityType} />
+                          <ReadField
+                            label="Document number"
+                            alert={missing(meta.profile.governmentId)}
+                          >
+                            {sensitive(
+                              "profile.governmentId",
+                              "Document number",
+                              meta.profile.governmentId,
+                            )}
+                          </ReadField>
+                          <ReadField
+                            label="Issuing country"
+                            value={displayValue(meta.profile.identityIssuingCountry)}
+                          />
+                          <ReadField
+                            label="Expiry date"
+                            value={displayDate(meta.profile.identityExpiresOn)}
+                          />
+                          <ReadField
+                            label="Verification status"
+                            value={optionLabel(
+                              meta.profile.identityVerificationStatus,
+                              VERIFICATION_STATUS_OPTIONS,
+                            )}
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
                 </SettingsFold>
@@ -1404,7 +1662,7 @@ export default function OrgProfilePage({
                 }}
               >
                 <SettingsFold
-                  title="Bank details"
+                  title={viewingSection ? "" : "Bank details"}
                   openWhen={editingSection === "bank" || viewingSection === "bank"}
                 >
                   {editingSection === "bank" ? (
@@ -1415,6 +1673,7 @@ export default function OrgProfilePage({
                           <input
                             value={form.bankAccountHolderName || ""}
                             onChange={(e) => set("bankAccountHolderName", e.target.value)}
+                            maxLength={100}
                           />
                         </label>
                         <label>
@@ -1422,6 +1681,7 @@ export default function OrgProfilePage({
                           <input
                             value={form.bankName || ""}
                             onChange={(e) => set("bankName", e.target.value)}
+                            maxLength={100}
                           />
                         </label>
                       </div>
@@ -1447,6 +1707,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("bankAccountNumber", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1472,6 +1733,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("bankCode", e.target.value)}
+                              maxLength={30}
                               disabled={!editable}
                             />
                           )}
@@ -1483,6 +1745,7 @@ export default function OrgProfilePage({
                           <input
                             value={form.bankBranch || ""}
                             onChange={(e) => set("bankBranch", e.target.value)}
+                            maxLength={100}
                           />
                         </label>
                         <label>
@@ -1505,36 +1768,59 @@ export default function OrgProfilePage({
                     </div>
                   ) : (
                     <div className="profile-read-grid">
-                      <ReadField
-                        label="Account holder name"
-                        value={displayValue(meta.profile.bankAccountHolderName)}
-                      />
-                      <ReadField label="Bank name" value={displayValue(meta.profile.bankName)} />
-                      <ReadField
-                        label="Account number"
-                        alert={missing(meta.profile.bankAccountNumber)}
-                      >
-                        {sensitive(
-                          "profile.bankAccountNumber",
-                          "Account number",
-                          meta.profile.bankAccountNumber,
-                        )}
-                      </ReadField>
-                      <ReadField label="IFSC / bank code" alert={missing(meta.profile.bankCode)}>
-                        {sensitive("profile.bankCode", "IFSC / bank code", meta.profile.bankCode)}
-                      </ReadField>
-                      <ReadField label="Branch" value={displayValue(meta.profile.bankBranch)} />
-                      <ReadField
-                        label="Account type"
-                        value={optionLabel(meta.profile.bankAccountType, BANK_ACCOUNT_TYPE_OPTIONS)}
-                      />
-                      <ReadField
-                        label="Verification status"
-                        value={optionLabel(
-                          meta.profile.bankVerificationStatus,
-                          VERIFICATION_STATUS_OPTIONS,
-                        )}
-                      />
+                      <div className="profile-read-section">
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <Landmark size={13} strokeWidth={2.2} />
+                          </span>
+                          Bank details
+                        </h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField
+                            label="Account holder name"
+                            value={displayValue(meta.profile.bankAccountHolderName)}
+                          />
+                          <ReadField
+                            label="Bank name"
+                            value={displayValue(meta.profile.bankName)}
+                          />
+                          <ReadField
+                            label="Account number"
+                            alert={missing(meta.profile.bankAccountNumber)}
+                          >
+                            {sensitive(
+                              "profile.bankAccountNumber",
+                              "Account number",
+                              meta.profile.bankAccountNumber,
+                            )}
+                          </ReadField>
+                          <ReadField
+                            label="IFSC / bank code"
+                            alert={missing(meta.profile.bankCode)}
+                          >
+                            {sensitive(
+                              "profile.bankCode",
+                              "IFSC / bank code",
+                              meta.profile.bankCode,
+                            )}
+                          </ReadField>
+                          <ReadField label="Branch" value={displayValue(meta.profile.bankBranch)} />
+                          <ReadField
+                            label="Account type"
+                            value={optionLabel(
+                              meta.profile.bankAccountType,
+                              BANK_ACCOUNT_TYPE_OPTIONS,
+                            )}
+                          />
+                          <ReadField
+                            label="Verification status"
+                            value={optionLabel(
+                              meta.profile.bankVerificationStatus,
+                              VERIFICATION_STATUS_OPTIONS,
+                            )}
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
                 </SettingsFold>
@@ -1553,7 +1839,7 @@ export default function OrgProfilePage({
                 }}
               >
                 <SettingsFold
-                  title="Statutory details"
+                  title={viewingSection ? "" : "Statutory details"}
                   openWhen={editingSection === "statutory" || viewingSection === "statutory"}
                 >
                   {editingSection === "statutory" ? (
@@ -1580,6 +1866,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("taxIdentifier", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1605,6 +1892,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("uan", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1632,6 +1920,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("pfNumber", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1657,6 +1946,7 @@ export default function OrgProfilePage({
                             <input
                               value={current}
                               onChange={(e) => set("esicNumber", e.target.value)}
+                              maxLength={50}
                               disabled={!editable}
                             />
                           )}
@@ -1666,26 +1956,40 @@ export default function OrgProfilePage({
                     </div>
                   ) : (
                     <div className="profile-read-grid">
-                      <ReadField label="Country" value={countryName} />
-                      <ReadField
-                        label="PAN / tax identifier"
-                        alert={missing(meta.profile.taxIdentifier)}
-                      >
-                        {sensitive(
-                          "profile.taxIdentifier",
-                          "PAN / tax identifier",
-                          meta.profile.taxIdentifier,
-                        )}
-                      </ReadField>
-                      <ReadField label="UAN" alert={missing(meta.profile.uan)}>
-                        {sensitive("profile.uan", "UAN", meta.profile.uan)}
-                      </ReadField>
-                      <ReadField label="PF number" alert={missing(meta.profile.pfNumber)}>
-                        {sensitive("profile.pfNumber", "PF number", meta.profile.pfNumber)}
-                      </ReadField>
-                      <ReadField label="ESIC number" alert={missing(meta.profile.esicNumber)}>
-                        {sensitive("profile.esicNumber", "ESIC number", meta.profile.esicNumber)}
-                      </ReadField>
+                      <div className="profile-read-section">
+                        <h3>
+                          <span className="profile-section-icon" aria-hidden="true">
+                            <FileText size={13} strokeWidth={2.2} />
+                          </span>
+                          Statutory details
+                        </h3>
+                        <div className="profile-read-grid-inner">
+                          <ReadField label="Country" value={countryName} />
+                          <ReadField
+                            label="PAN / tax identifier"
+                            alert={missing(meta.profile.taxIdentifier)}
+                          >
+                            {sensitive(
+                              "profile.taxIdentifier",
+                              "PAN / tax identifier",
+                              meta.profile.taxIdentifier,
+                            )}
+                          </ReadField>
+                          <ReadField label="UAN" alert={missing(meta.profile.uan)}>
+                            {sensitive("profile.uan", "UAN", meta.profile.uan)}
+                          </ReadField>
+                          <ReadField label="PF number" alert={missing(meta.profile.pfNumber)}>
+                            {sensitive("profile.pfNumber", "PF number", meta.profile.pfNumber)}
+                          </ReadField>
+                          <ReadField label="ESIC number" alert={missing(meta.profile.esicNumber)}>
+                            {sensitive(
+                              "profile.esicNumber",
+                              "ESIC number",
+                              meta.profile.esicNumber,
+                            )}
+                          </ReadField>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </SettingsFold>
@@ -1710,14 +2014,7 @@ export default function OrgProfilePage({
                     className="profile-fold-action profile-cancel-button"
                     onClick={() => setViewingSection(null)}
                   >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    className="profile-fold-action profile-save-button"
-                    onClick={() => setViewingSection(null)}
-                  >
-                    Save
+                    Done
                   </Button>
                 </div>
               </div>
