@@ -672,49 +672,50 @@ export default function OrgProfilePage({
 
           <div className="profile-selection-summary">
             <div className="profile-selection-person">
-              <div className="profile-selection-avatar-container">
-                {shownPhoto ? (
-                  <img src={shownPhoto} alt={name} className="profile-selection-avatar-img" />
-                ) : (
-                  <div className="profile-selection-avatar-empty">
-                    <span>No photo</span>
+              <div className="profile-selection-head-row">
+                <PersonAvatar
+                  firstName={meta.firstName}
+                  lastName={meta.lastName}
+                  email={meta.email}
+                  avatarUrl={shownPhoto}
+                  className="profile-selection-avatar"
+                />
+                <div className="profile-selection-name-col">
+                  <div className="profile-selection-title">
+                    <h2>{name}</h2>
+                    <span
+                      className={`profile-selection-status${
+                        meta.employmentStatus === "active" ? " is-active" : " is-attention"
+                      }`}
+                    >
+                      {status}
+                    </span>
                   </div>
-                )}
+                  <p className="profile-selection-role">{role}</p>
+                </div>
               </div>
-              <div className="profile-selection-person-copy">
-                <div className="profile-selection-title">
-                  <h2>{name}</h2>
-                  <span
-                    className={`profile-selection-status${
-                      meta.employmentStatus === "active" ? " is-active" : " is-attention"
-                    }`}
-                  >
-                    {status}
-                  </span>
-                </div>
-                <p className="profile-selection-role">{role}</p>
-                <div className="profile-selection-meta">
-                  <span>
-                    <small>Employee ID</small>
-                    <strong>{displayValue(meta.employeeNumber)}</strong>
-                  </span>
-                  <span>
-                    <small>Department</small>
-                    <strong>{department}</strong>
-                  </span>
-                  <span>
-                    <small>Work Location</small>
-                    <strong>{workLocation || EMPTY_VALUE}</strong>
-                  </span>
-                  <span>
-                    <small>Type</small>
-                    <strong>{employmentType}</strong>
-                  </span>
-                  <span>
-                    <small>Reports to</small>
-                    <strong>{manager}</strong>
-                  </span>
-                </div>
+
+              <div className="profile-selection-meta">
+                <span>
+                  <small>Employee ID</small>
+                  <strong>{displayValue(meta.employeeNumber)}</strong>
+                </span>
+                <span>
+                  <small>Department</small>
+                  <strong>{department}</strong>
+                </span>
+                <span>
+                  <small>Work Location</small>
+                  <strong>{workLocation || EMPTY_VALUE}</strong>
+                </span>
+                <span>
+                  <small>Type</small>
+                  <strong>{employmentType}</strong>
+                </span>
+                <span>
+                  <small>Reports to</small>
+                  <strong>{manager}</strong>
+                </span>
               </div>
             </div>
 
