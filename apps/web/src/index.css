@@ -10980,7 +10980,7 @@ html[data-theme="dark"] .palette-preset.is-active {
 .profile-selection-person {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 0.35rem;
   min-width: 0;
   flex: 1;
@@ -10992,6 +10992,8 @@ html[data-theme="dark"] .palette-preset.is-active {
   align-items: center;
   gap: 1.15rem;
   min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .profile-selection-avatar-wrapper {
@@ -11048,6 +11050,8 @@ html[data-theme="dark"] .palette-preset.is-active {
   flex-direction: column;
   justify-content: center;
   min-width: 0;
+  flex: 1;
+  max-width: 100%;
 }
 
 .profile-selection-title {
@@ -11056,6 +11060,8 @@ html[data-theme="dark"] .palette-preset.is-active {
   gap: 0.55rem;
   flex-wrap: nowrap;
   min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .profile-selection-name-col h2 {
@@ -11065,6 +11071,7 @@ html[data-theme="dark"] .palette-preset.is-active {
   letter-spacing: -0.03em;
   color: var(--text);
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -11106,6 +11113,10 @@ html[data-theme="dark"] .palette-preset.is-active {
   font-size: 0.95rem;
   color: var(--muted);
   line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-selection-meta {
@@ -11117,6 +11128,13 @@ html[data-theme="dark"] .palette-preset.is-active {
   color: var(--muted);
   font-size: 0.86rem;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.profile-selection-meta::-webkit-scrollbar {
+  display: none;
 }
 
 .profile-selection-meta span {
@@ -11149,6 +11167,9 @@ html[data-theme="dark"] .palette-preset.is-active {
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14rem;
 }
 
 .profile-selection-completion {
@@ -11157,6 +11178,7 @@ html[data-theme="dark"] .palette-preset.is-active {
   justify-content: flex-end;
   gap: 1.1rem;
   min-width: 22rem;
+  flex-shrink: 0;
   padding-left: 1.5rem;
   border-left: 1px solid var(--line);
 }

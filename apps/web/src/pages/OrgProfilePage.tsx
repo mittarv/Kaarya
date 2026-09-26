@@ -688,7 +688,7 @@ export default function OrgProfilePage({
                 </div>
                 <div className="profile-selection-name-col">
                   <div className="profile-selection-title">
-                    <h2>{name}</h2>
+                    <h2 title={name}>{name}</h2>
                     <span
                       className={`profile-selection-status${
                         meta.employmentStatus?.toLowerCase() === "active"
@@ -699,7 +699,9 @@ export default function OrgProfilePage({
                       {status}
                     </span>
                   </div>
-                  <p className="profile-selection-role">{role}</p>
+                  <p className="profile-selection-role" title={role}>
+                    {role}
+                  </p>
                 </div>
               </div>
 
