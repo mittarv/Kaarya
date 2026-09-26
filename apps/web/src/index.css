@@ -10994,6 +10994,27 @@ html[data-theme="dark"] .palette-preset.is-active {
   min-width: 0;
 }
 
+.profile-selection-avatar-wrapper {
+  position: relative;
+  width: fit-content;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.profile-selection-avatar-wrapper.is-active::after {
+  content: "";
+  position: absolute;
+  right: 0.12rem;
+  bottom: 0.12rem;
+  width: 0.82rem;
+  height: 0.82rem;
+  border-radius: 999px;
+  background: #16a34a;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  z-index: 2;
+}
+
 .profile-selection-avatar.person-avatar {
   width: 3.5rem;
   height: 3.5rem;

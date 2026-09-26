@@ -673,19 +673,27 @@ export default function OrgProfilePage({
           <div className="profile-selection-summary">
             <div className="profile-selection-person">
               <div className="profile-selection-head-row">
-                <PersonAvatar
-                  firstName={meta.firstName}
-                  lastName={meta.lastName}
-                  email={meta.email}
-                  avatarUrl={shownPhoto}
-                  className="profile-selection-avatar"
-                />
+                <div
+                  className={`profile-selection-avatar-wrapper${
+                    meta.employmentStatus?.toLowerCase() === "active" ? " is-active" : ""
+                  }`}
+                >
+                  <PersonAvatar
+                    firstName={meta.firstName}
+                    lastName={meta.lastName}
+                    email={meta.email}
+                    avatarUrl={shownPhoto}
+                    className="profile-selection-avatar"
+                  />
+                </div>
                 <div className="profile-selection-name-col">
                   <div className="profile-selection-title">
                     <h2>{name}</h2>
                     <span
                       className={`profile-selection-status${
-                        meta.employmentStatus === "active" ? " is-active" : " is-attention"
+                        meta.employmentStatus?.toLowerCase() === "active"
+                          ? " is-active"
+                          : " is-attention"
                       }`}
                     >
                       {status}
