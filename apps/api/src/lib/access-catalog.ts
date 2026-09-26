@@ -243,16 +243,17 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     productModuleId: "payroll",
     defaultScope: "ORGANIZATION",
   },
-  {
-    id: "statutory_compliance",
-    moduleId: "payroll",
-    name: "Compliance & Statutory",
-    description: "Legal entities, statutory schemes, rates, and filing status.",
-    locked: false,
-    route: "/app/compliance",
-    productModuleId: "payroll",
-    defaultScope: "ORGANIZATION",
-  },
+  // Compliance module is disabled for now. Keep the definition commented so it can be restored.
+  // {
+  //   id: "statutory_compliance",
+  //   moduleId: "payroll",
+  //   name: "Compliance & Statutory",
+  //   description: "Legal entities, statutory schemes, rates, and filing status.",
+  //   locked: false,
+  //   route: "/app/compliance",
+  //   productModuleId: "payroll",
+  //   defaultScope: "ORGANIZATION",
+  // },
   {
     id: "admin_overview",
     moduleId: "administration",
@@ -913,7 +914,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "announcements",
   "salary_structure",
   "reimbursement",
-  "statutory_compliance",
+  // "statutory_compliance",
   "cost_revenue_centers",
 ]);
 
@@ -1082,7 +1083,8 @@ export const buildNavigation = (
           feature.id !== "exit_management" &&
           feature.id !== "voluntary_exit" &&
           // Announcements live as a tab inside Entity Policies, not a second sidebar item.
-          feature.id !== "announcements",
+          feature.id !== "announcements" &&
+          feature.id !== "org_structure",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
 

@@ -153,10 +153,6 @@ export default function AuthenticationSettingsPage() {
             organization-admin redirect URI below to <em>your</em> Google Cloud client once (not on
             every login).
           </p>
-          <p className="admin-inline-note">
-            Entity employee Google sign-in continues to use per-entity credentials (or these
-            instance credentials as a fallback). It does not use the relay.
-          </p>
         </div>
 
         <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>

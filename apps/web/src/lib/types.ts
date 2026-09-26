@@ -19,6 +19,7 @@ export type Organization = {
   timezone?: string | null;
   currency?: string | null;
   country?: string | null;
+  operatingCountry?: string | null;
   city?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;

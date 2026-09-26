@@ -2,6 +2,7 @@ import { Router } from "express";
 import { trimAccessConfigToCatalog } from "../../lib/access-catalog.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { seedJobRolePermissions } from "../../lib/job-role-access.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
 import { countJobRoleDependencies } from "../../lib/org-dependencies.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
@@ -19,7 +20,11 @@ import { jobRoleSnapshot, serializeJobRole } from "./serialize-job-role.js";
 
 const jobRoleRouter = Router();
 const roleRead = [requireAuth, requireAnyPermission("structure.view", "structure.manage")] as const;
-const roleWrite = [requireAuth, requirePermission("structure.manage")] as const;
+const roleWrite = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 const roleAccessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
 
 const roleInclude = {

@@ -2,12 +2,14 @@ import { Router } from "express";
 import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { notifyOrgAdmins, notifyUser } from "../notifications/in-app.js";
 import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
@@ -92,7 +94,11 @@ const rejectUnlessEmployed = async (
 
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
+const structureAdmin = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 const structureRead = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
@@ -108,6 +114,7 @@ const profileSchema = z.object({
   timezone: optionalText,
   currency: z.string().trim().max(8).optional().nullable(),
   country: optionalText,
+  operatingCountry: optionalText,
   city: optionalText,
   addressLine1: optionalText,
   addressLine2: optionalText,
@@ -451,10 +458,16 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     emergencyContactName: membership.profile?.emergencyContactName,
     emergencyContactPhone: membership.profile?.emergencyContactPhone,
   });
+  const pendingProfileChange = await prisma.profileChangeRequest.findFirst({
+    where: { membershipId: membership.id, status: "pending" },
+    select: { id: true, section: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
   res.json({
     success: true,
     data: {
       ...record,
+      pendingProfileChange,
       ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {
@@ -507,6 +520,12 @@ const employeeSelfProfileSchema = z
     state: optionalText,
     postalCode: optionalText,
     country: z.string().trim().min(1).max(191).optional(),
+    permanentAddressLine1: optionalText,
+    permanentAddressLine2: optionalText,
+    permanentCity: optionalText,
+    permanentState: optionalText,
+    permanentPostalCode: optionalText,
+    permanentCountry: optionalText,
     identityDocumentType: optionalText,
     identityIssuingCountry: optionalText,
     identityExpiresOn: optionalText,
@@ -525,6 +544,13 @@ const employeeSelfProfileSchema = z
     employmentType: optionalText,
   })
   .superRefine((data, ctx) => {
+    if (data.section === "statutory") {
+      const pan = data.taxIdentifier?.trim() ?? "";
+      if (pan.length < 5) {
+        ctx.addIssue({ code: "custom", path: ["taxIdentifier"], message: "PAN is required." });
+      }
+      return;
+    }
     if ((data.section ?? "personal") !== "personal") {
       return;
     }
@@ -675,6 +701,12 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     state: values.state ?? null,
     postalCode: values.postalCode ?? null,
     country: values.country,
+    permanentAddressLine1: values.permanentAddressLine1 ?? null,
+    permanentAddressLine2: values.permanentAddressLine2 ?? null,
+    permanentCity: values.permanentCity ?? null,
+    permanentState: values.permanentState ?? null,
+    permanentPostalCode: values.permanentPostalCode ?? null,
+    permanentCountry: values.permanentCountry ?? null,
   };
   const identityUpdate = definedFields({
     identityDocumentType: values.identityDocumentType,
@@ -714,6 +746,46 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     profile: membership.profile,
   });
 
+  if (
+    membership.profileComplete &&
+    membership.roleSlug !== "org_admin" &&
+    (section === "personal" || section === "statutory")
+  ) {
+    await prisma.profileChangeRequest.create({
+      data: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        section,
+        payload: JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
+      },
+    });
+    const org = await prisma.organization.findUnique({
+      where: { id: req.organizationId },
+      select: { name: true },
+    });
+    const employeeName =
+      `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email;
+    await notifyOrgAdmins({
+      organizationId: req.organizationId!,
+      title: "Profile change pending",
+      body: `${employeeName} submitted a ${section} update for approval.`,
+      mail: {
+        name: "profileChangePending",
+        vars: {
+          orgName: org?.name ?? "your entity",
+          employeeName,
+          section,
+        },
+      },
+    });
+    res.json({
+      success: true,
+      message: "Submitted for admin approval. Your current profile is unchanged.",
+      data: { pendingApproval: true },
+    });
+    return;
+  }
+
   await prisma.$transaction(async (tx) => {
     if (section === "personal") {
       await tx.user.update({
@@ -737,9 +809,19 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       where: { membershipId: membership.id },
     });
     const userRow = await tx.user.findUnique({ where: { id: membership.userId } });
+    const requiredDocs = await tx.employeeDocument.findMany({
+      where: {
+        membershipId: membership.id,
+        documentType: { in: ["id_proof", "education_certificate"] },
+        verificationStatus: { notIn: ["pending", "rejected"] },
+      },
+      select: { documentType: true },
+    });
+    const hasIdProof = requiredDocs.some((row) => row.documentType === "id_proof");
+    const hasEducation = requiredDocs.some((row) => row.documentType === "education_certificate");
     const profileComplete =
       membership.roleSlug === "org_admin" ||
-      isEmployeeProfileComplete({
+      (isEmployeeProfileComplete({
         phone: userRow?.phone,
         dateOfBirth: profileRow?.dateOfBirth,
         gender: profileRow?.gender,
@@ -748,7 +830,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         country: profileRow?.country,
         emergencyContactName: profileRow?.emergencyContactName,
         emergencyContactPhone: profileRow?.emergencyContactPhone,
-      });
+      }) &&
+        Boolean(profileRow?.taxIdentifier?.trim()) &&
+        hasIdProof &&
+        hasEducation);
     await tx.membership.update({
       where: { id: membership.id },
       data: { profileComplete },
@@ -1636,6 +1721,24 @@ workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest
     orderBy: { name: "asc" },
   });
   res.json({ success: true, data: rows.map((row) => serializeJobRole(row)) });
+});
+
+workspaceRouter.get("/me/notifications", ...member, async (req: AuthedRequest, res) => {
+  const rows = await prisma.appNotification.findMany({
+    where: { organizationId: req.organizationId, userId: req.user!.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  res.json({
+    success: true,
+    data: rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      readAt: row.readAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+    })),
+  });
 });
 
 export default workspaceRouter;

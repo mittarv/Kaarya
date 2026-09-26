@@ -194,7 +194,7 @@ export default function OrgKnowledgePage({
 
   const [policyForm, setPolicyForm] = useState({
     title: "",
-    category: "General",
+    category: "",
     body: "",
     externalUrl: "",
     effectiveOn: "",
@@ -439,17 +439,16 @@ export default function OrgKnowledgePage({
   };
 
   const createPolicy = submitHandler(async () => {
-    if (!policyForm.title.trim() || !policyForm.category.trim()) {
-      showError("Policy name and category are required.");
+    if (!policyForm.title.trim()) {
+      showError("Policy name is required.");
       return;
     }
-    if (
-      !policyForm.file &&
-      !policyForm.body.trim() &&
-      !policyForm.externalUrl.trim() &&
-      policyForm.publish
-    ) {
-      showError("Add a file, a link, or body text before publishing.");
+    if (!policyForm.file && !policyForm.body.trim() && !policyForm.externalUrl.trim()) {
+      showError("Add a file, a link, or a description before publishing.");
+      return;
+    }
+    if (policyForm.file && (policyForm.file.size < 1024 || policyForm.file.size > 10 * 1024 * 1024)) {
+      showError("File must be 1 KB – 10 MB.");
       return;
     }
     if (policyForm.externalUrl.trim() && !/^https?:\/\//i.test(policyForm.externalUrl.trim())) {
@@ -471,13 +470,13 @@ export default function OrgKnowledgePage({
       }
       form.append("effectiveOn", policyForm.effectiveOn);
       form.append("requiresAcknowledgement", String(policyForm.requiresAcknowledgement));
-      form.append("publish", String(policyForm.publish));
+      form.append("publish", "true");
       form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
       if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
       await api("/api/org/company-policies", { method: "POST", body: form });
       setPolicyForm({
         title: "",
-        category: "General",
+        category: "",
         body: "",
         externalUrl: "",
         effectiveOn: "",
@@ -495,13 +494,15 @@ export default function OrgKnowledgePage({
 
   const addPolicyVersion = submitHandler(async () => {
     if (!selectedPolicy) return;
+    if (!versionForm.file && !versionForm.body.trim() && !versionForm.externalUrl.trim()) {
+      showError("Add a file, a link, or a description before publishing.");
+      return;
+    }
     if (
-      !versionForm.file &&
-      !versionForm.body.trim() &&
-      !versionForm.externalUrl.trim() &&
-      versionForm.publish
+      versionForm.file &&
+      (versionForm.file.size < 1024 || versionForm.file.size > 10 * 1024 * 1024)
     ) {
-      showError("Add a file, a link, or body text before publishing.");
+      showError("File must be 1 KB – 10 MB.");
       return;
     }
     if (versionForm.externalUrl.trim() && !/^https?:\/\//i.test(versionForm.externalUrl.trim())) {
@@ -521,7 +522,7 @@ export default function OrgKnowledgePage({
       }
       form.append("effectiveOn", versionForm.effectiveOn);
       form.append("requiresAcknowledgement", String(versionForm.requiresAcknowledgement));
-      form.append("publish", String(versionForm.publish));
+      form.append("publish", "true");
       if (versionForm.file) form.append("file", versionForm.file, versionForm.file.name);
       const body = await api<{ success: true; message?: string }>(
         `/api/org/company-policies/${selectedPolicy.id}/versions`,
@@ -753,7 +754,9 @@ export default function OrgKnowledgePage({
         (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
       ),
   ).length;
-  const categories = Array.from(new Set(policies.map((policy) => policy.category))).sort();
+  const categories = Array.from(
+    new Set(policies.map((policy) => policy.category.trim()).filter(Boolean)),
+  ).sort();
   const filteredPolicies = policies.filter((policy) => {
     if (categoryFilter && policy.category !== categoryFilter) return false;
     if (scopeFilter && (policy.inheritanceMode ?? "entity_local") !== scopeFilter) return false;
@@ -978,7 +981,7 @@ export default function OrgKnowledgePage({
                                 </span>
                               </div>
                               <span className="entity-policy-card-meta">
-                                {policy.category}
+                                {policy.category.trim() || "—"}
                                 {version ? ` · v${version.versionLabel}` : ""}
                                 {version?.effectiveOn ? ` · ${version.effectiveOn}` : ""}
                               </span>
@@ -1011,7 +1014,7 @@ export default function OrgKnowledgePage({
                             {selectedPolicy.scopeLabel ?? "Entity"}
                           </span>
                           <span>
-                            {selectedPolicy.category}
+                            {selectedPolicy.category.trim() || "—"}
                             {selectedPolicy.currentVersion
                               ? ` · v${selectedPolicy.currentVersion.versionLabel}`
                               : ""}
@@ -1055,7 +1058,7 @@ export default function OrgKnowledgePage({
                         <pre className="knowledge-body">{selectedPolicy.currentVersion.body}</pre>
                       ) : !selectedPolicy.currentVersion?.hasFile &&
                         !selectedPolicy.currentVersion?.externalUrl ? (
-                        <p className="hint">No body text for the current version.</p>
+                        <p className="hint">No description for the current version.</p>
                       ) : (
                         <p className="hint">Open the file or link below to read this policy.</p>
                       )}
@@ -1159,6 +1162,7 @@ export default function OrgKnowledgePage({
                                   })
                                 }
                               />
+                              <small className="hint">Minimum 1 KB. Maximum 10 MB.</small>
                               {versionForm.file ? (
                                 <small className="hint">Selected: {versionForm.file.name}</small>
                               ) : null}
@@ -1199,7 +1203,7 @@ export default function OrgKnowledgePage({
                             </label>
                           </div>
                           <label>
-                            Body (optional)
+                            Description
                             <textarea
                               value={versionForm.body}
                               onChange={(event) =>
@@ -1222,22 +1226,9 @@ export default function OrgKnowledgePage({
                               />
                               Requires acknowledgement
                             </label>
-                            <label className="row-check">
-                              <input
-                                type="checkbox"
-                                checked={versionForm.publish}
-                                onChange={(event) =>
-                                  setVersionForm({
-                                    ...versionForm,
-                                    publish: event.target.checked,
-                                  })
-                                }
-                              />
-                              Publish immediately
-                            </label>
                           </div>
                           <Button type="submit" disabled={busy}>
-                            {busy ? "Saving…" : "Add version"}
+                            {busy ? "Publishing…" : "Publish"}
                           </Button>
                         </form>
                       </section>
@@ -1327,12 +1318,12 @@ export default function OrgKnowledgePage({
                       </section>
                     ) : null}
                   </div>
-                ) : (
+                ) : policies.length > 0 ? (
                   <div className="entity-policy-detail panel entity-policy-detail-empty">
                     <h2>Policy details</h2>
                     <p className="hint">Select a policy to view its details.</p>
                   </div>
-                )}
+                ) : null}
               </div>
 
               <FormModal
@@ -1340,7 +1331,7 @@ export default function OrgKnowledgePage({
                 title="Add entity policy"
                 description="Create a policy for this entity."
                 busy={busy}
-                submitLabel={busy ? "Saving…" : "Create entity policy"}
+                submitLabel={busy ? "Publishing…" : "Publish"}
                 onClose={() => setShowCreatePolicy(false)}
                 onSubmit={async () => {
                   await createPolicy({ preventDefault() {} } as React.FormEvent);
@@ -1365,9 +1356,8 @@ export default function OrgKnowledgePage({
                     onChange={(event) =>
                       setPolicyForm({ ...policyForm, category: event.target.value })
                     }
-                    required
                     maxLength={120}
-                    placeholder="e.g. HR Policies, Information Security"
+                    placeholder="Optional"
                   />
                 </label>
                 <fieldset className="knowledge-attach">
@@ -1384,6 +1374,7 @@ export default function OrgKnowledgePage({
                         })
                       }
                     />
+                    <small className="hint">Minimum 1 KB. Maximum 10 MB.</small>
                   </label>
                   <label>
                     Attach link
@@ -1411,7 +1402,7 @@ export default function OrgKnowledgePage({
                   />
                 </label>
                 <label>
-                  Body (optional)
+                  Description
                   <textarea
                     value={policyForm.body}
                     onChange={(event) => setPolicyForm({ ...policyForm, body: event.target.value })}
@@ -1430,16 +1421,6 @@ export default function OrgKnowledgePage({
                     }
                   />
                   Requires acknowledgement
-                </label>
-                <label className="row-check">
-                  <input
-                    type="checkbox"
-                    checked={policyForm.publish}
-                    onChange={(event) =>
-                      setPolicyForm({ ...policyForm, publish: event.target.checked })
-                    }
-                  />
-                  Publish immediately
                 </label>
               </FormModal>
             </div>

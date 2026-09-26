@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Building2,
-  CalendarDays,
-  ClipboardList,
-  Fingerprint,
-  Gauge,
-  LayoutDashboard,
-  Settings,
-  Shield,
-  UserRound,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { Building2, ClipboardList, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -19,13 +7,7 @@ import { personDisplayName } from "../lib/display-name";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type {
-  AttendanceRecord,
-  MeAccess,
-  OrgSetupProgress,
-  PeopleOptions,
-  Workspace,
-} from "../lib/types";
+import type { AttendanceRecord, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
@@ -65,48 +47,6 @@ type BirthdayUpdate = {
   daysUntil: number;
 };
 
-const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access & Permissions",
-  people_directory: "People",
-  org_structure: "Entity structure",
-  leave_management: "Leave & Attendance",
-  knowledge_base: "Entity Policies",
-  announcements: "Announcements",
-  team_attendance: "Attendance",
-  payroll_admin: "Payroll",
-  salary_structure: "Salary Structure",
-  reimbursement: "Reimbursement",
-  statutory_compliance: "Compliance",
-  company_profile: "Entity",
-  audit_trail: "Activity Log",
-  org_settings: "Settings",
-  admin_overview: "Dashboard",
-  my_profile: "Profile",
-  my_compensation: "Compensation",
-  my_reimbursement: "Reimbursement",
-};
-
-const SHORTCUT_ICONS: Record<string, LucideIcon> = {
-  access_permissions: Shield,
-  people_directory: Users,
-  org_structure: ClipboardList,
-  leave_management: CalendarDays,
-  knowledge_base: LayoutDashboard,
-  announcements: ClipboardList,
-  team_attendance: CalendarDays,
-  payroll_admin: LayoutDashboard,
-  salary_structure: LayoutDashboard,
-  reimbursement: LayoutDashboard,
-  statutory_compliance: LayoutDashboard,
-  my_compensation: LayoutDashboard,
-  my_reimbursement: LayoutDashboard,
-  company_profile: Building2,
-  audit_trail: Fingerprint,
-  org_settings: Settings,
-  admin_overview: Gauge,
-  my_profile: UserRound,
-};
-
 export default function OrgMySpacePage({
   workspace,
   onEmploymentChange,
@@ -116,7 +56,6 @@ export default function OrgMySpacePage({
 }) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
-  const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
   const isEmployed = workspace.isEmployed !== false;
@@ -129,6 +68,10 @@ export default function OrgMySpacePage({
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
   const [onboarding, setOnboarding] = useState(false);
+  const [notices, setNotices] = useState<Array<{ id: string; title: string; body: string }>>([]);
+  const [profileChanges, setProfileChanges] = useState<
+    Array<{ id: string; name: string; section: string }>
+  >([]);
   const [onboardError, setOnboardError] = useState<string | null>(null);
 
   const loadSetup = useCallback(async () => {
@@ -149,6 +92,20 @@ export default function OrgMySpacePage({
   useEffect(() => {
     void loadSetup();
   }, [loadSetup, location.pathname]);
+
+  useEffect(() => {
+    void api<{ success: true; data: Array<{ id: string; title: string; body: string }> }>(
+      "/api/org/me/notifications",
+    )
+      .then((body) => setNotices(body.data.slice(0, 5)))
+      .catch(() => setNotices([]));
+    if (!isOrgAdmin) return;
+    void api<{ success: true; data: Array<{ id: string; name: string; section: string }> }>(
+      "/api/org/employees/profile-changes",
+    )
+      .then((body) => setProfileChanges(body.data))
+      .catch(() => setProfileChanges([]));
+  }, [isOrgAdmin]);
 
   useEffect(() => {
     const refresh = () => void loadSetup();
@@ -176,14 +133,6 @@ export default function OrgMySpacePage({
     };
   }, [operatorOnly]);
 
-  const shortcuts =
-    access?.navigation?.flatMap((item) =>
-      item.id === "my_space"
-        ? (item.children ?? [])
-        : item.children?.length
-          ? item.children
-          : [{ id: item.id, name: item.name, to: item.to }],
-    ) ?? [];
   const staff = permissions.some(
     (permission) => permission !== "space.view" && !permission.startsWith("space."),
   );
@@ -237,6 +186,68 @@ export default function OrgMySpacePage({
         </div>
       </header>
 
+      {profileChanges.length ? (
+        <section className="panel" aria-label="Pending profile approvals">
+          <h2>Pending profile approvals</h2>
+          <ul className="entity-policy-version-list">
+            {profileChanges.map((change) => (
+              <li key={change.id}>
+                <strong>
+                  {change.name} · {change.section}
+                </strong>
+                <div className="row-actions">
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      void api(`/api/org/employees/member/profile-changes/${change.id}/decision`, {
+                        method: "POST",
+                        body: JSON.stringify({ decision: "approved" }),
+                      }).then(() =>
+                        setProfileChanges((current) =>
+                          current.filter((row) => row.id !== change.id),
+                        ),
+                      )
+                    }
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      void api(`/api/org/employees/member/profile-changes/${change.id}/decision`, {
+                        method: "POST",
+                        body: JSON.stringify({ decision: "rejected" }),
+                      }).then(() =>
+                        setProfileChanges((current) =>
+                          current.filter((row) => row.id !== change.id),
+                        ),
+                      )
+                    }
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {notices.length ? (
+        <section className="panel" aria-label="Notifications">
+          <h2>Notifications</h2>
+          <ul className="entity-policy-version-list">
+            {notices.map((notice) => (
+              <li key={notice.id}>
+                <strong>{notice.title}</strong>
+                <p className="hint">{notice.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {operatorOnly ? (
         <section className="myspace-onboard" aria-label="Employee onboarding">
           {/* <Callout title="Onboard as an employee" tone="info" dismissible={false}>
@@ -280,11 +291,8 @@ export default function OrgMySpacePage({
             </div>
           ) : (
             <p className="hint">
-              Add a department and job title under{" "}
-              <Link className="text-btn" to={rewriteNavRoute(slug, "/app/structure")}>
-                Entity structure
-              </Link>{" "}
-              first, then return here to join the roster.
+              A platform administrator needs to add a department and job title in Superadmin under
+              Entity structure before you can join the roster.
             </p>
           )}
         </section>
@@ -362,43 +370,6 @@ export default function OrgMySpacePage({
               <strong>{workspace.stats.designations}</strong>
             </div>
           </article>
-        </section>
-      ) : null}
-
-      {!setupInProgress ? (
-        <section className="myspace-access">
-          <div className="myspace-access-head">
-            <h2>Quick access</h2>
-            <p>
-              {operatorOnly
-                ? "Admin and operations shortcuts. Personal employee tools appear after you onboard."
-                : "Shortcuts from your system access role — not job titles."}
-            </p>
-          </div>
-          {shortcuts.length ? (
-            <ul className="myspace-grid">
-              {shortcuts.map((item) => {
-                const Icon = SHORTCUT_ICONS[item.id] || LayoutDashboard;
-                return (
-                  <li key={item.id}>
-                    <Link className="myspace-link" to={rewriteNavRoute(slug, item.to)}>
-                      <span className="myspace-link-icon" aria-hidden>
-                        <Icon size={18} strokeWidth={2.1} />
-                      </span>
-                      <span className="myspace-link-label">
-                        {SHORT_NAMES[item.id] || item.name}
-                      </span>
-                      <span className="myspace-link-arrow" aria-hidden>
-                        →
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="hint">Ask an administrator if you need access to more features.</p>
-          )}
         </section>
       ) : null}
     </div>

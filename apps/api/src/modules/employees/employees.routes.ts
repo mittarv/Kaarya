@@ -49,7 +49,8 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
-import { prisma, type Prisma } from "../../lib/prisma.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { prisma, Prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -57,7 +58,14 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
-import { nextEmployeeNumber, parseDraft, roleLabel, type InviteDraft } from "./provision.js";
+import { notifyUser } from "../notifications/in-app.js";
+import {
+  nextEmployeeNumber,
+  parseDraft,
+  provisionMembership,
+  roleLabel,
+  type InviteDraft,
+} from "./provision.js";
 import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
@@ -861,17 +869,6 @@ employeesRouter.post(
       return;
     }
 
-    const openInvite = await prisma.invite.findFirst({
-      where: { organizationId: req.organizationId, email, acceptedAt: null, kind: "EMPLOYEE" },
-    });
-    if (openInvite) {
-      res.status(409).json({
-        success: false,
-        message: "An open invite already exists for that email.",
-      });
-      return;
-    }
-
     const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
       departmentId,
       designationId,
@@ -892,37 +889,79 @@ employeesRouter.post(
       salaryGradeId: structure.salaryGradeId ?? null,
     };
 
-    const token = createInviteToken();
-    const smtpError = await missingSmtpMessage();
-    if (smtpError) {
-      res.status(503).json({ success: false, message: smtpError });
-      return;
-    }
-    const created = await prisma.invite.create({
-      data: {
+    const colorScheme = await getInstanceColorScheme();
+    const created = await prisma.$transaction(async (tx) => {
+      const current = await tx.user.findUnique({ where: { email } });
+      const account =
+        current ??
+        (await tx.user.create({
+          data: {
+            email,
+            passwordHash: null,
+            firstName: draft.firstName!,
+            lastName: draft.lastName!,
+            colorScheme: colorScheme as Prisma.InputJsonValue,
+          },
+        }));
+      if (current) {
+        await tx.user.update({
+          where: { id: current.id },
+          data: { firstName: draft.firstName!, lastName: draft.lastName! },
+        });
+      }
+      const membership = await provisionMembership(tx, {
+        userId: account.id,
         organizationId: organization.id,
-        email,
-        kind: "EMPLOYEE",
         roleSlug,
-        tokenHash: hashInviteToken(token),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        invitedById: req.user!.id,
-        draft: JSON.parse(JSON.stringify(draft)),
-      },
+        draft,
+      });
+      return { userId: account.id, membershipId: membership.id };
     });
 
-    const inviteUrl = `${env.appUrl}/invite/${token}`;
-    await sendMail(email, "employeeInvite", {
-      orgName: organization.name,
-      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-      inviteUrl,
-      inviteCode: token.slice(-8),
+    let mailed = false;
+    const smtpError = await missingSmtpMessage();
+    if (!smtpError) {
+      try {
+        await sendMail(email, "employeeAdded", {
+          orgName: organization.name,
+          firstName: draft.firstName!,
+          appUrl: env.appUrl,
+        });
+        mailed = true;
+      } catch {
+        mailed = false;
+      }
+    }
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "CREATE",
+      entityType: "membership",
+      entityId: created.membershipId,
+      module: "people_structure",
+      feature: "people_directory",
+      description: `Added ${email} to the employee roster.`,
+    });
+
+    await notifyUser({
+      organizationId: organization.id,
+      userId: created.userId,
+      title: `Welcome to ${organization.name}`,
+      body: "You have been added to the employee roster. Sign in to complete your profile.",
     });
 
     res.status(201).json({
       success: true,
-      message: `Invite sent to ${email}. They will complete personal details after joining. Access comes from the ${designation.name} job title.`,
-      data: { mode: "invited" as const, inviteUrl, id: created.id },
+      message: mailed
+        ? `${draft.firstName} is on the employee roster. A welcome email was sent to ${email}.`
+        : `${draft.firstName} is on the employee roster.`,
+      data: {
+        mode: "employed" as const,
+        membershipId: created.membershipId,
+        userId: created.userId,
+      },
     });
     return;
   },
@@ -1531,6 +1570,44 @@ employeesRouter.post(
 );
 
 employeesRouter.get(
+  "/profile-changes",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const rows = await prisma.profileChangeRequest.findMany({
+      where: { organizationId: req.organizationId, status: "pending" },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    });
+    const memberships = await prisma.membership.findMany({
+      where: { id: { in: rows.map((row) => row.membershipId) } },
+      select: {
+        id: true,
+        user: { select: { firstName: true, lastName: true, email: true } },
+      },
+    });
+    const byId = new Map(memberships.map((row) => [row.id, row]));
+    res.json({
+      success: true,
+      data: rows.map((row) => {
+        const member = byId.get(row.membershipId);
+        const name = member
+          ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
+          : "Employee";
+        return {
+          id: row.id,
+          membershipId: row.membershipId,
+          userId: member ? undefined : null,
+          section: row.section,
+          name,
+          createdAt: row.createdAt.toISOString(),
+        };
+      }),
+    });
+  },
+);
+
+employeesRouter.get(
   "/:id",
   requireAuth,
   requirePermission("people.read"),
@@ -1582,6 +1659,15 @@ employeesRouter.patch(
         success: false,
         message: parsed.error.issues[0]?.message ?? "Invalid employee details.",
       });
+      return;
+    }
+    if (
+      req.body &&
+      typeof req.body === "object" &&
+      Object.hasOwn(req.body, "taxIdentifier") &&
+      !String(parsed.data.taxIdentifier ?? "").trim()
+    ) {
+      res.status(400).json({ success: false, message: "PAN is required." });
       return;
     }
 
@@ -1926,6 +2012,110 @@ employeesRouter.patch(
       success: true,
       message: "Tool access updated.",
       data: serializeMember(refreshed, orgModules, departmentTools),
+    });
+  },
+);
+
+employeesRouter.post(
+  "/:id/profile-changes/:requestId/decision",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
+    const request = await prisma.profileChangeRequest.findFirst({
+      where: {
+        id: String(req.params.requestId),
+        organizationId: req.organizationId,
+        status: "pending",
+      },
+    });
+    if (!request) {
+      res.status(404).json({ success: false, message: "Pending profile change not found." });
+      return;
+    }
+    const membership = await prisma.membership.findFirst({
+      where: { id: request.membershipId, organizationId: req.organizationId },
+      include: { user: true, profile: true },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+    if (decision === "approved" && request.payload && typeof request.payload === "object") {
+      const payload = request.payload as Record<string, unknown>;
+      if (request.section === "personal") {
+        if (typeof payload.phone === "string") {
+          await prisma.user.update({
+            where: { id: membership.userId },
+            data: { phone: payload.phone },
+          });
+        }
+        await prisma.employeeProfile.update({
+          where: { membershipId: membership.id },
+          data: {
+            addressLine1:
+              typeof payload.addressLine1 === "string" ? payload.addressLine1 : undefined,
+            addressLine2:
+              typeof payload.addressLine2 === "string" ? payload.addressLine2 : undefined,
+            city: typeof payload.city === "string" ? payload.city : undefined,
+            state: typeof payload.state === "string" ? payload.state : undefined,
+            postalCode: typeof payload.postalCode === "string" ? payload.postalCode : undefined,
+            country: typeof payload.country === "string" ? payload.country : undefined,
+            permanentAddressLine1:
+              typeof payload.permanentAddressLine1 === "string"
+                ? payload.permanentAddressLine1
+                : undefined,
+            permanentAddressLine2:
+              typeof payload.permanentAddressLine2 === "string"
+                ? payload.permanentAddressLine2
+                : undefined,
+            permanentCity:
+              typeof payload.permanentCity === "string" ? payload.permanentCity : undefined,
+            permanentState:
+              typeof payload.permanentState === "string" ? payload.permanentState : undefined,
+            permanentPostalCode:
+              typeof payload.permanentPostalCode === "string"
+                ? payload.permanentPostalCode
+                : undefined,
+            permanentCountry:
+              typeof payload.permanentCountry === "string" ? payload.permanentCountry : undefined,
+          },
+        });
+      }
+      if (request.section === "statutory" && typeof payload.taxIdentifier === "string") {
+        await prisma.employeeProfile.update({
+          where: { membershipId: membership.id },
+          data: { taxIdentifier: payload.taxIdentifier },
+        });
+      }
+    }
+    await prisma.profileChangeRequest.update({
+      where: { id: request.id },
+      data: { status: decision, decidedAt: new Date() },
+    });
+    const org = await prisma.organization.findUnique({
+      where: { id: req.organizationId },
+      select: { name: true },
+    });
+    await notifyUser({
+      organizationId: req.organizationId!,
+      userId: membership.userId,
+      title: `Profile change ${decision}`,
+      body: `Your ${request.section} update was ${decision}.`,
+      email: membership.user.email,
+      mail: {
+        name: "profileChangeDecision",
+        vars: {
+          firstName: membership.user.firstName,
+          orgName: org?.name ?? "your entity",
+          section: request.section,
+          status: decision,
+        },
+      },
+    });
+    res.json({
+      success: true,
+      message: decision === "approved" ? "Profile change approved." : "Profile change rejected.",
     });
   },
 );

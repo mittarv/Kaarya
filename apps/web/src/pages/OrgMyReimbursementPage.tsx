@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Receipt, X } from "lucide-react";
+import { Plus, Receipt } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
+import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
 type Category = {
@@ -173,7 +174,7 @@ export default function OrgMyReimbursementPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="org-stack org-stack-compact">
       <header className="app-hero salary-structure-hero">
         <div className="salary-structure-hero-copy">
           <p className="eyebrow">My Space</p>
@@ -192,7 +193,8 @@ export default function OrgMyReimbursementPage() {
           <p>Submit your first expense when you have a receipt ready.</p>
         </div>
       ) : (
-        <section className="panel">
+        <section className="stack">
+          <div className="data-table-wrap">
           <table className="data-table">
             <thead>
               <tr>
@@ -243,135 +245,110 @@ export default function OrgMyReimbursementPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
 
-      {showForm ? (
-        <div className="modal-backdrop" role="dialog">
-          <div className="modal-card">
-            <header className="modal-header">
-              <h2>{form.resubmittedFromId ? "Resubmit claim" : "New claim"}</h2>
-              <button type="button" className="icon-btn" onClick={() => setShowForm(false)}>
-                <X size={18} />
-              </button>
-            </header>
-            <div className="modal-body form-grid">
-              <div>
-                <FieldLabel>Category</FieldLabel>
-                <select
-                  value={form.categoryId}
-                  onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-                >
-                  <option value="">Select…</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <FieldLabel>Expense date</FieldLabel>
-                <input
-                  type="date"
-                  value={form.expenseDate}
-                  onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))}
-                />
-              </div>
-              <div>
-                <FieldLabel>Amount</FieldLabel>
-                <input
-                  inputMode="decimal"
-                  value={form.amountClaimed}
-                  onChange={(e) => setForm((f) => ({ ...f, amountClaimed: e.target.value }))}
-                />
-              </div>
-              <div>
-                <FieldLabel>Description</FieldLabel>
-                <textarea
-                  value={form.description}
-                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                />
-              </div>
-              <div>
-                <FieldLabel>Receipt (PDF / JPG / PNG)</FieldLabel>
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
-                  onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-            </div>
-            <footer className="modal-footer">
-              <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  saving ||
-                  !form.categoryId ||
-                  !form.expenseDate ||
-                  !form.description.trim() ||
-                  !form.amountClaimed
-                }
-                onClick={() => void submitClaim()}
-              >
-                {saving ? "Submitting…" : "Submit claim"}
-              </Button>
-            </footer>
-          </div>
-        </div>
-      ) : null}
+      <FormModal
+        open={showForm}
+        title={form.resubmittedFromId ? "Resubmit claim" : "New claim"}
+        busy={saving}
+        submitLabel={saving ? "Submitting…" : "Submit claim"}
+        onClose={() => setShowForm(false)}
+        onSubmit={() => void submitClaim()}
+      >
+        <label>
+          <FieldLabel>Category</FieldLabel>
+          <select
+            required
+            value={form.categoryId}
+            onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+          >
+            <option value="">Select…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <FieldLabel>Expense date</FieldLabel>
+          <input
+            required
+            type="date"
+            value={form.expenseDate}
+            onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))}
+          />
+        </label>
+        <label>
+          <FieldLabel>Amount</FieldLabel>
+          <input
+            required
+            inputMode="decimal"
+            value={form.amountClaimed}
+            onChange={(e) => setForm((f) => ({ ...f, amountClaimed: e.target.value }))}
+          />
+        </label>
+        <label>
+          <FieldLabel>Description</FieldLabel>
+          <textarea
+            required
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          />
+        </label>
+        <label>
+          <FieldLabel>Receipt (PDF / JPG / PNG)</FieldLabel>
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+            onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
+      </FormModal>
 
-      {detail ? (
-        <div className="modal-backdrop" role="dialog">
-          <div className="modal-card">
-            <header className="modal-header">
-              <h2>Claim detail</h2>
-              <button type="button" className="icon-btn" onClick={() => setDetail(null)}>
-                <X size={18} />
-              </button>
-            </header>
-            <div className="modal-body">
-              <p>
-                <strong>{detail.category?.name}</strong> · {statusLabel(detail.status)}
-              </p>
-              <p>
-                Claimed {money(detail.amountClaimed, detail.currency)}
-                {detail.amountApproved
-                  ? ` · Approved ${money(detail.amountApproved, detail.currency)}`
-                  : ""}
-              </p>
-              <p>{detail.description}</p>
-              {detail.reviewerComment ? <p>Reviewer: {detail.reviewerComment}</p> : null}
-              <p>Receipt: {detail.hasReceipt ? detail.receiptFileName || "Attached" : "None"}</p>
-              {detail.events && detail.events.length > 0 ? (
-                <ul className="timeline">
-                  {detail.events.map((ev) => (
-                    <li key={ev.id}>
-                      <strong>{ev.action}</strong>
-                      {ev.toStatus ? ` → ${statusLabel(ev.toStatus)}` : ""}
-                      <span className="muted"> · {new Date(ev.createdAt).toLocaleString()}</span>
-                      {ev.comment ? <div>{ev.comment}</div> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-            <footer className="modal-footer">
-              {detail.status === "submitted" || detail.status === "under_review" ? (
-                <Button type="button" variant="ghost" onClick={() => void withdraw(detail.id)}>
-                  Withdraw
-                </Button>
-              ) : null}
-              <Button type="button" onClick={() => setDetail(null)}>
-                Close
+      <FormModal
+        open={Boolean(detail)}
+        title="Claim detail"
+        submitLabel="Close"
+        onClose={() => setDetail(null)}
+        onSubmit={() => setDetail(null)}
+      >
+        {detail ? (
+          <>
+            <p>
+              <strong>{detail.category?.name}</strong> · {statusLabel(detail.status)}
+            </p>
+            <p>
+              Claimed {money(detail.amountClaimed, detail.currency)}
+              {detail.amountApproved
+                ? ` · Approved ${money(detail.amountApproved, detail.currency)}`
+                : ""}
+            </p>
+            <p>{detail.description}</p>
+            {detail.reviewerComment ? <p>Reviewer: {detail.reviewerComment}</p> : null}
+            <p>Receipt: {detail.hasReceipt ? detail.receiptFileName || "Attached" : "None"}</p>
+            {detail.events && detail.events.length > 0 ? (
+              <ul className="timeline">
+                {detail.events.map((ev) => (
+                  <li key={ev.id}>
+                    <strong>{ev.action}</strong>
+                    {ev.toStatus ? ` → ${statusLabel(ev.toStatus)}` : ""}
+                    <span className="muted"> · {new Date(ev.createdAt).toLocaleString()}</span>
+                    {ev.comment ? <div>{ev.comment}</div> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {detail.status === "submitted" || detail.status === "under_review" ? (
+              <Button type="button" variant="ghost" onClick={() => void withdraw(detail.id)}>
+                Withdraw
               </Button>
-            </footer>
-          </div>
-        </div>
-      ) : null}
+            ) : null}
+          </>
+        ) : null}
+      </FormModal>
     </div>
   );
 }

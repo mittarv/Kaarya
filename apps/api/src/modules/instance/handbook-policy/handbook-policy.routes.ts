@@ -24,6 +24,7 @@ import {
   serializeHandbookTemplate,
   serializeHandbookVersion,
 } from "./serialize-handbook-policy.js";
+import { notifyPolicyPublished } from "../../notifications/in-app.js";
 import {
   activateOrgDefaultCopies,
   deactivateOrgDefaultCopies,
@@ -228,6 +229,7 @@ router.post(
       if (published && created.status === "active") {
         const result = await propagatePublishedTemplateToAllEntities(created.id);
         propagated = result.entities;
+        await notifyPolicyPublished({ policyTitle: created.title });
       }
 
       res.status(201).json({
@@ -293,7 +295,7 @@ router.put(
       data.title = parsed.data.title.trim();
       data.titleKey = titleKeyFor(parsed.data.title);
     }
-    if (parsed.data.category) data.category = parsed.data.category.trim();
+    if (parsed.data.category !== undefined) data.category = parsed.data.category.trim();
     if (parsed.data.status) data.status = parsed.data.status;
 
     try {
@@ -406,6 +408,7 @@ router.post(
       await propagatePublishedTemplateToAllEntities(id);
       const pushed = await pushPublishedVersionToOrgDefaults(id, version.id);
       updatedEntities = pushed.updated;
+      await notifyPolicyPublished({ policyTitle: existing.title });
     }
 
     res.status(201).json({

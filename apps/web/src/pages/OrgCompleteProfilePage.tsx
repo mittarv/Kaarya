@@ -234,6 +234,12 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
           state: form.state || null,
           postalCode: form.postalCode || null,
           country: form.country,
+          permanentAddressLine1: form.permanentAddressLine1 || null,
+          permanentAddressLine2: form.permanentAddressLine2 || null,
+          permanentCity: form.permanentCity || null,
+          permanentState: form.permanentState || null,
+          permanentPostalCode: form.permanentPostalCode || null,
+          permanentCountry: form.permanentCountry || null,
         }),
       });
       if (photoFile) {
@@ -598,6 +604,68 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     {fieldError("country") ? (
                       <span className="field-error">{fieldError("country")}</span>
                     ) : null}
+                  </label>
+                </div>
+                <label className="row-check">
+                  <input
+                    type="checkbox"
+                    onChange={(event) => {
+                      if (!event.target.checked) return;
+                      setForm((current) => ({
+                        ...current,
+                        permanentAddressLine1: current.addressLine1 || "",
+                        permanentAddressLine2: current.addressLine2 || "",
+                        permanentCity: current.city || "",
+                        permanentState: current.state || "",
+                        permanentPostalCode: current.postalCode || "",
+                        permanentCountry: current.country || "",
+                      }));
+                    }}
+                  />
+                  Same as above
+                </label>
+                <div className="profile-setup-grid">
+                  <label className="profile-setup-span-2">
+                    Permanent address line 1
+                    <input
+                      value={form.permanentAddressLine1 || ""}
+                      onChange={(e) => set("permanentAddressLine1", e.target.value)}
+                    />
+                  </label>
+                  <label className="profile-setup-span-2">
+                    Permanent address line 2
+                    <input
+                      value={form.permanentAddressLine2 || ""}
+                      onChange={(e) => set("permanentAddressLine2", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    City
+                    <input
+                      value={form.permanentCity || ""}
+                      onChange={(e) => set("permanentCity", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    State
+                    <input
+                      value={form.permanentState || ""}
+                      onChange={(e) => set("permanentState", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Postal code
+                    <input
+                      value={form.permanentPostalCode || ""}
+                      onChange={(e) => set("permanentPostalCode", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Country
+                    <CountrySelect
+                      value={form.permanentCountry || ""}
+                      onChange={(next) => set("permanentCountry", next)}
+                    />
                   </label>
                 </div>
               </section>

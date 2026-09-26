@@ -207,6 +207,7 @@ model Organization {
   timezone              String?   @default("Asia/Kolkata")
   currency              String?   @default("INR")
   country               String?
+  operatingCountry      String?
   city                  String?
   addressLine1          String?
   addressLine2          String?
@@ -497,10 +498,91 @@ model InstanceDepartment {
   updatedAt       DateTime @updatedAt
 
   replicas  Department[]
+  jobTitles InstanceJobTitle[]
   createdBy User? @relation("InstanceDepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy User? @relation("InstanceDepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("hrms_ce_instance_departments")
+}
+
+model InstanceJobTitle {
+  id                   String   @id @default(uuid())
+  instanceDepartmentId String
+  name                 String
+  nameKey              String
+  description          String?
+  status               String   @default("active")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  department InstanceDepartment @relation(fields: [instanceDepartmentId], references: [id], onDelete: Restrict)
+  replicas   Designation[]
+
+  @@unique([instanceDepartmentId, nameKey])
+  @@index([instanceDepartmentId])
+  @@map("hrms_ce_instance_job_titles")
+}
+
+model InstanceLevel {
+  id          String   @id @default(uuid())
+  name        String
+  nameKey     String   @unique
+  code        String
+  codeKey     String   @unique
+  sortOrder   Int      @default(0)
+  description String?
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  replicas SalaryGrade[]
+
+  @@map("hrms_ce_instance_levels")
+}
+
+model InstanceEmployeeType {
+  id          String   @id @default(uuid())
+  name        String
+  nameKey     String   @unique
+  code        String?
+  description String?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  replicas EmployeeType[]
+
+  @@map("hrms_ce_instance_employee_types")
+}
+
+model InstanceCostCenter {
+  id        String   @id @default(uuid())
+  name      String
+  nameKey   String   @unique
+  code      String
+  codeKey   String   @unique
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  replicas CostCenter[]
+
+  @@map("hrms_ce_instance_cost_centers")
+}
+
+model InstanceRevenueCenter {
+  id        String   @id @default(uuid())
+  name      String
+  nameKey   String   @unique
+  code      String
+  codeKey   String   @unique
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  replicas RevenueCenter[]
+
+  @@map("hrms_ce_instance_revenue_centers")
 }
 
 model Department {
@@ -571,12 +653,14 @@ model SalaryGrade {
   maxAmount      Int?
   currency       String?
   sortOrder      Int
-  description    String?
-  status         String   @default("active")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  description      String?
+  status           String   @default("active")
+  instanceLevelId  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceLevel InstanceLevel? @relation(fields: [instanceLevelId], references: [id], onDelete: Restrict)
   memberships  Membership[]
   salaryTemplates SalaryTemplate[]
 
@@ -584,6 +668,7 @@ model SalaryGrade {
   @@unique([organizationId, codeKey])
   @@index([organizationId])
   @@index([organizationId, status, sortOrder])
+  @@index([instanceLevelId])
   @@map("hrms_ce_salary_grades")
 }
 
@@ -722,11 +807,13 @@ model CostCenter {
   codeKey             String
   ownerMembershipId   String?
   budgetAmount        String?  @db.VarChar(32)
-  status              String   @default("active")
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  status               String   @default("active")
+  instanceCostCenterId String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   organization Organization                       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceCostCenter InstanceCostCenter?          @relation(fields: [instanceCostCenterId], references: [id], onDelete: Restrict)
   owner        Membership?                        @relation("CostCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
   assignments  MembershipCostCenterAssignment[]
 
@@ -734,6 +821,7 @@ model CostCenter {
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@index([ownerMembershipId])
+  @@index([instanceCostCenterId])
   @@map("hrms_ce_cost_centers")
 }
 
@@ -745,11 +833,13 @@ model RevenueCenter {
   code              String
   codeKey           String
   ownerMembershipId String?
-  status            String   @default("active")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  status                   String   @default("active")
+  instanceRevenueCenterId  String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   organization Organization                         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceRevenueCenter InstanceRevenueCenter?      @relation(fields: [instanceRevenueCenterId], references: [id], onDelete: Restrict)
   owner        Membership?                          @relation("RevenueCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
   assignments  MembershipRevenueCenterAssignment[]
 
@@ -757,6 +847,7 @@ model RevenueCenter {
   @@unique([organizationId, nameKey])
   @@index([organizationId])
   @@index([ownerMembershipId])
+  @@index([instanceRevenueCenterId])
   @@map("hrms_ce_revenue_centers")
 }
 
@@ -820,10 +911,12 @@ model Designation {
   deletedByUserId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-  deletedAt       DateTime?
+  deletedAt          DateTime?
+  instanceJobTitleId String?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  instanceJobTitle InstanceJobTitle? @relation(fields: [instanceJobTitleId], references: [id], onDelete: Restrict)
   createdBy    User?        @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   updatedBy    User?        @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   deletedBy    User?        @relation("JobRoleDeleter", fields: [deletedByUserId], references: [id], onDelete: SetNull)
@@ -834,6 +927,7 @@ model Designation {
   @@index([organizationId])
   @@index([departmentId])
   @@index([organizationId, deletedAt])
+  @@index([instanceJobTitleId])
   @@map("hrms_ce_designations")
 }
 
@@ -1370,14 +1464,17 @@ model EmployeeType {
   name           String
   code           String?
   description    String?
-  isDefault      Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  isDefault              Boolean  @default(false)
+  instanceEmployeeTypeId String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceEmployeeType InstanceEmployeeType? @relation(fields: [instanceEmployeeTypeId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, name])
   @@index([organizationId])
+  @@index([instanceEmployeeTypeId])
   @@map("hrms_ce_employee_types")
 }
 
@@ -1965,4 +2062,32 @@ model FilingRecord {
   @@index([organizationId, status, dueDate], map: "hrms_ce_filing_rec_org_status_due")
   @@index([requirementId], map: "hrms_ce_filing_rec_req_idx")
   @@map("hrms_ce_filing_records")
+}
+
+model ProfileChangeRequest {
+  id             String    @id @default(uuid())
+  organizationId String
+  membershipId   String
+  section        String    @db.VarChar(32)
+  payload        Json
+  status         String    @default("pending") @db.VarChar(32)
+  createdAt      DateTime  @default(now())
+  decidedAt      DateTime?
+
+  @@index([organizationId, status], map: "hrms_ce_profile_change_org_status_idx")
+  @@index([membershipId, status], map: "hrms_ce_profile_change_member_status_idx")
+  @@map("hrms_ce_profile_change_requests")
+}
+
+model AppNotification {
+  id             String    @id @default(uuid())
+  organizationId String
+  userId         String
+  title          String    @db.VarChar(191)
+  body           String    @db.Text
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, createdAt], map: "hrms_ce_app_notifications_user_created_idx")
+  @@map("hrms_ce_app_notifications")
 }

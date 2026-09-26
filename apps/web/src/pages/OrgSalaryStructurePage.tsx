@@ -1,11 +1,91 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Layers, Pencil, Plus, Trash2, UserRoundPlus, Wallet, X } from "lucide-react";
+import {
+  BookOpen,
+  Calculator,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Trash2,
+  UserRoundPlus,
+  Wallet,
+  X,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { currencySelectOptions } from "../lib/country-options";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import Button from "../ui/Button";
+import Select from "../ui/Select";
 import FieldLabel from "../ui/FieldLabel";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
+
+function SalaryRowMenu({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setBox(null);
+      return;
+    }
+    const place = () => {
+      const node = buttonRef.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      const menuHeight = 92;
+      const menuWidth = 168;
+      const up = rect.bottom + menuHeight + 8 > window.innerHeight;
+      setBox({
+        top: up ? Math.max(8, rect.top - menuHeight - 4) : rect.bottom + 4,
+        left: Math.max(8, rect.right - menuWidth),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="salary-row-menu">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="icon-btn"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle();
+        }}
+      >
+        <MoreHorizontal size={16} />
+      </button>
+      {open && box ? (
+        <menu style={{ top: box.top, left: box.left }} onClick={(event) => event.stopPropagation()}>
+          {children}
+        </menu>
+      ) : null}
+    </div>
+  );
+}
 
 type ComponentType = "earning" | "deduction" | "employer_contribution";
 type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
@@ -43,6 +123,7 @@ type SalaryTemplate = {
   currency: string;
   version: number;
   lineCount: number;
+  updatedAt?: string;
   lines?: TemplateLine[];
 };
 
@@ -99,6 +180,15 @@ const monthlyFromAnnual = (value: string | number | null | undefined) => {
   return n / 12;
 };
 
+const PAGE_SIZE = 8;
+
+const formatUpdated = (iso?: string) => {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+};
+
 const formatCtc = (currency: string, annual: string | number | null | undefined) => {
   const monthly = monthlyFromAnnual(annual);
   if (monthly === null) return `${currency} ${money(annual)}`;
@@ -123,6 +213,11 @@ function LabeledField({
 }
 
 export default function OrgSalaryStructurePage({ permissions }: { permissions: string[] }) {
+  const countries = useCountryCatalog();
+  const currencyOptions = useMemo(
+    () => currencySelectOptions(countries.map((country) => country.currencyCode)),
+    [countries],
+  );
   const { showError, showSuccess } = useAppSnackbar();
   const canComponents = permissions.includes("compensation.components.manage");
   const canTemplates = permissions.includes("compensation.templates.manage");
@@ -178,6 +273,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [componentQuery, setComponentQuery] = useState("");
+  const [componentStatus, setComponentStatus] = useState("all");
+  const [componentPage, setComponentPage] = useState(1);
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [templateStatus, setTemplateStatus] = useState("all");
+  const [templatePage, setTemplatePage] = useState(1);
   const [activateFor, setActivateFor] = useState<SalaryTemplate | null>(null);
   const [activateSampleCtc, setActivateSampleCtc] = useState("");
   const [activateBusy, setActivateBusy] = useState(false);
@@ -227,6 +329,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     })();
   }, [canView]);
 
+  useEffect(() => {
+    if (!menuId) return;
+    const close = () => setMenuId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [menuId]);
+
   if (!canView) {
     return <Callout message="You do not have permission to view salary structure." />;
   }
@@ -238,6 +347,34 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       </div>
     );
   }
+
+  const filteredComponents = components.filter((row) => {
+    const query = componentQuery.trim().toLowerCase();
+    const matchesQuery =
+      !query ||
+      row.name.toLowerCase().includes(query) ||
+      (row.code ?? "").toLowerCase().includes(query);
+    return matchesQuery && (componentStatus === "all" || row.status === componentStatus);
+  });
+  const componentPageCount = Math.max(1, Math.ceil(filteredComponents.length / PAGE_SIZE));
+  const componentPageSafe = Math.min(componentPage, componentPageCount);
+  const componentRows = filteredComponents.slice(
+    (componentPageSafe - 1) * PAGE_SIZE,
+    componentPageSafe * PAGE_SIZE,
+  );
+  const activeComponentCount = components.filter((row) => row.status === "active").length;
+
+  const filteredTemplates = templates.filter((row) => {
+    const query = templateQuery.trim().toLowerCase();
+    const matchesQuery = !query || row.name.toLowerCase().includes(query);
+    return matchesQuery && (templateStatus === "all" || row.status === templateStatus);
+  });
+  const templatePageCount = Math.max(1, Math.ceil(filteredTemplates.length / PAGE_SIZE));
+  const templatePageSafe = Math.min(templatePage, templatePageCount);
+  const templateRows = filteredTemplates.slice(
+    (templatePageSafe - 1) * PAGE_SIZE,
+    templatePageSafe * PAGE_SIZE,
+  );
 
   const openCreateComponent = () => {
     setComponentForm({
@@ -528,11 +665,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero salary-structure-hero">
+    <div className="salary-structure-page">
+      <header className="salary-structure-hero">
         <div className="salary-structure-hero-copy">
-          <h1>Salary Structure</h1>
-          <p className="lede">Set up how pay is broken down, then assign CTC to people.</p>
+          <h1>Salary structure</h1>
+          <p className="lede">
+            Define reusable pay components and assign them to salary templates.
+          </p>
         </div>
         <button
           type="button"
@@ -544,16 +683,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         </button>
       </header>
 
-      <div className="segmented" role="tablist">
+      <div className="salary-tabs" role="tablist">
         <button
           type="button"
           className={tab === "components" ? "active" : ""}
           onClick={() => setTab("components")}
         >
           Components
-          {components.length > 0 ? (
-            <span className="salary-tab-count">{components.length}</span>
-          ) : null}
+          <span className="salary-tab-count">{components.length}</span>
         </button>
         <button
           type="button"
@@ -561,9 +698,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           onClick={() => setTab("templates")}
         >
           Templates
-          {templates.length > 0 ? (
-            <span className="salary-tab-count">{templates.length}</span>
-          ) : null}
+          <span className="salary-tab-count">{templates.length}</span>
         </button>
         <button
           type="button"
@@ -571,9 +706,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           onClick={() => setTab("assignments")}
         >
           Employee CTC
-          {compensations.length > 0 ? (
-            <span className="salary-tab-count">{compensations.length}</span>
-          ) : null}
+          <span className="salary-tab-count">{compensations.length}</span>
         </button>
       </div>
 
@@ -596,66 +729,150 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           ) : (
             <>
-              <div className="toolbar">
-                <p className="muted salary-toolbar-meta">
-                  {components.length} component{components.length === 1 ? "" : "s"}
-                </p>
-                {canComponents ? (
-                  <Button type="button" onClick={openCreateComponent}>
-                    <Plus size={16} /> Add component
-                  </Button>
-                ) : null}
+              <div className="salary-toolbar">
+                <div className="salary-toolbar-lead">
+                  <div>
+                    <h2>Components</h2>
+                    <p className="salary-toolbar-meta">
+                      {activeComponentCount} active component{activeComponentCount === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="salary-search">
+                    <Search size={16} aria-hidden />
+                    <input
+                      type="search"
+                      value={componentQuery}
+                      placeholder="Search components"
+                      aria-label="Search components"
+                      onChange={(event) => {
+                        setComponentQuery(event.target.value);
+                        setComponentPage(1);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="salary-toolbar-actions">
+                  <select
+                    className="salary-filter"
+                    aria-label="Filter components by status"
+                    value={componentStatus}
+                    onChange={(event) => {
+                      setComponentStatus(event.target.value);
+                      setComponentPage(1);
+                    }}
+                  >
+                    <option value="all">Status: All</option>
+                    <option value="active">Status: Active</option>
+                    <option value="inactive">Status: Inactive</option>
+                  </select>
+                  {canComponents ? (
+                    <Button type="button" onClick={openCreateComponent}>
+                      <Plus size={16} /> Add component
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Type</th>
-                      <th>Method</th>
-                      <th>Taxable</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {components.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.name}</td>
-                        <td>{COMPONENT_TYPE_LABEL[row.componentType]}</td>
-                        <td>{METHOD_LABEL[row.calculationMethod]}</td>
-                        <td>{row.taxable ? "Yes" : "No"}</td>
-                        <td>
-                          <span
-                            className={`status-pill${row.status !== "active" ? " is-inactive" : ""}`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                        <td className="row-actions">
-                          {canComponents ? (
-                            <>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                onClick={() => openEditComponent(row)}
-                              >
-                                <Pencil size={16} />
-                              </button>
-                              <button
-                                type="button"
-                                className="text-btn"
-                                onClick={() => void toggleComponentStatus(row)}
-                              >
-                                {row.status === "active" ? "Deactivate" : "Activate"}
-                              </button>
-                            </>
-                          ) : null}
-                        </td>
+              <div className="salary-table-card">
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Code</th>
+                        <th>Type</th>
+                        <th>Calculation</th>
+                        <th>Taxable</th>
+                        <th>Status</th>
+                        <th className="is-end">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {componentRows.map((row) => (
+                        <tr key={row.id}>
+                          <td className="is-strong">{row.name}</td>
+                          <td className="salary-code">{row.code || "—"}</td>
+                          <td>{COMPONENT_TYPE_LABEL[row.componentType]}</td>
+                          <td>{METHOD_LABEL[row.calculationMethod]}</td>
+                          <td>{row.taxable ? "Yes" : "No"}</td>
+                          <td>
+                            <span
+                              className={`salary-badge${row.status === "active" ? "" : " is-inactive"}`}
+                            >
+                              {row.status}
+                            </span>
+                          </td>
+                          <td>
+                            {canComponents ? (
+                              <SalaryRowMenu
+                                label={`More actions for ${row.name}`}
+                                open={menuId === row.id}
+                                onToggle={() =>
+                                  setMenuId((current) => (current === row.id ? null : row.id))
+                                }
+                              >
+                                <li>
+                                  <button
+                                    type="button"
+                                    className="menu-item"
+                                    onClick={() => {
+                                      setMenuId(null);
+                                      openEditComponent(row);
+                                    }}
+                                  >
+                                    Edit
+                                  </button>
+                                </li>
+                                <li>
+                                  <button
+                                    type="button"
+                                    className={`menu-item${row.status === "active" ? " is-danger" : ""}`}
+                                    onClick={() => {
+                                      setMenuId(null);
+                                      void toggleComponentStatus(row);
+                                    }}
+                                  >
+                                    {row.status === "active" ? "Deactivate" : "Activate"}
+                                  </button>
+                                </li>
+                              </SalaryRowMenu>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="salary-table-footer">
+                  <span>
+                    {filteredComponents.length} component
+                    {filteredComponents.length === 1 ? "" : "s"}
+                  </span>
+                  <div className="salary-pager">
+                    <button
+                      type="button"
+                      aria-label="Previous page"
+                      disabled={componentPageSafe <= 1}
+                      onClick={() => setComponentPage(componentPageSafe - 1)}
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="is-current"
+                      aria-label={`Page ${componentPageSafe}`}
+                    >
+                      {componentPageSafe}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next page"
+                      disabled={componentPageSafe >= componentPageCount}
+                      onClick={() => setComponentPage(componentPageSafe + 1)}
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
               </div>
             </>
           )}
@@ -687,76 +904,164 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           ) : (
             <>
-              <div className="toolbar">
-                <p className="muted salary-toolbar-meta">
-                  {templates.length} template{templates.length === 1 ? "" : "s"}
-                </p>
-                {canTemplates ? (
-                  <Button type="button" onClick={openCreateTemplate}>
-                    <Plus size={16} /> Add template
-                  </Button>
-                ) : null}
+              <div className="salary-toolbar">
+                <div className="salary-toolbar-lead">
+                  <div>
+                    <h2>Salary templates</h2>
+                    <p className="salary-toolbar-meta">
+                      {templates.length} template{templates.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="salary-search">
+                    <Search size={16} aria-hidden />
+                    <input
+                      type="search"
+                      value={templateQuery}
+                      placeholder="Search templates"
+                      aria-label="Search templates"
+                      onChange={(event) => {
+                        setTemplateQuery(event.target.value);
+                        setTemplatePage(1);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="salary-toolbar-actions">
+                  <select
+                    className="salary-filter"
+                    aria-label="Filter templates by status"
+                    value={templateStatus}
+                    onChange={(event) => {
+                      setTemplateStatus(event.target.value);
+                      setTemplatePage(1);
+                    }}
+                  >
+                    <option value="all">Status: All</option>
+                    <option value="active">Status: Active</option>
+                    <option value="draft">Status: Draft</option>
+                    <option value="inactive">Status: Inactive</option>
+                  </select>
+                  {canTemplates ? (
+                    <Button type="button" onClick={openCreateTemplate}>
+                      <Plus size={16} /> Add template
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Status</th>
-                      <th>Currency</th>
-                      <th>Components</th>
-                      <th>Version</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {templates.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.name}</td>
-                        <td>
-                          <span
-                            className={`status-pill${row.status !== "active" ? " is-inactive" : ""}`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                        <td>{row.currency}</td>
-                        <td>{row.lineCount}</td>
-                        <td>{row.version}</td>
-                        <td className="row-actions">
-                          {canTemplates ? (
-                            <>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                onClick={() => void openEditTemplate(row)}
-                              >
-                                <Pencil size={16} />
-                              </button>
-                              {row.status !== "active" ? (
-                                <button
-                                  type="button"
-                                  className="text-btn"
-                                  onClick={() => openActivate(row)}
-                                >
-                                  Activate
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="text-btn"
-                                  onClick={() => void deactivateTemplate(row)}
-                                >
-                                  Deactivate
-                                </button>
-                              )}
-                            </>
-                          ) : null}
-                        </td>
+              <div className="salary-table-card">
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Status</th>
+                        <th>Currency</th>
+                        <th>Components</th>
+                        <th>Version</th>
+                        <th>Updated</th>
+                        <th className="is-end">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {templateRows.map((row) => (
+                        <tr key={row.id}>
+                          <td className="is-strong">{row.name}</td>
+                          <td>
+                            <span
+                              className={`salary-badge${row.status === "active" ? "" : " is-draft"}`}
+                            >
+                              {row.status}
+                            </span>
+                          </td>
+                          <td>{row.currency}</td>
+                          <td>{row.lineCount}</td>
+                          <td>v{row.version}</td>
+                          <td>{formatUpdated(row.updatedAt)}</td>
+                          <td>
+                            {canTemplates ? (
+                              <SalaryRowMenu
+                                label={`More actions for ${row.name}`}
+                                open={menuId === row.id}
+                                onToggle={() =>
+                                  setMenuId((current) => (current === row.id ? null : row.id))
+                                }
+                              >
+                                <li>
+                                  <button
+                                    type="button"
+                                    className="menu-item"
+                                    onClick={() => {
+                                      setMenuId(null);
+                                      void openEditTemplate(row);
+                                    }}
+                                  >
+                                    Edit
+                                  </button>
+                                </li>
+                                <li>
+                                  {row.status !== "active" ? (
+                                    <button
+                                      type="button"
+                                      className="menu-item"
+                                      onClick={() => {
+                                        setMenuId(null);
+                                        openActivate(row);
+                                      }}
+                                    >
+                                      Activate
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="menu-item is-danger"
+                                      onClick={() => {
+                                        setMenuId(null);
+                                        void deactivateTemplate(row);
+                                      }}
+                                    >
+                                      Deactivate
+                                    </button>
+                                  )}
+                                </li>
+                              </SalaryRowMenu>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="salary-table-footer">
+                  <span>
+                    {filteredTemplates.length} template
+                    {filteredTemplates.length === 1 ? "" : "s"}
+                  </span>
+                  <div className="salary-pager">
+                    <button
+                      type="button"
+                      aria-label="Previous page"
+                      disabled={templatePageSafe <= 1}
+                      onClick={() => setTemplatePage(templatePageSafe - 1)}
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="is-current"
+                      aria-label={`Page ${templatePageSafe}`}
+                    >
+                      {templatePageSafe}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next page"
+                      disabled={templatePageSafe >= templatePageCount}
+                      onClick={() => setTemplatePage(templatePageSafe + 1)}
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
               </div>
             </>
           )}
@@ -788,15 +1093,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           ) : (
             <>
-              <div className="toolbar">
-                <p className="muted salary-toolbar-meta">
-                  {compensations.length} current assignment
-                  {compensations.length === 1 ? "" : "s"}
-                </p>
+              <div className="salary-toolbar">
+                <div>
+                  <h2>Employee CTC</h2>
+                  <p className="salary-toolbar-meta">
+                    {compensations.length} current assignment
+                    {compensations.length === 1 ? "" : "s"}
+                  </p>
+                </div>
                 {canAssign ? (
-                  <Button type="button" onClick={() => void openAssign()}>
-                    <Plus size={16} /> Assign / revise CTC
-                  </Button>
+                  <div className="salary-toolbar-actions">
+                    <Button type="button" onClick={() => void openAssign()}>
+                      <Plus size={16} /> Assign / revise CTC
+                    </Button>
+                  </div>
                 ) : null}
               </div>
               <div className="data-table-wrap">
@@ -846,18 +1156,36 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
       {componentModal ? (
         <div className="guide-overlay" role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
-              <h2>{componentModal === "create" ? "Add component" : "Edit component"}</h2>
-              <button type="button" className="icon-btn" onClick={() => setComponentModal(null)}>
+          <div
+            className="guide-modal salary-modal-md"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="salary-component-title"
+          >
+            <div className="guide-modal-head">
+              <div>
+                <h2 id="salary-component-title">
+                  {componentModal === "create" ? "Add component" : "Edit component"}
+                </h2>
+                <p className="salary-modal-copy">
+                  Create a reusable earning or deduction for your salary structures.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close"
+                onClick={() => setComponentModal(null)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <form className="stack" onSubmit={(e) => void saveComponent(e)}>
-              <LabeledField label="Name">
+            <form className="salary-form" onSubmit={(e) => void saveComponent(e)}>
+              <LabeledField label="Name" required>
                 <input
                   value={componentForm.name}
                   onChange={(e) => setComponentForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. House Rent Allowance"
                   required
                 />
               </LabeledField>
@@ -865,7 +1193,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <input
                   value={componentForm.code}
                   onChange={(e) => setComponentForm((f) => ({ ...f, code: e.target.value }))}
+                  placeholder="e.g. HRA"
                 />
+                <span className="salary-field-help">Use a short unique code</span>
               </LabeledField>
               <LabeledField label="Type">
                 <select
@@ -884,7 +1214,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   ))}
                 </select>
               </LabeledField>
-              <LabeledField label="Default method">
+              <LabeledField label="Default calculation">
                 <select
                   value={componentForm.calculationMethod}
                   onChange={(e) =>
@@ -901,20 +1231,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   ))}
                 </select>
               </LabeledField>
-              <label className="check-row">
+              <label className="salary-check">
                 <input
                   type="checkbox"
                   checked={componentForm.taxable}
                   onChange={(e) => setComponentForm((f) => ({ ...f, taxable: e.target.checked }))}
                 />
-                Taxable
+                <span>
+                  <strong>Taxable component</strong>
+                  <span className="salary-field-help">
+                    Included when calculating taxable income.
+                  </span>
+                </span>
               </label>
-              <div className="row-actions">
+              <div className="form-save-actions">
                 <Button type="button" variant="ghost" onClick={() => setComponentModal(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={componentBusy}>
-                  {componentBusy ? "Saving…" : "Save"}
+                <Button type="submit" disabled={componentBusy || !componentForm.name.trim()}>
+                  {componentBusy
+                    ? "Saving…"
+                    : componentModal === "create"
+                      ? "Create component"
+                      : "Save changes"}
                 </Button>
               </div>
             </form>
@@ -924,29 +1263,45 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
       {templateModal ? (
         <div className="guide-overlay" role="presentation">
-          <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
-              <h2>{templateModal === "create" ? "Add template" : "Edit template"}</h2>
-              <button type="button" className="icon-btn" onClick={() => setTemplateModal(null)}>
+          <div
+            className="guide-modal salary-modal-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="salary-template-title"
+          >
+            <div className="guide-modal-head">
+              <div>
+                <h2 id="salary-template-title">
+                  {templateModal === "create" ? "Add template" : "Edit template"}
+                </h2>
+                <p className="salary-modal-copy">
+                  Create a reusable salary structure for a group of employees.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close"
+                onClick={() => setTemplateModal(null)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <form className="stack" onSubmit={(e) => void saveTemplate(e)}>
-              <LabeledField label="Name">
+            <form className="salary-form" onSubmit={(e) => void saveTemplate(e)}>
+              <LabeledField label="Name" required>
                 <input
                   value={templateForm.name}
                   onChange={(e) => setTemplateForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. Full-time India"
                   required
                 />
               </LabeledField>
               <LabeledField label="Currency">
-                <input
+                <Select
                   value={templateForm.currency}
-                  maxLength={3}
-                  onChange={(e) =>
-                    setTemplateForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))
-                  }
-                  required
+                  onChange={(next) => setTemplateForm((f) => ({ ...f, currency: next }))}
+                  placeholder="Indian Rupee (INR)"
+                  options={currencyOptions}
                 />
               </LabeledField>
               {templateModal !== "create" && templateModal.status === "active" ? (
@@ -962,14 +1317,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   />
                 </LabeledField>
               ) : null}
-              <div className="stack">
-                <div className="toolbar">
+              <div className="salary-items">
+                <div className="salary-items-head">
                   <div>
                     <strong>Salary items</strong>
-                    <p className="muted" style={{ margin: "0.25rem 0 0" }}>
-                      Each item is a component plus how it is calculated (for example Basic = 50% of
-                      CTC).
-                    </p>
+                    <p className="hint">Each item is a component plus how it is calculated.</p>
                   </div>
                   <Button
                     type="button"
@@ -995,100 +1347,47 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </Button>
                 </div>
                 {templateForm.lines.length === 0 ? (
-                  <p className="muted">
-                    No items yet. Add Basic, HRA, and the rest of your structure here.
-                  </p>
+                  <div className="salary-items-empty">
+                    <Calculator size={28} aria-hidden />
+                    <h3>No salary items yet</h3>
+                    <p>Add at least one component before saving this template.</p>
+                  </div>
                 ) : null}
-                {templateForm.lines.map((line, index) => (
-                  <div key={index} className="card stack-sm">
-                    <LabeledField label="Component">
-                      <select
-                        value={line.componentId}
-                        onChange={(e) =>
-                          setTemplateForm((f) => {
-                            const lines = [...f.lines];
-                            lines[index] = { ...lines[index]!, componentId: e.target.value };
-                            return { ...f, lines };
-                          })
-                        }
-                        required
-                      >
-                        <option value="">Select…</option>
-                        {activeComponents.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </LabeledField>
-                    <LabeledField label="How it is calculated">
-                      <select
-                        value={line.calculationMethod}
-                        onChange={(e) =>
-                          setTemplateForm((f) => {
-                            const lines = [...f.lines];
-                            lines[index] = {
-                              ...lines[index]!,
-                              calculationMethod: e.target.value as CalcMethod,
-                            };
-                            return { ...f, lines };
-                          })
-                        }
-                      >
-                        {Object.entries(METHOD_LABEL).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </LabeledField>
-                    {line.calculationMethod === "fixed" ? (
-                      <LabeledField label="Amount">
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={line.amount}
-                          onChange={(e) =>
-                            setTemplateForm((f) => {
-                              const lines = [...f.lines];
-                              lines[index] = { ...lines[index]!, amount: e.target.value };
-                              return { ...f, lines };
-                            })
+                {templateForm.lines.map((line, index) => {
+                  const lineName =
+                    activeComponents.find((component) => component.id === line.componentId)?.name ??
+                    "Item";
+                  const linePreview =
+                    (line.calculationMethod === "percent_of_ctc" ||
+                      line.calculationMethod === "percent_of_component") &&
+                    line.percent
+                      ? `${lineName} · ${line.percent}% of ${line.calculationMethod === "percent_of_component" ? "component" : "CTC"}`
+                      : `${lineName} · ${METHOD_LABEL[line.calculationMethod]}`;
+                  return (
+                    <div key={index} className="salary-item-card">
+                      <div className="salary-item-head">
+                        <h3>Item {index + 1}</h3>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label="Remove salary item"
+                          onClick={() =>
+                            setTemplateForm((f) => ({
+                              ...f,
+                              lines: f.lines.filter((_, i) => i !== index),
+                            }))
                           }
-                        />
-                      </LabeledField>
-                    ) : null}
-                    {line.calculationMethod === "percent_of_ctc" ||
-                    line.calculationMethod === "percent_of_component" ? (
-                      <LabeledField label="Percent">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          value={line.percent}
-                          onChange={(e) =>
-                            setTemplateForm((f) => {
-                              const lines = [...f.lines];
-                              lines[index] = { ...lines[index]!, percent: e.target.value };
-                              return { ...f, lines };
-                            })
-                          }
-                        />
-                      </LabeledField>
-                    ) : null}
-                    {line.calculationMethod === "percent_of_component" ? (
-                      <LabeledField label="Based on which component">
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                      <LabeledField label="Component" required>
                         <select
-                          value={line.referenceComponentId}
+                          value={line.componentId}
                           onChange={(e) =>
                             setTemplateForm((f) => {
                               const lines = [...f.lines];
-                              lines[index] = {
-                                ...lines[index]!,
-                                referenceComponentId: e.target.value,
-                              };
+                              lines[index] = { ...lines[index]!, componentId: e.target.value };
                               return { ...f, lines };
                             })
                           }
@@ -1102,28 +1401,110 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           ))}
                         </select>
                       </LabeledField>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={() =>
-                        setTemplateForm((f) => ({
-                          ...f,
-                          lines: f.lines.filter((_, i) => i !== index),
-                        }))
-                      }
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                ))}
+                      <LabeledField label="How it is calculated">
+                        <select
+                          value={line.calculationMethod}
+                          onChange={(e) =>
+                            setTemplateForm((f) => {
+                              const lines = [...f.lines];
+                              lines[index] = {
+                                ...lines[index]!,
+                                calculationMethod: e.target.value as CalcMethod,
+                              };
+                              return { ...f, lines };
+                            })
+                          }
+                        >
+                          {Object.entries(METHOD_LABEL).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </LabeledField>
+                      {line.calculationMethod === "fixed" ? (
+                        <LabeledField label="Amount">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={line.amount}
+                            onChange={(e) =>
+                              setTemplateForm((f) => {
+                                const lines = [...f.lines];
+                                lines[index] = { ...lines[index]!, amount: e.target.value };
+                                return { ...f, lines };
+                              })
+                            }
+                          />
+                        </LabeledField>
+                      ) : null}
+                      {line.calculationMethod === "percent_of_ctc" ||
+                      line.calculationMethod === "percent_of_component" ? (
+                        <LabeledField label="Percent" required>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.01"
+                            placeholder="Enter percentage"
+                            value={line.percent}
+                            onChange={(e) =>
+                              setTemplateForm((f) => {
+                                const lines = [...f.lines];
+                                lines[index] = { ...lines[index]!, percent: e.target.value };
+                                return { ...f, lines };
+                              })
+                            }
+                          />
+                        </LabeledField>
+                      ) : null}
+                      {line.calculationMethod === "percent_of_component" ? (
+                        <LabeledField label="Based on which component">
+                          <select
+                            value={line.referenceComponentId}
+                            onChange={(e) =>
+                              setTemplateForm((f) => {
+                                const lines = [...f.lines];
+                                lines[index] = {
+                                  ...lines[index]!,
+                                  referenceComponentId: e.target.value,
+                                };
+                                return { ...f, lines };
+                              })
+                            }
+                            required
+                          >
+                            <option value="">Select…</option>
+                            {activeComponents.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </LabeledField>
+                      ) : null}
+                      <p className="salary-item-preview">{linePreview}</p>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="row-actions">
+              <p className="salary-field-help">You can add more components after saving.</p>
+              <div className="form-save-actions">
                 <Button type="button" variant="ghost" onClick={() => setTemplateModal(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={templateBusy}>
-                  {templateBusy ? "Saving…" : "Save"}
+                <Button
+                  type="submit"
+                  disabled={
+                    templateBusy || !templateForm.name.trim() || templateForm.lines.length === 0
+                  }
+                >
+                  {templateBusy
+                    ? "Saving…"
+                    : templateModal === "create"
+                      ? "Create template"
+                      : "Save template"}
                 </Button>
               </div>
             </form>
@@ -1134,7 +1515,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {assignOpen ? (
         <div className="guide-overlay" role="presentation">
           <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
+            <div className="guide-modal-head">
               <h2>Assign / revise compensation</h2>
               <button type="button" className="icon-btn" onClick={() => setAssignOpen(false)}>
                 <X size={18} />
@@ -1221,7 +1602,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </table>
                 </div>
               ) : null}
-              <div className="row-actions">
+              <div className="form-save-actions">
                 <Button type="button" variant="ghost" onClick={() => setAssignOpen(false)}>
                   Cancel
                 </Button>
@@ -1249,7 +1630,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {historyFor ? (
         <div className="guide-overlay" role="presentation">
           <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
+            <div className="guide-modal-head">
               <h2>Compensation history</h2>
               <button type="button" className="icon-btn" onClick={() => setHistoryFor(null)}>
                 <X size={18} />
@@ -1290,7 +1671,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {activateFor ? (
         <div className="guide-overlay" role="presentation">
           <div className="guide-modal" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
+            <div className="guide-modal-head">
               <h2>Activate {activateFor.name}</h2>
               <button
                 type="button"
@@ -1319,7 +1700,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   autoFocus
                 />
               </LabeledField>
-              <div className="row-actions">
+              <div className="form-save-actions">
                 <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
                   Cancel
                 </Button>
