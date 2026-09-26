@@ -672,13 +672,15 @@ export default function OrgProfilePage({
 
           <div className="profile-selection-summary">
             <div className="profile-selection-person">
-              <PersonAvatar
-                firstName={meta.firstName}
-                lastName={meta.lastName}
-                email={meta.email}
-                avatarUrl={shownPhoto}
-                size="lg"
-              />
+              <div className="profile-selection-avatar-container">
+                {shownPhoto ? (
+                  <img src={shownPhoto} alt={name} className="profile-selection-avatar-img" />
+                ) : (
+                  <div className="profile-selection-avatar-empty">
+                    <span>No photo</span>
+                  </div>
+                )}
+              </div>
               <div className="profile-selection-person-copy">
                 <div className="profile-selection-title">
                   <h2>{name}</h2>
@@ -705,7 +707,7 @@ export default function OrgProfilePage({
                     <strong>{workLocation || EMPTY_VALUE}</strong>
                   </span>
                   <span>
-                    <small>Employee type</small>
+                    <small>Type</small>
                     <strong>{employmentType}</strong>
                   </span>
                   <span>
