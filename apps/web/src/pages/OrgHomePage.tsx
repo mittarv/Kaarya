@@ -970,12 +970,13 @@ function PeopleTab({
     () => searchParams.get("action") === "offboard",
   );
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
-  const loadAbort = useRef<AbortController | null>(null);
+  const activeRequestId = useRef(0);
 
   useEffect(() => {
+    if (search.trim() === debouncedSearch) return;
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   useEffect(() => {
     if (!canManagePeople && roster !== "onboarded") {
@@ -1017,7 +1018,9 @@ function PeopleTab({
       if (roster !== "onboarded") next.set("roster", roster);
       if (page > 1) next.set("page", String(page));
     }
-    setSearchParams(next, { replace: true });
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
   }, [
     moduleTab,
     exitCaseId,
@@ -1031,6 +1034,7 @@ function PeopleTab({
     sortOrder,
     page,
     roster,
+    searchParams,
     setSearchParams,
   ]);
 
@@ -1042,60 +1046,14 @@ function PeopleTab({
     setInviteSuccess(null);
   };
 
-  const load = async () => {
-    loadAbort.current?.abort();
-    const controller = new AbortController();
-    loadAbort.current = controller;
-    const { signal } = controller;
-    const params = new URLSearchParams();
-    if (debouncedSearch) params.set("search", debouncedSearch);
-    if (departmentFilter) params.set("departmentId", departmentFilter);
-    if (designationFilter) params.set("designationId", designationFilter);
-    if (statusFilter && roster === "onboarded") params.set("employmentStatus", statusFilter);
-    if (employmentTypeFilter && roster !== "onboarding") {
-      params.set("employmentType", employmentTypeFilter);
-    }
-    params.set("sortBy", sortBy === "designation" ? "name" : sortBy);
-    params.set("sortOrder", sortOrder);
-    params.set("roster", roster);
-    params.set("page", String(page));
-    params.set("perPage", "20");
-    const query = params.toString();
-
+  const loadMetadata = async () => {
     try {
-      const requests: [
-        Promise<{ success: true; data: PeopleDirectory }>,
-        Promise<{ success: true; data: PeopleOptions }>,
-        Promise<{ success: true; data: OrgSetupProgress }> | null,
-      ] = [
-        api<{ success: true; data: PeopleDirectory }>(
-          `/api/org/employees${query ? `?${query}` : ""}`,
-          { signal },
-        ),
-        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
+      const [optionsBody, setupBody] = await Promise.all([
+        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
         canInvite
-          ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress", { signal })
-          : null,
-      ];
-      const [peopleBody, optionsBody, setupBody] = await Promise.all([
-        requests[0],
-        requests[1],
-        requests[2] ?? Promise.resolve(null),
+          ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress")
+          : Promise.resolve(null),
       ]);
-      if (signal.aborted) {
-        return;
-      }
-      setPeople(peopleBody.data);
-      setProfileCompletionById(
-        Object.fromEntries([
-          ...peopleBody.data.members.map((member) => [member.id, member.profileCompletion ?? 0]),
-          ...peopleBody.data.pendingInvites.map((invite) => [
-            invite.id,
-            invite.profileCompletion ?? 0,
-          ]),
-        ]),
-      );
-      setDirectoryScope(peopleBody.data.directoryScope ?? null);
       setOptions(optionsBody.data);
       if (setupBody) {
         setInviteReady(true);
@@ -1117,8 +1075,52 @@ function PeopleTab({
           setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
         }
       }
+    } catch {
+      // Background options/progress fetch failure is non-blocking
+    }
+  };
+
+  useEffect(() => {
+    void loadMetadata();
+  }, []);
+
+  const load = async () => {
+    const requestId = ++activeRequestId.current;
+    const params = new URLSearchParams();
+    if (debouncedSearch) params.set("search", debouncedSearch);
+    if (departmentFilter) params.set("departmentId", departmentFilter);
+    if (designationFilter) params.set("designationId", designationFilter);
+    if (statusFilter && roster === "onboarded") params.set("employmentStatus", statusFilter);
+    if (employmentTypeFilter && roster !== "onboarding") {
+      params.set("employmentType", employmentTypeFilter);
+    }
+    params.set("sortBy", sortBy === "designation" ? "name" : sortBy);
+    params.set("sortOrder", sortOrder);
+    params.set("roster", roster);
+    params.set("page", String(page));
+    params.set("perPage", "20");
+    const query = params.toString();
+
+    try {
+      const peopleBody = await api<{ success: true; data: PeopleDirectory }>(
+        `/api/org/employees${query ? `?${query}` : ""}`,
+      );
+      if (requestId !== activeRequestId.current) {
+        return;
+      }
+      setPeople(peopleBody.data);
+      setProfileCompletionById(
+        Object.fromEntries([
+          ...peopleBody.data.members.map((member) => [member.id, member.profileCompletion ?? 0]),
+          ...peopleBody.data.pendingInvites.map((invite) => [
+            invite.id,
+            invite.profileCompletion ?? 0,
+          ]),
+        ]),
+      );
+      setDirectoryScope(peopleBody.data.directoryScope ?? null);
     } catch (err) {
-      if (signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+      if (requestId !== activeRequestId.current) {
         return;
       }
       throw err;
@@ -1129,7 +1131,10 @@ function PeopleTab({
     let active = true;
     setLoading(true);
     void load()
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load people."))
+      .catch((err) => {
+        if (!active) return;
+        showError(err instanceof Error ? err.message : "Could not load people.");
+      })
       .finally(() => {
         if (active) {
           setLoading(false);
@@ -1137,7 +1142,6 @@ function PeopleTab({
       });
     return () => {
       active = false;
-      loadAbort.current?.abort();
     };
   }, [
     showError,
@@ -1985,7 +1989,7 @@ function PeopleTab({
                 maxHeight: "calc(100vh - 2rem)",
                 overflowY: "auto",
                 overflowX: "hidden",
-                background: "#ffffff",
+                background: "var(--surface)",
                 padding: "1rem",
                 boxSizing: "border-box",
                 fontSize: "0.75rem",
@@ -2031,14 +2035,15 @@ function PeopleTab({
                   padding: 0 0.65rem !important;
                   border: 1px solid var(--line);
                   border-radius: 6px;
-                  background: #ffffff;
+                  background: var(--surface);
+                  color: var(--text);
                   font-size: 0.75rem;
                 }
                 .people-invite-modal .custom-select-trigger:hover,
                 .people-invite-modal .custom-select.is-open .custom-select-trigger,
                 .people-invite-modal .custom-select-trigger:focus-visible {
-                  border-color: #8aa1b5;
-                  box-shadow: 0 0 0 2px rgba(8, 64, 86, 0.08);
+                  border-color: var(--primary);
+                  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
                   outline: none;
                 }
                 .people-invite-modal .custom-select-chevron {
@@ -2057,10 +2062,10 @@ function PeopleTab({
                   max-height: 12rem;
                   margin-top: 0.25rem;
                   padding: 0.3rem;
-                  border: 1px solid #d9e1e8;
+                  border: 1px solid var(--line);
                   border-radius: 6px;
-                  background: #ffffff;
-                  box-shadow: 0 8px 18px rgba(15, 35, 50, 0.14);
+                  background: var(--surface);
+                  box-shadow: 0 8px 18px color-mix(in srgb, var(--navy) 18%, transparent);
                   z-index: 20;
                 }
                 .people-invite-modal .custom-select-search {
@@ -2068,14 +2073,14 @@ function PeopleTab({
                   height: 1.85rem;
                   box-sizing: border-box;
                   padding: 0 0.55rem;
-                  border: 1px solid #d9e1e8;
+                  border: 1px solid var(--line);
                   border-radius: 4px;
-                  background: #ffffff;
-                  color: #223247;
+                  background: var(--surface);
+                  color: var(--text);
                   font-size: 0.7rem;
                 }
                 .people-invite-modal .custom-select-search::placeholder {
-                  color: #8a98a8;
+                  color: var(--muted);
                   opacity: 1;
                 }
                 .people-invite-modal .custom-select-menu li > button {
@@ -2085,7 +2090,7 @@ function PeopleTab({
                   border: 0;
                   border-radius: 3px;
                   background: transparent;
-                  color: #223247;
+                  color: var(--text);
                   font: inherit;
                   font-size: 0.72rem;
                   text-align: left;
@@ -2093,8 +2098,8 @@ function PeopleTab({
                 }
                 .people-invite-modal .custom-select-menu li > button:hover,
                 .people-invite-modal .custom-select-menu li > button.is-on {
-                  background: #e3eff5;
-                  color: #0b4056;
+                  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+                  color: var(--primary);
                 }
                 .people-invite-modal .grid-2 > label > input {
                   height: 2.25rem !important;
@@ -2104,6 +2109,9 @@ function PeopleTab({
                   width: 100%;
                   box-sizing: border-box;
                   border-radius: 6px;
+                  background: var(--surface);
+                  color: var(--text);
+                  border: 1px solid var(--line);
                 }
                 .people-invite-modal .grid-2 {
                   grid-template-columns: repeat(2, minmax(0, 1fr));

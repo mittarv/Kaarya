@@ -572,13 +572,7 @@ export default function OrgProfilePage({
           </div>
           <div>
             <dt>Reporting manager</dt>
-            <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>
-              {meta.reportsTo ? (
-                <Link to={orgPath(slug, `people/${meta.reportsTo.userId}`)}>View Manager</Link>
-              ) : (
-                manager
-              )}
-            </dd>
+            <dd className={manager === EMPTY_VALUE ? "is-empty" : undefined}>{manager}</dd>
           </div>
         </dl>
         {permissions.includes("leave.create") ? (

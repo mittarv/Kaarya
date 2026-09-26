@@ -3,7 +3,11 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { resolveMemberTools } from "../../lib/member-tools.js";
-import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import {
+  calculateProfileCompletionPercent,
+  isEmployeeProfileComplete,
+  PROFILE_COMPLETION_SELECT,
+} from "../../lib/profile-completion.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -296,47 +300,6 @@ const revealFieldSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
-const hasCompletionValue = (value: unknown) =>
-  value instanceof Date ? !Number.isNaN(value.getTime()) : Boolean(String(value ?? "").trim());
-
-const profileCompletionPercent = (record: {
-  user?: { phone?: string | null };
-  profile?: Record<string, unknown> | null;
-  documents?: unknown[] | null;
-}) => {
-  const profile = record.profile ?? {};
-  const sections = [
-    [
-      record.user?.phone,
-      profile.dateOfBirth,
-      profile.gender,
-      profile.addressLine1,
-      profile.city,
-      profile.country,
-      profile.emergencyContactName,
-      profile.emergencyContactPhone,
-    ],
-    [
-      profile.identityDocumentType,
-      profile.identityIssuingCountry,
-      profile.identityVerificationStatus,
-    ],
-    [
-      profile.bankAccountHolderName,
-      profile.bankName,
-      profile.bankAccountType,
-      profile.bankVerificationStatus,
-      profile.bankAccountNumber,
-    ],
-    [profile.governmentId, profile.taxIdentifier],
-    [record.documents?.length ? "uploaded" : undefined],
-  ];
-  return Math.round(
-    (sections.filter((section) => section.every(hasCompletionValue)).length / sections.length) *
-      100,
-  );
-};
-
 employeesRouter.get(
   "/",
   requireAuth,
@@ -433,8 +396,8 @@ employeesRouter.get(
               department: true,
               designation: true,
               reportsTo: { include: { user: true } },
-              profile: true,
-              documents: { select: { id: true } },
+              profile: { select: PROFILE_COMPLETION_SELECT },
+              _count: { select: { documents: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
                 select: { id: true, exitType: true, status: true },
@@ -501,10 +464,10 @@ employeesRouter.get(
         roleName: roleLabel(invite.roleSlug),
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
-        profileCompletion: profileCompletionPercent({
+        profileCompletion: calculateProfileCompletionPercent({
           user: { phone: draft.phone },
           profile: draft.profile,
-          documents: [],
+          documentsCount: 0,
         }),
         expiresAt: invite.expiresAt,
       };
@@ -545,7 +508,11 @@ employeesRouter.get(
             openExitCase: openExit
               ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
               : null,
-            profileCompletion: profileCompletionPercent(membership),
+            profileCompletion: calculateProfileCompletionPercent({
+              user: membership.user,
+              profile: membership.profile,
+              documentsCount: membership._count?.documents ?? 0,
+            }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
