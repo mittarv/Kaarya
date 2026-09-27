@@ -39,7 +39,7 @@ export const addressHasContent = (value: AddressForm) =>
   );
 
 export const shouldMirrorRegisteredOffice = (registered: AddressForm, other: AddressForm) =>
-  addressHasContent(registered) && addressesEqual(registered, other);
+  addressHasContent(registered) && (addressesEqual(registered, other) || !addressHasContent(other));
 
 export const applyRegisteredOfficeMirrors = (
   registeredOffice: AddressForm,

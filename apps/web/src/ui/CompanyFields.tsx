@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { Building2, MapPin, SquarePen } from "lucide-react";
 import { api } from "../lib/api";
 import {
   COUNTRY_DIAL_CODES,
@@ -22,6 +23,11 @@ type Props = {
   onError?: (message: string) => void;
   required?: Array<"cin" | "legalName" | "logo">;
   readOnly?: boolean;
+  editingSection?: "details" | "location" | "addresses" | null;
+  onStartEdit?: (section: "details" | "location" | "addresses") => void;
+  onCancelEdit?: () => void;
+  onSave?: () => void;
+  saving?: boolean;
   detailsExtra?: ReactNode;
   showFinancial?: boolean;
   showContact?: boolean;
@@ -33,6 +39,11 @@ export default function CompanyFields({
   onError,
   required = [],
   readOnly = false,
+  editingSection,
+  onStartEdit,
+  onCancelEdit,
+  onSave,
+  saving = false,
   detailsExtra,
   showFinancial = false,
   showContact = true,
@@ -122,32 +133,58 @@ export default function CompanyFields({
   const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
+  const isEditingDetails = editingSection === "details";
+  const detailsReadOnly = editingSection !== undefined ? !isEditingDetails : readOnly;
+  const isEditingLocation = editingSection === "location";
+  const locationReadOnly = editingSection !== undefined ? !isEditingLocation : readOnly;
+
   return (
     <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
-      <SettingsFold title="Company details" nested>
-        <fieldset className="company-block company-block-with-logo" disabled={readOnly}>
+      <SettingsFold
+        title="Company details"
+        subtitle="Basic information about your organization."
+        icon={<Building2 size={20} />}
+        actions={
+          !editingSection && onStartEdit ? (
+            <button
+              type="button"
+              className="company-section-edit-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onStartEdit("details");
+              }}
+            >
+              <SquarePen size={14} aria-hidden />
+              Edit
+            </button>
+          ) : null
+        }
+        openWhen={isEditingDetails}
+        nested
+      >
+        <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
           <legend className="sr-only">Company details</legend>
           <aside className="company-logo-col">
             <LogoControl
               previewUrl={preview}
               alt="Entity logo"
-              readOnly={readOnly}
+              readOnly={detailsReadOnly}
               caption={requireLogo ? "Entity logo *" : "Entity logo"}
-              emptyLabel="Add"
-              hint=""
-              showUpdateAction={!readOnly}
+              emptyLabel="Add logo"
+              hint="PNG/JPG • Max 2MB"
+              showUpdateAction={false}
               onPicked={(file) => {
                 set({ logoFile: file, logoUrl: null });
                 onError?.("");
               }}
-              onRemove={readOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
+              onRemove={detailsReadOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
               onError={(message) => onError?.(message)}
             />
           </aside>
           <div className="grid-2">
             <label>
               <span className="field-label">
-                Entity name
+                ENTITY NAME
                 {requireLegal ? (
                   <span className="req" aria-hidden="true">
                     *
@@ -158,14 +195,14 @@ export default function CompanyFields({
                 value={value.legalName}
                 onChange={(e) => set({ legalName: e.target.value })}
                 placeholder="Entity name"
-                required={!readOnly && requireLegal}
-                aria-required={!readOnly && requireLegal}
-                readOnly={readOnly}
+                required={!detailsReadOnly && requireLegal}
+                aria-required={!detailsReadOnly && requireLegal}
+                readOnly={detailsReadOnly}
               />
             </label>
             <label>
               <span className="field-label">
-                {isIndiaCountry(value.country) ? "CIN" : "CIN / registration ID"}
+                CIN
                 {requireCin ? (
                   <span className="req" aria-hidden="true">
                     *
@@ -180,25 +217,40 @@ export default function CompanyFields({
                     ? "Optional Corporate Identity Number"
                     : "Optional registration ID"
                 }
-                required={!readOnly && requireCin}
-                aria-required={!readOnly && requireCin}
-                readOnly={readOnly}
+                required={!detailsReadOnly && requireCin}
+                aria-required={!detailsReadOnly && requireCin}
+                readOnly={detailsReadOnly}
               />
             </label>
           </div>
           <div className="company-details-row">
             <label>
-              Industry
+              <span className="field-label">INDUSTRY</span>
               <input
                 value={value.industry}
                 onChange={(e) => set({ industry: e.target.value })}
                 placeholder="Industry"
-                readOnly={readOnly}
+                readOnly={detailsReadOnly}
               />
             </label>
             {detailsExtra}
           </div>
         </fieldset>
+        {isEditingDetails && onSave && onCancelEdit ? (
+          <div className="company-fold-actions">
+            <button
+              type="button"
+              className="company-cancel-btn"
+              onClick={onCancelEdit}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button type="button" className="company-save-btn" onClick={onSave} disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        ) : null}
       </SettingsFold>
 
       {showContact ? (
@@ -231,17 +283,37 @@ export default function CompanyFields({
         </SettingsFold>
       ) : null}
 
-      <SettingsFold title="Location" nested>
-        <fieldset className="company-block" disabled={readOnly}>
+      <SettingsFold
+        title="Location"
+        subtitle="Primary office locations of your organization."
+        icon={<MapPin size={20} />}
+        actions={
+          !editingSection && onStartEdit ? (
+            <button
+              type="button"
+              className="company-section-edit-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onStartEdit("location");
+              }}
+            >
+              <SquarePen size={14} aria-hidden />
+              Edit
+            </button>
+          ) : null
+        }
+        openWhen={isEditingLocation}
+        nested
+      >
+        <fieldset className="company-block" disabled={locationReadOnly}>
           <legend className="sr-only">Location</legend>
           <div className="grid-3">
             <label>
-              <FieldLabel required={!readOnly}>Country</FieldLabel>
+              <span className="field-label">Country</span>
               <Select
                 value={countrySelectValue}
                 onChange={onCountryChange}
-                required={!readOnly}
-                disabled={readOnly}
+                disabled={locationReadOnly}
                 placeholder="Select country"
                 options={[
                   { value: "", label: "Select country" },
@@ -251,12 +323,11 @@ export default function CompanyFields({
               />
             </label>
             <label>
-              <FieldLabel required={!readOnly && Boolean(value.country)}>Timezone</FieldLabel>
+              <span className="field-label">Timezone</span>
               <Select
                 value={value.timezone}
                 onChange={(next) => set({ timezone: next })}
-                required={!readOnly && Boolean(value.country)}
-                disabled={readOnly}
+                disabled={locationReadOnly}
                 placeholder="Select timezone"
                 options={[
                   { value: "", label: "Select timezone" },
@@ -265,47 +336,60 @@ export default function CompanyFields({
               />
             </label>
             <label>
-              City
+              <span className="field-label">City</span>
               <input
                 value={value.city}
                 onChange={(e) => set({ city: e.target.value })}
                 placeholder="City"
-                readOnly={readOnly}
+                readOnly={locationReadOnly}
               />
             </label>
           </div>
           <div className="grid-3">
             <label>
-              {selectedCountry?.postalLabel || "Postal code"}
+              <span className="field-label">PIN code</span>
               <input
                 value={value.postalCode}
                 onChange={(e) => set({ postalCode: e.target.value })}
-                placeholder={selectedCountry?.postalHint || "Postal code"}
-                readOnly={readOnly}
+                placeholder={selectedCountry?.postalHint || "6 digits"}
+                readOnly={locationReadOnly}
               />
             </label>
             <label>
-              <FieldLabel required={!readOnly}>Address</FieldLabel>
+              <span className="field-label">Address</span>
               <input
                 value={value.addressLine1}
                 onChange={(e) => set({ addressLine1: e.target.value })}
-                placeholder="Line 1"
-                required={!readOnly}
-                aria-required={!readOnly}
-                readOnly={readOnly}
+                placeholder="Address"
+                readOnly={locationReadOnly}
               />
             </label>
             <label>
-              Address line 2
+              <span className="field-label">Address line 2</span>
               <input
                 value={value.addressLine2}
                 onChange={(e) => set({ addressLine2: e.target.value })}
                 placeholder="Optional"
-                readOnly={readOnly}
+                readOnly={locationReadOnly}
               />
             </label>
           </div>
         </fieldset>
+        {isEditingLocation && onSave && onCancelEdit ? (
+          <div className="company-fold-actions">
+            <button
+              type="button"
+              className="company-cancel-btn"
+              onClick={onCancelEdit}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button type="button" className="company-save-btn" onClick={onSave} disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        ) : null}
       </SettingsFold>
 
       {showFinancial ? (
