@@ -30,6 +30,13 @@ const departmentInclude = {
     },
   },
   toolAccess: true,
+  _count: {
+    select: {
+      memberships: {
+        where: { employmentStatus: { not: "exited" } },
+      },
+    },
+  },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
@@ -176,16 +183,7 @@ const saveDepartment = async (
   res: Parameters<typeof notFound>[0],
   existing?: DepartmentRow,
 ) => {
-  if (!existing) {
-    res.status(403).json({
-      success: false,
-      code: "instance_managed",
-      message: "New departments are created in the platform Departments settings.",
-    });
-    return;
-  }
-
-  if (existing.instanceDepartmentId) {
+  if (existing?.instanceDepartmentId) {
     const requestedName = typeof req.body?.name === "string" ? req.body.name.trim() : existing.name;
     if (requestedName !== existing.name) {
       res.status(403).json({
@@ -244,6 +242,10 @@ const saveDepartment = async (
             data: {
               name: existing.instanceDepartmentId ? existing.name : parsed.values!.name,
               nameKey: existing.instanceDepartmentId ? existing.nameKey : parsed.values!.nameKey,
+              description:
+                parsed.values!.description !== undefined
+                  ? parsed.values!.description
+                  : existing.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               updatedByUserId: req.user!.id,
@@ -255,6 +257,7 @@ const saveDepartment = async (
               organizationId: req.organizationId!,
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
+              description: parsed.values!.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               createdByUserId: req.user!.id,
@@ -314,6 +317,15 @@ departmentRouter.post("/", ...departmentWrite, async (req: AuthedRequest, res) =
 });
 
 departmentRouter.put("/:departmentId", ...departmentWrite, async (req: AuthedRequest, res) => {
+  const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
+  if (!department) {
+    notFound(res);
+    return;
+  }
+  await saveDepartment(req, res, department);
+});
+
+departmentRouter.patch("/:departmentId", ...departmentWrite, async (req: AuthedRequest, res) => {
   const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
   if (!department) {
     notFound(res);

@@ -40,6 +40,11 @@ const centerInclude = {
       user: { select: { firstName: true, lastName: true, email: true } },
     },
   },
+  _count: {
+    select: {
+      assignments: true,
+    },
+  },
 } as const;
 
 const listRead = [

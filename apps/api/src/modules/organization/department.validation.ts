@@ -15,6 +15,7 @@ export const DEPARTMENT_MESSAGES = {
 
 export type DepartmentInput = {
   name?: unknown;
+  description?: unknown;
   headEmployeeId?: unknown;
   headMembershipId?: unknown;
   status?: unknown;
@@ -24,6 +25,7 @@ export type DepartmentInput = {
 export type ValidatedDepartment = {
   name: string;
   nameKey: string;
+  description: string | null;
   headEmployeeId: string | null;
   status: "active" | "inactive";
   tools: string[];
@@ -78,6 +80,8 @@ export const validateDepartment = (
     }
   }
 
+  const description = blank(input.description);
+
   if (Object.keys(fields).length) {
     return { values: null, fields };
   }
@@ -86,6 +90,7 @@ export const validateDepartment = (
     values: {
       name: name!,
       nameKey: normalizeNameKey(name!),
+      description,
       headEmployeeId,
       status,
       tools,

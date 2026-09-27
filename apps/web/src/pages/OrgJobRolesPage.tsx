@@ -415,6 +415,7 @@ export default function OrgJobRolesPage({
             className="guide-modal"
             role="dialog"
             aria-modal="true"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void onSave();
