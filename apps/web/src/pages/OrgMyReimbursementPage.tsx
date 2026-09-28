@@ -8,7 +8,6 @@ import {
   Paperclip,
   Plus,
   Search,
-  Tag,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -447,28 +446,12 @@ export default function OrgMyReimbursementPage() {
                 <label className="myreim-form-label">
                   Category <span className="myreim-req">*</span>
                 </label>
-                <div style={{ position: "relative" }}>
-                  <Tag
-                    size={16}
-                    style={{
-                      position: "absolute",
-                      left: "0.85rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--muted)",
-                      pointerEvents: "none",
-                      zIndex: 2,
-                    }}
-                  />
-                  <div style={{ paddingLeft: "1.6rem" }}>
-                    <Select
-                      value={form.categoryId}
-                      onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
-                      placeholder="Select category"
-                      options={categoryOptions}
-                    />
-                  </div>
-                </div>
+                <Select
+                  value={form.categoryId}
+                  onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
+                  placeholder="Select category"
+                  options={categoryOptions}
+                />
               </div>
 
               {/* Expense Date */}
@@ -627,21 +610,17 @@ export default function OrgMyReimbursementPage() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: "1rem", paddingTop: "0.75rem", borderTop: "1px solid var(--line)" }}>
-                  <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: "0.25rem" }}>
-                    Description
-                  </div>
-                  <div style={{ fontSize: "0.85rem", color: "var(--text)", lineHeight: 1.45 }}>
+                <div className="myreim-detail-section">
+                  <div className="myreim-detail-section-label">Description</div>
+                  <div className="myreim-detail-section-text">
                     {detail.description}
                   </div>
                 </div>
 
                 {detail.reviewerComment && (
-                  <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--line)" }}>
-                    <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: "0.25rem" }}>
-                      Reviewer Comment
-                    </div>
-                    <div style={{ fontSize: "0.85rem", color: "var(--text)" }}>
+                  <div className="myreim-detail-section">
+                    <div className="myreim-detail-section-label">Reviewer Comment</div>
+                    <div className="myreim-detail-section-text">
                       {detail.reviewerComment}
                     </div>
                   </div>
@@ -649,20 +628,18 @@ export default function OrgMyReimbursementPage() {
               </div>
 
               {detail.events && detail.events.length > 0 && (
-                <div style={{ marginTop: "0.5rem" }}>
-                  <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "var(--text)", marginBottom: "0.5rem" }}>
-                    History
-                  </div>
+                <div className="myreim-history">
+                  <div className="myreim-history-title">History</div>
                   <ul className="myreim-timeline">
                     {detail.events.map((ev) => (
                       <li key={ev.id} className="myreim-timeline-item">
-                        <strong style={{ color: "var(--text)" }}>{ev.action}</strong>
+                        <strong className="myreim-timeline-action">{ev.action}</strong>
                         {ev.toStatus && ` → ${statusLabel(ev.toStatus)}`}
-                        <span style={{ color: "var(--muted)", marginLeft: "0.5rem" }}>
+                        <span className="myreim-timeline-date">
                           {new Date(ev.createdAt).toLocaleString()}
                         </span>
                         {ev.comment && (
-                          <div style={{ color: "var(--muted)", marginTop: "0.15rem" }}>
+                          <div className="myreim-timeline-comment">
                             {ev.comment}
                           </div>
                         )}
@@ -677,8 +654,7 @@ export default function OrgMyReimbursementPage() {
               {(detail.status === "submitted" || detail.status === "under_review") && (
                 <button
                   type="button"
-                  className="myreim-btn-cancel"
-                  style={{ color: "#ef4444" }}
+                  className="myreim-btn-cancel myreim-btn-danger"
                   onClick={() => void withdraw(detail.id)}
                 >
                   Withdraw

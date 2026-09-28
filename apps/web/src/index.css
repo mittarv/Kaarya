@@ -16533,7 +16533,6 @@ html[data-theme="dark"] .myreim-page-btn.is-active,
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  overflow-y: auto;
 }
 
 .myreim-modal-card {
@@ -16541,15 +16540,13 @@ html[data-theme="dark"] .myreim-page-btn.is-active,
   width: 100%;
   margin: auto;
   border-radius: 1rem;
-  padding: 1.75rem;
+  padding: 1.25rem;
   background: var(--surface, #ffffff);
   box-shadow:
     0 20px 25px -5px rgba(0, 0, 0, 0.15),
     0 10px 10px -5px rgba(0, 0, 0, 0.04);
   position: relative;
   z-index: 101;
-  max-height: calc(100vh - 3rem);
-  overflow-y: auto;
   border: 1px solid var(--line, #e2e8f0);
 }
 
@@ -16563,7 +16560,7 @@ html[data-theme="dark"] .myreim-modal-card,
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.85rem;
   gap: 1rem;
 }
 
@@ -16609,13 +16606,13 @@ html[data-theme="dark"] .myreim-modal-close:hover,
 .myreim-modal-body {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 0.65rem;
 }
 
 .myreim-form-group {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.3rem;
 }
 
 .myreim-form-label {
@@ -16666,7 +16663,7 @@ html[data-theme="dark"] .myreim-modal-close:hover,
 
 .myreim-form-input {
   width: 100%;
-  height: 2.65rem;
+  height: 2.35rem;
   padding: 0 0.85rem !important;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.55rem;
@@ -16698,8 +16695,8 @@ html[data-theme="dark"] .myreim-form-input,
 
 .myreim-form-textarea {
   width: 100%;
-  height: 5.25rem;
-  padding: 0.75rem 0.85rem 0.75rem 2.45rem !important;
+  height: 2.8rem;
+  padding: 0.5rem 0.85rem 0.5rem 2.45rem !important;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.55rem;
   background: var(--surface, #ffffff);
@@ -16998,5 +16995,57 @@ html[data-theme="dark"] .myreim-detail-box,
 html[data-theme="dark"] .myreim-timeline-item,
 [data-theme="dark"] .myreim-timeline-item {
   border-color: var(--line);
+}
+
+.myreim-timeline-action {
+  color: var(--text, #0f172a);
+}
+
+.myreim-timeline-date {
+  color: var(--muted, #64748b);
+  margin-left: 0.5rem;
+}
+
+.myreim-timeline-comment {
+  color: var(--muted, #64748b);
+  margin-top: 0.15rem;
+}
+
+.myreim-detail-section {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line, #e2e8f0);
+}
+
+.myreim-detail-section-label {
+  font-size: 0.8rem;
+  color: var(--muted, #64748b);
+  margin-bottom: 0.25rem;
+}
+
+.myreim-detail-section-text {
+  font-size: 0.85rem;
+  color: var(--text, #0f172a);
+  line-height: 1.45;
+}
+
+.myreim-history {
+  margin-top: 0.5rem;
+}
+
+.myreim-history-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin-bottom: 0.5rem;
+}
+
+.myreim-btn-danger {
+  color: #dc2626 !important;
+}
+
+html[data-theme="dark"] .myreim-btn-danger,
+[data-theme="dark"] .myreim-btn-danger {
+  color: #f87171 !important;
 }
 
