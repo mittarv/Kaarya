@@ -410,9 +410,9 @@ export default function OrgJobRolesPage({
         )}
 
       {modal && (
-        <div className="guide-overlay" role="presentation">
+        <div className="guide-overlay is-drawer" role="presentation">
           <form
-            className="guide-modal"
+            className="guide-modal is-drawer"
             role="dialog"
             aria-modal="true"
             noValidate

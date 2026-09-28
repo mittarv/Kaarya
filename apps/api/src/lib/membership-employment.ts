@@ -45,8 +45,13 @@ export const resolveIsEmployed = (input: {
   );
 };
 
-/** Employee-facing My Space features that require an employed membership. */
-export const EMPLOYEE_SELF_FEATURE_IDS = new Set(["my_profile", "voluntary_exit"]);
+/** Employee-facing Dashboard features that require an employed membership. */
+export const EMPLOYEE_SELF_FEATURE_IDS = new Set([
+  "my_profile",
+  "my_attendance",
+  "my_leave",
+  "voluntary_exit",
+]);
 
 export const filterEmployeeFacingNavigation = <
   T extends { id: string; children?: Array<{ id: string; name: string; to: string }> },

@@ -134,7 +134,7 @@ export default function OrgEmployeeOffboard({
   const slug = orgSlugFromUser(readUser()) || "";
   const exitHref = activeExitCase
     ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
-    : `${orgPath(slug, "people")}?tab=exit&action=offboard`;
+    : `${orgPath(slug, "people")}?tab=exit&action=offboard&membershipId=${encodeURIComponent(person.membershipId)}`;
 
   return (
     <SettingsFold
@@ -147,13 +147,13 @@ export default function OrgEmployeeOffboard({
             style={{
               padding: "0.75rem",
               borderRadius: "6px",
-              background: "var(--color-primary-bg, #eff6ff)",
-              border: "1px solid var(--color-primary-border, #bfdbfe)",
+              background: "color-mix(in srgb, var(--primary) 10%, var(--surface))",
+              border: "1px solid color-mix(in srgb, var(--primary) 25%, var(--line))",
               marginBottom: "0.75rem",
             }}
           >
-            <strong style={{ color: "#1e40af" }}>Exit Case in Progress</strong>
-            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem", color: "#1e3a8a" }}>
+            <strong style={{ color: "var(--text)" }}>Exit Case in Progress</strong>
+            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem", color: "var(--muted)" }}>
               Stage:{" "}
               <span className="status-pill is-attention">
                 {activeExitCase.status.toUpperCase()}

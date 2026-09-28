@@ -38,8 +38,8 @@ export type AccessPermissionDefinition = {
 export const ACCESS_MODULES: AccessModuleDefinition[] = [
   {
     id: "my_space",
-    name: "My Space",
-    description: "Personal employee workspace shown after login.",
+    name: "Dashboard",
+    description: "Personal employee dashboard shown after login.",
     locked: true,
     productModuleId: null,
   },
@@ -84,8 +84,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_space_home",
     moduleId: "my_space",
-    name: "My Space",
-    description: "Default employee workspace.",
+    name: "Dashboard",
+    description: "Default employee dashboard.",
     locked: true,
     route: "/app",
     productModuleId: null,
@@ -119,6 +119,26 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     locked: true,
     route: "/app/my-reimbursement",
     productModuleId: "payroll",
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_attendance",
+    moduleId: "my_space",
+    name: "Time & Leave",
+    description: "Personal attendance and leave for the signed-in employee.",
+    locked: true,
+    route: "/app/time-leave",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_leave",
+    moduleId: "my_space",
+    name: "My leave",
+    description: "Leave requests live under Time & Leave.",
+    locked: true,
+    route: "/app/time-leave",
+    productModuleId: null,
     defaultScope: "SELF",
   },
   {
@@ -236,7 +256,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "admin_overview",
     moduleId: "administration",
-    name: "Dashboard",
+    name: "Overview",
     description: "Centralized snapshot of users, activity, and admin tasks.",
     locked: false,
     route: "/app/overview",
@@ -876,6 +896,10 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_profile",
   "my_compensation",
   "my_reimbursement",
+  "my_attendance",
+  "my_leave",
+  "voluntary_exit",
+  "exit_management",
   "people_directory",
   "org_structure",
   "admin_overview",
@@ -1054,6 +1078,7 @@ export const buildNavigation = (
       .filter(
         (feature) =>
           feature.id !== "my_space_home" &&
+          feature.id !== "my_leave" &&
           feature.id !== "exit_management" &&
           feature.id !== "voluntary_exit" &&
           // Announcements live as a tab inside Entity Policies, not a second sidebar item.

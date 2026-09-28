@@ -264,8 +264,13 @@ export default function OrgLevelsPage({
       )}
 
       {modal && (
-        <div className="guide-overlay" role="presentation">
-          <form className="guide-modal" role="dialog" aria-modal="true" onSubmit={handleSave}>
+        <div className="guide-overlay is-drawer" role="presentation">
+          <form
+            className="guide-modal is-drawer"
+            role="dialog"
+            aria-modal="true"
+            onSubmit={handleSave}
+          >
             <div className="guide-modal-head">
               <h2>{modal === "create" ? "Add Level" : "Edit Level"}</h2>
               <button

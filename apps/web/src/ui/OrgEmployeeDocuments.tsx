@@ -71,6 +71,7 @@ export default function OrgEmployeeDocuments({
   const [documentType, setDocumentType] = useState("other");
   const [title, setTitle] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
+  const expiryEnabled = documentTypes.find((type) => type.key === documentType)?.hasExpiry === true;
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [educationVisible, setEducationVisible] = useState(false);
@@ -107,14 +108,19 @@ export default function OrgEmployeeDocuments({
     setFile(null);
   };
 
-  const openUpload = () => {
+  const openUpload = (nextDocumentType = "other") => {
     resetUploadForm();
+    setDocumentType(nextDocumentType);
     setUploadOpen(true);
   };
 
   useEffect(() => {
     onBindUpload?.(openUpload);
   }, [onBindUpload]);
+
+  useEffect(() => {
+    if (!expiryEnabled && expiresOn) setExpiresOn("");
+  }, [expiryEnabled, expiresOn]);
 
   const onUpload = async () => {
     if (!file) {
@@ -131,7 +137,7 @@ export default function OrgEmployeeDocuments({
       form.append("documentType", documentType);
       form.append("title", title.trim());
       form.append("document", file);
-      if (expiresOn) {
+      if (expiryEnabled && expiresOn) {
         form.append("expiresOn", expiresOn);
       }
       const response = await fetch(base, {
@@ -229,7 +235,7 @@ export default function OrgEmployeeDocuments({
   ) : null;
 
   const uploadButton = allowUpload ? (
-    <Button type="button" variant="ghost" onClick={openUpload}>
+    <Button type="button" variant="ghost" onClick={() => openUpload()}>
       Upload document
     </Button>
   ) : null;
@@ -375,14 +381,30 @@ export default function OrgEmployeeDocuments({
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-        <label>
-          Expiry date
-          <input
-            type="date"
-            value={expiresOn}
-            onChange={(event) => setExpiresOn(event.target.value)}
-          />
-        </label>
+        <div style={{ display: "grid", gap: "0.35rem" }}>
+          <label>
+            Expiry date
+            <input
+              type="date"
+              value={expiryEnabled ? expiresOn : ""}
+              disabled={!expiryEnabled}
+              aria-disabled={!expiryEnabled}
+              onChange={(event) => setExpiresOn(event.target.value)}
+            />
+          </label>
+          {!expiryEnabled ? (
+            <small
+              style={{
+                color: "var(--muted)",
+                fontSize: "0.75rem",
+                lineHeight: 1.4,
+                display: "block",
+              }}
+            >
+              Expiry not required for this document type.
+            </small>
+          ) : null}
+        </div>
         <label>
           File
           <FilePicker

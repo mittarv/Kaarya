@@ -4,7 +4,7 @@ import {
   isAccessScope,
   type AccessScope,
 } from "./access-catalog.js";
-import type { Permission } from "./permissions.js";
+import { isHrAdminTitle, type Permission } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
@@ -23,40 +23,83 @@ export type DirectoryMember = {
   reportsToMembershipId: string | null;
 };
 
+const SCOPE_RANK: Record<AccessScope, number> = {
+  SELF: 0,
+  TEAM: 1,
+  DEPARTMENT: 2,
+  ENTITY: 3,
+  ORGANIZATION: 4,
+};
+
+const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
+  SCOPE_RANK[left] >= SCOPE_RANK[right] ? left : right;
+
+/**
+ * HR Admin (role `hr`, or a job title that matches {@link isHrAdminTitle}) is
+ * organization-wide. Other roles take the wider of the job-title scope and the
+ * org-role scope. Pass `designationName: null` when the member has no job title.
+ */
+export const chooseDirectoryPermissionScope = (input: {
+  roleSlug: string;
+  designationName: string | null;
+  designationScope: AccessScope | null;
+  roleScope: AccessScope | null;
+  fallback: AccessScope;
+}): AccessScope => {
+  if (input.roleSlug === "org_admin") return "ORGANIZATION";
+  if (input.roleSlug === "hr" || isHrAdminTitle(input.designationName)) return "ORGANIZATION";
+  if (input.designationScope && input.roleScope) {
+    return widerScope(input.designationScope, input.roleScope);
+  }
+  if (input.designationScope) return input.designationScope;
+  if (input.roleScope) return input.roleScope;
+  return input.fallback;
+};
+
 export const resolvePermissionScope = async (
   organizationId: string,
   viewer: Pick<DirectoryViewer, "roleSlug" | "designationId">,
   permission: Permission,
 ): Promise<AccessScope> => {
-  if (viewer.roleSlug === "org_admin") {
-    return "ORGANIZATION";
-  }
+  if (viewer.roleSlug === "org_admin") return "ORGANIZATION";
 
+  let designationName: string | null = null;
+  let designationScope: AccessScope | null = null;
   if (viewer.designationId) {
-    const row = await prisma.designationPermission.findUnique({
-      where: {
-        designationId_permission: {
-          designationId: viewer.designationId,
-          permission,
-        },
+    const designation = await prisma.designation.findUnique({
+      where: { id: viewer.designationId },
+      select: {
+        name: true,
+        permissions: { where: { permission }, select: { scope: true } },
       },
-      select: { scope: true },
     });
+    designationName = designation?.name ?? null;
+    const row = designation?.permissions[0];
     if (row?.scope && isAccessScope(row.scope)) {
-      return row.scope;
+      designationScope = row.scope;
     }
   }
 
-  const role = await prisma.orgRole.findUnique({
-    where: { organizationId_slug: { organizationId, slug: viewer.roleSlug } },
-    include: { permissions: { where: { permission } } },
-  });
-  const grant = role?.permissions[0];
-  if (grant?.scope && isAccessScope(grant.scope)) {
-    return grant.scope;
+  const hrScoped = viewer.roleSlug === "hr" || isHrAdminTitle(designationName);
+  let roleScope: AccessScope | null = null;
+  if (!hrScoped) {
+    const role = await prisma.orgRole.findUnique({
+      where: { organizationId_slug: { organizationId, slug: viewer.roleSlug } },
+      include: { permissions: { where: { permission } } },
+    });
+    const grant = role?.permissions[0];
+    if (grant?.scope && isAccessScope(grant.scope)) {
+      roleScope = grant.scope;
+    }
   }
 
-  return defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
+  return chooseDirectoryPermissionScope({
+    roleSlug: viewer.roleSlug,
+    designationName: viewer.designationId ? designationName : null,
+    designationScope,
+    roleScope,
+    fallback: defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE,
+  });
 };
 
 /**

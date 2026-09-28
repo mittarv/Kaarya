@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, Clock3, LogIn, LogOut, Search, UserCheck, UserX } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -11,9 +12,8 @@ import { getToken } from "../lib/api";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
-import OrgMyAttendancePage from "./OrgMyAttendancePage";
 
-type Tab = "team" | "regularizations" | "bulk" | "locks" | "mine";
+type Tab = "team" | "regularizations" | "locks";
 
 type Pagination = {
   page: number;
@@ -43,18 +43,40 @@ const ATTENDANCE_STATUSES = [
   "half_day",
 ] as const;
 
+function formatClock(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatHours(checkIn: string | null, checkOut: string | null) {
+  if (!checkIn || !checkOut) return "—";
+  const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.round((ms % 3_600_000) / 60_000);
+  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+}
+
+function statusLabel(status: string) {
+  return status.replace(/_/g, " ");
+}
+
 export default function OrgAttendancePage({
   permissions,
-  isEmployed = true,
   initialTab,
+  onOpenLeave,
 }: {
   permissions: string[];
   isEmployed?: boolean;
   initialTab?: Tab;
+  onOpenLeave?: () => void;
+  /** @deprecated Personal attendance lives under My Space; kept for call-site compat. */
+  opsOnly?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canView = permissions.includes("attendance.view");
-  const canCorrect = permissions.includes("attendance.correct");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
   const canManageLocks =
@@ -63,7 +85,8 @@ export default function OrgAttendancePage({
     permissions.includes("payroll.edit") ||
     permissions.includes("policies.configure");
 
-  const defaultTab: Tab = initialTab ?? (canView ? "team" : "mine");
+  const defaultTab: Tab =
+    initialTab ?? (canView ? "team" : canApprove ? "regularizations" : "locks");
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -84,10 +107,8 @@ export default function OrgAttendancePage({
     departmentId: "",
     shiftTypeId: "",
   });
+  const [recordQuery, setRecordQuery] = useState("");
 
-  const [bulkReason, setBulkReason] = useState("");
-  const [bulkJson, setBulkJson] = useState("");
-  const [bulkSaving, setBulkSaving] = useState(false);
   const [lockForm, setLockForm] = useState({
     periodName: "",
     startDate: "",
@@ -271,38 +292,6 @@ export default function OrgAttendancePage({
     }
   };
 
-  const submitBulk = async () => {
-    if (!bulkReason.trim()) {
-      showError("Reason is required.");
-      return;
-    }
-    let corrections: Array<{ recordId: string; status?: string }>;
-    try {
-      corrections = JSON.parse(bulkJson) as Array<{ recordId: string; status?: string }>;
-      if (!Array.isArray(corrections) || !corrections.length) {
-        throw new Error("invalid");
-      }
-    } catch {
-      showError("Corrections must be a non-empty JSON array.");
-      return;
-    }
-    setBulkSaving(true);
-    try {
-      await api("/api/org/attendance/bulk-correct", {
-        method: "POST",
-        body: JSON.stringify({ confirm: true, reason: bulkReason.trim(), corrections }),
-      });
-      showSuccess("Bulk corrections applied.");
-      setBulkJson("");
-      setBulkReason("");
-      await loadTeam(pagination.page);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Bulk correction failed.");
-    } finally {
-      setBulkSaving(false);
-    }
-  };
-
   const exportCsv = async () => {
     const params = new URLSearchParams();
     if (filters.from) params.set("from", filters.from);
@@ -327,39 +316,53 @@ export default function OrgAttendancePage({
     }
   };
 
+  const visibleRecords = useMemo(() => {
+    const query = recordQuery.trim().toLowerCase();
+    if (!query) return records;
+    return records.filter((row) => {
+      const name = row.membership?.name ?? "";
+      const number = row.membership?.employeeNumber ?? "";
+      return `${name} ${number}`.toLowerCase().includes(query);
+    });
+  }, [recordQuery, records]);
+
+  const attendanceStats = useMemo(() => {
+    const count = (status: string) => visibleRecords.filter((row) => row.status === status).length;
+    return [
+      { key: "present", label: "Present", value: count("present"), tone: "green", icon: UserCheck },
+      { key: "absent", label: "Absent", value: count("absent"), tone: "red", icon: UserX },
+      {
+        key: "leave",
+        label: "On Leave",
+        value: count("on_leave"),
+        tone: "blue",
+        icon: CalendarDays,
+      },
+      { key: "late", label: "Late", value: count("late"), tone: "amber", icon: Clock3 },
+      {
+        key: "in",
+        label: "Not Checked In",
+        value: visibleRecords.filter((row) => !row.checkIn && row.status !== "on_leave").length,
+        tone: "violet",
+        icon: LogIn,
+      },
+      {
+        key: "out",
+        label: "Checked Out",
+        value: visibleRecords.filter((row) => Boolean(row.checkOut)).length,
+        tone: "teal",
+        icon: LogOut,
+      },
+    ];
+  }, [visibleRecords]);
+
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
-    tabs.push({ id: "mine", label: "My attendance" });
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
     if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
-    if (canCorrect) tabs.push({ id: "bulk", label: "Bulk correct" });
     if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
     return tabs;
-  }, [canView, canApprove, canCorrect, canManageLocks]);
-
-  if (tab === "mine") {
-    return (
-      <div className="org-stack org-stack-compact">
-        {visibleTabs.length > 1 ? (
-          <div className="policy-tabs" role="tablist" aria-label="Attendance sections">
-            {visibleTabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                className={`policy-tab${tab === item.id ? " is-active" : ""}`}
-                onClick={() => setTab(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <OrgMyAttendancePage permissions={permissions} isEmployed={isEmployed} />
-      </div>
-    );
-  }
+  }, [canView, canApprove, canManageLocks]);
 
   if (loading) {
     return <LoadingMark label="Loading attendance" />;
@@ -367,33 +370,137 @@ export default function OrgAttendancePage({
 
   return (
     <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Attendance</h1>
-        <p className="lede">Team records, regularizations, and your daily punches.</p>
+      <header className="la-page-head">
+        <div>
+          <h1>Team / Organization Attendance</h1>
+          <p className="lede">View attendance records across your team or organization.</p>
+        </div>
+        {onOpenLeave ? (
+          <div className="la-page-head-actions">
+            <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
+              <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+                Attendance
+              </button>
+              <button
+                type="button"
+                className="la-segment-btn"
+                role="tab"
+                onClick={() => onOpenLeave()}
+              >
+                Leave
+              </button>
+            </div>
+          </div>
+        ) : null}
       </header>
 
-      <div className="policy-tabs" role="tablist" aria-label="Attendance sections">
-        {visibleTabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`policy-tab${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {visibleTabs.length > 1 ? (
+        <div className="la-subnav" role="tablist" aria-label="Attendance sections">
+          {visibleTabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`la-subnav-btn${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {tab === "team" && canView ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Team attendance</h2>
+        <>
+          <div className="la-stat-grid">
+            {attendanceStats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <article key={stat.key} className={`la-stat is-${stat.tone}`}>
+                  <span className="la-stat-icon" aria-hidden>
+                    <Icon size={18} />
+                  </span>
+                  <span>
+                    <strong>{stat.value}</strong>
+                    <span>{stat.label}</span>
+                  </span>
+                </article>
+              );
+            })}
+          </div>
+          <section className="la-panel">
+            <div className="la-panel-toolbar">
+              <h2>Attendance Records ({pagination.total})</h2>
+              <label className="la-search">
+                <Search size={14} aria-hidden />
+                <span className="sr-only">Search employees</span>
+                <input
+                  value={recordQuery}
+                  placeholder="Search employees..."
+                  onChange={(event) => setRecordQuery(event.target.value)}
+                />
+              </label>
             </div>
-            <div className="section-head-actions row-actions">
+            <div className="la-filterbar">
+              <label>
+                From
+                <input
+                  type="date"
+                  value={filters.from}
+                  onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                />
+              </label>
+              <label>
+                To
+                <input
+                  type="date"
+                  value={filters.to}
+                  onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                />
+              </label>
+              <label>
+                Status
+                <select
+                  value={filters.status}
+                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                >
+                  <option value="">All</option>
+                  {ATTENDANCE_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {statusLabel(s)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Department
+                <select
+                  value={filters.departmentId}
+                  onChange={(e) => setFilters((c) => ({ ...c, departmentId: e.target.value }))}
+                >
+                  <option value="">All</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Shift
+                <select
+                  value={filters.shiftTypeId}
+                  onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
+                >
+                  <option value="">All</option>
+                  {shifts.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <Button type="button" variant="ghost" onClick={() => void loadTeam(1)}>
                 Apply filters
               </Button>
@@ -403,129 +510,69 @@ export default function OrgAttendancePage({
                 </Button>
               ) : null}
             </div>
-          </div>
-          <div className="grid-2 filter-grid">
-            <label>
-              From
-              <input
-                type="date"
-                value={filters.from}
-                onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                value={filters.to}
-                onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-              />
-            </label>
-            <label>
-              Status
-              <select
-                value={filters.status}
-                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-              >
-                <option value="">All</option>
-                {ATTENDANCE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Department
-              <select
-                value={filters.departmentId}
-                onChange={(e) => setFilters((c) => ({ ...c, departmentId: e.target.value }))}
-              >
-                <option value="">All</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Shift
-              <select
-                value={filters.shiftTypeId}
-                onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-              >
-                <option value="">All</option>
-                {shifts.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {records.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Employee</th>
-                    <th>Status</th>
-                    <th>Source</th>
-                    <th>Check in</th>
-                    <th>Check out</th>
-                    <th>Shift</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.workDate}</td>
-                      <td>{row.membership?.name ?? row.membershipId}</td>
-                      <td>
-                        <span className="status-pill">{row.status}</span>
-                      </td>
-                      <td className="muted">{row.statusSource ?? "—"}</td>
-                      <td className="muted">
-                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : "—"}
-                      </td>
-                      <td className="muted">
-                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : "—"}
-                      </td>
-                      <td>{row.shiftType?.code ?? "—"}</td>
+            {visibleRecords.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table la-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Employee ID</th>
+                      <th>Date</th>
+                      <th>Check In</th>
+                      <th>Check Out</th>
+                      <th>Total Hours</th>
+                      <th>Status</th>
+                      <th>Shift</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted">No attendance records in this range.</p>
-          )}
-          {pagination.totalPages > 1 ? (
-            <div className="row-actions">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pagination.page <= 1}
-                onClick={() => void loadTeam(pagination.page - 1)}
-              >
-                Previous
-              </Button>
-              <span className="muted">
+                  </thead>
+                  <tbody>
+                    {visibleRecords.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.membership?.name ?? "—"}</td>
+                        <td>{row.membership?.employeeNumber ?? "—"}</td>
+                        <td>{row.workDate}</td>
+                        <td>{formatClock(row.checkIn)}</td>
+                        <td>{formatClock(row.checkOut)}</td>
+                        <td>{formatHours(row.checkIn, row.checkOut)}</td>
+                        <td>
+                          <span className={`la-status is-${row.status}`}>
+                            {statusLabel(row.status)}
+                          </span>
+                        </td>
+                        <td>{row.shiftType?.code ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted la-empty">No attendance records in this range.</p>
+            )}
+            <footer className="la-table-foot">
+              <span>
                 Page {pagination.page} of {pagination.totalPages}
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => void loadTeam(pagination.page + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          ) : null}
-        </section>
+              <div className="la-pager">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={pagination.page <= 1}
+                  onClick={() => void loadTeam(pagination.page - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => void loadTeam(pagination.page + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </footer>
+          </section>
+        </>
       ) : null}
 
       {tab === "regularizations" && canApprove ? (
@@ -580,34 +627,6 @@ export default function OrgAttendancePage({
           ) : (
             <p className="muted">No pending regularizations in your scope.</p>
           )}
-        </section>
-      ) : null}
-
-      {tab === "bulk" && canCorrect ? (
-        <section className="card card-compact">
-          <h2>Bulk correct</h2>
-          <p className="muted lede">
-            Paste a JSON array of corrections, e.g.{" "}
-            <code>
-              [{"{"}"recordId":"…","status":"present"{"}"}]
-            </code>
-          </p>
-          <label>
-            Reason
-            <input value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} required />
-          </label>
-          <label>
-            Corrections (JSON)
-            <textarea
-              rows={6}
-              value={bulkJson}
-              onChange={(e) => setBulkJson(e.target.value)}
-              placeholder='[{"recordId":"uuid","status":"present"}]'
-            />
-          </label>
-          <Button type="button" disabled={bulkSaving} onClick={() => void submitBulk()}>
-            {bulkSaving ? "Saving…" : "Apply corrections"}
-          </Button>
         </section>
       ) : null}
 

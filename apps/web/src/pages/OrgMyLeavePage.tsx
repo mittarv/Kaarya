@@ -62,14 +62,19 @@ function OrgMyLeavePage({
   onOpenAttendance,
   initialApplyOpen,
   onClearInitialApply,
+  isEmployed = true,
+  embedded = false,
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
   initialApplyOpen?: boolean;
   onClearInitialApply?: () => void;
+  isEmployed?: boolean;
+  /** When true, hide page chrome — parent (My attendance) owns the Attendance | Requests tabs. */
+  embedded?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canCreate = permissions.includes("leave.create");
+  const canCreate = isEmployed && permissions.includes("leave.create");
   const canViewTeam = permissions.includes("leave.view");
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
@@ -180,6 +185,27 @@ function OrgMyLeavePage({
     [balances],
   );
 
+  const leaveUtilization = useMemo(() => {
+    let entitlement = 0;
+    let used = 0;
+    let balance = 0;
+    for (const row of balances) {
+      const allotted = row.annualAllowance ?? Number.parseFloat(row.balance || "0");
+      const usedVal = Number.parseFloat(row.used || "0");
+      const avail = Number.parseFloat(row.available ?? row.balance ?? "0");
+      entitlement += Number.isFinite(allotted) ? allotted : 0;
+      used += Number.isFinite(usedVal) ? usedVal : 0;
+      balance += Number.isFinite(avail) ? avail : 0;
+    }
+    const pct = entitlement > 0 ? Math.min(100, Math.round((used / entitlement) * 100)) : 0;
+    return {
+      entitlement: Math.round(entitlement),
+      used: Math.round(used),
+      balance: Math.round(balance),
+      pct,
+    };
+  }, [balances]);
+
   const upcomingHolidays = useMemo(() => {
     const today = todayIso();
     return holidays.filter((h) => h.date >= today).slice(0, 6);
@@ -262,35 +288,84 @@ function OrgMyLeavePage({
   }
 
   return (
-    <div className="la-page">
-      <header className="la-page-head">
-        <div>
-          <h1>Leave</h1>
-          <p className="lede">Plan time off and keep track of your balance.</p>
-        </div>
-        <div className="la-page-head-actions">
-          <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
-            <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
-              Leave
-            </button>
-            <button
-              type="button"
-              className="la-segment-btn"
-              role="tab"
-              aria-selected={false}
-              onClick={() => onOpenAttendance?.()}
-              disabled={!onOpenAttendance}
-            >
-              Attendance
-            </button>
+    <div className={`la-page${embedded ? " is-embedded" : ""}`}>
+      {embedded ? null : (
+        <header className="la-page-head">
+          <div>
+            <h1>Request</h1>
+            <p className="lede">Submit time off and track your leave requests.</p>
           </div>
-          {canCreate ? (
+          <div className="la-page-head-actions">
+            <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
+              <button
+                type="button"
+                className="la-segment-btn"
+                role="tab"
+                aria-selected={false}
+                onClick={() => onOpenAttendance?.()}
+                disabled={!onOpenAttendance}
+              >
+                Attendance
+              </button>
+              <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+                Leave
+              </button>
+            </div>
+            {canCreate ? (
+              <Button type="button" onClick={openApply}>
+                Apply for leave
+              </Button>
+            ) : null}
+          </div>
+        </header>
+      )}
+
+      {embedded && canCreate ? (
+        <div className="section-head" style={{ marginBottom: "1rem" }}>
+          <div className="section-head-copy" />
+          <div className="section-head-actions">
             <Button type="button" onClick={openApply}>
-              Apply for a leave
+              Apply for leave
             </Button>
-          ) : null}
+          </div>
         </div>
-      </header>
+      ) : null}
+
+      <section className="la-overview-util card card-compact" aria-label="Leave utilization">
+        <div className="section-head">
+          <div className="section-head-copy">
+            <h2>Leave Utilization</h2>
+          </div>
+        </div>
+        <div className="la-overview-util-body">
+          <div
+            className="la-overview-ring"
+            style={{
+              background: `conic-gradient(#0a7a4b ${leaveUtilization.pct}%, #e2e8f0 0)`,
+            }}
+            aria-label={`${leaveUtilization.pct}% utilized`}
+          >
+            <div className="la-overview-ring-inner">
+              <strong>{leaveUtilization.pct}%</strong>
+              <span>Utilized</span>
+            </div>
+          </div>
+          <dl className="la-overview-util-stats">
+            <div>
+              <dt>Total Entitlement</dt>
+              <dd>{leaveUtilization.entitlement.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>Total Used</dt>
+              <dd>{leaveUtilization.used.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>Balance</dt>
+              <dd>{leaveUtilization.balance.toLocaleString()}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
 
       <section className="la-balance-block">
         <div className="la-section-label">
@@ -335,7 +410,7 @@ function OrgMyLeavePage({
         <section className="card card-compact la-history-card">
           <div className="section-head">
             <div className="section-head-copy">
-              <h2>Leave history</h2>
+              <h2>My requests</h2>
             </div>
             <div className="la-filter-row">
               <select
@@ -440,7 +515,7 @@ function OrgMyLeavePage({
               </p>
               {canCreate ? (
                 <Button type="button" onClick={openApply}>
-                  Apply for a leave
+                  Apply for leave
                 </Button>
               ) : null}
             </div>
@@ -616,7 +691,10 @@ function OrgMyLeavePage({
             }}
           >
             <div className="la-drawer-head">
-              <h2 id="apply-leave-title">Apply for a leave</h2>
+              <div>
+                <h2 id="apply-leave-title">Apply for leave</h2>
+                <p className="hint">Your request goes to your approver after you submit.</p>
+              </div>
               <button
                 type="button"
                 className="guide-modal-close"
@@ -628,14 +706,16 @@ function OrgMyLeavePage({
               </button>
             </div>
             <div className="la-drawer-body">
-              <label>
-                Leave type
+              <label className="la-field">
+                <span>
+                  Leave type <span className="req">*</span>
+                </span>
                 <select
                   value={form.leaveTypeId}
                   onChange={(e) => setForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
                   required
                 >
-                  <option value="">Select…</option>
+                  <option value="">Select a leave type</option>
                   {leaveTypes.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -643,9 +723,11 @@ function OrgMyLeavePage({
                   ))}
                 </select>
               </label>
-              <div className="grid-2">
-                <label>
-                  Start date
+              <div className="la-drawer-dates">
+                <label className="la-field">
+                  <span>
+                    Start date <span className="req">*</span>
+                  </span>
                   <input
                     type="date"
                     value={form.startDate}
@@ -659,57 +741,70 @@ function OrgMyLeavePage({
                     required
                   />
                 </label>
-                <label>
-                  End date
+                <label className="la-field">
+                  <span>
+                    End date <span className="req">*</span>
+                  </span>
                   <input
                     type="date"
                     value={form.endDate}
+                    min={form.startDate || undefined}
                     onChange={(e) => setForm((c) => ({ ...c, endDate: e.target.value }))}
                     required
                   />
                 </label>
               </div>
-              <fieldset className="la-halfday">
-                <legend>Duration</legend>
-                <label className="la-chip-option">
-                  <input
-                    type="radio"
-                    name="halfDay"
-                    checked={form.halfDay === ""}
-                    onChange={() => setForm((c) => ({ ...c, halfDay: "" }))}
-                  />
-                  Full day
-                </label>
-                {(selectedType?.halfDayAllowed ?? true) ? (
-                  <>
-                    <label className="la-chip-option">
-                      <input
-                        type="radio"
-                        name="halfDay"
-                        checked={form.halfDay === "am"}
-                        onChange={() => setForm((c) => ({ ...c, halfDay: "am" }))}
-                      />
-                      Half day (AM)
-                    </label>
-                    <label className="la-chip-option">
-                      <input
-                        type="radio"
-                        name="halfDay"
-                        checked={form.halfDay === "pm"}
-                        onChange={() => setForm((c) => ({ ...c, halfDay: "pm" }))}
-                      />
-                      Half day (PM)
-                    </label>
-                  </>
-                ) : null}
+              <fieldset className="la-duration">
+                <legend>
+                  Duration <span className="req">*</span>
+                </legend>
+                <div className="la-duration-options">
+                  <label className={`la-duration-option${form.halfDay === "" ? " is-on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="halfDay"
+                      checked={form.halfDay === ""}
+                      onChange={() => setForm((c) => ({ ...c, halfDay: "" }))}
+                    />
+                    <span>Full day</span>
+                  </label>
+                  {(selectedType?.halfDayAllowed ?? true) ? (
+                    <>
+                      <label
+                        className={`la-duration-option${form.halfDay === "am" ? " is-on" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="halfDay"
+                          checked={form.halfDay === "am"}
+                          onChange={() => setForm((c) => ({ ...c, halfDay: "am" }))}
+                        />
+                        <span>Half day</span>
+                        <small>Morning</small>
+                      </label>
+                      <label
+                        className={`la-duration-option${form.halfDay === "pm" ? " is-on" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="halfDay"
+                          checked={form.halfDay === "pm"}
+                          onChange={() => setForm((c) => ({ ...c, halfDay: "pm" }))}
+                        />
+                        <span>Half day</span>
+                        <small>Afternoon</small>
+                      </label>
+                    </>
+                  ) : null}
+                </div>
               </fieldset>
-              <label>
-                Reason
+              <label className="la-field">
+                <span>Reason</span>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={form.reason}
                   onChange={(e) => setForm((c) => ({ ...c, reason: e.target.value }))}
-                  placeholder="Optional"
+                  placeholder="Add a short note for your approver"
                 />
               </label>
               {selectedBalance ? (

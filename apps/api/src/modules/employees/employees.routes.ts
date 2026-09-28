@@ -3,7 +3,11 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { resolveMemberTools } from "../../lib/member-tools.js";
-import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import {
+  calculateProfileCompletionPercent,
+  isEmployeeProfileComplete,
+  PROFILE_COMPLETION_SELECT,
+} from "../../lib/profile-completion.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -392,6 +396,8 @@ employeesRouter.get(
               department: true,
               designation: true,
               reportsTo: { include: { user: true } },
+              profile: { select: PROFILE_COMPLETION_SELECT },
+              _count: { select: { documents: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
                 select: { id: true, exitType: true, status: true },
@@ -458,6 +464,11 @@ employeesRouter.get(
         roleName: roleLabel(invite.roleSlug),
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        profileCompletion: calculateProfileCompletionPercent({
+          user: { phone: draft.phone },
+          profile: draft.profile,
+          documentsCount: 0,
+        }),
         expiresAt: invite.expiresAt,
       };
     });
@@ -486,6 +497,9 @@ employeesRouter.get(
             designation: membership.designation?.name ?? null,
             employmentType: membership.employmentType,
             employmentStatus: membership.employmentStatus,
+            joinedOn: membership.joinedOn ? membership.joinedOn.toISOString().slice(0, 10) : null,
+            // Birth year stays off the roster. Masking only covers profile.dateOfBirth;
+            // upcoming birthdays are month and day on GET /birthdays.
             reportsTo: membership.reportsTo
               ? {
                   userId: membership.reportsTo.user.id,
@@ -497,6 +511,11 @@ employeesRouter.get(
             openExitCase: openExit
               ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
               : null,
+            profileCompletion: calculateProfileCompletionPercent({
+              user: membership.user,
+              profile: membership.profile,
+              documentsCount: membership._count?.documents ?? 0,
+            }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
@@ -522,6 +541,76 @@ employeesRouter.get(
         canRevealSensitive,
       },
     });
+  },
+);
+
+const upcomingBirthdayLabel = (date: Date) =>
+  date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+const daysUntilNextBirthday = (dateOfBirth: Date, today: Date) => {
+  const month = dateOfBirth.getUTCMonth();
+  const day = dateOfBirth.getUTCDate();
+  const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  let next = Date.UTC(today.getUTCFullYear(), month, day);
+  if (next < start) next = Date.UTC(today.getUTCFullYear() + 1, month, day);
+  return Math.round((next - start) / 86_400_000);
+};
+
+const serializeUpcomingBirthday = (row: {
+  membershipId: string;
+  name: string;
+  department: string | null;
+  when: string;
+  daysUntil: number;
+}) => ({
+  membershipId: row.membershipId,
+  name: row.name,
+  department: row.department,
+  when: row.when,
+  daysUntil: row.daysUntil,
+});
+
+/** GET /api/org/employees/birthdays — month and day only, never the birth year. */
+employeesRouter.get(
+  "/birthdays",
+  requireAuth,
+  requireAnyPermission("people.read", "knowledge.view", "announcements.view"),
+  async (req: AuthedRequest, res) => {
+    const rows = await prisma.membership.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        isEmployed: true,
+        ...activeEmploymentFilter(),
+        profile: { is: { dateOfBirth: { not: null } } },
+      },
+      select: {
+        id: true,
+        department: { select: { name: true } },
+        user: { select: { firstName: true, lastName: true } },
+        profile: { select: { dateOfBirth: true } },
+      },
+    });
+    const today = new Date();
+    const data = rows
+      .flatMap((row) => {
+        const dateOfBirth = row.profile?.dateOfBirth;
+        if (!dateOfBirth) return [];
+        const daysUntil = daysUntilNextBirthday(dateOfBirth, today);
+        if (daysUntil > 30) return [];
+        const name =
+          [row.user.firstName, row.user.lastName].filter(Boolean).join(" ") || "Employee";
+        return [
+          serializeUpcomingBirthday({
+            membershipId: row.id,
+            name,
+            department: row.department?.name ?? null,
+            when: upcomingBirthdayLabel(dateOfBirth),
+            daysUntil,
+          }),
+        ];
+      })
+      .sort((a, b) => a.daysUntil - b.daysUntil || a.name.localeCompare(b.name));
+    res.json({ success: true, data });
   },
 );
 
@@ -1019,6 +1108,122 @@ employeesRouter.patch(
       message: "Pending invite updated. These details apply when they join.",
       data: await serializeInvite(updated, req.organizationId!, modules),
     });
+  },
+);
+
+employeesRouter.post(
+  "/invites/:id/resend",
+  requireAuth,
+  requireAnyPermission("people.invite", "people.edit"),
+  async (req: AuthedRequest, res) => {
+    const parsed = z.object({ email: z.string().email().optional() }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Enter a valid email address." });
+      return;
+    }
+    const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
+    if (!invite) {
+      res.status(404).json({ success: false, message: "Pending invite not found." });
+      return;
+    }
+
+    let email = invite.email;
+    if (parsed.data.email) {
+      email = parsed.data.email.toLowerCase().trim();
+      const taken = await prisma.membership.findFirst({
+        where: { organizationId: req.organizationId, user: { email } },
+      });
+      if (taken) {
+        res.status(409).json({ success: false, message: "That person is already in this entity." });
+        return;
+      }
+      const duplicate = await prisma.invite.findFirst({
+        where: {
+          organizationId: req.organizationId,
+          email,
+          acceptedAt: null,
+          kind: "EMPLOYEE",
+          NOT: { id: invite.id },
+        },
+      });
+      if (duplicate) {
+        res.status(409).json({
+          success: false,
+          message: "An open invite already exists for that email.",
+        });
+        return;
+      }
+    }
+
+    const smtpError = await missingSmtpMessage();
+    if (smtpError) {
+      res.status(503).json({ success: false, message: smtpError });
+      return;
+    }
+
+    const token = createInviteToken();
+    const updated = await prisma.invite.update({
+      where: { id: invite.id },
+      data: {
+        email,
+        tokenHash: hashInviteToken(token),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const organization = await prisma.organization.findUnique({
+      where: { id: req.organizationId },
+      select: { name: true },
+    });
+    const inviteUrl = `${env.appUrl}/invite/${token}`;
+    await sendMail(email, "employeeInvite", {
+      orgName: organization?.name || "your organization",
+      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+      inviteUrl,
+      inviteCode: token.slice(-8),
+    });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "invite",
+      entityId: invite.id,
+      feature: "people_directory",
+      description: `Resent an employee invitation to ${email}.`,
+    });
+    const modules = await prisma.organizationModule.findMany({
+      where: { organizationId: req.organizationId },
+    });
+    res.json({
+      success: true,
+      message: `Invitation sent to ${email}.`,
+      data: await serializeInvite(updated, req.organizationId!, modules),
+    });
+  },
+);
+
+employeesRouter.delete(
+  "/invites/:id",
+  requireAuth,
+  requireAnyPermission("people.invite", "people.edit"),
+  async (req: AuthedRequest, res) => {
+    const invite = await loadOpenInvite(req.organizationId!, String(req.params.id));
+    if (!invite) {
+      res.status(404).json({ success: false, message: "Pending invite not found." });
+      return;
+    }
+    await prisma.invite.delete({ where: { id: invite.id } });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DELETE",
+      entityType: "invite",
+      entityId: invite.id,
+      feature: "people_directory",
+      description: `Cancelled the pending invitation for ${invite.email}.`,
+    });
+    res.json({ success: true, message: "Invitation cancelled." });
   },
 );
 
