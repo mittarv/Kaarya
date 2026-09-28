@@ -572,11 +572,7 @@ export default function OrgMyReimbursementPage() {
                   {detail.category?.name ?? "General"} · {statusLabel(detail.status)}
                 </p>
               </div>
-              <button
-                type="button"
-                className="myreim-modal-close"
-                onClick={() => setDetail(null)}
-              >
+              <button type="button" className="myreim-modal-close" onClick={() => setDetail(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -612,17 +608,13 @@ export default function OrgMyReimbursementPage() {
 
                 <div className="myreim-detail-section">
                   <div className="myreim-detail-section-label">Description</div>
-                  <div className="myreim-detail-section-text">
-                    {detail.description}
-                  </div>
+                  <div className="myreim-detail-section-text">{detail.description}</div>
                 </div>
 
                 {detail.reviewerComment && (
                   <div className="myreim-detail-section">
                     <div className="myreim-detail-section-label">Reviewer Comment</div>
-                    <div className="myreim-detail-section-text">
-                      {detail.reviewerComment}
-                    </div>
+                    <div className="myreim-detail-section-text">{detail.reviewerComment}</div>
                   </div>
                 )}
               </div>
@@ -638,11 +630,7 @@ export default function OrgMyReimbursementPage() {
                         <span className="myreim-timeline-date">
                           {new Date(ev.createdAt).toLocaleString()}
                         </span>
-                        {ev.comment && (
-                          <div className="myreim-timeline-comment">
-                            {ev.comment}
-                          </div>
-                        )}
+                        {ev.comment && <div className="myreim-timeline-comment">{ev.comment}</div>}
                       </li>
                     ))}
                   </ul>
@@ -660,11 +648,7 @@ export default function OrgMyReimbursementPage() {
                   Withdraw
                 </button>
               )}
-              <button
-                type="button"
-                className="myreim-btn-cancel"
-                onClick={() => setDetail(null)}
-              >
+              <button type="button" className="myreim-btn-cancel" onClick={() => setDetail(null)}>
                 Close
               </button>
             </div>

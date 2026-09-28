@@ -16260,7 +16260,9 @@ html[data-theme="dark"] .myreim-empty-badge,
   font: inherit;
   font-size: 0.875rem;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
   box-sizing: border-box;
 }
 
@@ -16673,7 +16675,9 @@ html[data-theme="dark"] .myreim-modal-close:hover,
   font-size: 0.875rem;
   box-sizing: border-box;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .myreim-input-wrap .myreim-form-input {
@@ -16706,7 +16710,9 @@ html[data-theme="dark"] .myreim-form-input,
   box-sizing: border-box;
   outline: none;
   resize: vertical;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .myreim-form-textarea:focus {
@@ -17048,4 +17054,3 @@ html[data-theme="dark"] .myreim-btn-danger,
 [data-theme="dark"] .myreim-btn-danger {
   color: #f87171 !important;
 }
-
