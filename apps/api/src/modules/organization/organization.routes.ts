@@ -22,7 +22,7 @@ import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
-  requireInstanceOwner,
+  requireEntityEnterAccess,
   requireInstancePanel,
   requireSuperadmin,
   type AuthedRequest,
@@ -972,7 +972,7 @@ organizationRouter.post(
   "/:id/enter",
   requireAuth,
   requireSuperadmin,
-  requireInstanceOwner,
+  requireEntityEnterAccess,
   requireInstancePanel("organizations"),
   async (req: AuthedRequest, res) => {
     const organization = await prisma.organization.findUnique({
@@ -1025,7 +1025,7 @@ organizationRouter.post(
       entityId: organization.id,
       module: "platform",
       feature: "organizations",
-      description: `Organization Superadmin opened ${organization.name} from the Entities panel.`,
+      description: `${actorDisplayName(req.user) ?? "Organization Superadmin"} opened ${organization.name} as Organization Superadmin from the Entities panel.`,
       metadata: {
         accessMode: "organization_superadmin",
         source: "platform_entities_enter",

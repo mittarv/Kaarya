@@ -18,7 +18,12 @@ vi.mock("../modules/employees/provision.js", () => ({
 }));
 
 import { prisma } from "../lib/prisma.js";
-import { requireInstanceOwner, requireOrgMember, type AuthedRequest } from "./auth.js";
+import {
+  requireEntityEnterAccess,
+  requireInstanceOwner,
+  requireOrgMember,
+  type AuthedRequest,
+} from "./auth.js";
 
 const organizationFindUnique = vi.mocked(prisma.organization.findUnique);
 const membershipFindUnique = vi.mocked(prisma.membership.findUnique);
@@ -91,6 +96,41 @@ describe("requireInstanceOwner", () => {
   });
 });
 
+const staffUser = (instancePanels: string[]) =>
+  ({
+    id: "staff-1",
+    email: "staff@example.com",
+    firstName: "Staff",
+    lastName: "Member",
+    isPlatformSuperadmin: true,
+    isInstanceOwner: false,
+    instancePanels,
+    colorScheme: null,
+  }) as AuthedRequest["user"];
+
+describe("requireEntityEnterAccess", () => {
+  it("allows staff holding Access & Permissions", () => {
+    const req = { user: staffUser(["organizations", "uam"]) } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    requireEntityEnterAccess(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it("rejects staff without Access & Permissions", () => {
+    const req = { user: staffUser(["organizations"]) } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    requireEntityEnterAccess(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(403);
+  });
+});
+
 describe("requireOrgMember platform entity access", () => {
   beforeEach(() => {
     organizationFindUnique.mockReset();
@@ -134,6 +174,51 @@ describe("requireOrgMember platform entity access", () => {
     expect(req.platformEntityAccessActive).toBe(true);
     expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
     expect(req.user?.auditAsOrganizationSuperadmin).toBe(true);
+  });
+
+  it("grants full access to staff holding Access & Permissions", async () => {
+    organizationFindUnique.mockResolvedValue({
+      id: "org-1",
+      name: "Acme",
+      slug: "acme",
+      subdomain: "acme",
+      status: "ACTIVE",
+      logoUrl: null,
+    } as never);
+
+    const req = {
+      header: (name: string) => (name === "x-organization-id" ? "org-1" : undefined),
+      params: {},
+      platformEntityAccess: { organizationId: "org-1" },
+      user: staffUser(["organizations", "uam"]),
+    } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    await requireOrgMember(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.platformEntityAccessActive).toBe(true);
+    expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
+  });
+
+  it("ignores the entity claim for staff without Access & Permissions", async () => {
+    membershipFindUnique.mockResolvedValue(null);
+
+    const req = {
+      header: (name: string) => (name === "x-organization-id" ? "org-1" : undefined),
+      params: {},
+      platformEntityAccess: { organizationId: "org-1" },
+      user: staffUser(["organizations"]),
+    } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    await requireOrgMember(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(organizationFindUnique).not.toHaveBeenCalled();
+    expect(req.platformEntityAccessActive).not.toBe(true);
   });
 
   it("rejects a mismatched organization header and falls through to membership lookup", async () => {

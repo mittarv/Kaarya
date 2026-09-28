@@ -3,6 +3,7 @@ import { verifyAuthToken, type PlatformEntityAccessClaim } from "../lib/jwt.js";
 import { ALL_PERMISSIONS, type Permission } from "../lib/permissions.js";
 import {
   ALL_INSTANCE_PANELS,
+  canEnterEntityAsSuperadmin,
   hasInstancePanel,
   panelsForStaff,
   type InstancePanelId,
@@ -104,6 +105,17 @@ export const requireInstanceOwner = (req: AuthedRequest, res: Response, next: Ne
   next();
 };
 
+export const requireEntityEnterAccess = (req: AuthedRequest, res: Response, next: NextFunction) => {
+  if (!req.user?.isPlatformSuperadmin || !canEnterEntityAsSuperadmin(req.user)) {
+    res.status(403).json({
+      success: false,
+      message: "Opening an entity directly needs Access & Permissions.",
+    });
+    return;
+  }
+  next();
+};
+
 export const requireInstancePanel =
   (panel: InstancePanelId) => (req: AuthedRequest, res: Response, next: NextFunction) => {
     if (!req.user?.isPlatformSuperadmin) {
@@ -143,7 +155,7 @@ const attachPlatformEntityAccess = async (
   res: Response,
   organizationId: string,
 ) => {
-  if (!req.user?.isInstanceOwner || !req.user.isPlatformSuperadmin) {
+  if (!req.user?.isPlatformSuperadmin || !canEnterEntityAsSuperadmin(req.user)) {
     return null;
   }
   if (req.platformEntityAccess?.organizationId !== organizationId) {
