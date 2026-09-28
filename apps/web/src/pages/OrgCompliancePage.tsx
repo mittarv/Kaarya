@@ -3,6 +3,7 @@ import { Building2, ChevronLeft, ChevronRight, Info, Pencil, Plus, Search, X } f
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
+import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
@@ -43,6 +44,8 @@ const emptyEntity: EntityForm = {
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+const statusLabel = (str: string) => str.replace(/_/g, " ");
+
 const emptyScheme = (): SchemeForm => ({
   legalEntityId: "",
   name: "",
@@ -67,28 +70,6 @@ const SCHEME_TYPE_OPTIONS = [
   { value: "threshold_contribution", label: "Threshold contribution" },
   { value: "withholding_tax", label: "Withholding tax" },
   { value: "filing_only", label: "Filing only" },
-];
-
-const COUNTRY_OPTIONS = [
-  { value: "IN", label: "IN - India" },
-  { value: "US", label: "US - United States" },
-  { value: "GB", label: "GB - United Kingdom" },
-  { value: "AE", label: "AE - United Arab Emirates" },
-  { value: "SG", label: "SG - Singapore" },
-  { value: "DE", label: "DE - Germany" },
-  { value: "CA", label: "CA - Canada" },
-  { value: "AU", label: "AU - Australia" },
-];
-
-const CURRENCY_OPTIONS = [
-  { value: "INR", label: "INR - Indian Rupee" },
-  { value: "USD", label: "USD - US Dollar" },
-  { value: "GBP", label: "GBP - British Pound" },
-  { value: "EUR", label: "EUR - Euro" },
-  { value: "AED", label: "AED - UAE Dirham" },
-  { value: "SGD", label: "SGD - Singapore Dollar" },
-  { value: "CAD", label: "CAD - Canadian Dollar" },
-  { value: "AUD", label: "AUD - Australian Dollar" },
 ];
 
 const ITEMS_PER_PAGE = 10;
@@ -152,7 +133,19 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const [filingModal, setFilingModal] = useState(false);
   const [filingForm, setFilingForm] = useState<FilingForm>(emptyFiling);
   const [saving, setSaving] = useState(false);
+  const [entityOptions, setEntityOptions] = useState<LegalEntity[]>([]);
   const loadRequestId = useRef(0);
+
+  const loadEntityOptions = async () => {
+    try {
+      const res = await api<{ success: true; data: LegalEntity[] }>(
+        "/api/org/legal-entities/options",
+      );
+      setEntityOptions(res.data);
+    } catch {
+      // Fallback
+    }
+  };
 
   const loadEntities = async () => {
     setLoadingPanes((p) => ({ ...p, entities: true }));
@@ -222,16 +215,6 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     }
   };
 
-  // Pre-fetch all panes on initial mount so all tabs have data ready immediately
-  useEffect(() => {
-    void Promise.allSettled([
-      canEntities || canSchemes ? loadEntities() : Promise.resolve(),
-      canSchemes || canRates || canFilingReq ? loadSchemes() : Promise.resolve(),
-      canFilingTrack || canFilingReq ? loadFilings() : Promise.resolve(),
-    ]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Re-fetch active pane when filter or tab changes
   useEffect(() => {
     void load();
@@ -246,6 +229,59 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  // Filtered and paginated lists
+  const filteredEntities = useMemo(() => {
+    if (!entities) return [];
+    if (!search.trim()) return entities;
+    const q = search.trim().toLowerCase();
+    return entities.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.country.toLowerCase().includes(q) ||
+        e.currency.toLowerCase().includes(q),
+    );
+  }, [entities, search]);
+
+  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / ITEMS_PER_PAGE));
+  const paginatedEntities = useMemo(() => {
+    const start = (entityPage - 1) * ITEMS_PER_PAGE;
+    return filteredEntities.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredEntities, entityPage]);
+
+  const filteredSchemes = useMemo(() => {
+    if (!schemes) return [];
+    let list = schemes;
+    if (schemeTypeFilter !== "all") {
+      list = list.filter((s) => s.schemeType === schemeTypeFilter);
+    }
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.legalEntity?.name && s.legalEntity.name.toLowerCase().includes(q)) ||
+          s.schemeType.toLowerCase().includes(q),
+      );
+    }
+    return list;
+  }, [schemes, schemeTypeFilter, search]);
+
+  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / ITEMS_PER_PAGE));
+  const paginatedSchemes = useMemo(() => {
+    const start = (schemePage - 1) * ITEMS_PER_PAGE;
+    return filteredSchemes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredSchemes, schemePage]);
+
+  const filteredRecords = useMemo(() => {
+    return records || [];
+  }, [records]);
+
+  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const paginatedRecords = useMemo(() => {
+    const start = (filingPage - 1) * ITEMS_PER_PAGE;
+    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredRecords, filingPage]);
+
   // Reset pagination on search / filter / pane changes
   useEffect(() => {
     setEntityPage(1);
@@ -258,6 +294,19 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   useEffect(() => {
     setFilingPage(1);
   }, [filingStatus]);
+
+  // Page clamping when filtering or data shrinks
+  useEffect(() => {
+    if (entityPage > totalEntityPages) setEntityPage(totalEntityPages);
+  }, [entityPage, totalEntityPages]);
+
+  useEffect(() => {
+    if (schemePage > totalSchemePages) setSchemePage(totalSchemePages);
+  }, [schemePage, totalSchemePages]);
+
+  useEffect(() => {
+    if (filingPage > totalFilingPages) setFilingPage(totalFilingPages);
+  }, [filingPage, totalFilingPages]);
 
   const saveEntity = async () => {
     setSaving(true);
@@ -382,74 +431,6 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     }
   };
 
-  // Filtered and paginated lists
-  const filteredEntities = useMemo(() => {
-    if (!entities) return [];
-    if (!search.trim()) return entities;
-    const q = search.trim().toLowerCase();
-    return entities.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.country.toLowerCase().includes(q) ||
-        e.currency.toLowerCase().includes(q),
-    );
-  }, [entities, search]);
-
-  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / ITEMS_PER_PAGE));
-  const paginatedEntities = useMemo(() => {
-    const start = (entityPage - 1) * ITEMS_PER_PAGE;
-    return filteredEntities.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredEntities, entityPage]);
-
-  const filteredSchemes = useMemo(() => {
-    if (!schemes) return [];
-    let list = schemes;
-    if (schemeTypeFilter !== "all") {
-      list = list.filter((s) => s.schemeType === schemeTypeFilter);
-    }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          (s.legalEntity?.name && s.legalEntity.name.toLowerCase().includes(q)) ||
-          s.schemeType.toLowerCase().includes(q),
-      );
-    }
-    return list;
-  }, [schemes, schemeTypeFilter, search]);
-
-  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / ITEMS_PER_PAGE));
-  const paginatedSchemes = useMemo(() => {
-    const start = (schemePage - 1) * ITEMS_PER_PAGE;
-    return filteredSchemes.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredSchemes, schemePage]);
-
-  const filteredRecords = useMemo(() => {
-    return records || [];
-  }, [records]);
-
-  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
-  const paginatedRecords = useMemo(() => {
-    const start = (filingPage - 1) * ITEMS_PER_PAGE;
-    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredRecords, filingPage]);
-
-  // Dynamic Country / Currency options ensuring existing entity values are selectable
-  const countryOptions = useMemo(() => {
-    if (entityForm.country && !COUNTRY_OPTIONS.some((c) => c.value === entityForm.country)) {
-      return [{ value: entityForm.country, label: entityForm.country }, ...COUNTRY_OPTIONS];
-    }
-    return COUNTRY_OPTIONS;
-  }, [entityForm.country]);
-
-  const currencyOptions = useMemo(() => {
-    if (entityForm.currency && !CURRENCY_OPTIONS.some((c) => c.value === entityForm.currency)) {
-      return [{ value: entityForm.currency, label: entityForm.currency }, ...CURRENCY_OPTIONS];
-    }
-    return CURRENCY_OPTIONS;
-  }, [entityForm.currency]);
-
   if (!visiblePanes.length) {
     return <p className="muted">You do not have permission to view compliance settings.</p>;
   }
@@ -459,7 +440,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
       <header className="compl-header">
         <h1 className="compl-title">Compliance &amp; Statutory</h1>
         <p className="compl-subtitle">
-          Configure legal entities, Statutory schemes,rates, and filing status.
+          Configure legal entities, statutory schemes, rates, and filing status.
         </p>
       </header>
 
@@ -486,7 +467,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             <div className="compl-card-title-group">
               <h2 className="compl-card-title">Legal Entities</h2>
               <p className="compl-card-subtitle">
-                Manage legal entitis where your organization operates.
+                Manage legal entities where your organization operates.
               </p>
             </div>
             {canEntities && (
@@ -538,8 +519,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   <p>No legal entities match your search query &ldquo;{search}&rdquo;.</p>
                   <button
                     type="button"
-                    className="compl-btn-outline"
-                    style={{ marginTop: "0.5rem" }}
+                    className="compl-btn-outline compl-mt-sm"
                     onClick={() => setSearch("")}
                   >
                     Clear search
@@ -550,8 +530,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   <p>No legal entities with status &ldquo;{statusFilter}&rdquo;.</p>
                   <button
                     type="button"
-                    className="compl-btn-outline"
-                    style={{ marginTop: "0.5rem" }}
+                    className="compl-btn-outline compl-mt-sm"
                     onClick={() => setStatusFilter("all")}
                   >
                     Show all statuses
@@ -590,7 +569,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                             {row.status === "active" ? "Active" : "Inactive"}
                           </span>
                         </td>
-                        <td>{row.schemeCount ?? "0"}</td>
+                        <td>{row.schemeCount ?? "—"}</td>
                         <td>
                           {canEntities ? (
                             <button
@@ -678,7 +657,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 onClick={() => {
                   setSchemeForm(emptyScheme());
                   setSchemeModal(true);
-                  void loadEntities().catch(() => undefined);
+                  void loadEntityOptions().catch(() => undefined);
                 }}
               >
                 <Plus size={16} /> Add Scheme
@@ -736,8 +715,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   </p>
                   <button
                     type="button"
-                    className="compl-btn-outline"
-                    style={{ marginTop: "0.5rem" }}
+                    className="compl-btn-outline compl-mt-sm"
                     onClick={() => setSchemeTypeFilter("all")}
                   >
                     Show all scheme types
@@ -748,8 +726,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   <p>No schemes match your search query &ldquo;{search}&rdquo;.</p>
                   <button
                     type="button"
-                    className="compl-btn-outline"
-                    style={{ marginTop: "0.5rem" }}
+                    className="compl-btn-outline compl-mt-sm"
                     onClick={() => setSearch("")}
                   >
                     Clear search
@@ -779,13 +756,8 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                         <td className="compl-cell-bold">{row.name}</td>
                         <td>{row.legalEntity?.name ?? "—"}</td>
                         <td>
-                          {row.schemeType === "contribution"
-                            ? "Contribution"
-                            : row.schemeType === "threshold_contribution"
-                              ? "Threshold Contribution"
-                              : row.schemeType === "withholding_tax"
-                                ? "Withholding Tax"
-                                : "Filing Only"}
+                          {SCHEME_TYPE_OPTIONS.find((o) => o.value === row.schemeType)?.label ??
+                            statusLabel(row.schemeType)}
                         </td>
                         <td>
                           <span
@@ -796,7 +768,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                             {row.status === "active" ? "Active" : "Inactive"}
                           </span>
                         </td>
-                        <td>{row.versions?.length ?? 1}</td>
+                        <td>{row.versions?.length ?? "—"}</td>
                         <td>
                           {canRates ? (
                             <button
@@ -912,8 +884,8 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
           </div>
 
           {canFilingReq && requirements && requirements.length > 0 && (
-            <div className="compl-card" style={{ padding: "1.25rem", marginTop: "0.5rem" }}>
-              <h3 style={{ margin: "0 0 0.85rem 0", fontSize: "1.05rem" }}>Filing Requirements</h3>
+            <div className="compl-requirements-section">
+              <h3 className="compl-requirements-title">Filing Requirements</h3>
               <div className="compl-table-wrap">
                 <table className="compl-table">
                   <thead>
@@ -928,7 +900,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     {requirements.map((row) => (
                       <tr key={row.id}>
                         <td className="compl-cell-bold">{row.scheme?.name ?? row.schemeId}</td>
-                        <td style={{ textTransform: "capitalize" }}>{row.frequency}</td>
+                        <td className="compl-cell-cap">{row.frequency}</td>
                         <td>Day {row.dueDay}</td>
                         <td>
                           <span
@@ -1084,11 +1056,12 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
             <div className="compl-modal-body">
               <div className="compl-form-group">
-                <label className="compl-form-label">
+                <label htmlFor="entity-name" className="compl-form-label">
                   Name <span className="compl-req">*</span>
                 </label>
                 {entityModal === "create" ? (
                   <input
+                    id="entity-name"
                     className="compl-form-input"
                     value={entityForm.name}
                     onChange={(e) => setEntityForm((f) => ({ ...f, name: e.target.value }))}
@@ -1098,6 +1071,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   <div className="compl-input-icon-wrap">
                     <Building2 className="compl-field-icon" size={16} />
                     <input
+                      id="entity-name"
                       className="compl-form-input"
                       value={entityForm.name}
                       onChange={(e) => setEntityForm((f) => ({ ...f, name: e.target.value }))}
@@ -1114,13 +1088,13 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
               <div className="compl-grid-2">
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="entity-country" className="compl-form-label">
                     Country (ISO) <span className="compl-req">*</span>
                   </label>
-                  <Select
+                  <CountrySelect
+                    id="entity-country"
                     value={entityForm.country}
                     onChange={(val) => setEntityForm((f) => ({ ...f, country: val }))}
-                    options={countryOptions}
                   />
                   <span className="compl-form-help">
                     Select the country where this entity is registered.
@@ -1128,23 +1102,31 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
 
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="entity-currency" className="compl-form-label">
                     Currency (ISO) <span className="compl-req">*</span>
                   </label>
-                  <Select
+                  <input
+                    id="entity-currency"
+                    className="compl-form-input"
                     value={entityForm.currency}
-                    onChange={(val) => setEntityForm((f) => ({ ...f, currency: val }))}
-                    options={currencyOptions}
+                    onChange={(e) =>
+                      setEntityForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))
+                    }
+                    maxLength={3}
+                    placeholder="INR"
                   />
-                  <span className="compl-form-help">Select the base currency for this entity.</span>
+                  <span className="compl-form-help">
+                    Enter 3-letter currency code (e.g. INR, USD, EUR).
+                  </span>
                 </div>
               </div>
 
               <div className="compl-form-group">
-                <label className="compl-form-label">
+                <label htmlFor="entity-status" className="compl-form-label">
                   Status <span className="compl-req">*</span>
                 </label>
                 <Select
+                  id="entity-status"
                   value={entityForm.status}
                   onChange={(val) =>
                     setEntityForm((f) => ({ ...f, status: val as "active" | "inactive" }))
@@ -1203,23 +1185,30 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
             <div className="compl-modal-body">
               <div className="compl-form-group">
-                <label className="compl-form-label">
+                <label htmlFor="scheme-entity-id" className="compl-form-label">
                   Legal entity <span className="compl-req">*</span>
                 </label>
                 <Select
+                  id="scheme-entity-id"
                   value={schemeForm.legalEntityId}
                   onChange={(next) => setSchemeForm((f) => ({ ...f, legalEntityId: next }))}
                   placeholder="Select legal entity"
-                  options={(entities || []).map((row) => ({ value: row.id, label: row.name }))}
+                  options={(entityOptions.length > 0 ? entityOptions : entities || []).map(
+                    (row) => ({
+                      value: row.id,
+                      label: row.name,
+                    }),
+                  )}
                 />
               </div>
 
               <div className="compl-grid-2">
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="scheme-name" className="compl-form-label">
                     Name <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="scheme-name"
                     className="compl-form-input"
                     value={schemeForm.name}
                     onChange={(e) => setSchemeForm((f) => ({ ...f, name: e.target.value }))}
@@ -1229,10 +1218,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
 
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="scheme-type" className="compl-form-label">
                     Scheme type <span className="compl-req">*</span>
                   </label>
                   <Select
+                    id="scheme-type"
                     value={schemeForm.schemeType}
                     onChange={(next) => setSchemeForm((f) => ({ ...f, schemeType: next }))}
                     options={SCHEME_TYPE_OPTIONS}
@@ -1244,10 +1234,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 <>
                   <div className="compl-grid-2">
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-employee-rate" className="compl-form-label">
                         Employee rate % <span className="compl-req">*</span>
                       </label>
                       <input
+                        id="scheme-employee-rate"
                         className="compl-form-input"
                         value={schemeForm.employeeRate}
                         onChange={(e) =>
@@ -1261,10 +1252,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     </div>
 
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-employer-rate" className="compl-form-label">
                         Employer rate % <span className="compl-req">*</span>
                       </label>
                       <input
+                        id="scheme-employer-rate"
                         className="compl-form-input"
                         value={schemeForm.employerRate}
                         onChange={(e) =>
@@ -1280,10 +1272,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
                   <div className="compl-grid-2">
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-wage-ceiling" className="compl-form-label">
                         Wage ceiling <Info className="compl-info-icon" size={14} />
                       </label>
                       <input
+                        id="scheme-wage-ceiling"
                         className="compl-form-input"
                         value={schemeForm.wageCeiling}
                         onChange={(e) =>
@@ -1297,10 +1290,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     </div>
 
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-min-wage" className="compl-form-label">
                         Min wage (eligibility) <Info className="compl-info-icon" size={14} />
                       </label>
                       <input
+                        id="scheme-min-wage"
                         className="compl-form-input"
                         value={schemeForm.minWage}
                         onChange={(e) => setSchemeForm((f) => ({ ...f, minWage: e.target.value }))}
@@ -1314,10 +1308,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
                   <div className="compl-grid-2">
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-version-label" className="compl-form-label">
                         Version label <span className="compl-req">*</span>
                       </label>
                       <input
+                        id="scheme-version-label"
                         className="compl-form-input"
                         value={schemeForm.versionLabel}
                         onChange={(e) =>
@@ -1331,10 +1326,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     </div>
 
                     <div className="compl-form-group">
-                      <label className="compl-form-label">
+                      <label htmlFor="scheme-effective-from" className="compl-form-label">
                         Effective from <span className="compl-req">*</span>
                       </label>
                       <input
+                        id="scheme-effective-from"
                         type="date"
                         className="compl-form-input"
                         value={schemeForm.effectiveFrom}
@@ -1395,10 +1391,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             <div className="compl-modal-body">
               <div className="compl-grid-2">
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="version-label" className="compl-form-label">
                     Version label <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="version-label"
                     className="compl-form-input"
                     value={versionForm.versionLabel}
                     onChange={(e) =>
@@ -1409,10 +1406,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
 
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="version-effective-from" className="compl-form-label">
                     Effective from <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="version-effective-from"
                     type="date"
                     className="compl-form-input"
                     value={versionForm.effectiveFrom}
@@ -1425,10 +1423,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
               <div className="compl-grid-2">
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="version-employee-rate" className="compl-form-label">
                     Employee rate % <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="version-employee-rate"
                     className="compl-form-input"
                     value={versionForm.employeeRate}
                     onChange={(e) =>
@@ -1439,10 +1438,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
 
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="version-employer-rate" className="compl-form-label">
                     Employer rate % <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="version-employer-rate"
                     className="compl-form-input"
                     value={versionForm.employerRate}
                     onChange={(e) =>
@@ -1454,10 +1454,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
               </div>
 
               <div className="compl-form-group">
-                <label className="compl-form-label">
+                <label htmlFor="version-wage-ceiling" className="compl-form-label">
                   Wage ceiling <Info className="compl-info-icon" size={14} />
                 </label>
                 <input
+                  id="version-wage-ceiling"
                   className="compl-form-input"
                   value={versionForm.wageCeiling}
                   onChange={(e) => setVersionForm((f) => ({ ...f, wageCeiling: e.target.value }))}
@@ -1509,10 +1510,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
             <div className="compl-modal-body">
               <div className="compl-form-group">
-                <label className="compl-form-label">
+                <label htmlFor="filing-scheme-id" className="compl-form-label">
                   Scheme <span className="compl-req">*</span>
                 </label>
                 <Select
+                  id="filing-scheme-id"
                   value={filingForm.schemeId}
                   onChange={(next) => setFilingForm((f) => ({ ...f, schemeId: next }))}
                   placeholder="Select scheme"
@@ -1522,10 +1524,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
               <div className="compl-grid-2">
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="filing-frequency" className="compl-form-label">
                     Frequency <span className="compl-req">*</span>
                   </label>
                   <Select
+                    id="filing-frequency"
                     value={filingForm.frequency}
                     onChange={(next) => setFilingForm((f) => ({ ...f, frequency: next }))}
                     options={[
@@ -1537,10 +1540,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
 
                 <div className="compl-form-group">
-                  <label className="compl-form-label">
+                  <label htmlFor="filing-due-day" className="compl-form-label">
                     Due day (1–28 or last) <span className="compl-req">*</span>
                   </label>
                   <input
+                    id="filing-due-day"
                     className="compl-form-input"
                     value={filingForm.dueDay}
                     onChange={(e) => setFilingForm((f) => ({ ...f, dueDay: e.target.value }))}
