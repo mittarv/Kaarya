@@ -40,6 +40,7 @@ import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveAttendanceOverviewPage from "./OrgLeaveAttendanceOverviewPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
+import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import LoadingMark from "../ui/LoadingMark";
@@ -49,6 +50,12 @@ import NotFoundPage from "./NotFoundPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
+const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
+const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
+const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
+const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
+const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
+const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
@@ -254,6 +261,11 @@ export default function OrgHomePage() {
   if (section === "reimbursement" && !canOpenReimbursement) {
     return <Navigate to={navTo("")} replace />;
   }
+  const canOpenApprovals =
+    can(permissions, "leave.approve") || can(permissions, "attendance.approve");
+  if (section === "approvals" && !canOpenApprovals) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (
     section !== "company" &&
     section !== "structure" &&
@@ -299,47 +311,6 @@ export default function OrgHomePage() {
   }
 
   const org = workspace.organization;
-  const navRoot = workspace.access?.navigation || [];
-  const mySpaceNode = navRoot.find((item) => item.id === "my_space");
-  const extraNav = [
-    ...(mySpaceNode?.children ?? []).map((child) => ({
-      id: child.id,
-      to: rewriteNavRoute(slug, child.to),
-      name: child.name,
-    })),
-    ...navRoot
-      .filter((item) => item.id !== "my_space")
-      .flatMap((item) =>
-        item.children?.length
-          ? item.children.map((child) => ({
-              id: child.id,
-              to: rewriteNavRoute(slug, child.to),
-              name: child.name,
-            }))
-          : [{ id: item.id, to: rewriteNavRoute(slug, item.to), name: item.name }],
-      ),
-  ].filter((item, index, all) => {
-    const hasPeopleDirectory = all.some((row) => row.id === "people_directory");
-    const pathOnly = item.to.split("?")[0] ?? item.to;
-    return (
-      item.id !== "tools_config" &&
-      item.id !== "exit_management" &&
-      item.id !== "voluntary_exit" &&
-      item.id !== "my_leave" &&
-      item.id !== "approvals" &&
-      !(item.id === "team_attendance" && all.some((row) => row.id === "leave_management")) &&
-      !item.to.endsWith("/tools") &&
-      !(hasPeopleDirectory && (item.id === "exit_management" || item.id === "voluntary_exit")) &&
-      all.findIndex((row) => (row.to.split("?")[0] ?? row.to) === pathOnly) === index
-    );
-  });
-  const mySpace = {
-    id: "my_space",
-    name: "Dashboard",
-    to: navTo(""),
-    locked: true as const,
-    children: extraNav,
-  };
 
   const resolvedUserName = user
     ? personDisplayName(
@@ -350,30 +321,9 @@ export default function OrgHomePage() {
       )
     : displayName;
 
-  // Flat My Space nav when the member has no ops/admin powers.
-  // Prefer an access-catalog employee/ops flag if that lands later.
   const isHrAdmin =
     workspace.role === "hr" || /hr\s*admin/i.test(workspace.access?.roleDetail?.name ?? "");
-
-  const isEmployeeNav =
-    workspace.role !== "org_admin" &&
-    !permissions.some((permission) =>
-      [
-        "leave.approve",
-        "leave.edit",
-        "leave.adjust",
-        "leave.delete",
-        "people.invite",
-        "people.edit",
-        "structure.manage",
-        "company.manage",
-        "roles.manage",
-        "audit.view",
-        "policies.configure",
-        "attendance.configure",
-        "attendance.approve",
-      ].includes(permission),
-    );
+  const timePane = new URLSearchParams(location.search).get("pane");
 
   return (
     <OrgShell
@@ -385,11 +335,10 @@ export default function OrgHomePage() {
           ? "Organization Superadmin"
           : workspace.access?.roleDetail?.name || workspace.role
       }
-      mySpace={mySpace}
+      permissions={permissions}
+      isEmployed={workspace.isEmployed !== false}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
-      employeeNav={isEmployeeNav}
-      hideAdminNav={isHrAdmin}
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
@@ -439,20 +388,29 @@ export default function OrgHomePage() {
       ) : null}
       {section === "time-leave" ? (
         workspace.isEmployed !== false ? (
-          <OrgMyAttendancePage
-            permissions={permissions}
-            isEmployed
-            initialPane={
-              new URLSearchParams(location.search).get("pane") === "requests"
-                ? "requests"
-                : "attendance"
-            }
-          />
+          timePane === "holidays" ? (
+            <OrgPoliciesPage permissions={permissions} employeeHolidaysOnly />
+          ) : timePane === "requests" || timePane === "balance" ? (
+            <OrgMyLeavePage
+              permissions={permissions}
+              isEmployed
+              focus={timePane}
+              onOpenAttendance={() => navigate(navTo("time-leave"))}
+            />
+          ) : (
+            <OrgMyAttendancePage permissions={permissions} isEmployed initialPane="attendance" />
+          )
         ) : (
           <Navigate to={navTo("")} replace />
         )
       ) : null}
-      {section === "approvals" ? <Navigate to={navTo("leave")} replace /> : null}
+      {section === "approvals" ? (
+        <OrgLeaveOpsPage
+          permissions={permissions}
+          mode="approvals"
+          isEmployed={workspace.isEmployed !== false}
+        />
+      ) : null}
       {section === "knowledge" ? (
         <OrgKnowledgePage
           permissions={permissions}
@@ -539,15 +497,7 @@ export default function OrgHomePage() {
           }
         />
       ) : null}
-      {section === "structure" ? (
-        <section className="card">
-          <h1>Entity structure</h1>
-          <p className="hint">
-            Departments, job titles, levels, employee types, and centers are managed in Superadmin
-            and applied to every entity.
-          </p>
-        </section>
-      ) : null}
+      {section === "structure" ? <StructureSection permissions={permissions} /> : null}
       {section === "people" && !inviteId ? (
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
@@ -619,6 +569,58 @@ export default function OrgHomePage() {
   );
 }
 
+type StructureTabId = "departments" | "roles" | "levels" | "types" | "cost" | "revenue";
+
+function StructureSection({ permissions }: { permissions: string[] }) {
+  const tabs: Array<{ id: StructureTabId; label: string }> = [
+    { id: "departments", label: "Departments" },
+    { id: "roles", label: "Job titles" },
+    { id: "levels", label: "Levels" },
+    { id: "types", label: "Employee types" },
+    { id: "cost", label: "Cost centers" },
+    { id: "revenue", label: "Revenue centers" },
+  ];
+  const [tab, setTab] = useState<StructureTabId>("departments");
+
+  return (
+    <div className="org-stack">
+      <header className="people-page-head">
+        <div>
+          <h1>Entity structure</h1>
+          <p className="lede">Departments, job titles, levels, employee types, and centers.</p>
+        </div>
+      </header>
+      <div className="people-module-tabs" role="tablist" aria-label="Entity structure">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={`people-module-tab${tab === item.id ? " is-active" : ""}`}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <Suspense fallback={<LoadingMark label="Loading entity structure" />}>
+        {tab === "departments" ? <OrgDepartmentsPage permissions={permissions} /> : null}
+        {tab === "roles" ? (
+          <OrgJobRolesPage
+            permissions={permissions}
+            onConfigureDepartments={() => setTab("departments")}
+          />
+        ) : null}
+        {tab === "levels" ? <OrgLevelsPage permissions={permissions} /> : null}
+        {tab === "types" ? <OrgEmployeeTypesPage permissions={permissions} /> : null}
+        {tab === "cost" ? <OrgCostCentersPage permissions={permissions} /> : null}
+        {tab === "revenue" ? <OrgRevenueCentersPage permissions={permissions} /> : null}
+      </Suspense>
+    </div>
+  );
+}
+
 function LeaveSection({
   permissions,
   isEmployed = true,
@@ -648,23 +650,17 @@ function LeaveSection({
         ]),
       ]
     : permissions;
-  const canOverview =
-    effectivePermissions.includes("leave.view") ||
-    effectivePermissions.includes("leave.approve") ||
-    effectivePermissions.includes("attendance.view");
-  const canApprovals =
-    effectivePermissions.includes("leave.approve") ||
-    effectivePermissions.includes("attendance.approve");
   const canTeamLeave =
     effectivePermissions.includes("leave.view") || effectivePermissions.includes("leave.approve");
   const canTeamAttendance =
     effectivePermissions.includes("attendance.view") ||
     effectivePermissions.includes("attendance.approve") ||
     effectivePermissions.includes("attendance.correct");
-  const canPolicies =
+  const canAdjust = effectivePermissions.includes("leave.adjust");
+  const canConfigure =
     effectivePermissions.includes("leave.edit") ||
     effectivePermissions.includes("policies.configure") ||
-    effectivePermissions.includes("leave.view");
+    effectivePermissions.includes("attendance.configure");
   const canPersonal =
     isEmployed &&
     (permissions.includes("leave.create") ||
@@ -672,16 +668,15 @@ function LeaveSection({
       permissions.includes("attendance.view") ||
       permissions.includes("attendance.create"));
 
-  type OpsTab = "overview" | "approvals" | "team-leave" | "team-attendance" | "policies";
+  type OpsTab = "leave-tracker" | "attendance-tracker" | "adjust" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
-    { id: "overview", label: "Overview", show: canOverview },
-    { id: "approvals", label: "Approvals", show: canApprovals },
-    { id: "team-leave", label: "Leave", show: canTeamLeave },
-    { id: "team-attendance", label: "Attendance", show: canTeamAttendance },
-    { id: "policies", label: "Leave and holidays", show: canPolicies },
+    { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
+    { id: "attendance-tracker", label: "Attendance Tracker", show: canTeamAttendance },
+    { id: "adjust", label: "Adjust Leave Balance", show: canAdjust },
+    { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
-  const [tab, setTab] = useState<OpsTab>(visible[0]?.id ?? "overview");
+  const [tab, setTab] = useState<OpsTab>(visible[0]?.id ?? "leave-tracker");
 
   if (!visible.length) {
     if (canPersonal) {
@@ -700,7 +695,9 @@ function LeaveSection({
       <header className="la-page-head">
         <div>
           <h1>Leave & Attendance</h1>
-          <p className="lede">Review leave, attendance, approvals, and holidays for your entity.</p>
+          <p className="lede">
+            Track leave and attendance, adjust balances, and configure leave types and shifts.
+          </p>
         </div>
       </header>
       <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
@@ -717,20 +714,10 @@ function LeaveSection({
           </button>
         ))}
       </div>
-      {tab === "overview" && canOverview ? (
-        <OrgLeaveAttendanceOverviewPage permissions={effectivePermissions} />
+      {tab === "leave-tracker" && canTeamLeave ? (
+        <OrgLeaveAttendanceOverviewPage permissions={effectivePermissions} variant="tracker" />
       ) : null}
-      {tab === "approvals" && canApprovals ? (
-        <OrgLeaveOpsPage
-          permissions={effectivePermissions}
-          mode="approvals"
-          isEmployed={isEmployed}
-        />
-      ) : null}
-      {tab === "team-leave" && canTeamLeave ? (
-        <OrgLeaveOpsPage permissions={effectivePermissions} mode="team" isEmployed={isEmployed} />
-      ) : null}
-      {tab === "team-attendance" && canTeamAttendance ? (
+      {tab === "attendance-tracker" && canTeamAttendance ? (
         <OrgAttendancePage
           permissions={effectivePermissions}
           isEmployed={isEmployed}
@@ -738,8 +725,11 @@ function LeaveSection({
           opsOnly
         />
       ) : null}
-      {tab === "policies" && canPolicies ? (
-        <OrgPoliciesPage permissions={effectivePermissions} view="leaves-holidays" embedded />
+      {tab === "adjust" && canAdjust ? (
+        <OrgLeaveOpsPage permissions={effectivePermissions} mode="adjust" isEmployed={isEmployed} />
+      ) : null}
+      {tab === "configuration" && canConfigure ? (
+        <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
       ) : null}
     </div>
   );
@@ -750,7 +740,7 @@ type PeopleModuleTab = "employees" | "exit";
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
-  if (value === "onboarding") return "onboarded";
+  if (value === "onboarding") return "onboarding";
   if (value === "offboarding") return "offboarding";
   return "onboarded";
 };
@@ -824,9 +814,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       searchParams.get("employmentStatus"),
     ),
   );
+  const canOpenExit = canViewExit || canCreateOffboard;
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
-    if (!canViewExit) return "employees";
-    if (searchParams.get("tab") === "exit") return "exit";
+    if (!canOpenExit) return "employees";
+    if (searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard") {
+      return "exit";
+    }
     const rosterParam = searchParams.get("roster");
     if (
       rosterParam === "offboarding" ||
@@ -850,8 +843,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [offboardMembershipId, setOffboardMembershipId] = useState(
     () => searchParams.get("membershipId") ?? "",
   );
+  const [inviteEmails, setInviteEmails] = useState<Record<string, string>>({});
+  const [inviteActionId, setInviteActionId] = useState<string | null>(null);
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const loadAbort = useRef<AbortController | null>(null);
+  const optionsLoaded = useRef(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -917,15 +913,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   };
 
   useEffect(() => {
-    if (!canViewExit) return;
-    if (searchParams.get("tab") !== "exit") return;
+    if (!canOpenExit) return;
+    if (searchParams.get("tab") !== "exit" && searchParams.get("action") !== "offboard") return;
     setModuleTab("exit");
     setExitCaseId(searchParams.get("caseId") ?? "");
     setOffboardAction(searchParams.get("action") === "offboard");
     setOffboardMembershipId(searchParams.get("membershipId") ?? "");
-  }, [searchParams, canViewExit]);
+  }, [searchParams, canOpenExit]);
 
   useEffect(() => {
+    const urlWantsExit =
+      searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard";
+    if (urlWantsExit && moduleTab !== "exit") return;
+
     const next = new URLSearchParams();
     if (moduleTab === "exit") {
       next.set("tab", "exit");
@@ -948,8 +948,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (roster !== "onboarded") next.set("roster", roster);
       if (page > 1) next.set("page", String(page));
     }
+    if (next.toString() === searchParams.toString()) return;
     setSearchParams(next, { replace: true });
   }, [
+    searchParams,
     moduleTab,
     exitCaseId,
     offboardAction,
@@ -998,15 +1000,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     try {
       const requests: [
         Promise<{ success: true; data: PeopleDirectory }>,
-        Promise<{ success: true; data: PeopleOptions }>,
+        Promise<{ success: true; data: PeopleOptions } | null>,
         Promise<{ success: true; data: OrgSetupProgress }> | null,
       ] = [
         api<{ success: true; data: PeopleDirectory }>(
           `/api/org/employees${query ? `?${query}` : ""}`,
           { signal },
         ),
-        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
-        canInvite
+        optionsLoaded.current
+          ? Promise.resolve(null)
+          : api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
+        canInvite && !optionsLoaded.current
           ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress", { signal })
           : null,
       ];
@@ -1020,25 +1024,24 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       }
       setPeople(peopleBody.data);
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
-      setOptions(optionsBody.data);
-      if (setupBody) {
-        setInviteReady(true);
-      } else {
-        setInviteReady(null);
-      }
-      if (!departmentId && optionsBody.data.departments[0]) {
-        setDepartmentId(optionsBody.data.departments[0].id);
-      }
-      const rolesInDept = optionsBody.data.designations.find(
-        (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
-      );
-      if (!designationId && rolesInDept) {
-        setDesignationId(rolesInDept.id);
-      }
-      if (optionsBody.data.employeeTypes?.length) {
-        const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
-        if (def) {
-          setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+      if (optionsBody) {
+        optionsLoaded.current = true;
+        setOptions(optionsBody.data);
+        if (setupBody) setInviteReady(true);
+        if (!departmentId && optionsBody.data.departments[0]) {
+          setDepartmentId(optionsBody.data.departments[0].id);
+        }
+        const rolesInDept = optionsBody.data.designations.find(
+          (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
+        );
+        if (!designationId && rolesInDept) {
+          setDesignationId(rolesInDept.id);
+        }
+        if (optionsBody.data.employeeTypes?.length) {
+          const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
+          if (def) {
+            setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+          }
         }
       }
     } catch (err) {
@@ -1131,10 +1134,48 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const showSetupLoading = canInvite && !optionsReady;
 
   const openExitTab = (caseId?: string, initiateOffboard = false) => {
-    if (!canViewExit) return;
+    if (!canOpenExit) return;
     setModuleTab("exit");
     setExitCaseId(caseId ?? "");
     setOffboardAction(initiateOffboard);
+  };
+
+  const resendPendingInvite = async (inviteId: string, fallbackEmail: string) => {
+    const email = (inviteEmails[inviteId] ?? fallbackEmail).trim();
+    if (!email) {
+      showError("Enter an email address before resending.");
+      return;
+    }
+    setInviteActionId(inviteId);
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/org/employees/invites/${inviteId}/resend`,
+        { method: "POST", body: JSON.stringify({ email }) },
+      );
+      showSuccess(body.message);
+      setInviteEmails((current) => ({ ...current, [inviteId]: email }));
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not resend the invitation.");
+    } finally {
+      setInviteActionId(null);
+    }
+  };
+
+  const cancelPendingInvite = async (inviteId: string) => {
+    setInviteActionId(inviteId);
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/org/employees/invites/${inviteId}`,
+        { method: "DELETE" },
+      );
+      showSuccess(body.message);
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel the invitation.");
+    } finally {
+      setInviteActionId(null);
+    }
   };
 
   return (
@@ -1143,7 +1184,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div>
           <h1>People</h1>
           {showSetupLoading ? (
-            <p className="lede">Loading peopleâ€¦</p>
+            <p className="lede">Loading people…</p>
           ) : setupIncomplete ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
@@ -1192,7 +1233,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       {showSetupLoading ? (
         <LoadingMark label="Loading People" />
       ) : setupIncomplete ? (
-        <section className="people-setup-gate" aria-label="Entity structure setup required">
+        <section className="people-setup-gate" aria-label="People setup required">
           <div className="struct-empty-panel is-setup-gate">
             {!hasDepartments ? (
               <>
@@ -1216,7 +1257,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </section>
       ) : (
         <section className="card people-module-panel">
-          {canViewExit ? (
+          {canOpenExit ? (
             <div className="people-module-tabs" role="tablist" aria-label="Employee management">
               <button
                 type="button"
@@ -1243,7 +1284,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             </div>
           ) : null}
 
-          {moduleTab === "exit" && canViewExit ? (
+          {moduleTab === "exit" && canOpenExit ? (
             <div className="people-module-body">
               <Suspense fallback={<LoadingMark label="Loading exit management" />}>
                 <OrgExitManagementPage
@@ -1261,6 +1302,35 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             </div>
           ) : (
             <div className="people-module-body people-directory">
+              {canInvite ? (
+                <div className="people-module-tabs" role="tablist" aria-label="People roster">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={roster !== "onboarding"}
+                    className={`people-module-tab${roster !== "onboarding" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setPage(1);
+                      setRoster("onboarded");
+                    }}
+                  >
+                    Employees
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={roster === "onboarding"}
+                    className={`people-module-tab${roster === "onboarding" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setPage(1);
+                      setRoster("onboarding");
+                    }}
+                  >
+                    Pending invitations
+                    {people?.onboardingTotal ? ` (${people.onboardingTotal})` : ""}
+                  </button>
+                </div>
+              ) : null}
               <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
                 <label className="people-search-pill">
                   <Search size={16} strokeWidth={2} aria-hidden />
@@ -1359,11 +1429,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               ) : isEmpty ? (
                 <div className="struct-empty-panel">
                   <h3>
-                    {roster === "offboarded"
-                      ? "No offboarded employees"
-                      : roster === "offboarding"
-                        ? "No offboarding in progress"
-                        : "No employees yet"}
+                    {roster === "onboarding"
+                      ? "No pending invitations"
+                      : roster === "offboarded"
+                        ? "No offboarded employees"
+                        : roster === "offboarding"
+                          ? "No offboarding in progress"
+                          : "No employees yet"}
                   </h3>
                   <p>
                     {roster === "offboarded"
@@ -1386,7 +1458,99 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 </div>
               ) : (
                 <>
-                  {membersOnPage ? (
+                  {roster === "onboarding" && people?.pendingInvites.length ? (
+                    <div className="people-group">
+                      <div className="people-group-head">
+                        <h2>Pending invitations</h2>
+                        <span className="people-group-count">
+                          {people.pagination?.total ?? people.pendingInvites.length}
+                        </span>
+                      </div>
+                      <div className="data-table-wrap">
+                        <table className="data-table people-directory-table">
+                          <thead>
+                            <tr>
+                              <th>Employee</th>
+                              <th>Email</th>
+                              <th>ID</th>
+                              <th>Department</th>
+                              <th>Job title</th>
+                              <th>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {people.pendingInvites.map((invite) => {
+                              const busy = inviteActionId === invite.id;
+                              const name =
+                                [invite.firstName, invite.lastName].filter(Boolean).join(" ") ||
+                                "Pending invite";
+                              return (
+                                <tr key={invite.id}>
+                                  <td>
+                                    <Link
+                                      className="text-btn"
+                                      to={orgPath(orgSlug, `people/invite/${invite.id}`)}
+                                    >
+                                      {name}
+                                    </Link>
+                                  </td>
+                                  <td>
+                                    <input
+                                      type="email"
+                                      aria-label={`Email for ${name}`}
+                                      value={inviteEmails[invite.id] ?? invite.email}
+                                      disabled={busy}
+                                      onChange={(event) =>
+                                        setInviteEmails((current) => ({
+                                          ...current,
+                                          [invite.id]: event.target.value,
+                                        }))
+                                      }
+                                    />
+                                  </td>
+                                  <td
+                                    className={invite.employeeNumber ? undefined : "is-empty-cell"}
+                                  >
+                                    {invite.employeeNumber || "—"}
+                                  </td>
+                                  <td className={invite.department ? undefined : "is-empty-cell"}>
+                                    {invite.department || "—"}
+                                  </td>
+                                  <td className={invite.roleName ? undefined : "is-empty-cell"}>
+                                    {invite.roleName || "—"}
+                                  </td>
+                                  <td>
+                                    <div className="row-actions">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void resendPendingInvite(invite.id, invite.email)
+                                        }
+                                      >
+                                        {busy ? "Sending…" : "Resend"}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        disabled={busy}
+                                        onClick={() => void cancelPendingInvite(invite.id)}
+                                      >
+                                        Cancel invitation
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {roster !== "onboarding" && membersOnPage ? (
                     <div className="people-group">
                       <div className="people-group-head">
                         <h2>

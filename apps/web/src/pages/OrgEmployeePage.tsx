@@ -448,7 +448,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 type="email"
                 value={pending ? form.email : person.email}
                 onChange={(e) => set("email", e.target.value)}
-                disabled={locked || !pending}
+                disabled={pending ? !canManageInvite : locked}
                 required={editing && pending}
               />
             </label>

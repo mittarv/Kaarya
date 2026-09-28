@@ -1,6 +1,5 @@
 import { Router, type NextFunction, type Response } from "express";
 import { prisma } from "../../lib/prisma.js";
-import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -33,11 +32,7 @@ const readGuards = [
   requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
 
-const writeGuards = [
-  requireAuth,
-  requirePermission("structure.manage"),
-  rejectEntityStructureWrite,
-] as const;
+const writeGuards = [requireAuth, requirePermission("structure.manage")] as const;
 
 /**
  * Standard not-found response helper.

@@ -3,13 +3,13 @@ import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { notifyOrgAdmins, notifyUser } from "../notifications/in-app.js";
+import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
@@ -94,11 +94,7 @@ const rejectUnlessEmployed = async (
 
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const structureAdmin = [
-  requireAuth,
-  requirePermission("structure.manage"),
-  rejectEntityStructureWrite,
-] as const;
+const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
 const structureRead = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
@@ -1721,6 +1717,11 @@ workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest
     orderBy: { name: "asc" },
   });
   res.json({ success: true, data: rows.map((row) => serializeJobRole(row)) });
+});
+
+workspaceRouter.get("/me/dashboard", ...member, async (req: AuthedRequest, res) => {
+  const data = await buildMeDashboard(req.organizationId!, req.user!.id);
+  res.json({ success: true, data });
 });
 
 workspaceRouter.get("/me/notifications", ...member, async (req: AuthedRequest, res) => {

@@ -57,6 +57,9 @@ const createTransport = async (): Promise<Transporter | null> => {
     host: config.host,
     port: config.port,
     secure: config.port === 465,
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 10_000,
     auth:
       config.username && config.password
         ? { user: config.username, pass: config.password }

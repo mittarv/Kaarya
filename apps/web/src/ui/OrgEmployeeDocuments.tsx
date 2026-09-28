@@ -376,16 +376,16 @@ export default function OrgEmployeeDocuments({
                     }}
                   />
                 </label>
-                {type.hasExpiry ? (
-                  <label>
-                    Expiry date
-                    <input
-                      type="date"
-                      value={idExpiry}
-                      onChange={(event) => setIdExpiry(event.target.value)}
-                    />
-                  </label>
-                ) : null}
+                <label>
+                  Expiry date
+                  <input
+                    className="employee-doc-expiry"
+                    type="date"
+                    value={type.hasExpiry ? idExpiry : ""}
+                    disabled={!type.hasExpiry}
+                    onChange={(event) => setIdExpiry(event.target.value)}
+                  />
+                </label>
                 <Button
                   type="button"
                   disabled={!file || busy || uploading}
@@ -575,6 +575,7 @@ export default function OrgEmployeeDocuments({
         <label>
           Expiry date{expiryEnabled ? " (required)" : ""}
           <input
+            className="employee-doc-expiry"
             type="date"
             value={expiryEnabled ? expiresOn : ""}
             disabled={!expiryEnabled}

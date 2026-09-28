@@ -177,11 +177,21 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     moduleId: "operations",
     name: "Leave & Attendance",
     description:
-      "Entity-level leave types, shifts, and attendance; Organization holiday calendars attached to the entity.",
+      "Leave tracker, attendance tracker, balance adjustments, and leave type and shift configuration.",
     locked: false,
     route: "/app/leave",
     productModuleId: "leave",
     defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "approvals",
+    moduleId: "operations",
+    name: "Approvals",
+    description: "Pending leave requests and attendance regularizations in your scope.",
+    locked: false,
+    route: "/app/approvals",
+    productModuleId: null,
+    defaultScope: "TEAM",
   },
   {
     id: "knowledge_base",
@@ -909,6 +919,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "audit_trail",
   "org_settings",
   "leave_management",
+  "approvals",
   "team_attendance",
   "knowledge_base",
   "announcements",
@@ -1065,6 +1076,9 @@ export const buildNavigation = (
   const catalog = catalogForEnabledModules(enabledProductModuleIds);
   const granted = new Set([...LOCKED_PERMISSION_IDS, ...permissionIds]);
   const features = catalog.features.filter((feature) => {
+    if (feature.id === "approvals") {
+      return granted.has("leave.approve") || granted.has("attendance.approve");
+    }
     if (feature.locked) {
       return true;
     }
@@ -1083,8 +1097,7 @@ export const buildNavigation = (
           feature.id !== "exit_management" &&
           feature.id !== "voluntary_exit" &&
           // Announcements live as a tab inside Entity Policies, not a second sidebar item.
-          feature.id !== "announcements" &&
-          feature.id !== "org_structure",
+          feature.id !== "announcements",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
 

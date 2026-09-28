@@ -654,7 +654,11 @@ employeesRouter.get(
       }),
       prisma.membership.findMany({
         where: { organizationId: req.organizationId, employmentStatus: "active" },
-        include: { user: true },
+        select: {
+          id: true,
+          employeeNumber: true,
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
         orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
       }),
       prisma.company.findMany({
@@ -918,19 +922,13 @@ employeesRouter.post(
       return { userId: account.id, membershipId: membership.id };
     });
 
-    let mailed = false;
     const smtpError = await missingSmtpMessage();
     if (!smtpError) {
-      try {
-        await sendMail(email, "employeeAdded", {
-          orgName: organization.name,
-          firstName: draft.firstName!,
-          appUrl: env.appUrl,
-        });
-        mailed = true;
-      } catch {
-        mailed = false;
-      }
+      void sendMail(email, "employeeAdded", {
+        orgName: organization.name,
+        firstName: draft.firstName!,
+        appUrl: env.appUrl,
+      }).catch(() => undefined);
     }
 
     await writeAuditLog(prisma, {
@@ -954,9 +952,9 @@ employeesRouter.post(
 
     res.status(201).json({
       success: true,
-      message: mailed
-        ? `${draft.firstName} is on the employee roster. A welcome email was sent to ${email}.`
-        : `${draft.firstName} is on the employee roster.`,
+      message: smtpError
+        ? `${draft.firstName} is on the employee roster.`
+        : `${draft.firstName} is on the employee roster. A welcome email is being sent to ${email}.`,
       data: {
         mode: "employed" as const,
         membershipId: created.membershipId,

@@ -204,7 +204,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
-  const pending = cards?.pendingActions;
+  const pending = cards?.pendingActions.available ? cards.pendingActions : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
   const jobTitles = workspace.stats.designations;
   const departments = workspace.stats.departments;

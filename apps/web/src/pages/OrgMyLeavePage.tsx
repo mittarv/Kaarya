@@ -64,6 +64,7 @@ function OrgMyLeavePage({
   onClearInitialApply,
   isEmployed = true,
   embedded = false,
+  focus = "all",
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
@@ -72,6 +73,8 @@ function OrgMyLeavePage({
   isEmployed?: boolean;
   /** When true, hide page chrome — parent (My attendance) owns the Attendance | Requests tabs. */
   embedded?: boolean;
+  /** Sidebar panes show requests or balances on their own. */
+  focus?: "all" | "requests" | "balance";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = isEmployed && permissions.includes("leave.create");
@@ -287,31 +290,42 @@ function OrgMyLeavePage({
     return <LoadingMark label="Loading leave" />;
   }
 
+  const showBalances = focus !== "requests";
+  const showRequests = focus !== "balance";
+  const showExtras = focus === "all";
+  const pageTitle = focus === "balance" ? "Leave Balance" : "Leave Requests";
+  const pageLede =
+    focus === "balance"
+      ? "Days available across your leave types."
+      : "Submit time off and track your leave requests.";
+
   return (
     <div className={`la-page${embedded ? " is-embedded" : ""}`}>
       {embedded ? null : (
         <header className="la-page-head">
           <div>
-            <h1>Request</h1>
-            <p className="lede">Submit time off and track your leave requests.</p>
+            <h1>{pageTitle}</h1>
+            <p className="lede">{pageLede}</p>
           </div>
           <div className="la-page-head-actions">
-            <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
-              <button
-                type="button"
-                className="la-segment-btn"
-                role="tab"
-                aria-selected={false}
-                onClick={() => onOpenAttendance?.()}
-                disabled={!onOpenAttendance}
-              >
-                Attendance
-              </button>
-              <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
-                Leave
-              </button>
-            </div>
-            {canCreate ? (
+            {showExtras ? (
+              <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
+                <button
+                  type="button"
+                  className="la-segment-btn"
+                  role="tab"
+                  aria-selected={false}
+                  onClick={() => onOpenAttendance?.()}
+                  disabled={!onOpenAttendance}
+                >
+                  Attendance
+                </button>
+                <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
+                  Leave
+                </button>
+              </div>
+            ) : null}
+            {canCreate && showRequests ? (
               <Button type="button" onClick={openApply}>
                 Apply for leave
               </Button>
@@ -320,7 +334,7 @@ function OrgMyLeavePage({
         </header>
       )}
 
-      {embedded && canCreate ? (
+      {embedded && canCreate && showRequests ? (
         <div className="section-head" style={{ marginBottom: "1rem" }}>
           <div className="section-head-copy" />
           <div className="section-head-actions">
@@ -331,352 +345,365 @@ function OrgMyLeavePage({
         </div>
       ) : null}
 
-      <section className="la-overview-util card card-compact" aria-label="Leave utilization">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>Leave Utilization</h2>
-          </div>
-        </div>
-        <div className="la-overview-util-body">
-          <div
-            className="la-overview-ring"
-            style={{
-              background: `conic-gradient(#0a7a4b ${leaveUtilization.pct}%, #e2e8f0 0)`,
-            }}
-            aria-label={`${leaveUtilization.pct}% utilized`}
-          >
-            <div className="la-overview-ring-inner">
-              <strong>{leaveUtilization.pct}%</strong>
-              <span>Utilized</span>
-            </div>
-          </div>
-          <dl className="la-overview-util-stats">
-            <div>
-              <dt>Total Entitlement</dt>
-              <dd>{leaveUtilization.entitlement.toLocaleString()}</dd>
-            </div>
-            <div>
-              <dt>Total Used</dt>
-              <dd>{leaveUtilization.used.toLocaleString()}</dd>
-            </div>
-            <div>
-              <dt>Balance</dt>
-              <dd>{leaveUtilization.balance.toLocaleString()}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <section className="la-balance-block">
-        <div className="la-section-label">
-          <h2>Leave balance</h2>
-          <span className="muted">as of {formatShort(todayIso())}</span>
-        </div>
-        <div className="la-balance-grid">
-          {balances.map((row, index) => {
-            const pct = ringPercent(row.used || "0", row.annualAllowance);
-            return (
-              <article key={row.leaveTypeId} className={`la-balance-card ${balanceTone(index)}`}>
-                <div className="la-balance-copy">
-                  <p className="la-balance-type">{row.leaveTypeName}</p>
-                  <p className="la-balance-avail">
-                    <strong>{row.available ?? row.balance}</strong> days available
-                  </p>
-                  <p className="muted">
-                    Used {row.used ?? "0"} · Pending {row.pending ?? "0"}
-                  </p>
-                </div>
-                <div
-                  className="la-ring"
-                  style={{ background: `conic-gradient(currentColor ${pct}%, #e2e8f0 0)` }}
-                  aria-hidden
-                >
-                  <span>{pct}%</span>
-                </div>
-              </article>
-            );
-          })}
-          <article className="la-balance-card la-balance-total">
-            <p className="la-balance-type">Total available</p>
-            <p className="la-balance-avail">
-              <strong>{totalAvailable.toFixed(totalAvailable % 1 ? 2 : 0)}</strong> days
-            </p>
-            <p className="muted">Across active leave types</p>
-          </article>
-        </div>
-      </section>
-
-      <div className="la-main-grid">
-        <section className="card card-compact la-history-card">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>My requests</h2>
-            </div>
-            <div className="la-filter-row">
-              <select
-                value={filters.leaveTypeId}
-                onChange={(e) => setFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
-                aria-label="Leave type"
-              >
-                <option value="">All leave types</option>
-                {leaveTypes.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filters.status}
-                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-                aria-label="Status"
-              >
-                <option value="">All statuses</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-              <input
-                type="date"
-                value={filters.from}
-                onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-                aria-label="From"
-              />
-              <input
-                type="date"
-                value={filters.to}
-                onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-                aria-label="To"
-              />
-            </div>
-          </div>
-          {requests.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Leave type</th>
-                    <th>Dates</th>
-                    <th>Duration</th>
-                    <th>Reason</th>
-                    <th>Status</th>
-                    <th>Approver comment</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {requests.map((row) => {
-                    const started = row.startDate <= todayIso();
-                    const canWithdraw =
-                      (row.status === "pending" || row.status === "approved") &&
-                      (!started || permissions.includes("leave.edit"));
-                    return (
-                      <tr key={row.id}>
-                        <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
-                        <td>
-                          {formatShort(row.startDate)}
-                          {row.endDate !== row.startDate ? ` – ${formatShort(row.endDate)}` : ""}
-                        </td>
-                        <td>
-                          {row.dayCount} day{row.dayCount === "1.00" ? "" : "s"}
-                        </td>
-                        <td className="muted">{row.reason?.trim() || "—"}</td>
-                        <td>
-                          <span className={`la-status ${statusClass(row.status)}`}>
-                            {row.status}
-                          </span>
-                        </td>
-                        <td className="muted">{row.decisionNote ?? "—"}</td>
-                        <td>
-                          {canWithdraw ? (
-                            <button
-                              type="button"
-                              className="text-btn is-danger-text"
-                              onClick={() => setPendingCancelId(row.id)}
-                            >
-                              Withdraw
-                            </button>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="la-empty-panel">
-              <h3>No leave requests yet</h3>
-              <p>
-                Your personal leave history will appear here once you submit a request
-                {canCreate ? ", or change the date filters above." : "."}
-              </p>
-              {canCreate ? (
-                <Button type="button" onClick={openApply}>
-                  Apply for leave
-                </Button>
-              ) : null}
-            </div>
-          )}
-        </section>
-
-        <aside className="card card-compact la-holiday-card">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Upcoming holidays</h2>
-            </div>
-          </div>
-          <div className={`la-mini-cal${calBusy ? " is-busy" : ""}`}>
-            <div className="la-mini-cal-head">
-              <button
-                type="button"
-                className="text-btn"
-                aria-label="Previous month"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setCalMonth((c) => {
-                    const d = new Date(c.year, c.month - 1, 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  });
-                }}
-              >
-                ‹
-              </button>
-              <strong>
-                {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
-                  month: "long",
-                  year: "numeric",
-                })}
-              </strong>
-              <button
-                type="button"
-                className="text-btn"
-                aria-label="Next month"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setCalMonth((c) => {
-                    const d = new Date(c.year, c.month + 1, 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  });
-                }}
-              >
-                ›
-              </button>
-            </div>
-            <div className="la-mini-cal-grid" aria-hidden>
-              {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
-                <span key={d} className="la-mini-cal-dow">
-                  {d}
-                </span>
-              ))}
-              {Array.from({ length: firstWeekday }).map((_, i) => (
-                <span key={`pad-${i}`} />
-              ))}
-              {Array.from({ length: daysInMonth }).map((_, i) => {
-                const day = i + 1;
-                const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                const isHoliday = holidayDatesInMonth.has(iso);
-                const isToday = iso === todayIso();
-                return (
-                  <span
-                    key={iso}
-                    className={`la-mini-cal-day${isHoliday ? " is-holiday" : ""}${isToday ? " is-today" : ""}`}
-                  >
-                    {day}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-          <ul className="la-holiday-list">
-            {upcomingHolidays.length ? (
-              upcomingHolidays.map((h) => (
-                <li key={h.id}>
-                  <CalendarDays size={14} strokeWidth={2} aria-hidden />
-                  <div>
-                    <strong>
-                      {formatShort(h.date)} · {h.name}
-                    </strong>
-                    <span className="muted">{h.holidayType}</span>
-                  </div>
-                </li>
-              ))
-            ) : (
-              <li className="muted">No upcoming holidays published.</li>
-            )}
-          </ul>
-        </aside>
-      </div>
-
-      <div className="la-bottom-grid">
-        {canViewTeam ? (
-          <section className="card card-compact">
+      {showBalances ? (
+        <>
+          <section className="la-overview-util card card-compact" aria-label="Leave utilization">
             <div className="section-head">
               <div className="section-head-copy">
-                <h2>Team leave calendar</h2>
+                <h2>Leave Utilization</h2>
               </div>
-              <input
-                className="la-team-search"
-                value={teamQuery}
-                onChange={(e) => setTeamQuery(e.target.value)}
-                placeholder="Search team"
-                aria-label="Search team"
-              />
             </div>
-            {filteredTeam.length ? (
-              <ul className="la-team-list">
-                {filteredTeam.map((row) => (
-                  <li key={row.id}>
-                    <span className="la-team-bar" aria-hidden />
-                    <div>
-                      <strong>{row.membership?.name ?? "Teammate"}</strong>
-                      <span className="muted">
-                        {formatShort(row.startDate)}
-                        {row.endDate !== row.startDate
-                          ? ` – ${formatShort(row.endDate)}`
-                          : ""} · {row.leaveType?.name ?? "Leave"}
-                      </span>
+            <div className="la-overview-util-body">
+              <div
+                className="la-overview-ring"
+                style={{
+                  background: `conic-gradient(#0a7a4b ${leaveUtilization.pct}%, #e2e8f0 0)`,
+                }}
+                aria-label={`${leaveUtilization.pct}% utilized`}
+              >
+                <div className="la-overview-ring-inner">
+                  <strong>{leaveUtilization.pct}%</strong>
+                  <span>Utilized</span>
+                </div>
+              </div>
+              <dl className="la-overview-util-stats">
+                <div>
+                  <dt>Total Entitlement</dt>
+                  <dd>{leaveUtilization.entitlement.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Total Used</dt>
+                  <dd>{leaveUtilization.used.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Balance</dt>
+                  <dd>{leaveUtilization.balance.toLocaleString()}</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          <section className="la-balance-block">
+            <div className="la-section-label">
+              <h2>Leave balance</h2>
+              <span className="muted">as of {formatShort(todayIso())}</span>
+            </div>
+            <div className="la-balance-grid">
+              {balances.map((row, index) => {
+                const pct = ringPercent(row.used || "0", row.annualAllowance);
+                return (
+                  <article
+                    key={row.leaveTypeId}
+                    className={`la-balance-card ${balanceTone(index)}`}
+                  >
+                    <div className="la-balance-copy">
+                      <p className="la-balance-type">{row.leaveTypeName}</p>
+                      <p className="la-balance-avail">
+                        <strong>{row.available ?? row.balance}</strong> days available
+                      </p>
+                      <p className="muted">
+                        Used {row.used ?? "0"} · Pending {row.pending ?? "0"}
+                      </p>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                    <div
+                      className="la-ring"
+                      style={{ background: `conic-gradient(currentColor ${pct}%, #e2e8f0 0)` }}
+                      aria-hidden
+                    >
+                      <span>{pct}%</span>
+                    </div>
+                  </article>
+                );
+              })}
+              <article className="la-balance-card la-balance-total">
+                <p className="la-balance-type">Total available</p>
+                <p className="la-balance-avail">
+                  <strong>{totalAvailable.toFixed(totalAvailable % 1 ? 2 : 0)}</strong> days
+                </p>
+                <p className="muted">Across active leave types</p>
+              </article>
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {showRequests ? (
+        <div className="la-main-grid">
+          <section className="card card-compact la-history-card">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>My requests</h2>
+              </div>
+              <div className="la-filter-row">
+                <select
+                  value={filters.leaveTypeId}
+                  onChange={(e) => setFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
+                  aria-label="Leave type"
+                >
+                  <option value="">All leave types</option>
+                  {leaveTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filters.status}
+                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                  aria-label="Status"
+                >
+                  <option value="">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <input
+                  type="date"
+                  value={filters.from}
+                  onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                  aria-label="From"
+                />
+                <input
+                  type="date"
+                  value={filters.to}
+                  onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                  aria-label="To"
+                />
+              </div>
+            </div>
+            {requests.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Leave type</th>
+                      <th>Dates</th>
+                      <th>Duration</th>
+                      <th>Reason</th>
+                      <th>Status</th>
+                      <th>Approver comment</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {requests.map((row) => {
+                      const started = row.startDate <= todayIso();
+                      const canWithdraw =
+                        (row.status === "pending" || row.status === "approved") &&
+                        (!started || permissions.includes("leave.edit"));
+                      return (
+                        <tr key={row.id}>
+                          <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                          <td>
+                            {formatShort(row.startDate)}
+                            {row.endDate !== row.startDate ? ` – ${formatShort(row.endDate)}` : ""}
+                          </td>
+                          <td>
+                            {row.dayCount} day{row.dayCount === "1.00" ? "" : "s"}
+                          </td>
+                          <td className="muted">{row.reason?.trim() || "—"}</td>
+                          <td>
+                            <span className={`la-status ${statusClass(row.status)}`}>
+                              {row.status}
+                            </span>
+                          </td>
+                          <td className="muted">{row.decisionNote ?? "—"}</td>
+                          <td>
+                            {canWithdraw ? (
+                              <button
+                                type="button"
+                                className="text-btn is-danger-text"
+                                onClick={() => setPendingCancelId(row.id)}
+                              >
+                                Withdraw
+                              </button>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
-              <p className="muted">No approved team leave this month in your scope.</p>
+              <div className="la-empty-panel">
+                <h3>No leave requests yet</h3>
+                <p>
+                  Your personal leave history will appear here once you submit a request
+                  {canCreate ? ", or change the date filters above." : "."}
+                </p>
+                {canCreate ? (
+                  <Button type="button" onClick={openApply}>
+                    Apply for leave
+                  </Button>
+                ) : null}
+              </div>
             )}
           </section>
-        ) : null}
 
-        <section className="card card-compact">
-          <h2>Comp-Off</h2>
-          <p className="lede">Credits appear after HR verifies holiday work or overtime.</p>
-          <p className="muted">
-            Use Apply Leave with a Comp-Off leave type when your entity has one configured.
-          </p>
-        </section>
+          {showExtras ? (
+            <aside className="card card-compact la-holiday-card">
+              <div className="section-head">
+                <div className="section-head-copy">
+                  <h2>Upcoming holidays</h2>
+                </div>
+              </div>
+              <div className={`la-mini-cal${calBusy ? " is-busy" : ""}`}>
+                <div className="la-mini-cal-head">
+                  <button
+                    type="button"
+                    className="text-btn"
+                    aria-label="Previous month"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCalMonth((c) => {
+                        const d = new Date(c.year, c.month - 1, 1);
+                        return { year: d.getFullYear(), month: d.getMonth() };
+                      });
+                    }}
+                  >
+                    ‹
+                  </button>
+                  <strong>
+                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </strong>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    aria-label="Next month"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCalMonth((c) => {
+                        const d = new Date(c.year, c.month + 1, 1);
+                        return { year: d.getFullYear(), month: d.getMonth() };
+                      });
+                    }}
+                  >
+                    ›
+                  </button>
+                </div>
+                <div className="la-mini-cal-grid" aria-hidden>
+                  {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
+                    <span key={d} className="la-mini-cal-dow">
+                      {d}
+                    </span>
+                  ))}
+                  {Array.from({ length: firstWeekday }).map((_, i) => (
+                    <span key={`pad-${i}`} />
+                  ))}
+                  {Array.from({ length: daysInMonth }).map((_, i) => {
+                    const day = i + 1;
+                    const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                    const isHoliday = holidayDatesInMonth.has(iso);
+                    const isToday = iso === todayIso();
+                    return (
+                      <span
+                        key={iso}
+                        className={`la-mini-cal-day${isHoliday ? " is-holiday" : ""}${isToday ? " is-today" : ""}`}
+                      >
+                        {day}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <ul className="la-holiday-list">
+                {upcomingHolidays.length ? (
+                  upcomingHolidays.map((h) => (
+                    <li key={h.id}>
+                      <CalendarDays size={14} strokeWidth={2} aria-hidden />
+                      <div>
+                        <strong>
+                          {formatShort(h.date)} · {h.name}
+                        </strong>
+                        <span className="muted">{h.holidayType}</span>
+                      </div>
+                    </li>
+                  ))
+                ) : (
+                  <li className="muted">No upcoming holidays published.</li>
+                )}
+              </ul>
+            </aside>
+          ) : null}
+        </div>
+      ) : null}
 
-        <section className="card card-compact">
-          <h2>Leave policy</h2>
-          <dl className="la-policy-dl">
-            <div>
-              <dt>Leave types</dt>
-              <dd>{leaveTypes.length} active</dd>
-            </div>
-            <div>
-              <dt>Carry-forward</dt>
-              <dd>
-                {leaveTypes.some((t) => t.carryForward)
-                  ? "Enabled on one or more types"
-                  : "Not enabled"}
-              </dd>
-            </div>
-          </dl>
-          <p className="muted">Balances and rules come from your entity leave types.</p>
-        </section>
-      </div>
+      {showExtras ? (
+        <div className="la-bottom-grid">
+          {canViewTeam ? (
+            <section className="card card-compact">
+              <div className="section-head">
+                <div className="section-head-copy">
+                  <h2>Team leave calendar</h2>
+                </div>
+                <input
+                  className="la-team-search"
+                  value={teamQuery}
+                  onChange={(e) => setTeamQuery(e.target.value)}
+                  placeholder="Search team"
+                  aria-label="Search team"
+                />
+              </div>
+              {filteredTeam.length ? (
+                <ul className="la-team-list">
+                  {filteredTeam.map((row) => (
+                    <li key={row.id}>
+                      <span className="la-team-bar" aria-hidden />
+                      <div>
+                        <strong>{row.membership?.name ?? "Teammate"}</strong>
+                        <span className="muted">
+                          {formatShort(row.startDate)}
+                          {row.endDate !== row.startDate
+                            ? ` – ${formatShort(row.endDate)}`
+                            : ""} · {row.leaveType?.name ?? "Leave"}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">No approved team leave this month in your scope.</p>
+              )}
+            </section>
+          ) : null}
+
+          <section className="card card-compact">
+            <h2>Comp-Off</h2>
+            <p className="lede">Credits appear after HR verifies holiday work or overtime.</p>
+            <p className="muted">
+              Use Apply Leave with a Comp-Off leave type when your entity has one configured.
+            </p>
+          </section>
+
+          <section className="card card-compact">
+            <h2>Leave policy</h2>
+            <dl className="la-policy-dl">
+              <div>
+                <dt>Leave types</dt>
+                <dd>{leaveTypes.length} active</dd>
+              </div>
+              <div>
+                <dt>Carry-forward</dt>
+                <dd>
+                  {leaveTypes.some((t) => t.carryForward)
+                    ? "Enabled on one or more types"
+                    : "Not enabled"}
+                </dd>
+              </div>
+            </dl>
+            <p className="muted">Balances and rules come from your entity leave types.</p>
+          </section>
+        </div>
+      ) : null}
 
       {drawerOpen ? (
         <div className="la-drawer-overlay" role="presentation">

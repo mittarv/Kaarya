@@ -214,7 +214,8 @@ export default function OrgLeaveOpsPage({
           throw err;
         }),
         api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch((err) => {
-          if (mode === "team") return { success: true as const, data: [] as LeaveType[] };
+          if (mode === "team" || mode === "adjust")
+            return { success: true as const, data: [] as LeaveType[] };
           throw err;
         }),
         canApprove

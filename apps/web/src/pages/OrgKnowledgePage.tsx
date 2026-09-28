@@ -16,7 +16,7 @@ import {
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
 
-type TabId = "policies" | "announcements";
+type TabId = "policies" | "announcements" | "acknowledgements";
 
 type PolicyVersion = {
   id: string;
@@ -156,6 +156,7 @@ export default function OrgKnowledgePage({
     const rows: Array<{ id: TabId; label: string }> = [];
     if (surface !== "announcements" && canViewPolicies) {
       rows.push({ id: "policies", label: "Policies" });
+      rows.push({ id: "acknowledgements", label: "Policy Acknowledgement" });
     }
     if (surface !== "policies" && canViewAnnouncements) {
       rows.push({ id: "announcements", label: "Announcements" });
@@ -283,7 +284,7 @@ export default function OrgKnowledgePage({
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      if (tab === "policies") await loadPolicies();
+      if (tab === "policies" || tab === "acknowledgements") await loadPolicies();
       if (tab === "announcements") {
         await loadAnnouncements();
         if (canCreateAnnouncement || canTargetAnnouncement) await loadOptions();
@@ -447,7 +448,10 @@ export default function OrgKnowledgePage({
       showError("Add a file, a link, or a description before publishing.");
       return;
     }
-    if (policyForm.file && (policyForm.file.size < 1024 || policyForm.file.size > 10 * 1024 * 1024)) {
+    if (
+      policyForm.file &&
+      (policyForm.file.size < 1024 || policyForm.file.size > 10 * 1024 * 1024)
+    ) {
       showError("File must be 1 KB – 10 MB.");
       return;
     }
@@ -737,7 +741,7 @@ export default function OrgKnowledgePage({
     );
   }
 
-  const showTabs = surface === "all" && tabs.length > 1;
+  const showTabs = surface !== "announcements" && tabs.length > 1;
 
   const pendingAcks = policies.filter((policy) => policyNeedsAck(policy, acks, isEmployed));
   const requiredAckPolicies = policies.filter(
@@ -829,7 +833,13 @@ export default function OrgKnowledgePage({
     <div className="org-stack knowledge-page">
       <header className="people-page-head">
         <div>
-          <h1>{surface === "announcements" ? "Announcements" : "Entity Policies"}</h1>
+          <h1>
+            {surface === "announcements"
+              ? "Announcements"
+              : tab === "acknowledgements"
+                ? "Policy Acknowledgement"
+                : "Entity Policies"}
+          </h1>
           <p className="lede">
             {surface === "announcements"
               ? "Share news and notices with people in this entity."
@@ -863,11 +873,6 @@ export default function OrgKnowledgePage({
           {!loading && tab === "policies" ? (
             <div className="entity-policies">
               <div className="entity-policies-toolbar">
-                <div className="entity-policies-legend" aria-label="Policy scopes">
-                  <span className="policy-scope-pill is-org">Organization</span>
-                  <span className="policy-scope-pill is-entity">Entity</span>
-                  <span className="policy-scope-pill is-override">Override</span>
-                </div>
                 {canUpload ? (
                   <Button type="button" onClick={() => setShowCreatePolicy(true)}>
                     Add entity policy
@@ -1034,23 +1039,6 @@ export default function OrgKnowledgePage({
                         Close
                       </Button>
                     </div>
-
-                    {canUpload && selectedPolicy.inheritanceMode === "org_default" ? (
-                      <CalloutBanner
-                        title="Organization policy"
-                        body="Applied from Organization to all entities. Add a version or customize — your changes stay on this entity only. Other entities keep receiving Organization updates."
-                      />
-                    ) : null}
-                    {canUpload && selectedPolicy.inheritanceMode === "entity_local" ? (
-                      <p className="entity-policy-note">
-                        Entity policy — visible and editable on this entity only.
-                      </p>
-                    ) : null}
-                    {canUpload && selectedPolicy.inheritanceMode === "entity_override" ? (
-                      <p className="entity-policy-note">
-                        Entity override — Organization updates no longer overwrite this policy.
-                      </p>
-                    ) : null}
 
                     <section className="entity-policy-section">
                       <h3>Document</h3>
@@ -1423,6 +1411,58 @@ export default function OrgKnowledgePage({
                   Requires acknowledgement
                 </label>
               </FormModal>
+            </div>
+          ) : null}
+
+          {!loading && tab === "acknowledgements" ? (
+            <div className="entity-policies">
+              <section className="entity-policy-section">
+                <h2>Pending</h2>
+                {pendingAcks.length ? (
+                  <ul className="entity-policy-version-list">
+                    {pendingAcks.map((policy) => (
+                      <li key={policy.id}>
+                        <strong>{policy.title}</strong>
+                        <div className="row-actions">
+                          <Button
+                            type="button"
+                            onClick={() => setAckFlow({ mode: "review", policyId: policy.id })}
+                          >
+                            Review
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hint">No policies are waiting for your acknowledgement.</p>
+                )}
+              </section>
+              <section className="entity-policy-section">
+                <h2>Acknowledged</h2>
+                {acks.some((ack) => ack.status === "acknowledged") ? (
+                  <ul className="entity-policy-version-list">
+                    {acks
+                      .filter((ack) => ack.status === "acknowledged")
+                      .map((ack) => {
+                        const policy = policies.find((row) => row.id === ack.policyId);
+                        return (
+                          <li key={ack.id}>
+                            <strong>{policy?.title || "Policy"}</strong>
+                            <p className="hint">
+                              Acknowledged
+                              {ack.acknowledgedAt
+                                ? ` · ${new Date(ack.acknowledgedAt).toLocaleString()}`
+                                : ""}
+                            </p>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                ) : (
+                  <p className="hint">You have not acknowledged a policy yet.</p>
+                )}
+              </section>
             </div>
           ) : null}
 
