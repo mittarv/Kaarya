@@ -443,10 +443,10 @@ export default function OrgShell({
             >
               <Menu size={16} strokeWidth={2.2} />
             </button>
-            <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
           </div>
 
           <div className="workspace-topbar-actions">
+            <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
             <button
               type="button"
               className="workspace-icon-btn"
