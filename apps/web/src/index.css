@@ -6537,7 +6537,8 @@ html[data-theme="dark"] .settings-fold-subtitle {
   border: 0;
   box-shadow: none;
   padding: 0;
-  max-width: 1400px;
+  max-width: 860px;
+  width: 100%;
 }
 
 .company-page-head {
