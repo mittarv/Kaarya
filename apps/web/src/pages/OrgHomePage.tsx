@@ -1,13 +1,4 @@
-import {
-  ArrowUpDown,
-  ArrowUpRight,
-  CheckCircle2,
-  Filter,
-  Search,
-  UserMinus,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { ArrowUpDown, CheckCircle2, Filter, UserMinus, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -624,7 +615,7 @@ export default function OrgHomePage() {
   );
 }
 
-function EmployeeLeaveAttendance({
+function LeaveSection({
   permissions,
   isEmployed = true,
   orgSlug,
