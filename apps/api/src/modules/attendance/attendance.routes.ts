@@ -321,6 +321,7 @@ router.post(
     const result = await attendanceService.bulkCorrect({
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
+      actorMembershipId: req.membershipId ?? null,
       actorName: actorDisplayName(req.user) ?? "Unknown",
       reason: parsed.values.reason,
       corrections: parsed.values.corrections,

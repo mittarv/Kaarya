@@ -390,6 +390,7 @@ router.post(
     const result = await leaveService.adjustBalance({
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
+      actorMembershipId: actorMembershipId(req),
       actorName: actorDisplayName(req.user),
       input: parsed.values,
     });

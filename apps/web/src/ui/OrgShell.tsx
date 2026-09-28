@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
 import { logout, readUser } from "../lib/auth";
+import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
 import {
   applyThemePreference,
@@ -442,6 +443,7 @@ export default function OrgShell({
             >
               <Menu size={16} strokeWidth={2.2} />
             </button>
+            <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
           </div>
 
           <div className="workspace-topbar-actions">

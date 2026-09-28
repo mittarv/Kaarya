@@ -1,4 +1,8 @@
 import { prisma } from "../../lib/prisma.js";
+import {
+  notifyAnnouncementPublished,
+  notifyPolicyPublished,
+} from "../notifications/events/knowledge.js";
 import { applicableMembershipFilter, type AudienceTarget } from "./applicability.js";
 
 /** Next default version label. Bumps the major integer: "1.0" → "2.0" → … */
@@ -30,15 +34,18 @@ export const publishPolicyVersion = async (input: {
   organizationId: string;
   versionId: string;
   publishAt?: Date;
+  actorMembershipId?: string | null;
 }) => {
   const now = input.publishAt ?? new Date();
-  return prisma.$transaction(async (tx) => {
+  let newlyPublished = false;
+  const result = await prisma.$transaction(async (tx) => {
     const version = await tx.companyPolicyVersion.findFirst({
       where: { id: input.versionId, organizationId: input.organizationId },
     });
     if (!version) {
       return null;
     }
+    newlyPublished = version.status !== "published";
     await tx.companyPolicyVersion.updateMany({
       where: { policyId: version.policyId, status: "published", id: { not: version.id } },
       data: { status: "superseded" },
@@ -53,6 +60,10 @@ export const publishPolicyVersion = async (input: {
     });
     return updated;
   });
+  if (result && newlyPublished) {
+    await notifyPolicyPublished(input.organizationId, result.id, input.actorMembershipId ?? null);
+  }
+  return result;
 };
 
 /** Promote any policy versions whose scheduled time has arrived. */
@@ -69,10 +80,18 @@ export const promoteDuePolicyVersions = async (organizationId: string, now = new
 
 /** Promote any announcements whose scheduled time has arrived. */
 export const promoteDueAnnouncements = async (organizationId: string, now = new Date()) => {
-  const result = await prisma.announcement.updateMany({
+  const due = await prisma.announcement.findMany({
     where: { organizationId, status: "scheduled", scheduledFor: { lte: now } },
+    select: { id: true },
+  });
+  if (!due.length) return 0;
+  const result = await prisma.announcement.updateMany({
+    where: { id: { in: due.map((row) => row.id) }, status: "scheduled" },
     data: { status: "published", publishedAt: now },
   });
+  for (const row of due) {
+    await notifyAnnouncementPublished(organizationId, row.id, null);
+  }
   return result.count;
 };
 

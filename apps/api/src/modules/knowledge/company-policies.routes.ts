@@ -23,6 +23,7 @@ import {
   serializePolicyVersion,
 } from "./serialize-knowledge.js";
 import { isOrgDefaultMode, POLICY_INHERITANCE } from "./policy-inheritance.js";
+import { remindPolicyAcknowledgement } from "../notifications/events/knowledge.js";
 
 const router = Router();
 
@@ -423,6 +424,7 @@ const createFirstVersion = async (input: {
         organizationId: input.organizationId,
         versionId: created.id,
         publishAt: now,
+        actorMembershipId: input.req.membershipId ?? null,
       })) ?? created
     );
   }
@@ -1034,16 +1036,43 @@ router.post(
       res.status(404).json({ success: false, message: "Version not found." });
       return;
     }
-    const pending = result.rows.filter((row) => row.status === "pending").length;
-    // Acknowledgement email delivery is not wired yet — do not audit a send that never happened.
-    res.status(501).json({
-      success: false,
-      code: "reminders_unavailable",
-      message:
-        pending > 0
-          ? `Acknowledgement reminders are not available yet (${pending} pending). Export the compliance list and follow up manually.`
-          : "Acknowledgement reminders are not available yet.",
-      data: { pending },
+    if (result.version.status !== "published" || !result.version.requiresAcknowledgement) {
+      res.status(400).json({
+        success: false,
+        code: "reminders_not_applicable",
+        message: "Only published versions that require acknowledgement can be reminded.",
+      });
+      return;
+    }
+    const pendingIds = result.rows
+      .filter((row) => row.status === "pending")
+      .map((row) => row.membershipId);
+    const reminded = await remindPolicyAcknowledgement({
+      organizationId: req.organizationId!,
+      versionId: result.version.id,
+      pendingMembershipIds: pendingIds,
+      actorMembershipId: req.membershipId ?? null,
+    });
+    if (reminded > 0) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "UPDATE",
+        entityType: "company_policy_version",
+        entityId: result.version.id,
+        module: "operations",
+        feature: "knowledge_base",
+        description: `Sent acknowledgement reminders to ${reminded} member${reminded === 1 ? "" : "s"}.`,
+        metadata: { reminded },
+      });
+    }
+    res.json({
+      success: true,
+      message: reminded
+        ? `Reminder sent to ${reminded} member${reminded === 1 ? "" : "s"}.`
+        : "Everyone has already acknowledged this version.",
+      data: { pending: pendingIds.length, reminded },
     });
   },
 );
