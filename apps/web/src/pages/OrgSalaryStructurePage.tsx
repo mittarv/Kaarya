@@ -213,14 +213,26 @@ const formatCtc = (currency: string, annual: string | number | null | undefined)
   return `${currency} ${money(annual)} / Year · ${currency} ${money(monthly)} / Month`;
 };
 
+type FormTemplateLine = {
+  componentId: string;
+  calculationMethod: CalcMethod;
+  percent: string;
+  amount: string;
+  referenceComponentId: string;
+  componentName?: string;
+  componentType?: ComponentType;
+  componentStatus?: string;
+};
+
+const asComponentType = (value: string | undefined): ComponentType | undefined => {
+  if (value === "earning" || value === "deduction" || value === "employer_contribution") {
+    return value;
+  }
+  return undefined;
+};
+
 const linesToPreviewInputs = (
-  lines: Array<{
-    componentId: string;
-    calculationMethod: CalcMethod;
-    percent: string;
-    amount: string;
-    referenceComponentId: string;
-  }>,
+  lines: FormTemplateLine[],
   catalog: SalaryComponent[],
 ): PreviewLineInput[] => {
   const byId = new Map(catalog.map((c) => [c.id, c]));
@@ -228,10 +240,15 @@ const linesToPreviewInputs = (
     .filter((line) => line.componentId)
     .map((line, index) => {
       const component = byId.get(line.componentId);
+      const componentType =
+        component?.componentType ?? line.componentType ?? ("earning" as ComponentType);
+      const status = component?.status ?? line.componentStatus;
+      const inactive = status === "inactive";
+      const baseName = component?.name ?? line.componentName ?? "Component";
       return {
         componentId: line.componentId,
-        componentName: component?.name ?? "Component",
-        componentType: (component?.componentType ?? "earning") as ComponentType,
+        componentName: inactive ? `${baseName} (inactive)` : baseName,
+        componentType,
         calculationMethod: line.calculationMethod,
         percent: line.percent === "" ? null : Number(line.percent),
         amount: line.amount === "" ? null : Number(line.amount),
@@ -240,6 +257,18 @@ const linesToPreviewInputs = (
       };
     });
 };
+
+const mapTemplateLinesToForm = (lines: TemplateLine[] | undefined): FormTemplateLine[] =>
+  (lines ?? []).map((line) => ({
+    componentId: line.componentId,
+    calculationMethod: line.calculationMethod,
+    percent: line.percent ?? "",
+    amount: line.amount ?? "",
+    referenceComponentId: line.referenceComponentId ?? "",
+    componentName: line.component?.name,
+    componentType: asComponentType(line.component?.componentType),
+    componentStatus: line.component?.status,
+  }));
 
 function LabeledField({
   label,
@@ -266,6 +295,7 @@ function CtcAllocationPanel({
   showAddRemaining,
   onAddRemaining,
   compact = false,
+  loading = false,
 }: {
   currency: string;
   sampleCtc: string;
@@ -274,35 +304,41 @@ function CtcAllocationPanel({
   showAddRemaining?: boolean;
   onAddRemaining?: () => void;
   compact?: boolean;
+  loading?: boolean;
 }) {
   const sample = Number(sampleCtc);
+  const sampleValid = Number.isFinite(sample) && sample > 0;
   const allocatedPct =
-    preview.ok && Number.isFinite(sample) && sample > 0
-      ? Math.min(100, Math.max(0, preview.allocatedPct))
-      : 0;
-  const statusClass = !preview.ok
-    ? "is-error"
-    : preview.status === "balanced"
-      ? "is-balanced"
-      : preview.status === "under"
-        ? "is-under"
-        : "is-over";
+    preview.ok && sampleValid ? Math.min(100, Math.max(0, preview.allocatedPct)) : 0;
+  const statusClass = loading
+    ? ""
+    : !sampleValid || !preview.ok
+      ? "is-error"
+      : preview.status === "balanced"
+        ? "is-balanced"
+        : preview.status === "under"
+          ? "is-under"
+          : "is-over";
 
-  const statusText = !preview.ok
-    ? preview.message
-    : preview.status === "balanced"
-      ? `Balanced — ${currency} ${money(preview.allocationTotal)}`
-      : preview.status === "under"
-        ? `${currency} ${money(preview.allocationTotal)} of ${currency} ${money(sample)} · need ${currency} ${money(preview.gap)} more`
-        : `Over by ${currency} ${money(Math.abs(preview.gap))}`;
+  const statusText = loading
+    ? "Loading template…"
+    : !sampleValid
+      ? "Enter a sample CTC to preview allocation."
+      : !preview.ok
+        ? preview.message
+        : preview.status === "balanced"
+          ? `Balanced — ${currency} ${money(preview.allocationTotal)}`
+          : preview.status === "under"
+            ? `${currency} ${money(preview.allocationTotal)} of ${currency} ${money(sample)} · need ${currency} ${money(preview.gap)} more`
+            : `Over by ${currency} ${money(Math.abs(preview.gap))}`;
 
   return (
-    <div className={`ctc-allocation-panel${compact ? " is-compact" : ""} ${statusClass}`}>
+    <div className={`ctc-allocation-panel${compact ? " is-compact" : ""} ${statusClass}`.trim()}>
       <div className="ctc-allocation-head">
         <div className="ctc-allocation-summary">
           <div className="ctc-allocation-title-row">
             <strong>{compact ? "Sample CTC check" : "CTC allocation check"}</strong>
-            {preview.ok ? (
+            {!loading && preview.ok && sampleValid ? (
               <span className={`ctc-allocation-chip ${statusClass}`}>
                 {preview.status === "balanced"
                   ? "Ready"
@@ -334,6 +370,7 @@ function CtcAllocationPanel({
                 value={sampleCtc}
                 onChange={(e) => onSampleCtcChange(e.target.value)}
                 placeholder={DEFAULT_SAMPLE_CTC}
+                disabled={loading}
               />
             </div>
           </label>
@@ -346,14 +383,18 @@ function CtcAllocationPanel({
 
       <div className="ctc-allocation-footer">
         <p className="ctc-allocation-status">{statusText}</p>
-        {showAddRemaining && preview.ok && preview.status === "under" && onAddRemaining ? (
+        {showAddRemaining &&
+        !loading &&
+        preview.ok &&
+        preview.status === "under" &&
+        onAddRemaining ? (
           <Button type="button" variant="ghost" onClick={onAddRemaining}>
             <Plus size={16} /> Fill remaining with earning
           </Button>
         ) : null}
       </div>
 
-      {!compact && preview.ok ? (
+      {!compact && !loading && preview.ok ? (
         <ul className="ctc-allocation-lines">
           {preview.lines.map((line) => (
             <li key={line.componentId}>
@@ -413,24 +454,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     description: "",
     currency: "INR",
     sampleCtc: DEFAULT_SAMPLE_CTC,
-    lines: [] as Array<{
-      componentId: string;
-      calculationMethod: CalcMethod;
-      percent: string;
-      amount: string;
-      referenceComponentId: string;
-    }>,
+    lines: [] as FormTemplateLine[],
   });
   const [templateBusy, setTemplateBusy] = useState(false);
-  const [activateLines, setActivateLines] = useState<
-    Array<{
-      componentId: string;
-      calculationMethod: CalcMethod;
-      percent: string;
-      amount: string;
-      referenceComponentId: string;
-    }>
-  >([]);
+  const [activateLines, setActivateLines] = useState<FormTemplateLine[]>([]);
+  const [activateLoading, setActivateLoading] = useState(false);
+  const activateRequestId = useRef(0);
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignForm, setAssignForm] = useState({
@@ -468,21 +497,26 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     [templates],
   );
 
+  const componentsById = useMemo(
+    () => new Map((components ?? []).map((component) => [component.id, component])),
+    [components],
+  );
+
   const templatePreview = useMemo(() => {
     const sample = Number(templateForm.sampleCtc);
     return previewCompensation(
-      Number.isFinite(sample) && sample > 0 ? sample : Number(DEFAULT_SAMPLE_CTC),
-      linesToPreviewInputs(templateForm.lines, activeComponents),
+      Number.isFinite(sample) && sample > 0 ? sample : 0,
+      linesToPreviewInputs(templateForm.lines, components ?? []),
     );
-  }, [templateForm.sampleCtc, templateForm.lines, activeComponents]);
+  }, [templateForm.sampleCtc, templateForm.lines, components]);
 
   const activatePreview = useMemo(() => {
     const sample = Number(activateSampleCtc);
-    if (!Number.isFinite(sample) || sample <= 0) {
-      return previewCompensation(0, []);
-    }
-    return previewCompensation(sample, linesToPreviewInputs(activateLines, activeComponents));
-  }, [activateSampleCtc, activateLines, activeComponents]);
+    return previewCompensation(
+      Number.isFinite(sample) && sample > 0 ? sample : 0,
+      linesToPreviewInputs(activateLines, components ?? []),
+    );
+  }, [activateSampleCtc, activateLines, components]);
 
   const annualByLineIndex = useMemo(() => {
     if (!templatePreview.ok) return new Map<number, number>();
@@ -672,13 +706,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         description: res.data.description ?? "",
         currency: res.data.currency,
         sampleCtc: DEFAULT_SAMPLE_CTC,
-        lines: (res.data.lines ?? []).map((line) => ({
-          componentId: line.componentId,
-          calculationMethod: line.calculationMethod,
-          percent: line.percent ?? "",
-          amount: line.amount ?? "",
-          referenceComponentId: line.referenceComponentId ?? "",
-        })),
+        lines: mapTemplateLinesToForm(res.data.lines),
       });
       setTemplateModal(res.data);
     } catch (err) {
@@ -718,6 +746,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           percent: "",
           amount: "",
           referenceComponentId: "",
+          componentName: preferred.name,
+          componentType: preferred.componentType,
+          componentStatus: preferred.status,
         },
       ],
     }));
@@ -770,27 +801,36 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
+  const closeActivate = () => {
+    activateRequestId.current += 1;
+    setActivateFor(null);
+    setActivateLines([]);
+    setActivateLoading(false);
+    setActivateBusy(false);
+  };
+
   const openActivate = async (row: SalaryTemplate) => {
+    const requestId = ++activateRequestId.current;
     setActivateFor(row);
     setActivateSampleCtc(DEFAULT_SAMPLE_CTC);
     setActivateLines([]);
+    setActivateLoading(true);
     try {
       const res = await api<{ success: true; data: SalaryTemplate }>(
         `/api/org/payroll/salary-templates/${row.id}`,
       );
+      if (requestId !== activateRequestId.current) return;
       setActivateFor(res.data);
-      setActivateLines(
-        (res.data.lines ?? []).map((line) => ({
-          componentId: line.componentId,
-          calculationMethod: line.calculationMethod,
-          percent: line.percent ?? "",
-          amount: line.amount ?? "",
-          referenceComponentId: line.referenceComponentId ?? "",
-        })),
-      );
+      setActivateLines(mapTemplateLinesToForm(res.data.lines));
     } catch (err) {
+      if (requestId !== activateRequestId.current) return;
       showError(err instanceof Error ? err.message : "Could not load template.");
       setActivateFor(null);
+      setActivateLines([]);
+    } finally {
+      if (requestId === activateRequestId.current) {
+        setActivateLoading(false);
+      }
     }
   };
 
@@ -818,7 +858,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         body: JSON.stringify({ sampleCtc }),
       });
       showSuccess("Template activated.");
-      setActivateFor(null);
+      closeActivate();
       await loadTemplates();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not activate template.");
@@ -1614,6 +1654,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             percent: "",
                             amount: "",
                             referenceComponentId: "",
+                            componentName: activeComponents[0]?.name,
+                            componentType: activeComponents[0]?.componentType,
+                            componentStatus: activeComponents[0]?.status,
                           },
                         ],
                       }))
@@ -1635,17 +1678,42 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       <span>Component</span>
                       <span>Calc</span>
                       <span>Value</span>
-                      <span>Sample ₹</span>
+                      <span>Sample ({templateForm.currency})</span>
                       <span />
                     </div>
                     {templateForm.lines.map((line, index) => {
-                      const component = activeComponents.find((c) => c.id === line.componentId);
+                      const component =
+                        componentsById.get(line.componentId) ??
+                        (line.componentId
+                          ? {
+                              id: line.componentId,
+                              name: line.componentName ?? "Component",
+                              componentType: line.componentType ?? ("earning" as ComponentType),
+                              status: line.componentStatus ?? "inactive",
+                            }
+                          : null);
                       const annual = annualByLineIndex.get(index);
-                      const isDeduction = component?.componentType === "deduction";
+                      const resolvedType =
+                        component?.componentType ?? line.componentType ?? "earning";
+                      const isDeduction = resolvedType === "deduction";
                       const typeKey =
-                        component?.componentType === "employer_contribution"
-                          ? "employer"
-                          : (component?.componentType ?? "earning");
+                        resolvedType === "employer_contribution" ? "employer" : resolvedType;
+                      const inactive = (component?.status ?? line.componentStatus) === "inactive";
+                      const selectOptions = [
+                        ...activeComponents,
+                        ...((component &&
+                        component.status !== "active" &&
+                        !activeComponents.some((c) => c.id === component.id)
+                          ? [
+                              {
+                                id: component.id,
+                                name: `${component.name} (inactive)`,
+                                componentType: resolvedType,
+                                status: "inactive",
+                              } as SalaryComponent,
+                            ]
+                          : []) as SalaryComponent[]),
+                      ];
                       return (
                         <div
                           key={index}
@@ -1659,10 +1727,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 value={line.componentId}
                                 onChange={(e) =>
                                   setTemplateForm((f) => {
+                                    const next = componentsById.get(e.target.value);
                                     const lines = [...f.lines];
                                     lines[index] = {
                                       ...lines[index]!,
                                       componentId: e.target.value,
+                                      componentName: next?.name,
+                                      componentType: next?.componentType,
+                                      componentStatus: next?.status,
                                     };
                                     return { ...f, lines };
                                   })
@@ -1671,15 +1743,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 aria-label={`Item ${index + 1} component`}
                               >
                                 <option value="">Select…</option>
-                                {activeComponents.map((c) => (
+                                {selectOptions.map((c) => (
                                   <option key={c.id} value={c.id}>
                                     {c.name}
                                   </option>
                                 ))}
                               </select>
                               {component ? (
-                                <em className={`salary-type-chip is-${typeKey}`}>
-                                  {COMPONENT_TYPE_LABEL[component.componentType]}
+                                <em
+                                  className={`salary-type-chip is-${inactive ? "deduction" : typeKey}`}
+                                >
+                                  {inactive ? "Inactive" : COMPONENT_TYPE_LABEL[resolvedType]}
                                 </em>
                               ) : null}
                             </div>
@@ -2003,12 +2077,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
             <div className="guide-modal-head">
               <h2>Activate {activateFor.name}</h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setActivateFor(null)}
-                aria-label="Close"
-              >
+              <button type="button" className="icon-btn" onClick={closeActivate} aria-label="Close">
                 <X size={18} />
               </button>
             </div>
@@ -2022,15 +2091,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 sampleCtc={activateSampleCtc}
                 onSampleCtcChange={setActivateSampleCtc}
                 preview={activatePreview}
+                loading={activateLoading}
               />
               <div className="form-save-actions">
-                <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
+                <Button type="button" variant="ghost" onClick={closeActivate}>
                   Cancel
                 </Button>
                 <Button
                   type="button"
                   disabled={
-                    activateBusy || !activatePreview.ok || activatePreview.status !== "balanced"
+                    activateBusy ||
+                    activateLoading ||
+                    !activatePreview.ok ||
+                    activatePreview.status !== "balanced"
                   }
                   onClick={() => void confirmActivate()}
                 >

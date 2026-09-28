@@ -2080,13 +2080,13 @@ input.color-hex {
 
 /* Required fields retain their marker when their input is wrapped by a
    component such as the password reveal control. */
-label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.salary-item-field):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req)) {
   grid-template-columns: max-content minmax(0, 1fr);
 }
 
-label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.salary-item-field):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req))::after {
   content: "*";
@@ -2097,7 +2097,7 @@ label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.salary-it
   line-height: 1.2;
 }
 
-label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.salary-item-field):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req))
   > :is(input, textarea, select, .custom-select, .password-field) {
