@@ -157,6 +157,7 @@ model User {
   revenueCenterAssignmentsCreated MembershipRevenueCenterAssignment[] @relation("RevenueCenterAssignmentCreator")
   legalEntityAssignmentsCreated MembershipLegalEntityAssignment[] @relation("LegalEntityAssignmentCreator")
   filingRecordsFiled            FilingRecord[]                    @relation("FilingRecordFiler")
+  appNotifications              AppNotification[]
 
   @@map("hrms_ce_users")
 }
@@ -272,6 +273,8 @@ model Organization {
   filingRequirements             FilingRequirement[]
   filingRecords                  FilingRecord[]
   membershipLegalEntityAssignments MembershipLegalEntityAssignment[]
+  profileChangeRequests            ProfileChangeRequest[]
+  appNotifications                 AppNotification[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -367,6 +370,7 @@ model Membership {
   costCenterAssignments      MembershipCostCenterAssignment[]
   revenueCenterAssignments   MembershipRevenueCenterAssignment[]
   legalEntityAssignments     MembershipLegalEntityAssignment[]
+  profileChangeRequests      ProfileChangeRequest[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -2074,6 +2078,9 @@ model ProfileChangeRequest {
   createdAt      DateTime  @default(now())
   decidedAt      DateTime?
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
   @@index([organizationId, status], map: "hrms_ce_profile_change_org_status_idx")
   @@index([membershipId, status], map: "hrms_ce_profile_change_member_status_idx")
   @@map("hrms_ce_profile_change_requests")
@@ -2088,6 +2095,10 @@ model AppNotification {
   readAt         DateTime?
   createdAt      DateTime  @default(now())
 
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId], map: "hrms_ce_app_notifications_org_idx")
   @@index([userId, createdAt], map: "hrms_ce_app_notifications_user_created_idx")
   @@map("hrms_ce_app_notifications")
 }

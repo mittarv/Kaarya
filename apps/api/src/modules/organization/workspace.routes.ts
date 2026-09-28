@@ -747,13 +747,24 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     membership.roleSlug !== "org_admin" &&
     (section === "personal" || section === "statutory")
   ) {
-    await prisma.profileChangeRequest.create({
-      data: {
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        section,
-        payload: JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.profileChangeRequest.updateMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          section,
+          status: "pending",
+        },
+        data: { status: "cancelled", decidedAt: new Date() },
+      });
+      await tx.profileChangeRequest.create({
+        data: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          section,
+          payload: JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
+        },
+      });
     });
     const org = await prisma.organization.findUnique({
       where: { id: req.organizationId },

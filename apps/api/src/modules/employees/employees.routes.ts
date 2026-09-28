@@ -2023,6 +2023,7 @@ employeesRouter.post(
     const request = await prisma.profileChangeRequest.findFirst({
       where: {
         id: String(req.params.requestId),
+        membershipId: String(req.params.id),
         organizationId: req.organizationId,
         status: "pending",
       },
