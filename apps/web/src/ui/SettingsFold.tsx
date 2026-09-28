@@ -32,6 +32,7 @@ export default function SettingsFold({
 }: Props) {
   const [open, setOpen] = useState(defaultOpen || openWhen);
   const toggle = () => setOpen((current) => !current);
+  const hasTitle = Boolean(title && title.trim());
 
   useEffect(() => {
     if (openWhen) {
