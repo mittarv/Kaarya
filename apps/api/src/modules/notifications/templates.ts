@@ -72,7 +72,7 @@ export const mailTemplates = {
     subject: `You have been added to ${vars.orgName}`,
     html: wrap(
       `Hi ${vars.firstName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">You are now an employee of <strong style="color:#f8fafc;">${vars.orgName}</strong>. Sign in with this email address to open your workspace and complete your profile.</p>${button(vars.appUrl, "Open Karya")}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">You are now an employee of <strong style="color:#f8fafc;">${vars.orgName}</strong>. Sign in with this email address using Google or a one-time code, then complete your profile.</p>${button(vars.appUrl, "Open Karya")}`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({

@@ -1731,7 +1731,14 @@ workspaceRouter.get("/designations", ...structureRead, async (req: AuthedRequest
 });
 
 workspaceRouter.get("/me/dashboard", ...member, async (req: AuthedRequest, res) => {
-  const data = await buildMeDashboard(req.organizationId!, req.user!.id);
+  const requestedMonth = Number(req.query.anniversaryMonth);
+  const data = await buildMeDashboard(req.organizationId!, req.user!.id, {
+    anniversaryMonth:
+      Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
+        ? requestedMonth
+        : undefined,
+    canReadPeople: (req.permissions ?? []).includes("people.read"),
+  });
   res.json({ success: true, data });
 });
 

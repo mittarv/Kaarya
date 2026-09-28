@@ -953,8 +953,8 @@ employeesRouter.post(
     res.status(201).json({
       success: true,
       message: smtpError
-        ? `${draft.firstName} is on the employee roster.`
-        : `${draft.firstName} is on the employee roster. A welcome email is being sent to ${email}.`,
+        ? `${draft.firstName} is on the employee roster. They sign in with Google or a one-time code.`
+        : `${draft.firstName} is on the employee roster. A welcome email is being sent to ${email}. They sign in with Google or a one-time code.`,
       data: {
         mode: "employed" as const,
         membershipId: created.membershipId,

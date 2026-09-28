@@ -30,6 +30,12 @@ export const notifyUser = async (input: {
   }
 };
 
+const runInBatches = async <T>(items: T[], size: number, run: (item: T) => Promise<void>) => {
+  for (let index = 0; index < items.length; index += size) {
+    await Promise.all(items.slice(index, index + size).map((item) => run(item)));
+  }
+};
+
 export const notifyEmployedMembers = async (input: {
   organizationId: string;
   title: string;
@@ -44,22 +50,20 @@ export const notifyEmployedMembers = async (input: {
     },
     select: { userId: true, user: { select: { email: true, firstName: true } } },
   });
-  await Promise.all(
-    members.map((member) =>
-      notifyUser({
-        organizationId: input.organizationId,
-        userId: member.userId,
-        title: input.title,
-        body: input.body,
-        email: member.user.email,
-        mail: input.mail
-          ? {
-              name: input.mail.name,
-              vars: { ...input.mail.vars, firstName: member.user.firstName || "there" },
-            }
-          : undefined,
-      }),
-    ),
+  await runInBatches(members, 25, (member) =>
+    notifyUser({
+      organizationId: input.organizationId,
+      userId: member.userId,
+      title: input.title,
+      body: input.body,
+      email: member.user.email,
+      mail: input.mail
+        ? {
+            name: input.mail.name,
+            vars: { ...input.mail.vars, firstName: member.user.firstName || "there" },
+          }
+        : undefined,
+    }),
   );
 };
 
@@ -72,22 +76,20 @@ export const notifyPolicyPublished = async (input: {
     where: input.organizationId ? { id: input.organizationId } : { status: "ACTIVE" },
     select: { id: true, name: true },
   });
-  await Promise.all(
-    orgs.map((org) =>
-      notifyEmployedMembers({
-        organizationId: org.id,
-        title: `Policy published: ${input.policyTitle}`,
-        body: `${input.policyTitle} is now published.`,
-        mail: {
-          name: "policyPublished",
-          vars: {
-            orgName: org.name,
-            policyTitle: input.policyTitle,
-            appUrl: env.appUrl,
-          },
+  await runInBatches(orgs, 1, (org) =>
+    notifyEmployedMembers({
+      organizationId: org.id,
+      title: `Policy published: ${input.policyTitle}`,
+      body: `${input.policyTitle} is now published.`,
+      mail: {
+        name: "policyPublished",
+        vars: {
+          orgName: org.name,
+          policyTitle: input.policyTitle,
+          appUrl: env.appUrl,
         },
-      }),
-    ),
+      },
+    }),
   );
 };
 

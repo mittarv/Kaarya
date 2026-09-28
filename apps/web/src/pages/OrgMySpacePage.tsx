@@ -306,11 +306,13 @@ function EmployeeDashboard({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    void api<{ success: true; data: DashHome }>("/api/org/me/dashboard")
+    void api<{ success: true; data: DashHome }>(
+      `/api/org/me/dashboard?anniversaryMonth=${anniversaryMonth}`,
+    )
       .then((body) => {
         if (cancelled) return;
         setHome(body.data);
-        setLeaveDay(body.data.week.days[0]?.date ?? "");
+        setLeaveDay((current) => current || body.data.week.days[0]?.date || "");
       })
       .catch(() => {
         if (!cancelled) setHome(null);
@@ -318,7 +320,7 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [anniversaryMonth]);
 
   const user = readUser();
   const leaveNames = (home?.onLeave ?? [])
