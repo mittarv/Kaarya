@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
@@ -7,6 +6,8 @@ import type { AttendanceRecord, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+
+import OrgMyLeavePage from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
   "present",
@@ -62,18 +63,25 @@ const upsertRecord = (rows: AttendanceRecord[], next: AttendanceRecord) => {
 export default function OrgMyAttendancePage({
   permissions,
   onOpenLeave,
-  onApplyLeave,
   isEmployed = true,
+  initialPane = "attendance",
 }: {
   permissions: string[];
   onOpenLeave?: () => void;
-  onApplyLeave?: () => void;
   isEmployed?: boolean;
+  initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCorrect = permissions.includes("attendance.correct");
+  const canLeave =
+    permissions.includes("leave.create") ||
+    permissions.includes("leave.view") ||
+    permissions.includes("leave.approve");
   const user = readUser();
   const firstName = user?.firstName?.trim() || "there";
+  const [pane, setPane] = useState<"attendance" | "requests">(
+    initialPane === "requests" && canLeave ? "requests" : "attendance",
+  );
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -252,475 +260,454 @@ export default function OrgMyAttendancePage({
     }
   };
 
-  if (loading && !initialDone) {
+  if (loading && !initialDone && pane === "attendance") {
     return <LoadingMark label="Loading attendance" />;
   }
-
-  const lateEarlyLabel = (() => {
-    if (!todayRecord?.checkIn || !primaryShift) return "—";
-    const [hh, mm] = primaryShift.startTime.split(":").map(Number);
-    const shiftStart = new Date(todayRecord.checkIn);
-    shiftStart.setHours(hh || 0, mm || 0, 0, 0);
-    const actual = new Date(todayRecord.checkIn);
-    if (actual <= shiftStart) return "On time";
-    return "Late";
-  })();
 
   return (
     <div className="la-page att-page">
       <header className="la-page-head">
         <div>
-          <h1>Attendance</h1>
-          <p className="lede">Review your workday and attendance records.</p>
+          <h1>Time & Leave</h1>
+          <p className="lede">
+            {pane === "requests"
+              ? "Submit time off and track your leave requests."
+              : "Review your workday and attendance records."}
+          </p>
         </div>
         <div className="la-page-head-actions">
-          <div className="la-segment" role="tablist" aria-label="Leave or Attendance">
+          <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
             <button
               type="button"
-              className="la-segment-btn"
+              className={`la-segment-btn${pane === "attendance" ? " is-active" : ""}`}
               role="tab"
-              onClick={() => onOpenLeave?.()}
-              disabled={!onOpenLeave}
+              aria-selected={pane === "attendance"}
+              onClick={() => setPane("attendance")}
             >
-              Leave
-            </button>
-            <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
               Attendance
             </button>
+            {canLeave ? (
+              <button
+                type="button"
+                className={`la-segment-btn${pane === "requests" ? " is-active" : ""}`}
+                role="tab"
+                aria-selected={pane === "requests"}
+                onClick={() => {
+                  setPane("requests");
+                  onOpenLeave?.();
+                }}
+              >
+                Leave
+              </button>
+            ) : null}
           </div>
-          {onApplyLeave || onOpenLeave ? (
-            <Button
-              type="button"
-              onClick={() => {
-                if (onApplyLeave) onApplyLeave();
-                else if (onOpenLeave) onOpenLeave();
-              }}
-            >
-              Apply for a leave
-            </Button>
-          ) : null}
         </div>
       </header>
 
-      {!isEmployed ? (
-        <div className="callout" role="status">
-          <strong>Operator account</strong>
-          <p>Check-in and check-out are available for employed members only.</p>
-        </div>
+      {pane === "requests" && canLeave ? (
+        <OrgMyLeavePage
+          permissions={permissions}
+          isEmployed={isEmployed}
+          embedded
+          onOpenAttendance={() => setPane("attendance")}
+        />
       ) : null}
 
-      <section className="att-hero">
-        <div className="att-hero-main">
-          <p className="muted">
-            {now.toLocaleDateString(undefined, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
-          <h2>
-            {greetingForHour(now.getHours())}, {firstName}
-          </h2>
-          <p className="att-hero-user muted">Attendance for {displayName}</p>
-          <div className="att-hero-clock">
-            <strong>
-              {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-            </strong>
-            <span
-              className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
-            >
-              {inProgress ? "In progress" : checkedOut ? "Completed" : "Not checked in"}
-            </span>
-          </div>
-          <div className="att-hero-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={punchBusy || !isEmployed || checkedIn}
-              onClick={() => void punch("check_in")}
-            >
-              {punchBusy && !checkedIn ? "Saving…" : "Check In"}
-            </Button>
-            <Button
-              type="button"
-              disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
-              onClick={() => void punch("check_out")}
-            >
-              {punchBusy && checkedIn && !checkedOut ? "Saving…" : "Check Out"}
-            </Button>
-          </div>
-        </div>
-        <div className="att-hero-panel">
-          <div>
-            <span className="muted">Check-in</span>
-            <strong>{formatTime(todayRecord?.checkIn)}</strong>
-          </div>
-          <div>
-            <span className="muted">Check-out</span>
-            <strong>{formatTime(todayRecord?.checkOut)}</strong>
-          </div>
-          <div>
-            <span className="muted">Total hours</span>
-            <strong>
-              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
-            </strong>
-          </div>
-          <div>
-            <span className="muted">Status</span>
-            <strong>
-              <span className="la-source-pill">
-                {todayRecord?.status?.replace(/_/g, " ") ?? "Not recorded"}
-              </span>
-            </strong>
-          </div>
-        </div>
-      </section>
-
-      <section className="att-glance">
-        <h2 className="la-section-title">Today at a glance</h2>
-        <div className="att-glance-grid">
-          <article className="card card-compact">
-            <span className="muted">Check-in</span>
-            <strong>{formatTime(todayRecord?.checkIn)}</strong>
-          </article>
-          <article className="card card-compact">
-            <span className="muted">Check-out</span>
-            <strong>{formatTime(todayRecord?.checkOut)}</strong>
-          </article>
-          <article className="card card-compact">
-            <span className="muted">Total hours</span>
-            <strong>
-              {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
-            </strong>
-          </article>
-          <article className="card card-compact">
-            <span className="muted">Late / Early</span>
-            <strong className="att-ontime">
-              {lateEarlyLabel === "On time" ? <CheckCircle2 size={16} aria-hidden /> : null}
-              {lateEarlyLabel}
-            </strong>
-          </article>
-          <article className="card card-compact">
-            <span className="muted">Source</span>
-            <strong>{todayRecord?.statusSource?.replace(/_/g, " ") ?? "—"}</strong>
-          </article>
-        </div>
-        {primaryShift ? (
-          <p className="att-shift-banner" role="status">
-            Your scheduled shift is {primaryShift.startTime} – {primaryShift.endTime}
-            {primaryShift.breakMinutes ? ` · ${primaryShift.breakMinutes}m break` : ""}.
-          </p>
-        ) : (
-          <p className="att-shift-banner" role="status">
-            No active shift type is configured for this entity yet. You can still check in and out.
-          </p>
-        )}
-      </section>
-
-      <div className="att-mid-grid">
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Attendance calendar</h2>
+      {pane === "attendance" ? (
+        <>
+          {!isEmployed ? (
+            <div className="callout" role="status">
+              <strong>Operator account</strong>
+              <p>Check-in and check-out are available for employed members only.</p>
             </div>
-          </div>
-          <div className={`att-cal-wrap${calBusy ? " is-busy" : ""}`}>
-            <div className="la-mini-cal-head">
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() =>
-                  setCalMonth((c) => {
-                    const d = new Date(c.year, c.month - 1, 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  })
-                }
-              >
-                ‹
-              </button>
-              <strong>
-                {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
+          ) : null}
+
+          <section className="att-hero">
+            <div className="att-hero-main">
+              <p className="muted">
+                {now.toLocaleDateString(undefined, {
+                  weekday: "long",
+                  day: "numeric",
                   month: "long",
                   year: "numeric",
                 })}
-              </strong>
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() =>
-                  setCalMonth((c) => {
-                    const d = new Date(c.year, c.month + 1, 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  })
-                }
-              >
-                ›
-              </button>
-            </div>
-            <div className="att-cal-grid">
-              {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
-                <span key={d} className="la-mini-cal-dow">
-                  {d}
+              </p>
+              <h2>
+                {greetingForHour(now.getHours())}, {firstName}
+              </h2>
+              <p className="att-hero-user muted">Attendance for {displayName}</p>
+              <div className="att-hero-clock">
+                <strong>
+                  {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                </strong>
+                <span
+                  className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
+                >
+                  {inProgress ? "In progress" : checkedOut ? "Completed" : "Not checked in"}
                 </span>
-              ))}
-              {Array.from({ length: firstWeekday }).map((_, i) => (
-                <span key={`pad-${i}`} />
-              ))}
-              {Array.from({ length: daysInMonth }).map((_, i) => {
-                const day = i + 1;
-                const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                const rec = monthRecordsByDate.get(iso);
-                const isToday = iso === todayKey;
-                return (
-                  <span
-                    key={iso}
-                    className={`att-cal-day ${rec ? statusDot(rec.status) : ""}${isToday ? " is-today" : ""}`}
-                  >
-                    {day}
+              </div>
+              <div className="att-hero-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={punchBusy || !isEmployed || checkedIn}
+                  onClick={() => void punch("check_in")}
+                >
+                  {punchBusy && !checkedIn ? "Saving…" : "Check In"}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+                  onClick={() => void punch("check_out")}
+                >
+                  {punchBusy && checkedIn && !checkedOut ? "Saving…" : "Check Out"}
+                </Button>
+              </div>
+            </div>
+            <div className="att-hero-panel">
+              <div>
+                <span className="muted">Check-in</span>
+                <strong>{formatTime(todayRecord?.checkIn)}</strong>
+              </div>
+              <div>
+                <span className="muted">Check-out</span>
+                <strong>{formatTime(todayRecord?.checkOut)}</strong>
+              </div>
+              <div>
+                <span className="muted">Total hours</span>
+                <strong>
+                  {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+                </strong>
+              </div>
+              <div>
+                <span className="muted">Status</span>
+                <strong>
+                  <span className="la-source-pill">
+                    {todayRecord?.status?.replace(/_/g, " ") ?? "Not recorded"}
                   </span>
-                );
-              })}
+                </strong>
+              </div>
             </div>
-          </div>
-          <ul className="att-cal-legend">
-            <li>
-              <span className="dot is-present" /> Present
-            </li>
-            <li>
-              <span className="dot is-absent" /> Absent
-            </li>
-            <li>
-              <span className="dot is-leave" /> Leave
-            </li>
-            <li>
-              <span className="dot is-holiday" /> Holiday
-            </li>
-            <li>
-              <span className="dot is-off" /> Weekly off
-            </li>
-          </ul>
-        </section>
+          </section>
 
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Shift &amp; roster</h2>
+          <section className="att-glance">
+            <h2 className="la-section-title">Today at a glance</h2>
+            <div className="att-glance-grid">
+              <article className="card card-compact">
+                <span className="muted">Check-in</span>
+                <strong>{formatTime(todayRecord?.checkIn)}</strong>
+              </article>
+              <article className="card card-compact">
+                <span className="muted">Check-out</span>
+                <strong>{formatTime(todayRecord?.checkOut)}</strong>
+              </article>
+              <article className="card card-compact">
+                <span className="muted">Total hours</span>
+                <strong>
+                  {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
+                </strong>
+              </article>
             </div>
-            <span className="la-source-pill">Read-only</span>
-          </div>
-          {primaryShift ? (
-            <div className="att-shift-box">
-              <strong>{primaryShift.name}</strong>
-              <p>
-                {primaryShift.startTime} – {primaryShift.endTime}
-              </p>
-              <p className="muted">
-                Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
-              </p>
-            </div>
-          ) : (
-            <p className="muted">No shift assigned yet.</p>
-          )}
-          <p className="muted att-roster-note">
-            Weekly roster scheduling is not configured in this release. Your active shift type is
-            shown above.
-          </p>
-        </section>
-      </div>
+          </section>
 
-      <section className="card card-compact">
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h2>Attendance history</h2>
+          <div className="att-mid-grid">
+            <section className="card card-compact">
+              <div className="section-head">
+                <div className="section-head-copy">
+                  <h2>Attendance calendar</h2>
+                </div>
+              </div>
+              <div className={`att-cal-wrap${calBusy ? " is-busy" : ""}`}>
+                <div className="la-mini-cal-head">
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() =>
+                      setCalMonth((c) => {
+                        const d = new Date(c.year, c.month - 1, 1);
+                        return { year: d.getFullYear(), month: d.getMonth() };
+                      })
+                    }
+                  >
+                    ‹
+                  </button>
+                  <strong>
+                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </strong>
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() =>
+                      setCalMonth((c) => {
+                        const d = new Date(c.year, c.month + 1, 1);
+                        return { year: d.getFullYear(), month: d.getMonth() };
+                      })
+                    }
+                  >
+                    ›
+                  </button>
+                </div>
+                <div className="att-cal-grid">
+                  {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
+                    <span key={d} className="la-mini-cal-dow">
+                      {d}
+                    </span>
+                  ))}
+                  {Array.from({ length: firstWeekday }).map((_, i) => (
+                    <span key={`pad-${i}`} />
+                  ))}
+                  {Array.from({ length: daysInMonth }).map((_, i) => {
+                    const day = i + 1;
+                    const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                    const rec = monthRecordsByDate.get(iso);
+                    const isToday = iso === todayKey;
+                    return (
+                      <span
+                        key={iso}
+                        className={`att-cal-day ${rec ? statusDot(rec.status) : ""}${isToday ? " is-today" : ""}`}
+                      >
+                        {day}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <ul className="att-cal-legend">
+                <li>
+                  <span className="dot is-present" /> Present
+                </li>
+                <li>
+                  <span className="dot is-absent" /> Absent
+                </li>
+                <li>
+                  <span className="dot is-leave" /> Leave
+                </li>
+                <li>
+                  <span className="dot is-holiday" /> Holiday
+                </li>
+                <li>
+                  <span className="dot is-off" /> Weekly off
+                </li>
+              </ul>
+            </section>
+
+            <section className="card card-compact">
+              <div className="section-head">
+                <div className="section-head-copy">
+                  <h2>Shifts</h2>
+                </div>
+              </div>
+              {primaryShift ? (
+                <div className="att-shift-box">
+                  <strong>{primaryShift.name}</strong>
+                  <p>
+                    {primaryShift.startTime} – {primaryShift.endTime}
+                  </p>
+                  <p className="muted">
+                    Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
+                  </p>
+                </div>
+              ) : (
+                <p className="muted">No shift assigned yet.</p>
+              )}
+            </section>
           </div>
-        </div>
-        <div className="la-filter-row">
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-            aria-label="From"
-          />
-          <input
-            type="date"
-            value={filters.to}
-            onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-            aria-label="To"
-          />
-          <select
-            value={filters.status}
-            onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-            aria-label="Status"
-          >
-            <option value="">All statuses</option>
-            {ATTENDANCE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <select
-            value={filters.shiftTypeId}
-            onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-            aria-label="Shift"
-          >
-            <option value="">All shifts</option>
-            {shifts.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {records.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Check-in</th>
-                  <th>Check-out</th>
-                  <th>Total hours</th>
-                  <th>Shift</th>
-                  <th>Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.workDate}</td>
-                    <td>
-                      <span className="status-pill">{row.status}</span>
-                    </td>
-                    <td className="muted">{formatTime(row.checkIn)}</td>
-                    <td className="muted">{formatTime(row.checkOut)}</td>
-                    <td>{formatHours(row.checkIn, row.checkOut)}</td>
-                    <td>{row.shiftType?.code ?? "—"}</td>
-                    <td className="muted">{row.statusSource ?? "—"}</td>
-                  </tr>
+
+          <section className="card card-compact">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>Attendance history</h2>
+              </div>
+            </div>
+            <div className="la-filter-row">
+              <input
+                type="date"
+                value={filters.from}
+                onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                aria-label="From"
+              />
+              <input
+                type="date"
+                value={filters.to}
+                onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                aria-label="To"
+              />
+              <select
+                value={filters.status}
+                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                aria-label="Status"
+              >
+                <option value="">All statuses</option>
+                {ATTENDANCE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="la-empty-panel">
-            <h3>No attendance records yet</h3>
-            <p>
-              Your check-in and check-out history for this period will show here after you punch for
-              the day.
-            </p>
-            <div className="la-empty-actions">
-              <Button
-                type="button"
-                disabled={punchBusy || !isEmployed || checkedIn}
-                onClick={() => void punch("check_in")}
+              </select>
+              <select
+                value={filters.shiftTypeId}
+                onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
+                aria-label="Shift"
               >
-                Check In
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
-                onClick={() => void punch("check_out")}
-              >
-                Check Out
-              </Button>
+                <option value="">All shifts</option>
+                {shifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
             </div>
+            {records.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th>Check-in</th>
+                      <th>Check-out</th>
+                      <th>Total hours</th>
+                      <th>Shift</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.workDate}</td>
+                        <td>
+                          <span className="status-pill">{row.status}</span>
+                        </td>
+                        <td className="muted">{formatTime(row.checkIn)}</td>
+                        <td className="muted">{formatTime(row.checkOut)}</td>
+                        <td>{formatHours(row.checkIn, row.checkOut)}</td>
+                        <td>{row.shiftType?.code ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="la-empty-panel">
+                <h3>No attendance records yet</h3>
+                <p>
+                  Your check-in and check-out history for this period will show here after you punch
+                  for the day.
+                </p>
+                <div className="la-empty-actions">
+                  <Button
+                    type="button"
+                    disabled={punchBusy || !isEmployed || checkedIn}
+                    onClick={() => void punch("check_in")}
+                  >
+                    Check In
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+                    onClick={() => void punch("check_out")}
+                  >
+                    Check Out
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <div className="att-bottom-grid">
+            <section className="card card-compact">
+              <h2>Regularization</h2>
+              <p className="lede">Need to correct a missed punch?</p>
+              {canCorrect ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setRegForm({
+                      attendanceRecordId: records[0]?.id ?? "",
+                      proposedCheckIn: "",
+                      proposedCheckOut: "",
+                      proposedStatus: "",
+                      reason: "",
+                    });
+                    setRegModal(true);
+                  }}
+                >
+                  Request correction
+                </Button>
+              ) : (
+                <p className="muted">Ask your manager if a correction is needed.</p>
+              )}
+            </section>
           </div>
-        )}
-      </section>
 
-      <div className="att-bottom-grid">
-        <section className="card card-compact">
-          <h2>Regularization</h2>
-          <p className="lede">Need to correct a missed punch?</p>
-          {canCorrect ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setRegForm({
-                  attendanceRecordId: records[0]?.id ?? "",
-                  proposedCheckIn: "",
-                  proposedCheckOut: "",
-                  proposedStatus: "",
-                  reason: "",
-                });
-                setRegModal(true);
-              }}
-            >
-              Request correction
-            </Button>
-          ) : (
-            <p className="muted">Ask your manager if a correction is needed.</p>
-          )}
-        </section>
-      </div>
-
-      <FormModal
-        open={regModal}
-        title="Request attendance correction"
-        onClose={() => !regSaving && setRegModal(false)}
-        onSubmit={() => void submitRegularization()}
-        busy={regSaving}
-        submitLabel="Submit"
-      >
-        <label>
-          Attendance day
-          <select
-            value={regForm.attendanceRecordId}
-            onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
-            required
+          <FormModal
+            open={regModal}
+            title="Request attendance correction"
+            onClose={() => !regSaving && setRegModal(false)}
+            onSubmit={() => void submitRegularization()}
+            busy={regSaving}
+            submitLabel="Submit"
           >
-            <option value="">Select…</option>
-            {records.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.workDate} · {row.status}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Proposed check-in
-          <input
-            type="datetime-local"
-            value={regForm.proposedCheckIn}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
-          />
-        </label>
-        <label>
-          Proposed check-out
-          <input
-            type="datetime-local"
-            value={regForm.proposedCheckOut}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
-          />
-        </label>
-        <label>
-          Proposed status
-          <select
-            value={regForm.proposedStatus}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
-          >
-            <option value="">Keep current</option>
-            {ATTENDANCE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Reason
-          <textarea
-            rows={3}
-            value={regForm.reason}
-            onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
-            required
-          />
-        </label>
-      </FormModal>
+            <label>
+              Attendance day
+              <select
+                value={regForm.attendanceRecordId}
+                onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
+                required
+              >
+                <option value="">Select…</option>
+                {records.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.workDate} · {row.status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Proposed check-in
+              <input
+                type="datetime-local"
+                value={regForm.proposedCheckIn}
+                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
+              />
+            </label>
+            <label>
+              Proposed check-out
+              <input
+                type="datetime-local"
+                value={regForm.proposedCheckOut}
+                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
+              />
+            </label>
+            <label>
+              Proposed status
+              <select
+                value={regForm.proposedStatus}
+                onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
+              >
+                <option value="">Keep current</option>
+                {ATTENDANCE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Reason
+              <textarea
+                rows={3}
+                value={regForm.reason}
+                onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
+                required
+              />
+            </label>
+          </FormModal>
+        </>
+      ) : null}
     </div>
   );
 }

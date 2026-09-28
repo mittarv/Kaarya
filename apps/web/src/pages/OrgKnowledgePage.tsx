@@ -58,6 +58,8 @@ type Acknowledgement = {
   acknowledgedAt: string | null;
 };
 
+type TargetType = "organization" | "department" | "designation" | "location";
+
 type Announcement = {
   id: string;
   title: string;
@@ -65,6 +67,7 @@ type Announcement = {
   status: string;
   publishedAt: string | null;
   scheduledFor: string | null;
+  targets?: Array<{ targetType: TargetType; targetValue: string }>;
   read?: boolean;
 };
 
@@ -73,8 +76,6 @@ type AnnouncementStats = {
   reads: number;
   readPercent: number;
 };
-
-type TargetType = "organization" | "department" | "designation" | "location";
 
 type Compliance = {
   version: { id: string; versionLabel: string };
@@ -214,12 +215,23 @@ export default function OrgKnowledgePage({
   const [announcementForm, setAnnouncementForm] = useState({
     title: "",
     content: "",
-    publish: true,
     scheduledFor: "",
     targetType: "organization" as TargetType,
     targetValue: "*",
   });
+  const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const resetAnnouncementForm = () => {
+    setAnnouncementForm({
+      title: "",
+      content: "",
+      scheduledFor: "",
+      targetType: "organization",
+      targetValue: "*",
+    });
+    setEditingAnnouncementId(null);
+  };
 
   useEffect(() => {
     if (requestedTab && tabs.some((row) => row.id === requestedTab) && requestedTab !== tab) {
@@ -597,9 +609,16 @@ export default function OrgKnowledgePage({
     }
   };
 
-  const createAnnouncement = submitHandler(async () => {
-    if (!announcementForm.title.trim() || !announcementForm.content.trim()) {
-      showError("Title and body are required.");
+  const saveAnnouncement = async (mode: "draft" | "publish") => {
+    const title = announcementForm.title.trim();
+    const content = announcementForm.content.trim();
+    if (mode === "draft") {
+      if (!title && !content) {
+        showError("Add a title or body before saving a draft.");
+        return;
+      }
+    } else if (!title || !content) {
+      showError("Title and body are required to publish.");
       return;
     }
     if (announcementForm.targetType !== "organization" && !announcementForm.targetValue.trim()) {
@@ -609,34 +628,54 @@ export default function OrgKnowledgePage({
     setBusy(true);
     try {
       const scheduledFor =
-        canScheduleAnnouncement && announcementForm.scheduledFor
+        mode === "publish" && canScheduleAnnouncement && announcementForm.scheduledFor
           ? new Date(announcementForm.scheduledFor).toISOString()
           : null;
       const targetType = canTargetAnnouncement ? announcementForm.targetType : "organization";
       const targetValue = targetType === "organization" ? "*" : announcementForm.targetValue.trim();
-      await api("/api/org/announcements", {
-        method: "POST",
-        body: JSON.stringify({
-          title: announcementForm.title.trim(),
-          content: announcementForm.content.trim(),
-          publish: announcementForm.publish && !scheduledFor,
-          scheduledFor,
-          targets: [{ targetType, targetValue }],
-        }),
-      });
-      setAnnouncementForm({
-        title: "",
-        content: "",
-        publish: true,
-        scheduledFor: "",
-        targetType: "organization",
-        targetValue: "*",
-      });
-      showSuccess("Announcement saved.");
+      const payload = {
+        title: title || "Untitled draft",
+        content,
+        publish: mode === "publish" && !scheduledFor,
+        scheduledFor: mode === "publish" ? scheduledFor : null,
+        targets: [{ targetType, targetValue }],
+        ...(editingAnnouncementId
+          ? {
+              status:
+                mode === "draft"
+                  ? ("draft" as const)
+                  : scheduledFor
+                    ? ("scheduled" as const)
+                    : ("published" as const),
+            }
+          : {}),
+      };
+      if (editingAnnouncementId) {
+        if (!canEditAnnouncement) {
+          showError("You do not have permission to edit announcements.");
+          return;
+        }
+        await api(`/api/org/announcements/${editingAnnouncementId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await api("/api/org/announcements", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+      resetAnnouncementForm();
+      setSelectedAnnouncement(null);
+      showSuccess(mode === "draft" ? "Draft saved." : "Announcement published.");
       await loadAnnouncements();
     } finally {
       setBusy(false);
     }
+  };
+
+  const createAnnouncement = submitHandler(async () => {
+    await saveAnnouncement("publish");
   }, showError);
 
   const openAnnouncement = async (row: Announcement) => {
@@ -644,9 +683,24 @@ export default function OrgKnowledgePage({
       const body = await api<{ success: true; data: Announcement }>(
         `/api/org/announcements/${row.id}`,
       );
-      setSelectedAnnouncement(body.data);
+      const data = body.data;
+      setSelectedAnnouncement(data);
       setAnnouncementStats(null);
-      if (canAnnouncementStats) {
+      if (canEditAnnouncement && (data.status === "draft" || data.status === "scheduled")) {
+        const primary = data.targets?.[0];
+        setEditingAnnouncementId(data.id);
+        setAnnouncementForm({
+          title: data.title,
+          content: data.content,
+          scheduledFor:
+            data.scheduledFor && !Number.isNaN(Date.parse(data.scheduledFor))
+              ? new Date(data.scheduledFor).toISOString().slice(0, 16)
+              : "",
+          targetType: (primary?.targetType as TargetType) || "organization",
+          targetValue: primary?.targetValue || "*",
+        });
+      }
+      if (canAnnouncementStats && data.status === "published") {
         try {
           const stats = await api<{ success: true; data: AnnouncementStats }>(
             `/api/org/announcements/${row.id}/stats`,
@@ -776,7 +830,7 @@ export default function OrgKnowledgePage({
           <p className="lede">
             {surface === "announcements"
               ? "Share news and notices with people in this entity."
-              : "Organization policies apply to every entity by default. Entity policies and overrides stay on this entity only."}
+              : "Policies and notices that apply to people in this entity."}
           </p>
         </div>
       </header>
@@ -806,13 +860,10 @@ export default function OrgKnowledgePage({
           {!loading && tab === "policies" ? (
             <div className="entity-policies">
               <div className="entity-policies-toolbar">
-                <div className="entity-policies-legend" role="note">
+                <div className="entity-policies-legend" aria-label="Policy scopes">
                   <span className="policy-scope-pill is-org">Organization</span>
-                  <span>from platform · all entities</span>
                   <span className="policy-scope-pill is-entity">Entity</span>
-                  <span>this entity only</span>
                   <span className="policy-scope-pill is-override">Override</span>
-                  <span>customized here only</span>
                 </div>
                 {canUpload ? (
                   <Button type="button" onClick={() => setShowCreatePolicy(true)}>
@@ -887,8 +938,9 @@ export default function OrgKnowledgePage({
                     <div className="entity-policies-empty">
                       <h3>No policies yet</h3>
                       <p>
-                        Organization policies appear here when published from superadmin. Add an
-                        entity policy for local rules that should stay on this entity only.
+                        {canUpload
+                          ? "Add an entity policy to get started."
+                          : "No policies are available for you yet."}
                       </p>
                     </div>
                   ) : (
@@ -1092,12 +1144,6 @@ export default function OrgKnowledgePage({
                               ? "New version (this entity only)"
                               : "New version"}
                           </h3>
-                          {selectedPolicy.inheritanceMode === "org_default" ? (
-                            <p className="hint">
-                              Publishing here customizes the policy for this entity. Other entities
-                              keep the Organization version.
-                            </p>
-                          ) : null}
                           <fieldset className="knowledge-attach">
                             <legend>Document</legend>
                             <label>
@@ -1115,12 +1161,7 @@ export default function OrgKnowledgePage({
                               />
                               {versionForm.file ? (
                                 <small className="hint">Selected: {versionForm.file.name}</small>
-                              ) : (
-                                <small className="hint">
-                                  Optional for this draft. Does not change the Organization document
-                                  until you publish.
-                                </small>
-                              )}
+                              ) : null}
                             </label>
                             <label>
                               Attach link
@@ -1289,11 +1330,7 @@ export default function OrgKnowledgePage({
                 ) : (
                   <div className="entity-policy-detail panel entity-policy-detail-empty">
                     <h2>Policy details</h2>
-                    <p className="hint">
-                      Select a policy to read it
-                      {isEmployed ? ", acknowledge it," : ""}
-                      {canUpload ? " manage versions, and review compliance." : "."}
-                    </p>
+                    <p className="hint">Select a policy to view its details.</p>
                   </div>
                 )}
               </div>
@@ -1301,7 +1338,7 @@ export default function OrgKnowledgePage({
               <FormModal
                 open={showCreatePolicy}
                 title="Add entity policy"
-                description="Applies to this entity only. Organization policies from superadmin are separate and reach every entity."
+                description="Create a policy for this entity."
                 busy={busy}
                 submitLabel={busy ? "Saving…" : "Create entity policy"}
                 onClose={() => setShowCreatePolicy(false)}
@@ -1335,7 +1372,6 @@ export default function OrgKnowledgePage({
                 </label>
                 <fieldset className="knowledge-attach">
                   <legend>Document</legend>
-                  <p className="hint">Upload a file, paste a link, or both.</p>
                   <label>
                     Upload file
                     <input
@@ -1411,9 +1447,29 @@ export default function OrgKnowledgePage({
 
           {!loading && tab === "announcements" ? (
             <div className="knowledge-grid">
-              {canCreateAnnouncement ? (
-                <form className="card-compact knowledge-form" onSubmit={createAnnouncement}>
-                  <h2>New announcement</h2>
+              {canCreateAnnouncement || (canEditAnnouncement && editingAnnouncementId) ? (
+                <form
+                  className="card-compact knowledge-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void createAnnouncement(event);
+                  }}
+                >
+                  <div className="row-actions">
+                    <h2>{editingAnnouncementId ? "Edit announcement" : "New announcement"}</h2>
+                    {editingAnnouncementId ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          resetAnnouncementForm();
+                          setSelectedAnnouncement(null);
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    ) : null}
+                  </div>
                   <label>
                     Title
                     <input
@@ -1421,8 +1477,8 @@ export default function OrgKnowledgePage({
                       onChange={(event) =>
                         setAnnouncementForm({ ...announcementForm, title: event.target.value })
                       }
-                      required
                       maxLength={191}
+                      placeholder="Announcement title"
                     />
                   </label>
                   <label>
@@ -1432,8 +1488,8 @@ export default function OrgKnowledgePage({
                       onChange={(event) =>
                         setAnnouncementForm({ ...announcementForm, content: event.target.value })
                       }
-                      required
                       rows={5}
+                      placeholder="Write the announcement…"
                     />
                   </label>
                   {canTargetAnnouncement ? (
@@ -1469,7 +1525,6 @@ export default function OrgKnowledgePage({
                                 targetValue: value,
                               })
                             }
-                            required
                             options={[
                               { value: "", label: "Select department" },
                               ...(options?.departments ?? []).map((department) => ({
@@ -1491,7 +1546,6 @@ export default function OrgKnowledgePage({
                                 targetValue: value,
                               })
                             }
-                            required
                             options={[
                               { value: "", label: "Select job role" },
                               ...(options?.designations ?? []).map((designation) => ({
@@ -1513,7 +1567,6 @@ export default function OrgKnowledgePage({
                                 targetValue: event.target.value,
                               })
                             }
-                            required
                             maxLength={191}
                             placeholder="e.g. Hyderabad"
                           />
@@ -1531,30 +1584,36 @@ export default function OrgKnowledgePage({
                           setAnnouncementForm({
                             ...announcementForm,
                             scheduledFor: event.target.value,
-                            publish: event.target.value ? false : announcementForm.publish,
                           })
                         }
                       />
                     </label>
                   ) : null}
-                  {!announcementForm.scheduledFor ? (
-                    <label className="row-check">
-                      <input
-                        type="checkbox"
-                        checked={announcementForm.publish}
-                        onChange={(event) =>
-                          setAnnouncementForm({
-                            ...announcementForm,
-                            publish: event.target.checked,
-                          })
-                        }
-                      />
-                      Publish immediately
-                    </label>
-                  ) : null}
-                  <Button type="submit" disabled={busy}>
-                    {busy ? "Saving…" : "Post announcement"}
-                  </Button>
+                  <div className="row-actions">
+                    {(canCreateAnnouncement || canEditAnnouncement) &&
+                    (!editingAnnouncementId || canEditAnnouncement) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void saveAnnouncement("draft").catch(showError)}
+                      >
+                        {busy ? "Saving…" : "Save as Draft"}
+                      </Button>
+                    ) : null}
+                    {(canCreateAnnouncement || canEditAnnouncement) &&
+                    (!editingAnnouncementId || canEditAnnouncement) ? (
+                      <Button type="submit" disabled={busy}>
+                        {busy
+                          ? "Saving…"
+                          : announcementForm.scheduledFor
+                            ? "Schedule"
+                            : editingAnnouncementId
+                              ? "Publish"
+                              : "Post announcement"}
+                      </Button>
+                    ) : null}
+                  </div>
                 </form>
               ) : null}
 
@@ -1571,7 +1630,7 @@ export default function OrgKnowledgePage({
                       >
                         <strong>
                           {row.read === false ? "• " : ""}
-                          {row.title}
+                          {row.title || "Untitled draft"}
                         </strong>
                         <span className="hint">
                           {row.status}
@@ -1585,7 +1644,7 @@ export default function OrgKnowledgePage({
                 </ul>
               </div>
 
-              {selectedAnnouncement ? (
+              {selectedAnnouncement && selectedAnnouncement.status === "published" ? (
                 <div className="card-compact knowledge-detail">
                   <div className="row-actions">
                     <h2>{selectedAnnouncement.title}</h2>
@@ -1605,18 +1664,15 @@ export default function OrgKnowledgePage({
                       {Math.max(0, announcementStats.audience - announcementStats.reads)}
                     </p>
                   ) : null}
-                  {(canEditAnnouncement || canDeleteAnnouncement) &&
-                  selectedAnnouncement.status !== "deleted" ? (
+                  {canDeleteAnnouncement ? (
                     <div className="row-actions">
-                      {canDeleteAnnouncement ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => void recallAnnouncement(selectedAnnouncement.id)}
-                        >
-                          Recall
-                        </Button>
-                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => void recallAnnouncement(selectedAnnouncement.id)}
+                      >
+                        Recall
+                      </Button>
                     </div>
                   ) : null}
                 </div>

@@ -231,6 +231,9 @@ model Organization {
   salaryComponents       SalaryComponent[]
   salaryTemplates        SalaryTemplate[]
   employeeCompensations  EmployeeCompensation[]
+  reimbursementCategories ReimbursementCategory[]
+  reimbursementClaims     ReimbursementClaim[]
+  reimbursementSettings   ReimbursementSettings?
   designations Designation[]
   roles        OrgRole[]
   companies    Company[]
@@ -357,6 +360,7 @@ model Membership {
   exitCasesClosed            ExitCase[]                        @relation("ExitCaseCloser")
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads          AnnouncementRead[]
+  reimbursementClaims        ReimbursementClaim[]
   ownedCostCenters           CostCenter[]                      @relation("CostCenterOwner")
   ownedRevenueCenters        RevenueCenter[]                   @relation("RevenueCenterOwner")
   costCenterAssignments      MembershipCostCenterAssignment[]
@@ -1717,6 +1721,100 @@ model AnnouncementRead {
   @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
   @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
   @@map("hrms_ce_announcement_reads")
+}
+
+/// HRMS-46 — entity-level reimbursement finance threshold (nullable = no 2nd-level approve).
+model ReimbursementSettings {
+  entityId                     String   @id
+  financeThreshold             Decimal? @db.Decimal(18, 2)
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_reimbursement_settings")
+}
+
+model ReimbursementCategory {
+  id              String   @id @default(uuid())
+  entityId        String
+  name            String   @db.VarChar(120)
+  nameKey         String   @db.VarChar(120)
+  policyLimit     Decimal? @db.Decimal(18, 2)
+  limitType       String   @default("per_claim") @db.VarChar(16)
+  excessPolicy    String   @default("block") @db.VarChar(32)
+  receiptRequired Boolean  @default(true)
+  taxable         Boolean  @default(true)
+  status          String   @default("active") @db.VarChar(16)
+  sortOrder       Int      @default(0)
+  description     String?  @db.VarChar(500)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  entity Organization         @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  claims ReimbursementClaim[]
+
+  @@unique([entityId, nameKey], map: "hrms_ce_reimb_cat_entity_name_key")
+  @@index([entityId, status, sortOrder], map: "hrms_ce_reimb_cat_entity_status_idx")
+  @@map("hrms_ce_reimbursement_categories")
+}
+
+model ReimbursementClaim {
+  id                 String    @id @default(uuid())
+  entityId           String
+  membershipId       String
+  categoryId         String
+  status             String    @db.VarChar(32)
+  expenseDate        DateTime  @db.Date
+  description        String    @db.VarChar(1000)
+  currency           String    @db.Char(3)
+  amountClaimed      Decimal   @db.Decimal(18, 2)
+  amountApproved     Decimal?  @db.Decimal(18, 2)
+  exceededLimit      Boolean   @default(false)
+  receiptStorageKey  String?   @db.VarChar(191)
+  receiptFileName    String?   @db.VarChar(255)
+  receiptMimeType    String?   @db.VarChar(120)
+  receiptFileSize    Int?
+  reviewerComment    String?   @db.VarChar(1000)
+  resubmittedFromId  String?
+  payrollCycleId     String?
+  payrollRecordId    String?
+  paidAt             DateTime?
+  readyForPayoutAt   DateTime?
+  submittedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  entity          Organization              @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership      Membership                @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  category        ReimbursementCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  resubmittedFrom ReimbursementClaim?       @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
+  resubmissions   ReimbursementClaim[]      @relation("ClaimResubmit")
+  events          ReimbursementClaimEvent[]
+
+  @@index([entityId, status], map: "hrms_ce_reimb_claim_entity_status_idx")
+  @@index([entityId, membershipId, expenseDate], map: "hrms_ce_reimb_claim_member_date_idx")
+  @@index([entityId, categoryId, expenseDate], map: "hrms_ce_reimb_claim_cat_date_idx")
+  @@index([membershipId, status], map: "hrms_ce_reimb_claim_member_status_idx")
+  @@map("hrms_ce_reimbursement_claims")
+}
+
+model ReimbursementClaimEvent {
+  id             String   @id @default(uuid())
+  claimId        String
+  actorUserId    String?
+  action         String   @db.VarChar(32)
+  fromStatus     String?  @db.VarChar(32)
+  toStatus       String?  @db.VarChar(32)
+  amountClaimed  Decimal? @db.Decimal(18, 2)
+  amountApproved Decimal? @db.Decimal(18, 2)
+  comment        String?  @db.VarChar(1000)
+  createdAt      DateTime @default(now())
+
+  claim ReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt], map: "hrms_ce_reimb_event_claim_time_idx")
+  @@map("hrms_ce_reimbursement_claim_events")
 }
 
 /// Country-scoped legal entity used for statutory compliance (HRMS-50).

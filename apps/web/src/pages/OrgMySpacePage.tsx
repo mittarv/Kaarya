@@ -14,15 +14,56 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import { personDisplayName } from "../lib/display-name";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { MeAccess, OrgSetupProgress, PeopleOptions, Workspace } from "../lib/types";
+import type {
+  AttendanceRecord,
+  MeAccess,
+  OrgSetupProgress,
+  PeopleOptions,
+  Workspace,
+} from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import Button from "../ui/Button";
 import Select from "../ui/Select";
+import { PersonAvatar } from "../ui/PersonAvatar";
+
+const formatHire = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(`${iso}T00:00:00`);
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" });
+};
+
+type SelfProfileLite = {
+  email: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string | null;
+  employeeNumber?: string | null;
+  joinedOn?: string | null;
+  salaryGrade?: { name: string } | null;
+  reportsTo?: { name: string } | null;
+  designation?: { name: string } | null;
+};
+
+type UpdateTab = "policies" | "announcements" | "birthdays";
+
+type PolicyUpdate = { id: string; title: string };
+
+type AnnouncementUpdate = { id: string; title: string; when: string | null };
+
+type BirthdayUpdate = {
+  membershipId: string;
+  name: string;
+  department: string | null;
+  when: string;
+  daysUntil: number;
+};
 
 const SHORT_NAMES: Record<string, string> = {
   access_permissions: "Access & Permissions",
@@ -34,6 +75,7 @@ const SHORT_NAMES: Record<string, string> = {
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
   statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
@@ -41,6 +83,7 @@ const SHORT_NAMES: Record<string, string> = {
   admin_overview: "Dashboard",
   my_profile: "Profile",
   my_compensation: "Compensation",
+  my_reimbursement: "Reimbursement",
 };
 
 const SHORTCUT_ICONS: Record<string, LucideIcon> = {
@@ -53,8 +96,10 @@ const SHORTCUT_ICONS: Record<string, LucideIcon> = {
   team_attendance: CalendarDays,
   payroll_admin: LayoutDashboard,
   salary_structure: LayoutDashboard,
+  reimbursement: LayoutDashboard,
   statutory_compliance: LayoutDashboard,
   my_compensation: LayoutDashboard,
+  my_reimbursement: LayoutDashboard,
   company_profile: Building2,
   audit_trail: Fingerprint,
   org_settings: Settings,
@@ -260,7 +305,10 @@ export default function OrgMySpacePage({
       ) : null}
 
       {!operatorOnly && isEmployed ? (
-        <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
+        <>
+          <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
+          <EmployeeDashboard slug={slug} permissions={permissions} />
+        </>
       ) : null}
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
@@ -443,5 +491,344 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
         </Callout>
       ) : null}
     </section>
+  );
+}
+
+function EmployeeDashboard({ slug, permissions }: { slug: string; permissions: string[] }) {
+  const [profile, setProfile] = useState<SelfProfileLite | null>(null);
+  const [updateTab, setUpdateTab] = useState<UpdateTab>("policies");
+  const [policyUpdates, setPolicyUpdates] = useState<PolicyUpdate[]>([]);
+  const [announcementUpdates, setAnnouncementUpdates] = useState<AnnouncementUpdate[]>([]);
+  const [birthdayUpdates, setBirthdayUpdates] = useState<BirthdayUpdate[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile")
+      .then((body) => {
+        if (!cancelled) setProfile(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) setProfile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      const policies: PolicyUpdate[] = [];
+      const announcements: AnnouncementUpdate[] = [];
+      const birthdays: BirthdayUpdate[] = [];
+      try {
+        if (permissions.includes("knowledge.view")) {
+          const [list, acks] = await Promise.all([
+            api<{
+              success: true;
+              data: Array<{
+                id: string;
+                title?: string;
+                name?: string;
+                currentVersionId: string | null;
+                currentVersion?: { requiresAcknowledgement: boolean; status: string } | null;
+                acknowledged?: boolean;
+              }>;
+            }>("/api/org/company-policies"),
+            api<{
+              success: true;
+              data: Array<{ policyVersionId: string; status: string }>;
+            }>("/api/org/company-policies/me/acknowledgements"),
+          ]);
+          const acked = new Set(
+            acks.data
+              .filter((row) => row.status === "acknowledged")
+              .map((row) => row.policyVersionId),
+          );
+          for (const policy of list.data) {
+            const version = policy.currentVersion;
+            if (
+              policy.currentVersionId &&
+              version?.requiresAcknowledgement &&
+              version.status === "published" &&
+              !policy.acknowledged &&
+              !acked.has(policy.currentVersionId)
+            ) {
+              policies.push({
+                id: policy.id,
+                title: policy.title || policy.name || "Company policy",
+              });
+            }
+          }
+        }
+      } catch {
+        /* best effort */
+      }
+      try {
+        if (permissions.includes("announcements.view")) {
+          const body = await api<{
+            success: true;
+            data: Array<{ id: string; title: string; status: string; publishedAt: string | null }>;
+          }>("/api/org/announcements");
+          for (const row of body.data) {
+            if (row.status !== "published") continue;
+            announcements.push({
+              id: row.id,
+              title: row.title,
+              when: row.publishedAt,
+            });
+          }
+        }
+      } catch {
+        /* best effort */
+      }
+      try {
+        if (
+          permissions.includes("people.read") ||
+          permissions.includes("knowledge.view") ||
+          permissions.includes("announcements.view")
+        ) {
+          const body = await api<{ success: true; data: BirthdayUpdate[] }>(
+            "/api/org/employees/birthdays",
+          );
+          birthdays.push(...body.data);
+        }
+      } catch {
+        /* best effort */
+      }
+      if (!cancelled) {
+        setPolicyUpdates(policies);
+        setAnnouncementUpdates(announcements.slice(0, 8));
+        setBirthdayUpdates(birthdays);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [permissions]);
+
+  const user = readUser();
+  const displayName = personDisplayName(
+    profile?.firstName || user?.firstName,
+    profile?.lastName || user?.lastName,
+    undefined,
+    profile?.email || user?.email || "You",
+  );
+
+  return (
+    <div className="dash-layout">
+      <div className="dash-col dash-col-main">
+        <section className="dash-card dash-updates">
+          <h2>My updates</h2>
+          <div className="dash-tabs" role="tablist" aria-label="My updates">
+            {(
+              [
+                ["policies", "Entity Policies"],
+                ["announcements", "Organization Announcements"],
+                ["birthdays", "Birthdays"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={updateTab === id}
+                className={`dash-tab${updateTab === id ? " is-active" : ""}`}
+                onClick={() => setUpdateTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="dash-updates-body">
+            {updateTab === "policies" ? (
+              <ul className="dash-list">
+                {policyUpdates.length ? (
+                  policyUpdates.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        className="dash-update-link"
+                        to={rewriteNavRoute(slug, "/app/knowledge")}
+                      >
+                        <span className="dash-bullet" aria-hidden />
+                        <span>Please review and acknowledge: {item.title} · Entity Policies</span>
+                      </Link>
+                    </li>
+                  ))
+                ) : (
+                  <li className="dash-empty muted">No policies waiting for acknowledgement.</li>
+                )}
+              </ul>
+            ) : null}
+            {updateTab === "announcements" ? (
+              <ul className="dash-list">
+                {announcementUpdates.length ? (
+                  announcementUpdates.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        className="dash-update-link"
+                        to={rewriteNavRoute(slug, "/app/announcements")}
+                      >
+                        <span className="dash-bullet" aria-hidden />
+                        <span>
+                          {item.title}
+                          <span className="dash-update-meta">
+                            Organization Announcements
+                            {item.when
+                              ? ` · ${new Date(item.when).toLocaleDateString(undefined, {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}`
+                              : ""}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))
+                ) : (
+                  <li className="dash-empty muted">No organization announcements right now.</li>
+                )}
+              </ul>
+            ) : null}
+            {updateTab === "birthdays" ? (
+              <ul className="dash-list">
+                {birthdayUpdates.length ? (
+                  birthdayUpdates.map((item) => (
+                    <li key={item.membershipId}>
+                      <span className="dash-bullet" aria-hidden />
+                      <span>
+                        {item.name}
+                        <span className="dash-update-meta">
+                          Birthdays · {item.when}
+                          {item.daysUntil === 0 ? " · Today" : ""}
+                          {item.department ? ` · ${item.department}` : ""}
+                        </span>
+                      </span>
+                    </li>
+                  ))
+                ) : (
+                  <li className="dash-empty muted">No birthdays in the next 30 days.</li>
+                )}
+              </ul>
+            ) : null}
+          </div>
+        </section>
+      </div>
+
+      <aside className="dash-col dash-col-profile">
+        <section className="dash-profile-card">
+          <PersonAvatar
+            firstName={profile?.firstName || user?.firstName}
+            lastName={profile?.lastName || user?.lastName}
+            email={profile?.email || user?.email}
+            avatarUrl={profile?.avatarUrl}
+            size="lg"
+          />
+          <strong className="dash-profile-name">{displayName}</strong>
+          <p className="muted">{profile?.designation?.name || "Team member"}</p>
+          <Link className="text-btn dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+            View Profile
+          </Link>
+          <dl className="dash-profile-meta">
+            <div>
+              <dt>Email</dt>
+              <dd>{profile?.email || user?.email || "—"}</dd>
+            </div>
+            <div>
+              <dt>Level</dt>
+              <dd>{profile?.salaryGrade?.name || "—"}</dd>
+            </div>
+            <div>
+              <dt>Reporting Manager</dt>
+              <dd>{profile?.reportsTo?.name || "—"}</dd>
+            </div>
+            <div>
+              <dt>Employee ID</dt>
+              <dd>{profile?.employeeNumber || "—"}</dd>
+            </div>
+            <div>
+              <dt>Hire Date</dt>
+              <dd>{formatHire(profile?.joinedOn)}</dd>
+            </div>
+          </dl>
+          <DashboardPunchCard />
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function DashboardPunchCard() {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [busy, setBusy] = useState(false);
+  const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
+
+  const loadToday = useCallback(async () => {
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const params = new URLSearchParams({
+        perPage: "1",
+        from: todayIso,
+        to: todayIso,
+      });
+      const body = await api<{ success: true; data: AttendanceRecord[] }>(
+        `/api/org/attendance/me?${params}`,
+      );
+      setTodayRecord(body.data[0] ?? null);
+    } catch {
+      /* best effort */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadToday();
+  }, [loadToday]);
+
+  const punch = async (action: "check_in" | "check_out") => {
+    setBusy(true);
+    try {
+      const body = await api<{ success: true; data: AttendanceRecord }>(
+        "/api/org/attendance/punch",
+        {
+          method: "POST",
+          body: JSON.stringify({ action }),
+        },
+      );
+      setTodayRecord(body.data);
+      showSuccess(action === "check_out" ? "Checked out." : "Checked in.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not record attendance.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkedIn = Boolean(todayRecord?.checkIn);
+  const checkedOut = Boolean(todayRecord?.checkOut);
+  const statusText = checkedOut
+    ? "Completed for today"
+    : checkedIn
+      ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+      : "Not checked in yet";
+
+  return (
+    <div className="dash-punch" aria-label="Daily attendance">
+      <p className="muted">{statusText}</p>
+      <div className="dash-punch-actions">
+        <Button type="button" disabled={busy || checkedIn} onClick={() => void punch("check_in")}>
+          {busy && !checkedIn ? "Saving…" : "Check In"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy || !checkedIn || checkedOut}
+          onClick={() => void punch("check_out")}
+        >
+          {busy && checkedIn && !checkedOut ? "Saving…" : "Check Out"}
+        </Button>
+      </div>
+    </div>
   );
 }

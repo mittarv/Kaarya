@@ -8,6 +8,8 @@ type Props = {
   description?: string;
   busy?: boolean;
   submitLabel?: string;
+  /** Slide in from the right, matching the apply-leave panel. */
+  drawer?: boolean;
   onClose: () => void;
   onSubmit: () => void | Promise<void>;
   children: React.ReactNode;
@@ -19,6 +21,7 @@ export default function FormModal({
   description,
   busy = false,
   submitLabel = "Save",
+  drawer = false,
   onClose,
   onSubmit,
   children,
@@ -41,9 +44,9 @@ export default function FormModal({
   }
 
   return (
-    <div className="guide-overlay" role="presentation">
+    <div className={`guide-overlay${drawer ? " is-drawer" : ""}`} role="presentation">
       <form
-        className={`guide-modal policy-form-modal${busy ? " is-busy" : ""}`}
+        className={`guide-modal policy-form-modal${drawer ? " is-drawer" : ""}${busy ? " is-busy" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="form-modal-title"

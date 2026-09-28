@@ -38,8 +38,8 @@ export type AccessPermissionDefinition = {
 export const ACCESS_MODULES: AccessModuleDefinition[] = [
   {
     id: "my_space",
-    name: "My Space",
-    description: "Personal employee workspace shown after login.",
+    name: "Dashboard",
+    description: "Personal employee dashboard shown after login.",
     locked: true,
     productModuleId: null,
   },
@@ -84,8 +84,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_space_home",
     moduleId: "my_space",
-    name: "My Space",
-    description: "Default employee workspace.",
+    name: "Dashboard",
+    description: "Default employee dashboard.",
     locked: true,
     route: "/app",
     productModuleId: null,
@@ -109,6 +109,36 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     locked: true,
     route: "/app/compensation",
     productModuleId: "payroll",
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_reimbursement",
+    moduleId: "my_space",
+    name: "Reimbursement",
+    description: "Submit and track your expense reimbursement claims.",
+    locked: true,
+    route: "/app/my-reimbursement",
+    productModuleId: "payroll",
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_attendance",
+    moduleId: "my_space",
+    name: "Time & Leave",
+    description: "Personal attendance and leave for the signed-in employee.",
+    locked: true,
+    route: "/app/time-leave",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_leave",
+    moduleId: "my_space",
+    name: "My leave",
+    description: "Leave requests live under Time & Leave.",
+    locked: true,
+    route: "/app/time-leave",
+    productModuleId: null,
     defaultScope: "SELF",
   },
   {
@@ -204,6 +234,16 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     defaultScope: "ORGANIZATION",
   },
   {
+    id: "reimbursement",
+    moduleId: "payroll",
+    name: "Reimbursement",
+    description: "Expense categories, claim review, and payout queue.",
+    locked: false,
+    route: "/app/reimbursement",
+    productModuleId: "payroll",
+    defaultScope: "ORGANIZATION",
+  },
+  {
     id: "statutory_compliance",
     moduleId: "payroll",
     name: "Compliance & Statutory",
@@ -216,7 +256,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "admin_overview",
     moduleId: "administration",
-    name: "Dashboard",
+    name: "Overview",
     description: "Centralized snapshot of users, activity, and admin tasks.",
     locked: false,
     route: "/app/overview",
@@ -356,6 +396,20 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "my_compensation",
     name: "View",
     action: "view",
+    locked: true,
+  },
+  {
+    id: "reimbursement.self.view",
+    featureId: "my_reimbursement",
+    name: "View own claims",
+    action: "view",
+    locked: true,
+  },
+  {
+    id: "reimbursement.self.submit",
+    featureId: "my_reimbursement",
+    name: "Submit claims",
+    action: "create",
     locked: true,
   },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
@@ -708,6 +762,41 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "reimbursement.categories.manage",
+    featureId: "reimbursement",
+    name: "Manage categories",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "reimbursement.claims.review",
+    featureId: "reimbursement",
+    name: "Review claims",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "reimbursement.claims.finance_approve",
+    featureId: "reimbursement",
+    name: "Finance approve",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "reimbursement.disbursement.manage",
+    featureId: "reimbursement",
+    name: "Manage disbursement",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "reimbursement.reports.view",
+    featureId: "reimbursement",
+    name: "View reports",
+    action: "view",
+    locked: false,
+  },
+  {
     id: "legal_entity.manage",
     featureId: "statutory_compliance",
     name: "Manage legal entities",
@@ -806,6 +895,11 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_space_home",
   "my_profile",
   "my_compensation",
+  "my_reimbursement",
+  "my_attendance",
+  "my_leave",
+  "voluntary_exit",
+  "exit_management",
   "people_directory",
   "org_structure",
   "admin_overview",
@@ -818,6 +912,7 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "knowledge_base",
   "announcements",
   "salary_structure",
+  "reimbursement",
   "statutory_compliance",
   "cost_revenue_centers",
 ]);
@@ -983,6 +1078,7 @@ export const buildNavigation = (
       .filter(
         (feature) =>
           feature.id !== "my_space_home" &&
+          feature.id !== "my_leave" &&
           feature.id !== "exit_management" &&
           feature.id !== "voluntary_exit" &&
           // Announcements live as a tab inside Entity Policies, not a second sidebar item.

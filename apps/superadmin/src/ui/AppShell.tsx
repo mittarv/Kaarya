@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
 import { logout } from "../lib/auth";
 import Button from "./Button";
 import SiteHeader from "./SiteHeader";
@@ -15,8 +14,6 @@ type Props = {
 };
 
 export default function AppShell({ badge, userName, kicker, title, lede, stats, children }: Props) {
-  const navigate = useNavigate();
-
   return (
     <div className="app-shell">
       <SiteHeader
@@ -28,7 +25,7 @@ export default function AppShell({ badge, userName, kicker, title, lede, stats, 
               variant="ghost"
               onClick={() => {
                 logout();
-                navigate("/login", { replace: true });
+                window.location.assign(`${window.location.origin}/superadmin/login`);
               }}
             >
               Sign out

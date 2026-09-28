@@ -32,7 +32,6 @@ const authHeaders = () => {
 };
 
 const canPreview = (mime: string) => mime.startsWith("image/") || mime === "application/pdf";
-const documentExpiryUnavailable = (type: string) => ["id_proof", "address_proof"].includes(type);
 
 export default function OrgEmployeeDocuments({
   userId,
@@ -72,6 +71,7 @@ export default function OrgEmployeeDocuments({
   const [documentType, setDocumentType] = useState("other");
   const [title, setTitle] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
+  const expiryEnabled = documentTypes.find((type) => type.key === documentType)?.hasExpiry === true;
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [educationVisible, setEducationVisible] = useState(false);
@@ -118,6 +118,10 @@ export default function OrgEmployeeDocuments({
     onBindUpload?.(openUpload);
   }, [onBindUpload]);
 
+  useEffect(() => {
+    if (!expiryEnabled && expiresOn) setExpiresOn("");
+  }, [expiryEnabled, expiresOn]);
+
   const onUpload = async () => {
     if (!file) {
       showError("Choose a document file.");
@@ -133,7 +137,7 @@ export default function OrgEmployeeDocuments({
       form.append("documentType", documentType);
       form.append("title", title.trim());
       form.append("document", file);
-      if (expiresOn) {
+      if (expiryEnabled && expiresOn) {
         form.append("expiresOn", expiresOn);
       }
       const response = await fetch(base, {
@@ -363,12 +367,7 @@ export default function OrgEmployeeDocuments({
           Document type
           <Select
             value={documentType}
-            onChange={(next) => {
-              setDocumentType(next);
-              if (documentExpiryUnavailable(next)) {
-                setExpiresOn("");
-              }
-            }}
+            onChange={setDocumentType}
             options={documentTypes.map((type) => ({ value: type.key, label: type.label }))}
           />
         </label>
@@ -387,16 +386,16 @@ export default function OrgEmployeeDocuments({
             Expiry date
             <input
               type="date"
-              value={expiresOn}
+              value={expiryEnabled ? expiresOn : ""}
+              disabled={!expiryEnabled}
+              aria-disabled={!expiryEnabled}
               onChange={(event) => setExpiresOn(event.target.value)}
-              disabled={documentExpiryUnavailable(documentType)}
-              aria-disabled={documentExpiryUnavailable(documentType)}
             />
           </label>
-          {documentExpiryUnavailable(documentType) ? (
+          {!expiryEnabled ? (
             <small
               style={{
-                color: "#64748b",
+                color: "var(--muted)",
                 fontSize: "0.75rem",
                 lineHeight: 1.4,
                 display: "block",

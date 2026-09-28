@@ -134,7 +134,7 @@ export default function OrgEmployeeOffboard({
   const slug = orgSlugFromUser(readUser()) || "";
   const exitHref = activeExitCase
     ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
-    : `${orgPath(slug, "people")}?tab=exit&action=offboard`;
+    : `${orgPath(slug, "people")}?tab=exit&action=offboard&membershipId=${encodeURIComponent(person.membershipId)}`;
 
   return (
     <SettingsFold

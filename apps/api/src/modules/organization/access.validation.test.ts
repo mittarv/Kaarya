@@ -16,6 +16,9 @@ describe("validateAccessConfig", () => {
       "my_space_home",
       "my_profile",
       "my_compensation",
+      "my_reimbursement",
+      "my_attendance",
+      "my_leave",
       "voluntary_exit",
       "leave_management",
     ]);
@@ -24,6 +27,8 @@ describe("validateAccessConfig", () => {
       "exit.create_voluntary",
       "profile.edit",
       "compensation.self.view",
+      "reimbursement.self.view",
+      "reimbursement.self.submit",
       "leave.view",
       "leave.approve",
     ]);

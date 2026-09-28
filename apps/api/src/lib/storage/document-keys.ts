@@ -14,3 +14,9 @@ export const companyPolicyObjectKey = (
 
 export const handbookPolicyObjectKey = (templateId: string, storageKey: string) =>
   path.posix.join("instance", "handbook-policies", templateId, storageKey);
+
+export const reimbursementReceiptObjectKey = (
+  entityId: string,
+  claimId: string,
+  storageKey: string,
+) => path.posix.join("entity", entityId, "reimbursement", claimId, storageKey);

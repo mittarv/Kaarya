@@ -48,6 +48,7 @@ type Props = {
   profilePath?: string;
   /** When true, sidebar is a single My Space list (no Operations / Admin headings). */
   employeeNav?: boolean;
+  hideAdminNav?: boolean;
   onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
@@ -70,15 +71,20 @@ const SHORT_NAMES: Record<string, string> = {
   team_attendance: "Attendance",
   payroll_admin: "Payroll",
   salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
   statutory_compliance: "Compliance",
   company_profile: "Entity",
   audit_trail: "Activity Log",
   org_settings: "Settings",
-  admin_overview: "Dashboard",
-  my_space: "My Space",
-  my_space_home: "My Space",
+  admin_overview: "Overview",
+  my_space: "Dashboard",
+  my_space_home: "Dashboard",
   my_profile: "Profile",
   my_compensation: "Compensation",
+  my_reimbursement: "Reimbursement",
+  my_attendance: "Time & Leave",
+  my_leave: "My leave",
+  approvals: "Approvals",
   voluntary_exit: "Exit & Resignation",
   exit_management: "Exit and Resignation",
 };
@@ -87,6 +93,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   my_space: LayoutDashboard,
   my_space_home: LayoutDashboard,
   my_profile: UserRound,
+  my_attendance: Clock3,
+  my_leave: CalendarDays,
   admin_overview: Gauge,
   company_profile: Building2,
   people_directory: Users,
@@ -97,12 +105,13 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   leave_management: CalendarDays,
   knowledge_base: BookOpen,
   announcements: Megaphone,
-  Megaphone,
   team_attendance: Clock3,
   payroll_admin: Wallet,
   salary_structure: Wallet,
+  reimbursement: Wallet,
   statutory_compliance: ClipboardList,
   my_compensation: Wallet,
+  my_reimbursement: Wallet,
   voluntary_exit: LogOut,
   exit_management: LogOut,
 };
@@ -126,9 +135,11 @@ const iconFor = (id: string, to: string): LucideIcon => {
   if (to.includes("audit")) return Fingerprint;
   if (to.includes("structure")) return ClipboardList;
   if (to.includes("leave")) return CalendarDays;
-  if (to.includes("attendance")) return Clock3;
+  if (to.includes("time-leave") || to.includes("attendance")) return Clock3;
+  if (to.includes("approvals")) return ClipboardList;
   if (to.includes("payroll")) return Wallet;
   if (to.includes("compensation")) return Wallet;
+  if (to.includes("reimbursement")) return Wallet;
   if (to.includes("knowledge")) return BookOpen;
   if (to.includes("exit")) return LogOut;
   return LayoutDashboard;
@@ -149,10 +160,15 @@ const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"]
     id === "my_space_home" ||
     id === "my_profile" ||
     id === "my_compensation" ||
+    id === "my_reimbursement" ||
+    id === "my_attendance" ||
+    id === "my_leave" ||
+    id === "time_leave" ||
     id === "voluntary_exit" ||
     to === orgBase ||
     to.startsWith(profilePrefix) ||
-    to.includes("/compensation")
+    to.includes("/compensation") ||
+    to.includes("/my-reimbursement")
   ) {
     return "space";
   }
@@ -178,6 +194,7 @@ export default function OrgShell({
   orgBase = "",
   profilePath,
   employeeNav = false,
+  hideAdminNav = false,
   onNavigate,
   children,
 }: Props) {
@@ -206,12 +223,14 @@ export default function OrgShell({
             end: true,
             group: "space",
           },
-          ...(mySpace.children ?? []).map((child) => ({
-            id: child.id,
-            to: child.to,
-            name: displayName(child.id, child.name),
-            group: groupFor(child.id, child.to, orgBase),
-          })),
+          ...(mySpace.children ?? [])
+            .filter((child) => child.id !== "my_leave")
+            .map((child) => ({
+              id: child.id,
+              to: child.to,
+              name: displayName(child.id, child.name),
+              group: groupFor(child.id, child.to, orgBase),
+            })),
         ]
       : [];
     const fromNav: SidebarLink[] = nav.map((item) => ({
@@ -244,13 +263,20 @@ export default function OrgShell({
         return score(b) - score(a);
       });
 
-    // Employees: everything under My Space — no Operations / Admin headings.
+    // Employees: My Space only, and only these items. No Operations heading.
     if (employeeNav) {
+      const allowed = new Set([
+        "my_space",
+        "my_attendance",
+        "people_directory",
+        "knowledge_base",
+        "announcements",
+      ]);
       return [
         {
           id: "space",
           label: null as string | null,
-          items: [...space, ...work, ...admin],
+          items: [...space, ...work, ...admin].filter((item) => allowed.has(item.id)),
         },
       ].filter((group) => group.items.length);
     }
@@ -259,9 +285,13 @@ export default function OrgShell({
     return [
       { id: "space", label: null as string | null, items: space },
       { id: "work", label: work.length ? "Operations" : null, items: work },
-      { id: "admin", label: admin.length ? "Admin" : null, items: admin },
+      {
+        id: "admin",
+        label: !hideAdminNav && admin.length ? "Admin" : null,
+        items: hideAdminNav ? [] : admin,
+      },
     ].filter((group) => group.items.length);
-  }, [links, employeeNav]);
+  }, [links, employeeNav, hideAdminNav]);
 
   useEffect(() => {
     const onTheme = () => setThemePref(readThemePreference());

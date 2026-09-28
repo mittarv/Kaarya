@@ -6,7 +6,7 @@ import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
-import { dialCodeForCountry, withCountryDialCode } from "../lib/country-options";
+import { dialCodeForCountry } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import SensitiveField, { fieldIsMasked, fieldRequiresRevealReason } from "../ui/SensitiveField";
 import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
@@ -18,6 +18,8 @@ import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
+import PhoneDialField from "../ui/PhoneDialField";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import SettingsFold from "../ui/SettingsFold";
 import {
   BANK_ACCOUNT_TYPE_OPTIONS,
@@ -91,24 +93,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [confirmCancelInvite, setConfirmCancelInvite] = useState(false);
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const countries = useCountryCatalog();
 
   const onCountryChange = (next: string) => {
-    const previousDial = dialCodeForCountry(countries, form.country);
-    const nextDial = dialCodeForCountry(countries, next);
-    setForm((current) => ({
-      ...current,
-      country: next,
-      phone: withCountryDialCode(current.phone || "", previousDial, nextDial),
-      emergencyContactPhone: withCountryDialCode(
-        current.emergencyContactPhone || "",
-        previousDial,
-        nextDial,
-      ),
-    }));
+    setForm((current) => ({ ...current, country: next }));
   };
 
   const load = async () => {
@@ -181,7 +174,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           employeeNumber: form.employeeNumber || null,
           roleSlug: isAdmin ? form.roleSlug : undefined,
           departmentId: form.departmentId || null,
-          designationId: isAdmin ? undefined : form.designationId || null,
+          designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
@@ -319,6 +312,46 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   if (!person) {
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
   }
+
+  const canManageInvite = permissions.includes("people.invite") || canEdit;
+
+  const onResendInvite = async () => {
+    if (!inviteId) return;
+    setInviteBusy(true);
+    try {
+      const body = await api<{ success: true; message: string; data: PersonRecord }>(
+        `/api/org/employees/invites/${inviteId}/resend`,
+        {
+          method: "POST",
+          body: JSON.stringify({ email: form.email }),
+        },
+      );
+      setPerson(body.data);
+      showSuccess(body.message);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not resend the invitation.");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const onCancelInvite = async () => {
+    if (!inviteId) return;
+    setInviteBusy(true);
+    try {
+      const body = await api<{ success: true; message: string }>(
+        `/api/org/employees/invites/${inviteId}`,
+        { method: "DELETE" },
+      );
+      showSuccess(body.message);
+      setConfirmCancelInvite(false);
+      onClose?.();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel the invitation.");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
 
   const locked = !canEdit || !editing;
   const displayName =
@@ -473,6 +506,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </p>
           </div>
           <div className="employee-hero-actions">
+            {pending && canManageInvite ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviteBusy || !form.email}
+                  onClick={() => void onResendInvite()}
+                >
+                  {inviteBusy ? "Sending…" : "Resend invitation"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviteBusy}
+                  onClick={() => setConfirmCancelInvite(true)}
+                >
+                  Cancel invitation
+                </Button>
+              </>
+            ) : null}
             {canEdit && !editing ? (
               <Button type="button" onClick={() => setEditing(true)}>
                 Edit
@@ -544,34 +597,32 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   required={pending}
                 />
               </label>
-              {isAdmin ? null : (
-                <label>
-                  <FieldLabel required={pending}>Job type</FieldLabel>
-                  <Select
-                    value={form.designationId}
-                    onChange={(nextRoleId) => {
-                      const role = options?.designations.find((row) => row.id === nextRoleId);
-                      setForm((prev) => ({
-                        ...prev,
-                        designationId: nextRoleId,
-                        departmentId: role?.departmentId || prev.departmentId,
-                      }));
-                    }}
-                    disabled={locked}
-                    required={pending}
-                    placeholder={pending ? "Select job type" : "Unassigned"}
-                    options={[
-                      { value: "", label: pending ? "Select job type" : "Unassigned" },
-                      ...titleOptions.map((row) => ({
-                        value: row.id,
-                        label: row.department?.name
-                          ? `${row.name} · ${row.department.name}`
-                          : row.name,
-                      })),
-                    ]}
-                  />
-                </label>
-              )}
+              <label>
+                <FieldLabel required={pending && !isAdmin}>Job type</FieldLabel>
+                <Select
+                  value={form.designationId}
+                  onChange={(nextRoleId) => {
+                    const role = options?.designations.find((row) => row.id === nextRoleId);
+                    setForm((prev) => ({
+                      ...prev,
+                      designationId: nextRoleId,
+                      departmentId: role?.departmentId || prev.departmentId,
+                    }));
+                  }}
+                  disabled={locked}
+                  required={pending && !isAdmin}
+                  placeholder={pending ? "Select job type" : "Unassigned"}
+                  options={[
+                    { value: "", label: pending ? "Select job type" : "Unassigned" },
+                    ...titleOptions.map((row) => ({
+                      value: row.id,
+                      label: row.department?.name
+                        ? `${row.name} · ${row.department.name}`
+                        : row.name,
+                    })),
+                  ]}
+                />
+              </label>
               <label>
                 <FieldLabel required={pending}>Department</FieldLabel>
                 <Select
@@ -603,7 +654,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 <>
                   <SensitiveField
                     fieldKey="phone"
-                    label="Phone"
+                    label="Contact number"
                     value={form.phone}
                     masked={fieldIsMasked(masked, "phone")}
                     userId={person.id}
@@ -616,9 +667,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     }}
                   >
                     {(current, editable) => (
-                      <input
+                      <PhoneDialField
                         value={current}
-                        onChange={(e) => set("phone", e.target.value)}
+                        onChange={(next) => set("phone", next)}
+                        suggestedDial={dialCodeForCountry(countries, form.country)}
                         disabled={!editable}
                       />
                     )}
@@ -811,7 +863,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <ReadField label="Phone">
                 <SensitiveField
                   fieldKey="phone"
-                  label="Phone"
+                  label="Contact number"
                   value={form.phone}
                   masked={fieldIsMasked(masked, "phone")}
                   userId={person.id}
@@ -1132,7 +1184,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <div className="employee-edit-grid">
                       <SensitiveField
                         fieldKey="profile.emergencyContactName"
-                        label="Contact Name"
+                        label="Name"
                         value={form.emergencyContactName}
                         masked={fieldIsMasked(masked, "profile.emergencyContactName")}
                         userId={person.id}
@@ -1161,7 +1213,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       </label>
                       <SensitiveField
                         fieldKey="profile.emergencyContactPhone"
-                        label="Contact Phone"
+                        label="Mobile number"
                         value={form.emergencyContactPhone}
                         masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
                         userId={person.id}
@@ -1173,21 +1225,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         }}
                       >
                         {(current, editable) => (
-                          <input
+                          <PhoneDialField
                             value={current}
-                            onChange={(e) => set("emergencyContactPhone", e.target.value)}
+                            onChange={(next) => set("emergencyContactPhone", next)}
+                            suggestedDial={dialCodeForCountry(countries, form.country)}
                             disabled={!editable}
                           />
                         )}
                       </SensitiveField>
-                      <label>
-                        Contact Address
-                        <input
-                          value={form.emergencyContactAddress}
-                          onChange={(e) => set("emergencyContactAddress", e.target.value)}
-                          disabled={locked}
-                        />
-                      </label>
                     </div>
                   </SettingsFold>
                 </>
@@ -1297,10 +1342,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
                   <SettingsFold title="Emergency Contact" nested>
                     <div className="employee-read-grid">
-                      <ReadField label="Contact Name">
+                      <ReadField label="Name">
                         <SensitiveField
                           fieldKey="profile.emergencyContactName"
-                          label="Contact Name"
+                          label="Name"
                           value={form.emergencyContactName}
                           masked={fieldIsMasked(masked, "profile.emergencyContactName")}
                           userId={person.id}
@@ -1314,10 +1359,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         />
                       </ReadField>
                       <ReadField label="Relationship" value={form.emergencyContactRelation} />
-                      <ReadField label="Contact Phone">
+                      <ReadField label="Mobile number">
                         <SensitiveField
                           fieldKey="profile.emergencyContactPhone"
-                          label="Contact Phone"
+                          label="Mobile number"
                           value={form.emergencyContactPhone}
                           masked={fieldIsMasked(masked, "profile.emergencyContactPhone")}
                           userId={person.id}
@@ -1330,7 +1375,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           }}
                         />
                       </ReadField>
-                      <ReadField label="Contact Address" value={form.emergencyContactAddress} />
                     </div>
                   </SettingsFold>
                 </>
@@ -1394,12 +1438,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     />
                   </label>
                   <label>
-                    Expiry date
+                    <FieldLabel
+                      required={
+                        editing && identityExpiryRule(form.identityDocumentType) === "required"
+                      }
+                    >
+                      Expiry date
+                    </FieldLabel>
                     <input
                       type="date"
-                      value={form.identityExpiresOn}
+                      value={
+                        identityExpiryRule(form.identityDocumentType) === "none"
+                          ? ""
+                          : form.identityExpiresOn
+                      }
                       onChange={(e) => set("identityExpiresOn", e.target.value)}
                       disabled={locked || identityExpiryRule(form.identityDocumentType) === "none"}
+                      required={
+                        editing && identityExpiryRule(form.identityDocumentType) === "required"
+                      }
                     />
                   </label>
                   <label>
@@ -1902,6 +1959,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         />
       ) : null}
 
+      <ConfirmDialog
+        open={confirmCancelInvite}
+        title="Cancel invitation?"
+        description="This withdraws the pending invitation. You can onboard the person again with the correct email."
+        confirmLabel="Cancel invitation"
+        danger
+        busy={inviteBusy}
+        onClose={() => !inviteBusy && setConfirmCancelInvite(false)}
+        onConfirm={() => void onCancelInvite()}
+      />
       {confirmClose ? (
         <div className="guide-overlay" role="presentation">
           <div
