@@ -94,17 +94,6 @@ export const requireSuperadmin = (req: AuthedRequest, res: Response, next: NextF
   next();
 };
 
-export const requireInstanceOwner = (req: AuthedRequest, res: Response, next: NextFunction) => {
-  if (!req.user?.isInstanceOwner) {
-    res.status(403).json({
-      success: false,
-      message: "Only the organization superadmin can manage platform staff.",
-    });
-    return;
-  }
-  next();
-};
-
 export const requireEntityEnterAccess = (req: AuthedRequest, res: Response, next: NextFunction) => {
   if (!req.user?.isPlatformSuperadmin || !canEnterEntityAsSuperadmin(req.user)) {
     res.status(403).json({
