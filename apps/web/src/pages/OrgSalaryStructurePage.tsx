@@ -160,6 +160,12 @@ type EmployeeOption = {
 const COMPONENT_TYPE_LABEL: Record<ComponentType, string> = {
   earning: "Earning",
   deduction: "Deduction",
+  employer_contribution: "Employer",
+};
+
+const COMPONENT_TYPE_LABEL_FULL: Record<ComponentType, string> = {
+  earning: "Earning",
+  deduction: "Deduction",
   employer_contribution: "Employer contribution",
 };
 
@@ -168,6 +174,13 @@ const METHOD_LABEL: Record<CalcMethod, string> = {
   percent_of_ctc: "% of CTC",
   percent_of_component: "% of component",
   remaining_of_ctc: "Remaining CTC",
+};
+
+const METHOD_LABEL_SHORT: Record<CalcMethod, string> = {
+  fixed: "Fixed",
+  percent_of_ctc: "% of CTC",
+  percent_of_component: "% of item",
+  remaining_of_ctc: "Remaining",
 };
 
 const money = (value: string | number | null | undefined) => {
@@ -252,6 +265,7 @@ function CtcAllocationPanel({
   preview,
   showAddRemaining,
   onAddRemaining,
+  compact = false,
 }: {
   currency: string;
   sampleCtc: string;
@@ -259,6 +273,7 @@ function CtcAllocationPanel({
   preview: ReturnType<typeof previewCompensation>;
   showAddRemaining?: boolean;
   onAddRemaining?: () => void;
+  compact?: boolean;
 }) {
   const sample = Number(sampleCtc);
   const allocatedPct =
@@ -273,27 +288,55 @@ function CtcAllocationPanel({
         ? "is-under"
         : "is-over";
 
+  const statusText = !preview.ok
+    ? preview.message
+    : preview.status === "balanced"
+      ? `Balanced — ${currency} ${money(preview.allocationTotal)}`
+      : preview.status === "under"
+        ? `${currency} ${money(preview.allocationTotal)} of ${currency} ${money(sample)} · need ${currency} ${money(preview.gap)} more`
+        : `Over by ${currency} ${money(Math.abs(preview.gap))}`;
+
   return (
-    <div className={`ctc-allocation-panel ${statusClass}`}>
+    <div className={`ctc-allocation-panel${compact ? " is-compact" : ""} ${statusClass}`}>
       <div className="ctc-allocation-head">
-        <div>
-          <strong>CTC allocation check</strong>
-          <p className="muted" style={{ margin: "0.25rem 0 0" }}>
-            Earnings + employer contributions must equal sample CTC. Deductions (like employee PF)
-            do not fill CTC.
-          </p>
+        <div className="ctc-allocation-summary">
+          <div className="ctc-allocation-title-row">
+            <strong>{compact ? "Sample CTC check" : "CTC allocation check"}</strong>
+            {preview.ok ? (
+              <span className={`ctc-allocation-chip ${statusClass}`}>
+                {preview.status === "balanced"
+                  ? "Ready"
+                  : preview.status === "under"
+                    ? `${money(preview.allocatedPct)}% filled`
+                    : "Over-allocated"}
+              </span>
+            ) : null}
+          </div>
+          {!compact ? (
+            <p className="muted ctc-allocation-help">
+              Earnings + employer contributions must equal sample CTC. Deductions do not fill CTC.
+            </p>
+          ) : (
+            <p className="muted ctc-allocation-help">
+              Preview only. Deductions don’t count toward CTC.
+            </p>
+          )}
         </div>
         {onSampleCtcChange ? (
-          <LabeledField label="Sample annual CTC">
-            <input
-              type="number"
-              min={1}
-              step="0.01"
-              value={sampleCtc}
-              onChange={(e) => onSampleCtcChange(e.target.value)}
-              placeholder={DEFAULT_SAMPLE_CTC}
-            />
-          </LabeledField>
+          <label className="ctc-sample-field">
+            <span>Sample annual CTC</span>
+            <div className="ctc-sample-input">
+              <em>{currency}</em>
+              <input
+                type="number"
+                min={1}
+                step="0.01"
+                value={sampleCtc}
+                onChange={(e) => onSampleCtcChange(e.target.value)}
+                placeholder={DEFAULT_SAMPLE_CTC}
+              />
+            </div>
+          </label>
         ) : null}
       </div>
 
@@ -301,41 +344,34 @@ function CtcAllocationPanel({
         <div className="ctc-allocation-meter-fill" style={{ width: `${allocatedPct}%` }} />
       </div>
 
-      {!preview.ok ? (
-        <p className="ctc-allocation-status">{preview.message}</p>
-      ) : (
-        <>
-          <p className="ctc-allocation-status">
-            {preview.status === "balanced"
-              ? `Balanced — ${currency} ${money(preview.allocationTotal)} matches sample CTC.`
-              : preview.status === "under"
-                ? `${currency} ${money(preview.allocationTotal)} of ${currency} ${money(sample)} allocated (${money(preview.allocatedPct)}%). Still need ${currency} ${money(preview.gap)}.`
-                : `Over by ${currency} ${money(Math.abs(preview.gap))} — lower % / fixed amounts or raise sample CTC.`}
-          </p>
-          <ul className="ctc-allocation-lines">
-            {preview.lines.map((line) => (
-              <li key={line.componentId}>
-                <span>
-                  {line.componentName}
-                  <em>
-                    {COMPONENT_TYPE_LABEL[line.componentType]} ·{" "}
-                    {METHOD_LABEL[line.calculationMethod]}
-                  </em>
-                </span>
-                <strong>
-                  {currency} {money(line.annualAmount)}
-                  {line.componentType === "deduction" ? " · not in CTC" : ""}
-                </strong>
-              </li>
-            ))}
-          </ul>
-          {showAddRemaining && preview.status === "under" && onAddRemaining ? (
-            <Button type="button" variant="ghost" onClick={onAddRemaining}>
-              <Plus size={16} /> Add earning to fill remaining CTC
-            </Button>
-          ) : null}
-        </>
-      )}
+      <div className="ctc-allocation-footer">
+        <p className="ctc-allocation-status">{statusText}</p>
+        {showAddRemaining && preview.ok && preview.status === "under" && onAddRemaining ? (
+          <Button type="button" variant="ghost" onClick={onAddRemaining}>
+            <Plus size={16} /> Fill remaining with earning
+          </Button>
+        ) : null}
+      </div>
+
+      {!compact && preview.ok ? (
+        <ul className="ctc-allocation-lines">
+          {preview.lines.map((line) => (
+            <li key={line.componentId}>
+              <span>
+                {line.componentName}
+                <em>
+                  {COMPONENT_TYPE_LABEL_FULL[line.componentType]} ·{" "}
+                  {METHOD_LABEL[line.calculationMethod]}
+                </em>
+              </span>
+              <strong>
+                {currency} {money(line.annualAmount)}
+                {line.componentType === "deduction" ? " · not in CTC" : ""}
+              </strong>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -1026,7 +1062,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         <tr key={row.id}>
                           <td className="is-strong">{row.name}</td>
                           <td className="salary-code">{row.code || "—"}</td>
-                          <td>{COMPONENT_TYPE_LABEL[row.componentType]}</td>
+                          <td>{COMPONENT_TYPE_LABEL_FULL[row.componentType]}</td>
                           <td>{METHOD_LABEL[row.calculationMethod]}</td>
                           <td>{row.taxable ? "Yes" : "No"}</td>
                           <td>
@@ -1442,7 +1478,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }))
                   }
                 >
-                  {Object.entries(COMPONENT_TYPE_LABEL).map(([value, label]) => (
+                  {Object.entries(COMPONENT_TYPE_LABEL_FULL).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
@@ -1499,7 +1535,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {templateModal ? (
         <div className="guide-overlay" role="presentation">
           <div
-            className="guide-modal salary-modal-lg"
+            className="guide-modal salary-modal-lg salary-template-editor"
             role="dialog"
             aria-modal="true"
             aria-labelledby="salary-template-title"
@@ -1510,7 +1546,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   {templateModal === "create" ? "Add template" : "Edit template"}
                 </h2>
                 <p className="salary-modal-copy">
-                  Create a reusable salary structure for a group of employees.
+                  Build the package once, then assign any CTC to employees later.
                 </p>
               </div>
               <button
@@ -1522,37 +1558,43 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <X size={18} />
               </button>
             </div>
-            <form className="salary-form" onSubmit={(e) => void saveTemplate(e)}>
-              <LabeledField label="Name" required>
-                <input
-                  value={templateForm.name}
-                  onChange={(e) => setTemplateForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="e.g. Full-time India"
-                  required
-                />
-              </LabeledField>
-              <LabeledField label="Currency">
-                <Select
-                  value={templateForm.currency}
-                  onChange={(next) => setTemplateForm((f) => ({ ...f, currency: next }))}
-                  placeholder="Indian Rupee (INR)"
-                  options={currencyOptions}
-                />
-              </LabeledField>
-              {templateModal !== "create" && templateModal.status === "active" ? (
-                <p className="hint">
-                  Active templates re-validate against sample CTC when you save. Use the allocation
-                  check below.
-                </p>
-              ) : null}
+            <form className="salary-form salary-template-form" onSubmit={(e) => void saveTemplate(e)}>
+              <div className="salary-template-basics">
+                <LabeledField label="Name" required>
+                  <input
+                    value={templateForm.name}
+                    onChange={(e) => setTemplateForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. Full-time India"
+                    required
+                  />
+                </LabeledField>
+                <LabeledField label="Currency">
+                  <Select
+                    value={templateForm.currency}
+                    onChange={(next) => setTemplateForm((f) => ({ ...f, currency: next }))}
+                    placeholder="Indian Rupee (INR)"
+                    options={currencyOptions}
+                  />
+                </LabeledField>
+              </div>
+
+              <CtcAllocationPanel
+                currency={templateForm.currency}
+                sampleCtc={templateForm.sampleCtc}
+                onSampleCtcChange={(value) => setTemplateForm((f) => ({ ...f, sampleCtc: value }))}
+                preview={templatePreview}
+                showAddRemaining={canTemplates}
+                onAddRemaining={addRemainingEarningLine}
+                compact
+              />
+
               <div className="salary-items">
                 <div className="salary-items-head">
                   <div>
                     <strong>Salary items</strong>
                     <p className="hint">
-                      Each item is a component plus how it is calculated (for example Basic = 50% of
-                      CTC). Deductions do not fill CTC — use Remaining CTC on an earning for the
-                      leftover.
+                      {templateForm.lines.length} item{templateForm.lines.length === 1 ? "" : "s"} ·
+                      Remaining CTC fills leftover on an earning
                     </p>
                   </div>
                   <Button
@@ -1575,7 +1617,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                     disabled={!activeComponents.length}
                   >
-                    <Plus size={16} /> Add component
+                    <Plus size={16} /> Add item
                   </Button>
                 </div>
                 {templateForm.lines.length === 0 ? (
@@ -1584,163 +1626,198 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     <h3>No salary items yet</h3>
                     <p>Add at least one component before saving this template.</p>
                   </div>
-                ) : null}
-                {templateForm.lines.map((line, index) => {
-                  const lineName =
-                    activeComponents.find((component) => component.id === line.componentId)?.name ??
-                    "Item";
-                  const linePreview =
-                    (line.calculationMethod === "percent_of_ctc" ||
-                      line.calculationMethod === "percent_of_component") &&
-                    line.percent
-                      ? `${lineName} · ${line.percent}% of ${line.calculationMethod === "percent_of_component" ? "component" : "CTC"}`
-                      : `${lineName} · ${METHOD_LABEL[line.calculationMethod]}`;
-                  const annual = annualByLineIndex.get(index);
-                  const isDeduction =
-                    activeComponents.find((c) => c.id === line.componentId)?.componentType ===
-                    "deduction";
-                  return (
-                    <div key={index} className="salary-item-card">
-                      <div className="salary-item-head">
-                        <h3>Item {index + 1}</h3>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label="Remove salary item"
-                          onClick={() =>
-                            setTemplateForm((f) => ({
-                              ...f,
-                              lines: f.lines.filter((_, i) => i !== index),
-                            }))
-                          }
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                      <LabeledField label="Component" required>
-                        <select
-                          value={line.componentId}
-                          onChange={(e) =>
-                            setTemplateForm((f) => {
-                              const lines = [...f.lines];
-                              lines[index] = { ...lines[index]!, componentId: e.target.value };
-                              return { ...f, lines };
-                            })
-                          }
-                          required
-                        >
-                          <option value="">Select…</option>
-                          {activeComponents.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      </LabeledField>
-                      <LabeledField label="How it is calculated">
-                        <select
-                          value={line.calculationMethod}
-                          onChange={(e) =>
-                            setTemplateForm((f) => {
-                              const lines = [...f.lines];
-                              lines[index] = {
-                                ...lines[index]!,
-                                calculationMethod: e.target.value as CalcMethod,
-                              };
-                              return { ...f, lines };
-                            })
-                          }
-                        >
-                          {Object.entries(METHOD_LABEL).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </LabeledField>
-                      {line.calculationMethod === "fixed" ? (
-                        <LabeledField label="Amount">
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={line.amount}
-                            onChange={(e) =>
-                              setTemplateForm((f) => {
-                                const lines = [...f.lines];
-                                lines[index] = { ...lines[index]!, amount: e.target.value };
-                                return { ...f, lines };
-                              })
-                            }
-                          />
-                        </LabeledField>
-                      ) : null}
-                      {line.calculationMethod === "percent_of_ctc" ||
-                      line.calculationMethod === "percent_of_component" ? (
-                        <LabeledField label="Percent" required>
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.01"
-                            placeholder="Enter percentage"
-                            value={line.percent}
-                            onChange={(e) =>
-                              setTemplateForm((f) => {
-                                const lines = [...f.lines];
-                                lines[index] = { ...lines[index]!, percent: e.target.value };
-                                return { ...f, lines };
-                              })
-                            }
-                          />
-                        </LabeledField>
-                      ) : null}
-                      {line.calculationMethod === "percent_of_component" ? (
-                        <LabeledField label="Based on which component">
-                          <select
-                            value={line.referenceComponentId}
-                            onChange={(e) =>
-                              setTemplateForm((f) => {
-                                const lines = [...f.lines];
-                                lines[index] = {
-                                  ...lines[index]!,
-                                  referenceComponentId: e.target.value,
-                                };
-                                return { ...f, lines };
-                              })
-                            }
-                            required
-                          >
-                            <option value="">Select…</option>
-                            {activeComponents.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </LabeledField>
-                      ) : null}
-                      <p className="salary-item-preview">{linePreview}</p>
-                      {annual !== undefined ? (
-                        <p className="muted ctc-line-annual">
-                          ≈ {templateForm.currency} {money(annual)} / Year at sample CTC
-                          {isDeduction ? " (deduction — not counted in CTC)" : ""}
-                        </p>
-                      ) : null}
+                ) : (
+                  <div className="salary-item-list" role="list">
+                    <div className="salary-item-cols" aria-hidden>
+                      <span>Component</span>
+                      <span>Calc</span>
+                      <span>Value</span>
+                      <span>Sample ₹</span>
+                      <span />
                     </div>
-                  );
-                })}
+                    {templateForm.lines.map((line, index) => {
+                      const component = activeComponents.find((c) => c.id === line.componentId);
+                      const annual = annualByLineIndex.get(index);
+                      const isDeduction = component?.componentType === "deduction";
+                      const typeKey =
+                        component?.componentType === "employer_contribution"
+                          ? "employer"
+                          : (component?.componentType ?? "earning");
+                      return (
+                        <div
+                          key={index}
+                          className={`salary-item-row${line.calculationMethod === "percent_of_component" ? " has-ref" : ""}`}
+                          role="listitem"
+                        >
+                          <div className="salary-item-field">
+                            <span className="salary-item-mobile-label">Component</span>
+                            <div className="salary-item-component">
+                              <select
+                                value={line.componentId}
+                                onChange={(e) =>
+                                  setTemplateForm((f) => {
+                                    const lines = [...f.lines];
+                                    lines[index] = {
+                                      ...lines[index]!,
+                                      componentId: e.target.value,
+                                    };
+                                    return { ...f, lines };
+                                  })
+                                }
+                                required
+                                aria-label={`Item ${index + 1} component`}
+                              >
+                                <option value="">Select…</option>
+                                {activeComponents.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                              {component ? (
+                                <em className={`salary-type-chip is-${typeKey}`}>
+                                  {COMPONENT_TYPE_LABEL[component.componentType]}
+                                </em>
+                              ) : null}
+                            </div>
+                          </div>
+                          <div className="salary-item-field">
+                            <span className="salary-item-mobile-label">Calculation</span>
+                            <select
+                              value={line.calculationMethod}
+                              onChange={(e) =>
+                                setTemplateForm((f) => {
+                                  const lines = [...f.lines];
+                                  lines[index] = {
+                                    ...lines[index]!,
+                                    calculationMethod: e.target.value as CalcMethod,
+                                  };
+                                  return { ...f, lines };
+                                })
+                              }
+                              aria-label={`Item ${index + 1} calculation`}
+                            >
+                              {Object.entries(METHOD_LABEL_SHORT).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="salary-item-value">
+                            <span className="salary-item-mobile-label">Value</span>
+                            <div className="salary-item-value-controls">
+                              {line.calculationMethod === "fixed" ? (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  value={line.amount}
+                                  onChange={(e) =>
+                                    setTemplateForm((f) => {
+                                      const lines = [...f.lines];
+                                      lines[index] = { ...lines[index]!, amount: e.target.value };
+                                      return { ...f, lines };
+                                    })
+                                  }
+                                  aria-label={`Item ${index + 1} amount`}
+                                  placeholder="Amount"
+                                />
+                              ) : null}
+                              {line.calculationMethod === "percent_of_ctc" ||
+                              line.calculationMethod === "percent_of_component" ? (
+                                <div className="salary-percent-input">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="0.01"
+                                    placeholder="%"
+                                    value={line.percent}
+                                    onChange={(e) =>
+                                      setTemplateForm((f) => {
+                                        const lines = [...f.lines];
+                                        lines[index] = {
+                                          ...lines[index]!,
+                                          percent: e.target.value,
+                                        };
+                                        return { ...f, lines };
+                                      })
+                                    }
+                                    required
+                                    aria-label={`Item ${index + 1} percent`}
+                                  />
+                                  <span>%</span>
+                                </div>
+                              ) : null}
+                              {line.calculationMethod === "remaining_of_ctc" ? (
+                                <span className="salary-item-remaining">Auto leftover</span>
+                              ) : null}
+                              {line.calculationMethod === "percent_of_component" ? (
+                                <select
+                                  className="salary-item-ref"
+                                  value={line.referenceComponentId}
+                                  onChange={(e) =>
+                                    setTemplateForm((f) => {
+                                      const lines = [...f.lines];
+                                      lines[index] = {
+                                        ...lines[index]!,
+                                        referenceComponentId: e.target.value,
+                                      };
+                                      return { ...f, lines };
+                                    })
+                                  }
+                                  required
+                                  aria-label={`Item ${index + 1} base component`}
+                                >
+                                  <option value="">of…</option>
+                                  {activeComponents.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
+                            </div>
+                          </div>
+                          <div className="salary-item-annual">
+                            <span className="salary-item-mobile-label">At sample CTC</span>
+                            {annual !== undefined ? (
+                              <strong>
+                                {templateForm.currency} {money(annual)}
+                                <em>{isDeduction ? "not in CTC" : "/ year"}</em>
+                              </strong>
+                            ) : (
+                              <span className="muted">—</span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-btn salary-item-remove"
+                            aria-label={`Remove item ${index + 1}`}
+                            onClick={() =>
+                              setTemplateForm((f) => ({
+                                ...f,
+                                lines: f.lines.filter((_, i) => i !== index),
+                              }))
+                            }
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <CtcAllocationPanel
-                currency={templateForm.currency}
-                sampleCtc={templateForm.sampleCtc}
-                onSampleCtcChange={(value) => setTemplateForm((f) => ({ ...f, sampleCtc: value }))}
-                preview={templatePreview}
-                showAddRemaining={canTemplates}
-                onAddRemaining={addRemainingEarningLine}
-              />
-              <p className="salary-field-help">You can add more components after saving.</p>
-              <div className="form-save-actions">
+
+              {templateModal !== "create" && templateModal.status === "active" ? (
+                <p className="hint salary-active-note">
+                  This template is active — saving re-checks allocation against the sample CTC.
+                </p>
+              ) : null}
+
+              <div className="form-save-actions salary-template-actions">
                 <Button type="button" variant="ghost" onClick={() => setTemplateModal(null)}>
                   Cancel
                 </Button>
