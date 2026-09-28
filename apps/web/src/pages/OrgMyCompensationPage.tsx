@@ -170,7 +170,7 @@ export default function OrgMyCompensationPage() {
       {showHistory ? (
         <div className="guide-overlay" role="presentation">
           <div className="guide-modal" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
+            <div className="guide-modal-head">
               <h2>Compensation history</h2>
               <button type="button" className="text-btn" onClick={() => setShowHistory(false)}>
                 Close

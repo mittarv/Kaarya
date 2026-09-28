@@ -86,13 +86,13 @@ const versionInputSchema = z.object({
 
 const createSchema = versionInputSchema.extend({
   title: z.string().trim().min(2).max(191),
-  category: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(120).optional().default(""),
   targets: z.array(targetSchema).optional().default([]),
 });
 
 const configureSchema = z.object({
   title: z.string().trim().min(2).max(191).optional(),
-  category: z.string().trim().min(1).max(120).optional(),
+  category: z.string().trim().max(120).optional(),
   targets: z.array(targetSchema).optional(),
   effectiveOn: z.string().regex(ISO_DATE).optional().nullable(),
   requiresAcknowledgement: z.boolean().optional(),
@@ -677,7 +677,7 @@ router.patch(
       data.title = parsed.data.title.trim();
       data.titleKey = titleKey;
     }
-    if (parsed.data.category) {
+    if (parsed.data.category !== undefined) {
       data.category = parsed.data.category.trim();
     }
     await prisma.$transaction(async (tx) => {

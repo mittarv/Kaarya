@@ -20,7 +20,8 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 
 type Tab = "leave" | "holidays" | "shifts";
-type PoliciesView = "leaves" | "attendance" | "holidays" | "leaves-holidays" | "all";
+type PoliciesView =
+  "leaves" | "attendance" | "holidays" | "leaves-holidays" | "configuration" | "all";
 
 type AttachedHolidayCalendar = {
   id: string;
@@ -134,7 +135,11 @@ export default function OrgPoliciesPage({
           ? [TABS[1]!]
           : view === "leaves-holidays"
             ? [TABS[0]!, TABS[1]!]
-            : [TABS[0]!];
+            : view === "configuration"
+              ? TABS.filter((item) =>
+                  item.id === "shifts" ? canEditShifts : item.id === "leave" ? canEdit : false,
+                )
+              : [TABS[0]!];
   const defaultTab: Tab = employeeHolidaysOnly
     ? "holidays"
     : view === "attendance"
@@ -143,7 +148,9 @@ export default function OrgPoliciesPage({
         ? "holidays"
         : view === "all" && !canEdit && canEditShifts
           ? "shifts"
-          : "leave";
+          : view === "configuration" && !canEdit && canEditShifts
+            ? "shifts"
+            : "leave";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);

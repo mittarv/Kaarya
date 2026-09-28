@@ -1,7 +1,12 @@
 import Busboy from "busboy";
 import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
-import { allowedDocumentMime, maxDocumentBytes } from "../lib/employee-documents.js";
+import {
+  allowedDocumentMime,
+  documentSizeRangeLabel,
+  maxDocumentBytes,
+  minDocumentBytes,
+} from "../lib/employee-documents.js";
 
 export type PolicyUploadFile = {
   buffer: Buffer;
@@ -57,6 +62,7 @@ export const parsePolicyUpload = (req: PolicyUploadRequest, res: Response, next:
   let file: PolicyUploadFile | undefined;
   let rejected = false;
   let tooLarge = false;
+  let tooSmall = false;
 
   busboy.on("field", (name, value) => {
     fields[name] = String(value).trim();
@@ -79,13 +85,17 @@ export const parsePolicyUpload = (req: PolicyUploadRequest, res: Response, next:
       tooLarge = true;
     });
     stream.on("end", () => {
-      if (!tooLarge && chunks.length > 0) {
-        file = {
-          buffer: Buffer.concat(chunks),
-          mime,
-          fileName: info.filename || "policy",
-        };
+      if (tooLarge || chunks.length === 0) return;
+      const buffer = Buffer.concat(chunks);
+      if (buffer.length < minDocumentBytes) {
+        tooSmall = true;
+        return;
       }
+      file = {
+        buffer,
+        mime,
+        fileName: info.filename || "policy",
+      };
     });
   });
 
@@ -94,8 +104,11 @@ export const parsePolicyUpload = (req: PolicyUploadRequest, res: Response, next:
   });
 
   busboy.on("finish", () => {
-    if (tooLarge) {
-      res.status(400).json({ success: false, message: "File must be under 10 MB." });
+    if (tooLarge || tooSmall) {
+      res.status(400).json({
+        success: false,
+        message: `File must be ${documentSizeRangeLabel}.`,
+      });
       return;
     }
     if (rejected) {

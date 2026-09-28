@@ -54,6 +54,7 @@ type SelfProfile = PersonRecord & {
   documents?: EmployeeDocument[];
   documentTypes?: EmployeeDocumentType[];
   permissions?: ProfilePermissions;
+  pendingProfileChange?: { id: string; section: string; createdAt: string } | null;
 };
 
 const MARITAL_OPTIONS = [
@@ -180,6 +181,12 @@ export default function OrgProfilePage({
       state: data.profile.state || "",
       postalCode: data.profile.postalCode || "",
       country: data.profile.country || "",
+      permanentAddressLine1: data.profile.permanentAddressLine1 || "",
+      permanentAddressLine2: data.profile.permanentAddressLine2 || "",
+      permanentCity: data.profile.permanentCity || "",
+      permanentState: data.profile.permanentState || "",
+      permanentPostalCode: data.profile.permanentPostalCode || "",
+      permanentCountry: data.profile.permanentCountry || "",
       identityDocumentType: data.profile.identityDocumentType || "",
       identityIssuingCountry: data.profile.identityIssuingCountry || "",
       identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
@@ -317,6 +324,12 @@ export default function OrgProfilePage({
                   emergencyContactPhone: form.emergencyContactPhone,
                   emergencyContactRelation: form.emergencyContactRelation || null,
                   addressLine1: form.addressLine1,
+                  permanentAddressLine1: form.permanentAddressLine1 || null,
+                  permanentAddressLine2: form.permanentAddressLine2 || null,
+                  permanentCity: form.permanentCity || null,
+                  permanentState: form.permanentState || null,
+                  permanentPostalCode: form.permanentPostalCode || null,
+                  permanentCountry: form.permanentCountry || null,
                   addressLine2: form.addressLine2 || null,
                   city: form.city,
                   state: form.state || null,
@@ -566,6 +579,13 @@ export default function OrgProfilePage({
           </div>
         </dl>
       </section>
+
+      {meta.pendingProfileChange ? (
+        <p className="hint">
+          Your {meta.pendingProfileChange.section} update is pending approval. The current profile
+          stays unchanged until an administrator approves it.
+        </p>
+      ) : null}
 
       <form
         className={`profile-personal-form${editingSection === "job" ? " is-editing" : " is-readonly"}`}
@@ -857,6 +877,68 @@ export default function OrgProfilePage({
                     <input
                       value={form.addressLine2 || ""}
                       onChange={(e) => set("addressLine2", e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="row-check">
+                  <input
+                    type="checkbox"
+                    onChange={(event) => {
+                      if (!event.target.checked) return;
+                      setForm((current) => ({
+                        ...current,
+                        permanentAddressLine1: current.addressLine1,
+                        permanentAddressLine2: current.addressLine2,
+                        permanentCity: current.city,
+                        permanentState: current.state,
+                        permanentPostalCode: current.postalCode,
+                        permanentCountry: current.country,
+                      }));
+                    }}
+                  />
+                  Same as above
+                </label>
+                <div className="profile-edit-grid">
+                  <label className="is-wide">
+                    Permanent address line 1
+                    <input
+                      value={form.permanentAddressLine1 || ""}
+                      onChange={(e) => set("permanentAddressLine1", e.target.value)}
+                    />
+                  </label>
+                  <label className="is-wide">
+                    Permanent address line 2
+                    <input
+                      value={form.permanentAddressLine2 || ""}
+                      onChange={(e) => set("permanentAddressLine2", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    City
+                    <input
+                      value={form.permanentCity || ""}
+                      onChange={(e) => set("permanentCity", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    State
+                    <input
+                      value={form.permanentState || ""}
+                      onChange={(e) => set("permanentState", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Postal code
+                    <input
+                      value={form.permanentPostalCode || ""}
+                      onChange={(e) => set("permanentPostalCode", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Country
+                    <CountrySelect
+                      value={form.permanentCountry || ""}
+                      onChange={(next) => set("permanentCountry", next)}
                     />
                   </label>
                 </div>
@@ -1253,7 +1335,7 @@ export default function OrgProfilePage({
               <div className="grid-2">
                 <SensitiveField
                   fieldKey="profile.taxIdentifier"
-                  label="PAN / tax identifier"
+                  label="PAN"
                   value={form.taxIdentifier || ""}
                   masked={
                     fieldIsMasked(masked, "profile.taxIdentifier") &&
@@ -1272,6 +1354,8 @@ export default function OrgProfilePage({
                     <input
                       value={current}
                       onChange={(e) => set("taxIdentifier", e.target.value)}
+                      required
+                      minLength={5}
                       disabled={!editable}
                     />
                   )}

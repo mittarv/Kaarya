@@ -5,8 +5,8 @@ export const INSTANCE_PANELS = [
   { id: "branding", label: "Brand & Appearance" },
   { id: "organizations", label: "Entities" },
   { id: "calendars", label: "Holiday Calendars" },
-  { id: "policies", label: "POLICIES" },
-  { id: "departments", label: "Departments" },
+  { id: "policies", label: "Policies" },
+  { id: "departments", label: "Entity structure" },
   { id: "uam", label: "Access & Permissions" },
 ] as const;
 

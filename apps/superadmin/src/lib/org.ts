@@ -50,6 +50,15 @@ export const TIMEZONES = [
 
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD"];
 
+export const CURRENCY_LABELS: Record<string, string> = {
+  INR: "Indian Rupee",
+  USD: "US Dollar",
+  EUR: "Euro",
+  GBP: "British Pound",
+  AED: "UAE Dirham",
+  SGD: "Singapore Dollar",
+};
+
 export const emptyCompanyForm = (): CompanyForm => ({
   legalName: "",
   industry: "",

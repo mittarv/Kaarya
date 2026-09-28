@@ -55,7 +55,7 @@ export default function RoleTypesExplainer({ variant = "job-roles" }: Props) {
                 </p>
                 <ul>
                   <li>
-                    Created under a department in <strong>Entity structure → Job titles</strong>
+                    Created in Superadmin under <strong>Entity structure → Job titles</strong>
                   </li>
                   <li>
                     Set View / Edit permissions under <strong>Administration → UAM</strong>
