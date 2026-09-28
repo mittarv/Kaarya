@@ -3,7 +3,11 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { resolveMemberTools } from "../../lib/member-tools.js";
-import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import {
+  calculateProfileCompletionPercent,
+  isEmployeeProfileComplete,
+  PROFILE_COMPLETION_SELECT,
+} from "../../lib/profile-completion.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -392,6 +396,8 @@ employeesRouter.get(
               department: true,
               designation: true,
               reportsTo: { include: { user: true } },
+              profile: { select: PROFILE_COMPLETION_SELECT },
+              _count: { select: { documents: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
                 select: { id: true, exitType: true, status: true },
@@ -458,6 +464,11 @@ employeesRouter.get(
         roleName: roleLabel(invite.roleSlug),
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        profileCompletion: calculateProfileCompletionPercent({
+          user: { phone: draft.phone },
+          profile: draft.profile,
+          documentsCount: 0,
+        }),
         expiresAt: invite.expiresAt,
       };
     });
@@ -497,6 +508,11 @@ employeesRouter.get(
             openExitCase: openExit
               ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
               : null,
+            profileCompletion: calculateProfileCompletionPercent({
+              user: membership.user,
+              profile: membership.profile,
+              documentsCount: membership._count?.documents ?? 0,
+            }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
