@@ -10,6 +10,7 @@ import {
   type AudienceTarget,
 } from "./applicability.js";
 import { promoteDueAnnouncements } from "./knowledge.service.js";
+import { notifyAnnouncementPublished } from "../notifications/events/knowledge.js";
 import { serializeAnnouncement } from "./serialize-knowledge.js";
 
 const router = Router();
@@ -279,6 +280,9 @@ router.post(
       description: `Created announcement ${row.title}.`,
       metadata: { status },
     });
+    if (row.status === "published") {
+      await notifyAnnouncementPublished(req.organizationId!, row.id, req.membershipId ?? null);
+    }
     res.status(201).json({ success: true, data: serializeAnnouncement(row) });
   },
 );
@@ -392,6 +396,9 @@ router.patch(
       description: `Updated announcement ${row.title}.`,
       metadata: { status },
     });
+    if (existing.status !== "published" && row.status === "published") {
+      await notifyAnnouncementPublished(req.organizationId!, row.id, req.membershipId ?? null);
+    }
     res.json({ success: true, data: serializeAnnouncement(row) });
   },
 );

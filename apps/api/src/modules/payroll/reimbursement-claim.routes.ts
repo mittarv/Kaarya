@@ -24,8 +24,14 @@ import {
   type ClaimStatus,
 } from "./reimbursement-policy.js";
 import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
+import { notifyClaimProgress } from "../notifications/events/reimbursement.js";
 
 const router = Router();
+
+const claimActor = (req: AuthedRequest) => ({
+  membershipId: req.membershipId ?? null,
+  name: actorDisplayName(req.user!),
+});
 const review = [requireAuth, requirePermission("reimbursement.claims.review")] as const;
 const finance = [requireAuth, requirePermission("reimbursement.claims.finance_approve")] as const;
 const disbursement = [requireAuth, requirePermission("reimbursement.disbursement.manage")] as const;
@@ -305,6 +311,7 @@ router.post("/:id/review", ...review, async (req: AuthedRequest, res) => {
       feature: "reimbursement",
       description: "Rejected reimbursement claim.",
     });
+    await notifyClaimProgress(updated, claimActor(req), { comment: parsed.data.comment });
     res.json({ success: true, data: serializeReimbursementClaim(updated) });
     return;
   }
@@ -378,6 +385,8 @@ router.post("/:id/review", ...review, async (req: AuthedRequest, res) => {
     description: `Reviewed reimbursement claim → ${toStatus}.`,
   });
 
+  await notifyClaimProgress(updated, claimActor(req), { comment: parsed.data.comment });
+
   res.json({ success: true, data: serializeReimbursementClaim(updated) });
 });
 
@@ -433,6 +442,8 @@ router.post("/:id/finance-approve", ...finance, async (req: AuthedRequest, res) 
     feature: "reimbursement",
     description: "Finance-approved reimbursement claim.",
   });
+
+  await notifyClaimProgress(updated, claimActor(req), { comment });
 
   res.json({ success: true, data: serializeReimbursementClaim(updated) });
 });
@@ -536,6 +547,8 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
     feature: "reimbursement",
     description: `Disbursement ${parsed.data.action} on claim.`,
   });
+
+  await notifyClaimProgress(updated, claimActor(req), { comment: parsed.data.comment });
 
   res.json({ success: true, data: serializeReimbursementClaim(updated) });
 });

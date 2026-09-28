@@ -2,7 +2,12 @@ import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { sendMail } from "../notifications/mailer.js";
+import {
+  notifyAttendanceCorrected,
+  notifyCompOffCredited,
+  notifyRegularizationDecision,
+  notifyRegularizationSubmitted,
+} from "../notifications/events/attendance.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange } from "./attendance-day-engine.js";
@@ -19,12 +24,6 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 const todayKey = () => dateKey(new Date());
-
-const notifyQuietly = (promise: Promise<unknown>) => {
-  void promise.catch((err) => {
-    console.warn("[attendance/mail]", err instanceof Error ? err.message : err);
-  });
-};
 
 const recordInclude = {
   shiftType: { select: { id: true, name: true, code: true } },
@@ -318,6 +317,8 @@ export const createRegularization = async (args: {
     metadata: { attendanceRecordId: record.id, workDate },
   });
 
+  await notifyRegularizationSubmitted(row);
+
   return row;
 };
 
@@ -482,32 +483,18 @@ export const decideRegularization = async (args: {
           endDate: workDate,
         });
       }
-      const email = decided.membership?.user?.email;
-      if (email) {
-        const org = await prisma.organization.findFirst({
-          where: { id: args.organizationId },
-          select: { name: true },
-        });
-        const workDate =
-          decided.record?.workDate instanceof Date
-            ? dateKey(decided.record.workDate)
-            : String(decided.record?.workDate ?? "");
-        notifyQuietly(
-          sendMail(email, "regularizationDecision", {
-            firstName: decided.membership?.user?.firstName || "there",
-            orgName: org?.name ?? "your organization",
-            workDate,
-            status: decided.status,
-            decisionNote: args.decisionNote ?? "",
-          }),
-        );
-      }
+      await notifyRegularizationDecision(
+        decided,
+        { membershipId: args.approverMembershipId, name: args.approverName },
+        args.decisionNote,
+      );
       return decided;
     });
 
 export const bulkCorrect = async (args: {
   organizationId: string;
   actorUserId: string;
+  actorMembershipId?: string | null;
   actorName: string;
   reason: string;
   corrections: Array<{
@@ -518,93 +505,103 @@ export const bulkCorrect = async (args: {
   }>;
   payroll?: PayrollWriteContext;
 }) =>
-  prisma.$transaction(async (tx) => {
-    const updated: string[] = [];
-    for (const item of args.corrections) {
-      const record = await tx.attendanceRecord.findFirst({
-        where: { id: item.recordId, organizationId: args.organizationId },
-      });
-      if (!record) {
-        throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
-      }
-      await assertActiveMembership(tx, args.organizationId, record.membershipId);
-      if (record.locked) {
-        throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
-      }
-      const workDate = dateKey(record.workDate);
-      await assertPayrollUnlockedForDates(
-        tx,
-        args.organizationId,
-        workDate,
-        workDate,
-        payrollCtx(args.payroll),
-      );
+  prisma
+    .$transaction(async (tx) => {
+      const updated: string[] = [];
+      for (const item of args.corrections) {
+        const record = await tx.attendanceRecord.findFirst({
+          where: { id: item.recordId, organizationId: args.organizationId },
+        });
+        if (!record) {
+          throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+        }
+        await assertActiveMembership(tx, args.organizationId, record.membershipId);
+        if (record.locked) {
+          throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+        }
+        const workDate = dateKey(record.workDate);
+        await assertPayrollUnlockedForDates(
+          tx,
+          args.organizationId,
+          workDate,
+          workDate,
+          payrollCtx(args.payroll),
+        );
 
-      const before = {
-        checkIn: record.checkIn?.toISOString() ?? null,
-        checkOut: record.checkOut?.toISOString() ?? null,
-        status: record.status,
-      };
-      const data: Prisma.AttendanceRecordUpdateInput = { statusSource: "manual" };
-      const changed: string[] = [];
-      if (item.status) {
-        data.status = item.status as Prisma.AttendanceRecordUpdateInput["status"];
-        changed.push("status");
-      }
-      if (item.checkIn !== undefined) {
-        data.checkIn = item.checkIn ? new Date(item.checkIn) : null;
-        changed.push("checkIn");
-      }
-      if (item.checkOut !== undefined) {
-        data.checkOut = item.checkOut ? new Date(item.checkOut) : null;
-        changed.push("checkOut");
-      }
-      if (!changed.length) {
-        continue;
+        const before = {
+          checkIn: record.checkIn?.toISOString() ?? null,
+          checkOut: record.checkOut?.toISOString() ?? null,
+          status: record.status,
+        };
+        const data: Prisma.AttendanceRecordUpdateInput = { statusSource: "manual" };
+        const changed: string[] = [];
+        if (item.status) {
+          data.status = item.status as Prisma.AttendanceRecordUpdateInput["status"];
+          changed.push("status");
+        }
+        if (item.checkIn !== undefined) {
+          data.checkIn = item.checkIn ? new Date(item.checkIn) : null;
+          changed.push("checkIn");
+        }
+        if (item.checkOut !== undefined) {
+          data.checkOut = item.checkOut ? new Date(item.checkOut) : null;
+          changed.push("checkOut");
+        }
+        if (!changed.length) {
+          continue;
+        }
+
+        const updatedRecord = await tx.attendanceRecord.update({
+          where: { id: record.id },
+          data,
+        });
+        updated.push(record.id);
+
+        const after = {
+          checkIn: updatedRecord.checkIn?.toISOString() ?? null,
+          checkOut: updatedRecord.checkOut?.toISOString() ?? null,
+          status: updatedRecord.status,
+        };
+
+        await writeCorrectionHistory(tx, {
+          organizationId: args.organizationId,
+          membershipId: record.membershipId,
+          attendanceRecordId: record.id,
+          before,
+          after,
+          changedFields: changed,
+          reason: args.reason,
+          actorUserId: args.actorUserId,
+          actorName: args.actorName,
+          source: "bulk",
+        });
       }
 
-      const updatedRecord = await tx.attendanceRecord.update({
-        where: { id: record.id },
-        data,
-      });
-      updated.push(record.id);
+      if (updated.length) {
+        await writeAuditLog(tx, {
+          organizationId: args.organizationId,
+          actorUserId: args.actorUserId,
+          actorName: args.actorName,
+          action: "UPDATE",
+          entityType: "attendance_bulk",
+          entityId: updated[0]!,
+          feature: "attendance",
+          description: `Bulk corrected ${updated.length} attendance record(s).`,
+          metadata: { recordIds: updated, reason: args.reason },
+        });
+      }
 
-      const after = {
-        checkIn: updatedRecord.checkIn?.toISOString() ?? null,
-        checkOut: updatedRecord.checkOut?.toISOString() ?? null,
-        status: updatedRecord.status,
-      };
-
-      await writeCorrectionHistory(tx, {
+      return { updatedCount: updated.length, recordIds: updated };
+    })
+    .then(async (result) => {
+      await notifyAttendanceCorrected({
         organizationId: args.organizationId,
-        membershipId: record.membershipId,
-        attendanceRecordId: record.id,
-        before,
-        after,
-        changedFields: changed,
+        recordIds: result.recordIds,
         reason: args.reason,
-        actorUserId: args.actorUserId,
-        actorName: args.actorName,
-        source: "bulk",
+        actor: { membershipId: args.actorMembershipId ?? null, name: args.actorName },
       });
-    }
-
-    if (updated.length) {
-      await writeAuditLog(tx, {
-        organizationId: args.organizationId,
-        actorUserId: args.actorUserId,
-        actorName: args.actorName,
-        action: "UPDATE",
-        entityType: "attendance_bulk",
-        entityId: updated[0]!,
-        feature: "attendance",
-        description: `Bulk corrected ${updated.length} attendance record(s).`,
-        metadata: { recordIds: updated, reason: args.reason },
-      });
-    }
-
-    return { updatedCount: updated.length, recordIds: updated };
-  });
+      return result;
+    });
 
 export const listPendingRegularizations = (args: {
   organizationId: string;
@@ -681,7 +678,7 @@ export const creditCompOff = async (args: {
 
   const amount = formatUnits(parseUnits(args.amount));
 
-  return prisma.$transaction(async (tx) => {
+  const credited = await prisma.$transaction(async (tx) => {
     const credit = await tx.compOffCredit.create({
       data: {
         organizationId: args.organizationId,
@@ -728,6 +725,18 @@ export const creditCompOff = async (args: {
 
     return credit;
   });
+
+  await notifyCompOffCredited({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    creditId: credited.id,
+    amount,
+    leaveTypeName: credited.leaveType?.name ?? leaveType.name,
+    sourceWorkDate: args.sourceWorkDate,
+    actor: { membershipId: args.actorMembershipId, name: args.actorName },
+  });
+
+  return credited;
 };
 
 export const consumeCompOffForLeave = async (args: {

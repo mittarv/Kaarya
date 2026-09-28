@@ -1,6 +1,27 @@
 import { env } from "../config/env.js";
+import { decryptSecret } from "./crypto.js";
+import { logger } from "./logger.js";
 import { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
+
+let warnedUndecryptable = false;
+
+/** A secret saved by a server with a different JWT_SECRET cannot be used here. */
+const canDecrypt = (cipher: string) => {
+  try {
+    decryptSecret(cipher);
+    return true;
+  } catch {
+    if (!warnedUndecryptable) {
+      warnedUndecryptable = true;
+      logger.warn(
+        "Stored Google OAuth client secret cannot be decrypted with this server's JWT_SECRET; " +
+          "falling back to the Google auth relay. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to use your own client.",
+      );
+    }
+    return false;
+  }
+};
 
 export type GoogleOAuthConfig = {
   clientId: string;
@@ -19,7 +40,7 @@ export const getGoogleOAuthConfig = async (): Promise<GoogleOAuthConfig | null> 
 
   try {
     const stored = await prisma.googleOAuthSettings.findUnique({ where: { id: 1 } });
-    if (!stored?.clientId || !stored.clientSecret) {
+    if (!stored?.clientId || !stored.clientSecret || !canDecrypt(stored.clientSecret)) {
       return null;
     }
     return {

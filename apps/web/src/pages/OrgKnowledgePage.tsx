@@ -78,7 +78,12 @@ type AnnouncementStats = {
 };
 
 type Compliance = {
-  version: { id: string; versionLabel: string };
+  version: {
+    id: string;
+    versionLabel: string;
+    status: string;
+    requiresAcknowledgement: boolean;
+  };
   summary: {
     applicable: number;
     acknowledged: number;
@@ -221,6 +226,7 @@ export default function OrgKnowledgePage({
   });
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   const resetAnnouncementForm = () => {
     setAnnouncementForm({
@@ -584,6 +590,21 @@ export default function OrgKnowledgePage({
       await loadPolicies();
     } catch (err) {
       showError(mapError(err, "Could not customize this policy."));
+    }
+  };
+
+  const remindPending = async (versionId: string) => {
+    setReminding(true);
+    try {
+      const body = await api<{ success: true; message?: string }>(
+        `/api/org/company-policies/versions/${versionId}/remind`,
+        { method: "POST" },
+      );
+      showSuccess(body.message || "Reminder sent.");
+    } catch (err) {
+      showError(mapError(err, "Could not send reminders."));
+    } finally {
+      setReminding(false);
     }
   };
 
@@ -1266,13 +1287,20 @@ export default function OrgKnowledgePage({
                           · Compliance: {compliance.summary.percent}%
                         </p>
                         <div className="entity-policy-actions">
-                          {canRemind && compliance.summary.pending > 0 ? (
-                            <p className="hint">
-                              {compliance.summary.pending} acknowledgement
-                              {compliance.summary.pending === 1 ? "" : "s"} pending — email
-                              reminders are not available yet. Export the list to follow up
-                              manually.
-                            </p>
+                          {canRemind &&
+                          compliance.summary.pending > 0 &&
+                          compliance.version.status === "published" &&
+                          compliance.version.requiresAcknowledgement ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={reminding}
+                              onClick={() => void remindPending(compliance.version.id)}
+                            >
+                              {reminding
+                                ? "Sending…"
+                                : `Remind ${compliance.summary.pending} pending`}
+                            </Button>
                           ) : null}
                           {canExport ? (
                             <Button
