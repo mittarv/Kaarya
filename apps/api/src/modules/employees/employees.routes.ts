@@ -1581,7 +1581,7 @@ employeesRouter.get(
       where: { id: { in: rows.map((row) => row.membershipId) } },
       select: {
         id: true,
-        user: { select: { firstName: true, lastName: true, email: true } },
+        user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
     const byId = new Map(memberships.map((row) => [row.id, row]));
@@ -1595,7 +1595,7 @@ employeesRouter.get(
         return {
           id: row.id,
           membershipId: row.membershipId,
-          userId: member ? undefined : null,
+          userId: member?.user.id ?? null,
           section: row.section,
           name,
           createdAt: row.createdAt.toISOString(),
@@ -2020,24 +2020,24 @@ employeesRouter.post(
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
     const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      include: { user: true, profile: true },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
     const request = await prisma.profileChangeRequest.findFirst({
       where: {
         id: String(req.params.requestId),
-        membershipId: String(req.params.id),
+        membershipId: membership.id,
         organizationId: req.organizationId,
         status: "pending",
       },
     });
     if (!request) {
       res.status(404).json({ success: false, message: "Pending profile change not found." });
-      return;
-    }
-    const membership = await prisma.membership.findFirst({
-      where: { id: request.membershipId, organizationId: req.organizationId },
-      include: { user: true, profile: true },
-    });
-    if (!membership) {
-      res.status(404).json({ success: false, message: "Person not found." });
       return;
     }
     if (decision === "approved" && request.payload && typeof request.payload === "object") {
