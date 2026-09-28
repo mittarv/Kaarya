@@ -55,6 +55,14 @@ type Claim = {
   createdAt?: string;
   updatedAt?: string;
   payrollCycleId?: string | null;
+  events?: Array<{
+    id: string;
+    action: string;
+    fromStatus: string | null;
+    toStatus: string | null;
+    comment: string | null;
+    createdAt: string;
+  }>;
   membership?: {
     name: string;
     email: string;
@@ -70,11 +78,15 @@ type Claim = {
   };
 };
 
-const money = (value: string | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined) return "—";
+const money = (value: string | number | null | undefined, currency = "INR") => {
+  if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
   if (!Number.isFinite(n)) return `${currency} ${value}`;
-  return `₹ ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(n);
+  } catch {
+    return `${currency} ${n.toFixed(2)}`;
+  }
 };
 
 const statusLabel = (status: string) => status.replace(/_/g, " ");
@@ -133,12 +145,18 @@ const getCategoryIcon = (categoryName?: string) => {
   return <Receipt size={14} />;
 };
 
-const getClaimCode = (claim: Claim, index?: number) => {
+const getClaimCode = (claim: Claim) => {
   if (claim.id.startsWith("REIM-")) return claim.id;
-  if (index !== undefined) {
-    return `REIM-${String(index + 1).padStart(3, "0")}`;
-  }
-  return `REIM-${claim.id.slice(0, 6).toUpperCase()}`;
+  return `REIM-${claim.id.slice(0, 8).toUpperCase()}`;
+};
+
+const getApprovedDate = (claim: Claim) => {
+  const approveEvent = claim.events?.find(
+    (e) =>
+      e.action === "approve" || e.action === "partial_approve" || e.action === "finance_approve",
+  );
+  if (approveEvent?.createdAt) return formatDate(approveEvent.createdAt);
+  return formatDate(claim.updatedAt || claim.createdAt);
 };
 
 const PAGE_SIZE = 5;
@@ -190,7 +208,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     limitType: "per_claim",
     excessPolicy: "block",
     receiptRequired: true,
-    taxable: false,
+    taxable: true,
   });
 
   const [reviewClaim, setReviewClaim] = useState<Claim | null>(null);
@@ -206,6 +224,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
   const [openMenuClaimId, setOpenMenuClaimId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close modal on Escape
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (showCategoryModal) setShowCategoryModal(false);
+        else if (reviewClaim) setReviewClaim(null);
+        else if (viewClaim) setViewClaim(null);
+        else if (payingClaim && !isSubmittingPayment) setPayingClaim(null);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showCategoryModal, reviewClaim, viewClaim, payingClaim, isSubmittingPayment]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -303,15 +335,27 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       list = list.filter((c) => c.category?.name === reviewCategoryFilter);
     }
     if (reviewStatusFilter !== "all") {
+      list = list.filter((c) => c.status === reviewStatusFilter);
+    }
+    if (reviewDateFilter !== "all") {
+      const now = new Date();
       list = list.filter((c) => {
-        if (reviewStatusFilter === "pending") {
-          return c.status === "submitted" || c.status === "under_review";
+        const dateStr = c.expenseDate || c.createdAt;
+        if (!dateStr) return true;
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return true;
+        if (reviewDateFilter === "this_month") {
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
         }
-        return c.status === reviewStatusFilter;
+        if (reviewDateFilter === "last_month") {
+          const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+          return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+        }
+        return true;
       });
     }
     return list;
-  }, [reviewQueue, reviewSearch, reviewCategoryFilter, reviewStatusFilter]);
+  }, [reviewQueue, reviewSearch, reviewCategoryFilter, reviewStatusFilter, reviewDateFilter]);
 
   const totalReviewPages = Math.max(1, Math.ceil(filteredReviewClaims.length / PAGE_SIZE));
   const paginatedReviewClaims = useMemo(() => {
@@ -343,14 +387,50 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         return c.status === disburseStatusFilter;
       });
     }
+    if (disburseCycleFilter !== "all") {
+      const now = new Date();
+      list = list.filter((c) => {
+        const dateStr = c.expenseDate || c.createdAt;
+        if (!dateStr) return true;
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return true;
+        if (disburseCycleFilter === "this_month") {
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        }
+        if (disburseCycleFilter === "last_month") {
+          const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+          return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+        }
+        return true;
+      });
+    }
     return list;
-  }, [disbursementQueue, disburseSearch, disburseCategoryFilter, disburseStatusFilter]);
+  }, [
+    disbursementQueue,
+    disburseSearch,
+    disburseCategoryFilter,
+    disburseStatusFilter,
+    disburseCycleFilter,
+  ]);
 
   const totalDisbursePages = Math.max(1, Math.ceil(filteredDisbursementClaims.length / PAGE_SIZE));
   const paginatedDisbursementClaims = useMemo(() => {
     const start = (disbursePage - 1) * PAGE_SIZE;
     return filteredDisbursementClaims.slice(start, start + PAGE_SIZE);
   }, [filteredDisbursementClaims, disbursePage]);
+
+  // Page clamping on reload or filtering shrink
+  useEffect(() => {
+    if (categoryPage > totalCategoryPages) setCategoryPage(totalCategoryPages);
+  }, [categoryPage, totalCategoryPages]);
+
+  useEffect(() => {
+    if (reviewPage > totalReviewPages) setReviewPage(totalReviewPages);
+  }, [reviewPage, totalReviewPages]);
+
+  useEffect(() => {
+    if (disbursePage > totalDisbursePages) setDisbursePage(totalDisbursePages);
+  }, [disbursePage, totalDisbursePages]);
 
   // Unique category names for dropdowns
   const categoryNames = useMemo(() => {
@@ -379,7 +459,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       limitType: "per_claim",
       excessPolicy: "block",
       receiptRequired: true,
-      taxable: false,
+      taxable: true,
     });
     setShowCategoryModal(true);
   };
@@ -544,6 +624,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         method: "POST",
         body: JSON.stringify({
           action: "mark_paid",
+          paidAt: paymentDate || undefined,
           comment: commentCombined || undefined,
         }),
       });
@@ -727,7 +808,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <span
                   title={
                     threshold !== null
-                      ? `Claims above ₹ ${threshold.toLocaleString()} require second-level finance approval`
+                      ? `Claims above ${threshold.toLocaleString()} require second-level finance approval`
                       : "Claims above this limit will require second-level finance approval"
                   }
                 >
@@ -736,13 +817,11 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               </span>
               <div className="reim-threshold-controls">
                 <div className="reim-threshold-input-wrap">
-                  <span className="reim-currency-symbol">₹</span>
                   <input
                     className="reim-threshold-input"
-                    style={{ paddingLeft: "2.25rem" }}
                     value={thresholdDraft}
                     onChange={(e) => setThresholdDraft(e.target.value)}
-                    placeholder="Enter amount (INR)"
+                    placeholder="Enter threshold amount"
                     inputMode="decimal"
                   />
                 </div>
@@ -940,9 +1019,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     }}
                     options={[
                       { value: "all", label: "All" },
-                      { value: "pending", label: "Pending" },
-                      { value: "approved", label: "Approved" },
-                      { value: "rejected", label: "Rejected" },
+                      { value: "submitted", label: "Submitted" },
+                      { value: "under_review", label: "Under Review" },
                     ]}
                   />
                 </div>
@@ -957,8 +1035,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     }}
                     options={[
                       { value: "this_month", label: "This Month" },
-                      { value: "all", label: "All Time" },
                       { value: "last_month", label: "Last Month" },
+                      { value: "all", label: "All Time" },
                     ]}
                   />
                 </div>
@@ -1018,28 +1096,36 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         </div>
                       </td>
                       <td>
-                        <span className="reim-pill is-pending">Pending</span>
+                        <span
+                          className={`reim-pill ${row.status === "under_review" ? "is-queued" : "is-pending"}`}
+                        >
+                          {row.status === "under_review" ? "Under Review" : "Submitted"}
+                        </span>
                       </td>
                       <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
                       <td>
-                        <div className="reim-actions-row">
-                          <button
-                            type="button"
-                            className="reim-icon-btn is-check"
-                            title="Review & Approve"
-                            onClick={() => void openReview(row)}
-                          >
-                            <Check size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            className="reim-icon-btn is-cross"
-                            title="Review & Reject"
-                            onClick={() => void openReview(row)}
-                          >
-                            <X size={16} />
-                          </button>
-                        </div>
+                        {canReview ? (
+                          <div className="reim-actions-row">
+                            <button
+                              type="button"
+                              className="reim-icon-btn is-check"
+                              title="Review & Approve"
+                              onClick={() => void openReview(row)}
+                            >
+                              <Check size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              className="reim-icon-btn is-cross"
+                              title="Review & Reject"
+                              onClick={() => void openReview(row)}
+                            >
+                              <X size={16} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1220,7 +1306,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     }}
                     options={[
                       { value: "this_month", label: "This Month" },
-                      { value: "all", label: "All" },
+                      { value: "last_month", label: "Last Month" },
+                      { value: "all", label: "All Time" },
                     ]}
                   />
                 </div>
@@ -1251,10 +1338,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedDisbursementClaims.map((row, idx) => {
-                    const claimCode = row.id.startsWith("REIM-")
-                      ? row.id
-                      : `REIM-${String((disbursePage - 1) * PAGE_SIZE + idx + 1).padStart(3, "0")}`;
+                  {paginatedDisbursementClaims.map((row) => {
+                    const claimCode = getClaimCode(row);
                     return (
                       <tr key={row.id}>
                         <td>
@@ -1275,7 +1360,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         </td>
                         <td>{formatCycle(row.expenseDate)}</td>
                         <td>{getDisbursementStatusBadge(row.status)}</td>
-                        <td>{formatDate(row.updatedAt || row.createdAt)}</td>
+                        <td>{getApprovedDate(row)}</td>
                         <td>
                           <div className="reim-actions-row">
                             <button
@@ -1441,15 +1526,15 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               </div>
 
               <div className="reim-form-group">
-                <label className="reim-form-label">Policy limit(Optional)</label>
+                <label className="reim-form-label">Policy limit (optional)</label>
                 <div className="reim-input-addon-group">
-                  <span className="reim-input-addon">₹</span>
                   <input
+                    className="reim-form-input"
                     value={categoryForm.policyLimit}
                     onChange={(e) =>
                       setCategoryForm((c) => ({ ...c, policyLimit: e.target.value }))
                     }
-                    placeholder="Enter amount (INR)"
+                    placeholder="Enter limit amount"
                     inputMode="decimal"
                   />
                 </div>
@@ -1513,7 +1598,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-toggle-text">
                   <span className="reim-toggle-title">Receipt required</span>
                   <span className="reim-toggle-sub">
-                    Employees Must Upload a receipt for claims in this category.
+                    Employees must upload a receipt for claims in this category.
                   </span>
                 </div>
               </label>
@@ -1545,13 +1630,17 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         <div
           className="modal-backdrop reim-modal-overlay"
           role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-review-claim-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setReviewClaim(null);
           }}
         >
           <div className="modal-card reim-modal-card">
-            <header className="modal-header">
-              <h2>Review claim</h2>
+            <header className="reim-modal-head">
+              <h2 id="modal-review-claim-title" className="reim-modal-title">
+                Review claim
+              </h2>
               <button type="button" className="icon-btn" onClick={() => setReviewClaim(null)}>
                 <X size={18} />
               </button>
@@ -1599,7 +1688,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
               <div className="reim-form-group">
                 <label className="reim-form-label">
-                  <span>Approved amount (INR)</span>
+                  <span>Approved amount</span>
                   <span className="reim-req">*</span>
                 </label>
                 <input
@@ -1677,19 +1766,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             <div className="reim-detail-box">
               <div className="reim-detail-head">
                 <h3>Claim information</h3>
-                <button
-                  type="button"
-                  className="reim-btn-edit-claim"
-                  onClick={() => {
-                    if (canReview) {
+                {canReview &&
+                (viewClaim.status === "submitted" || viewClaim.status === "under_review") ? (
+                  <button
+                    type="button"
+                    className="reim-btn-edit-claim"
+                    onClick={() => {
                       const c = viewClaim;
                       setViewClaim(null);
                       void openReview(c);
-                    }
-                  }}
-                >
-                  <Pencil size={12} /> Edit
-                </button>
+                    }}
+                  >
+                    <Pencil size={12} /> Edit
+                  </button>
+                ) : null}
               </div>
 
               <div className="reim-detail-grid">
@@ -1765,9 +1855,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   </div>
                   <div className="reim-detail-row">
                     <span className="reim-detail-label">Approved on</span>
-                    <span className="reim-detail-val">
-                      {formatDate(viewClaim.updatedAt || viewClaim.createdAt)}
-                    </span>
+                    <span className="reim-detail-val">{getApprovedDate(viewClaim)}</span>
                   </div>
                 </div>
               </div>

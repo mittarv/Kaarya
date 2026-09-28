@@ -136,6 +136,7 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
           userId: true,
           departmentId: true,
           reportsToMembershipId: true,
+          department: { select: { name: true } },
           user: { select: { firstName: true, lastName: true, email: true } },
         },
       },
@@ -178,6 +179,7 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
             userId: true,
             departmentId: true,
             reportsToMembershipId: true,
+            department: { select: { name: true } },
             user: { select: { firstName: true, lastName: true, email: true } },
           },
         },
@@ -439,6 +441,7 @@ router.post("/:id/finance-approve", ...finance, async (req: AuthedRequest, res) 
 
 const disbursementSchema = z.object({
   action: z.enum(["mark_ready", "queue", "mark_paid", "mark_failed"]),
+  paidAt: z.string().trim().optional().nullable(),
   comment: z.string().trim().max(1000).optional().nullable(),
 });
 
@@ -465,7 +468,6 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
     status?: string;
     paidAt?: Date | null;
     readyForPayoutAt?: Date | null;
-    reviewerComment?: string | null;
   } = {};
 
   if (parsed.data.action === "mark_ready") {
@@ -493,7 +495,8 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
       return;
     }
     toStatus = "paid";
-    data.paidAt = new Date();
+    const customPaidAt = parsed.data.paidAt ? new Date(parsed.data.paidAt) : null;
+    data.paidAt = customPaidAt && !isNaN(customPaidAt.getTime()) ? customPaidAt : new Date();
   } else {
     if (!["ready_for_payout", "queued_for_payroll"].includes(claim.status)) {
       res.status(409).json({ success: false, message: "Cannot mark failed from this status." });
@@ -503,9 +506,6 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
   }
 
   data.status = toStatus;
-  if (parsed.data.comment !== undefined) {
-    data.reviewerComment = parsed.data.comment;
-  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.reimbursementClaim.update({

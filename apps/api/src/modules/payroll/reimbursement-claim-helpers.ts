@@ -9,6 +9,7 @@ export const claimInclude = {
       id: true,
       employeeNumber: true,
       user: { select: { firstName: true, lastName: true, email: true } },
+      department: { select: { name: true } },
     },
   },
   events: { orderBy: { createdAt: "asc" as const } },
