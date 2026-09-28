@@ -275,6 +275,8 @@ model Organization {
   membershipLegalEntityAssignments MembershipLegalEntityAssignment[]
   profileChangeRequests            ProfileChangeRequest[]
   appNotifications                 AppNotification[]
+  notifications                    Notification[]
+  notificationEmails               NotificationEmail[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -371,6 +373,8 @@ model Membership {
   revenueCenterAssignments   MembershipRevenueCenterAssignment[]
   legalEntityAssignments     MembershipLegalEntityAssignment[]
   profileChangeRequests      ProfileChangeRequest[]
+  notificationsReceived      Notification[] @relation("NotificationRecipient")
+  notificationsTriggered     Notification[] @relation("NotificationActor")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -1822,6 +1826,68 @@ model AnnouncementRead {
   @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
   @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
   @@map("hrms_ce_announcement_reads")
+}
+
+/// One row per recipient per event. `linkPath` is relative to the entity root (`/:orgSlug/`).
+model Notification {
+  id                    String    @id @default(uuid())
+  organizationId        String
+  recipientMembershipId String
+  actorMembershipId     String?
+  type                  String    @db.VarChar(64)
+  reason                String    @db.VarChar(32)
+  title                 String    @db.VarChar(191)
+  body                  String?   @db.VarChar(1000)
+  entityType            String?   @db.VarChar(64)
+  entityId              String?   @db.VarChar(191)
+  linkPath              String?   @db.VarChar(500)
+  /// Event key + recipient; retries of the same event cannot notify twice.
+  dedupeKey             String    @db.VarChar(191)
+  readAt                DateTime?
+  createdAt             DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipient    Membership   @relation("NotificationRecipient", fields: [recipientMembershipId], references: [id], onDelete: Cascade)
+  actor        Membership?  @relation("NotificationActor", fields: [actorMembershipId], references: [id], onDelete: SetNull)
+  emails       NotificationEmail[]
+
+  @@unique([dedupeKey], map: "hrms_ce_notifications_dedupe_key")
+  @@index([organizationId, recipientMembershipId, readAt, createdAt], map: "hrms_ce_notifications_inbox_idx")
+  @@index([organizationId, entityType, entityId], map: "hrms_ce_notifications_entity_idx")
+  @@index([recipientMembershipId], map: "hrms_ce_notifications_recipient_idx")
+  @@index([actorMembershipId], map: "hrms_ce_notifications_actor_idx")
+  @@map("hrms_ce_notifications")
+}
+
+/// Outbox for notification mail. Rows are written alongside the notification and
+/// delivered by the in-process dispatcher, so a failed send is retried instead of lost.
+model NotificationEmail {
+  id             String    @id @default(uuid())
+  organizationId String
+  notificationId String?
+  toEmail        String    @db.VarChar(191)
+  subject        String    @db.VarChar(191)
+  vars           Json
+  status         String    @default("pending") @db.VarChar(16)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  claimToken     String?   @db.VarChar(64)
+  lockedUntil    DateTime?
+  lastError      String?   @db.VarChar(500)
+  sentAt         DateTime?
+  dedupeKey      String    @db.VarChar(191)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+
+  @@unique([dedupeKey], map: "hrms_ce_notification_emails_dedupe_key")
+  @@index([status, nextAttemptAt], map: "hrms_ce_notification_emails_due_idx")
+  @@index([claimToken], map: "hrms_ce_notification_emails_claim_idx")
+  @@index([organizationId], map: "hrms_ce_notification_emails_org_idx")
+  @@index([notificationId], map: "hrms_ce_notification_emails_notif_idx")
+  @@map("hrms_ce_notification_emails")
 }
 
 /// HRMS-46 — entity-level reimbursement finance threshold (nullable = no 2nd-level approve).

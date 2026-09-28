@@ -38,6 +38,7 @@ import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
+import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
@@ -85,6 +86,7 @@ const KNOWN_SECTIONS = new Set([
   "people",
   "tools",
   "exit",
+  "notifications",
 ]);
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -519,6 +521,7 @@ export default function OrgHomePage() {
           <Navigate to={navTo("people")} replace />
         )
       ) : null}
+      {section === "notifications" ? <OrgNotificationsPage orgBase={navTo("")} /> : null}
       {!KNOWN_SECTIONS.has(section) ? <NotFoundPage homeTo={navTo("")} /> : null}
       {pendingLeave ? (
         <div className="guide-overlay" role="presentation">
@@ -671,7 +674,19 @@ function LeaveSection({
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
-  const [tab, setTab] = useState<OpsTab>(visible[0]?.id ?? "leave-tracker");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab: OpsTab =
+    visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? "leave-tracker";
+  const setTab = (next: OpsTab) =>
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.set("tab", next);
+        return params;
+      },
+      { replace: true },
+    );
 
   if (!visible.length) {
     if (canPersonal) {

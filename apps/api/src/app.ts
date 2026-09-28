@@ -33,6 +33,7 @@ import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import leaveRouter from "./modules/leave/leave.routes.js";
 import attendanceRouter from "./modules/attendance/attendance.routes.js";
 import approvalsRouter from "./modules/approvals/approvals.routes.js";
+import notificationsRouter from "./modules/notifications/notifications.routes.js";
 import companyPoliciesRouter from "./modules/knowledge/company-policies.routes.js";
 import announcementsRouter from "./modules/knowledge/announcements.routes.js";
 import orgChartRouter from "./modules/knowledge/org-chart.routes.js";
@@ -121,6 +122,7 @@ export function createApp(): Express {
   app.use("/api/org/leave", leaveRouter);
   app.use("/api/org/attendance", attendanceRouter);
   app.use("/api/org/approvals", approvalsRouter);
+  app.use("/api/org/notifications", notificationsRouter);
   app.use("/api/org/holiday-calendars", orgHolidayCalendarsRouter);
   app.use("/api/org/employee-types", employeeTypeRouter);
   app.use("/api/org/exit", exitRouter);
