@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mail, MapPin, SquarePen } from "lucide-react";
+import { MapPin, SquarePen } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -25,7 +25,6 @@ import type {
 } from "../lib/types";
 import Button from "../ui/Button";
 import CompanyFields from "../ui/CompanyFields";
-import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import SettingsFold from "../ui/SettingsFold";

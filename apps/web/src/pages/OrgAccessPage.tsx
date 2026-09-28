@@ -477,13 +477,6 @@ export default function OrgAccessPage({
   };
 
   const needle = search.trim().toLowerCase();
-  const visibleRoles = useMemo(() => {
-    const list = uniqueById(roles || []);
-    if (!needle) {
-      return list;
-    }
-    return list.filter((role) => matches(needle, role.name, role.description, role.slug));
-  }, [roles, needle]);
 
   const capabilityGroups = useMemo(() => {
     if (!catalog) {
@@ -580,19 +573,6 @@ export default function OrgAccessPage({
     );
   }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
-  const adminNames = useMemo(
-    () => new Set(visibleRoles.map((role) => role.name.trim().toLowerCase())),
-    [visibleRoles],
-  );
-
-  const jobTitleLabel = (role: { name: string; departmentName: string }) => {
-    const clashes =
-      adminNames.has(role.name.trim().toLowerCase()) ||
-      flatJobRoles.filter((row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase())
-        .length > 1;
-    return clashes ? `${role.name} · ${role.departmentName}` : role.name;
-  };
-
   const copyTargets = useMemo(() => {
     const q = copyQuery.trim().toLowerCase();
     const items = flatJobRoles
@@ -630,7 +610,6 @@ export default function OrgAccessPage({
     };
   }, [visibleJobRoles, search]);
 
-  const roleCount = flatJobRoles.length;
   const moduleSelectedCount = (moduleId: string) => {
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
     if (!group) {
