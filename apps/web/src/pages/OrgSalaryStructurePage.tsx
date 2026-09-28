@@ -1558,7 +1558,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <X size={18} />
               </button>
             </div>
-            <form className="salary-form salary-template-form" onSubmit={(e) => void saveTemplate(e)}>
+            <form
+              className="salary-form salary-template-form"
+              onSubmit={(e) => void saveTemplate(e)}
+            >
               <div className="salary-template-basics">
                 <LabeledField label="Name" required>
                   <input
