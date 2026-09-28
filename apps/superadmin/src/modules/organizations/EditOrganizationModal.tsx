@@ -159,8 +159,7 @@ export default function EditOrganizationModal({
     auth.googleLoginEnabled !== savedAuth.googleLoginEnabled ||
     auth.googleClientId !== savedAuth.googleClientId ||
     Boolean(auth.googleClientSecret.trim());
-  const isEditing =
-    editingDetails || editingAdmin || calendarsChanged || authChanged;
+  const isEditing = editingDetails || editingAdmin || calendarsChanged || authChanged;
 
   const resetAdminForm = () => {
     setEditingAdmin(false);

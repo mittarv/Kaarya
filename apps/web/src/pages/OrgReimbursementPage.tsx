@@ -367,42 +367,42 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             </div>
           ) : (
             <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Limit</th>
-                  <th>Receipt</th>
-                  <th>Taxable</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.name}</td>
-                    <td>
-                      {row.policyLimit
-                        ? `${money(row.policyLimit)} / ${row.limitType.replace("_", " ")}`
-                        : "No limit"}
-                    </td>
-                    <td>{row.receiptRequired ? "Required" : "Optional"}</td>
-                    <td>{row.taxable ? "Yes" : "No"}</td>
-                    <td>{row.status}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => void toggleCategory(row)}
-                      >
-                        {row.status === "active" ? "Deactivate" : "Activate"}
-                      </button>
-                    </td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Limit</th>
+                    <th>Receipt</th>
+                    <th>Taxable</th>
+                    <th>Status</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {categories.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}</td>
+                      <td>
+                        {row.policyLimit
+                          ? `${money(row.policyLimit)} / ${row.limitType.replace("_", " ")}`
+                          : "No limit"}
+                      </td>
+                      <td>{row.receiptRequired ? "Required" : "Optional"}</td>
+                      <td>{row.taxable ? "Yes" : "No"}</td>
+                      <td>{row.status}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => void toggleCategory(row)}
+                        >
+                          {row.status === "active" ? "Deactivate" : "Activate"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
@@ -418,43 +418,43 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             </div>
           ) : (
             <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Category</th>
-                  <th>Date</th>
-                  <th>Claimed</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {reviewQueue.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.membership?.name ?? "—"}</td>
-                    <td>{row.category?.name ?? "—"}</td>
-                    <td>{row.expenseDate}</td>
-                    <td>
-                      {money(row.amountClaimed, row.currency)}
-                      {row.exceededLimit ? " · flagged" : ""}
-                    </td>
-                    <td>{statusLabel(row.status)}</td>
-                    <td>
-                      {canReview ? (
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void openReview(row)}
-                        >
-                          Review
-                        </button>
-                      ) : null}
-                    </td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Category</th>
+                    <th>Date</th>
+                    <th>Claimed</th>
+                    <th>Status</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {reviewQueue.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.membership?.name ?? "—"}</td>
+                      <td>{row.category?.name ?? "—"}</td>
+                      <td>{row.expenseDate}</td>
+                      <td>
+                        {money(row.amountClaimed, row.currency)}
+                        {row.exceededLimit ? " · flagged" : ""}
+                      </td>
+                      <td>{statusLabel(row.status)}</td>
+                      <td>
+                        {canReview ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void openReview(row)}
+                          >
+                            Review
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
@@ -462,34 +462,34 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             <>
               <h2 className="section-follow">Awaiting finance</h2>
               <div className="data-table-wrap">
-            <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Approved</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {financeQueue.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.membership?.name ?? "—"}</td>
-                      <td>{money(row.amountApproved, row.currency)}</td>
-                      <td>{statusLabel(row.status)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void financeApprove(row)}
-                        >
-                          Finance approve
-                        </button>
-                      </td>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Approved</th>
+                      <th>Status</th>
+                      <th />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {financeQueue.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.membership?.name ?? "—"}</td>
+                        <td>{money(row.amountApproved, row.currency)}</td>
+                        <td>{statusLabel(row.status)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void financeApprove(row)}
+                          >
+                            Finance approve
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </>
           ) : null}
@@ -506,66 +506,67 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             </div>
           ) : (
             <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Category</th>
-                  <th>Approved</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {disbursementQueue.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.membership?.name ?? "—"}</td>
-                    <td>{row.category?.name ?? "—"}</td>
-                    <td>{money(row.amountApproved, row.currency)}</td>
-                    <td>{statusLabel(row.status)}</td>
-                    <td className="row-actions">
-                      {canDisburse && row.status === "ready_for_payout" ? (
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void disburse(row, "queue")}
-                        >
-                          Queue
-                        </button>
-                      ) : null}
-                      {canDisburse &&
-                      (row.status === "ready_for_payout" || row.status === "queued_for_payroll") ? (
-                        <>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void disburse(row, "mark_paid")}
-                          >
-                            Mark paid
-                          </button>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void disburse(row, "mark_failed")}
-                          >
-                            Mark failed
-                          </button>
-                        </>
-                      ) : null}
-                      {canDisburse && row.status === "payment_failed" ? (
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void disburse(row, "mark_ready")}
-                        >
-                          Re-open
-                        </button>
-                      ) : null}
-                    </td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Category</th>
+                    <th>Approved</th>
+                    <th>Status</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {disbursementQueue.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.membership?.name ?? "—"}</td>
+                      <td>{row.category?.name ?? "—"}</td>
+                      <td>{money(row.amountApproved, row.currency)}</td>
+                      <td>{statusLabel(row.status)}</td>
+                      <td className="row-actions">
+                        {canDisburse && row.status === "ready_for_payout" ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void disburse(row, "queue")}
+                          >
+                            Queue
+                          </button>
+                        ) : null}
+                        {canDisburse &&
+                        (row.status === "ready_for_payout" ||
+                          row.status === "queued_for_payroll") ? (
+                          <>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void disburse(row, "mark_paid")}
+                            >
+                              Mark paid
+                            </button>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void disburse(row, "mark_failed")}
+                            >
+                              Mark failed
+                            </button>
+                          </>
+                        ) : null}
+                        {canDisburse && row.status === "payment_failed" ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => void disburse(row, "mark_ready")}
+                          >
+                            Re-open
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>

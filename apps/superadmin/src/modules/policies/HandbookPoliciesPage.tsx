@@ -615,7 +615,9 @@ export default function HandbookPoliciesPage() {
 
             <div className="handbook-modal-section">
               <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">Upload a file, paste a link, add a description, or combine them.</p>
+              <p className="hint">
+                Upload a file, paste a link, add a description, or combine them.
+              </p>
               <label className="admin-field">
                 <span>Upload file</span>
                 <input
@@ -731,7 +733,9 @@ export default function HandbookPoliciesPage() {
 
             <div className="handbook-modal-section">
               <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">Upload a file, paste a link, add a description, or combine them.</p>
+              <p className="hint">
+                Upload a file, paste a link, add a description, or combine them.
+              </p>
               <label className="admin-field">
                 <span>Upload file</span>
                 <input

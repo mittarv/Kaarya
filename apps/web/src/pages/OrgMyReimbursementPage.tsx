@@ -195,56 +195,56 @@ export default function OrgMyReimbursementPage() {
       ) : (
         <section className="stack">
           <div className="data-table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {claims.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.expenseDate}</td>
-                  <td>{row.category?.name ?? "—"}</td>
-                  <td>{money(row.amountClaimed, row.currency)}</td>
-                  <td>
-                    <span className="status-pill">{statusLabel(row.status)}</span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="text-btn"
-                      onClick={() => void openDetail(row.id)}
-                    >
-                      View
-                    </button>
-                    {row.status === "rejected" ? (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Category</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {claims.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.expenseDate}</td>
+                    <td>{row.category?.name ?? "—"}</td>
+                    <td>{money(row.amountClaimed, row.currency)}</td>
+                    <td>
+                      <span className="status-pill">{statusLabel(row.status)}</span>
+                    </td>
+                    <td>
                       <button
                         type="button"
                         className="text-btn"
-                        onClick={() => {
-                          setForm({
-                            categoryId: "",
-                            expenseDate: row.expenseDate,
-                            description: row.description,
-                            amountClaimed: row.amountClaimed,
-                            resubmittedFromId: row.id,
-                          });
-                          setShowForm(true);
-                        }}
+                        onClick={() => void openDetail(row.id)}
                       >
-                        Resubmit
+                        View
                       </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {row.status === "rejected" ? (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            setForm({
+                              categoryId: "",
+                              expenseDate: row.expenseDate,
+                              description: row.description,
+                              amountClaimed: row.amountClaimed,
+                              resubmittedFromId: row.id,
+                            });
+                            setShowForm(true);
+                          }}
+                        >
+                          Resubmit
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
