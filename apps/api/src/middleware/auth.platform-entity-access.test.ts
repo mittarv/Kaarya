@@ -20,7 +20,7 @@ vi.mock("../modules/employees/provision.js", () => ({
 import { prisma } from "../lib/prisma.js";
 import {
   requireEntityEnterAccess,
-  requireInstanceOwner,
+  requireInstancePanel,
   requireOrgMember,
   type AuthedRequest,
 } from "./auth.js";
@@ -46,56 +46,6 @@ const mockRes = () => {
   return res as Response & { statusCode: number; body: unknown };
 };
 
-describe("requireInstanceOwner", () => {
-  it("rejects panel staff who are not the organization superadmin", () => {
-    const req = {
-      user: {
-        id: "staff-1",
-        email: "staff@example.com",
-        firstName: "Staff",
-        lastName: "Member",
-        isPlatformSuperadmin: true,
-        isInstanceOwner: false,
-        instancePanels: ["organizations"],
-        colorScheme: null,
-      },
-    } as AuthedRequest;
-    const res = mockRes();
-    const next = vi.fn();
-
-    requireInstanceOwner(req, res, next);
-
-    expect(next).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(403);
-    expect(res.body).toMatchObject({
-      success: false,
-      message: expect.stringMatching(/organization superadmin/i),
-    });
-  });
-
-  it("allows the instance owner", () => {
-    const req = {
-      user: {
-        id: "owner-1",
-        email: "owner@example.com",
-        firstName: "Org",
-        lastName: "Owner",
-        isPlatformSuperadmin: true,
-        isInstanceOwner: true,
-        instancePanels: [],
-        colorScheme: null,
-      },
-    } as AuthedRequest;
-    const res = mockRes();
-    const next = vi.fn();
-
-    requireInstanceOwner(req, res, next);
-
-    expect(next).toHaveBeenCalledOnce();
-    expect(res.headersSent).toBe(false);
-  });
-});
-
 const staffUser = (instancePanels: string[]) =>
   ({
     id: "staff-1",
@@ -107,6 +57,42 @@ const staffUser = (instancePanels: string[]) =>
     instancePanels,
     colorScheme: null,
   }) as AuthedRequest["user"];
+
+describe("requireInstancePanel('uam') for managing platform staff", () => {
+  it("allows staff holding Access & Permissions", () => {
+    const req = { user: staffUser(["overview", "uam"]) } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    requireInstancePanel("uam")(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(res.headersSent).toBe(false);
+  });
+
+  it("rejects staff without Access & Permissions", () => {
+    const req = { user: staffUser(["organizations"]) } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    requireInstancePanel("uam")(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("allows the instance owner", () => {
+    const req = {
+      user: { ...staffUser([]), id: "owner-1", isInstanceOwner: true },
+    } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    requireInstancePanel("uam")(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+  });
+});
 
 describe("requireEntityEnterAccess", () => {
   it("allows staff holding Access & Permissions", () => {
