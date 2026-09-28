@@ -55,3 +55,10 @@ export const hasInstancePanel = (
   if (access.isInstanceOwner) return true;
   return Boolean(access.instancePanels?.includes(panel));
 };
+
+/** The owner and staff holding Access & Permissions may open any entity with full powers. */
+export const ENTITY_ENTER_PANEL: InstancePanelId = "uam";
+
+export const canEnterEntityAsSuperadmin = (
+  access: { isInstanceOwner?: boolean; instancePanels?: string[] } | null | undefined,
+) => hasInstancePanel(access, ENTITY_ENTER_PANEL);
