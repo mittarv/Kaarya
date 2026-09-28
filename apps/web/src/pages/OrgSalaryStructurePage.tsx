@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Layers, Pencil, Plus, Trash2, UserRoundPlus, Wallet, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  DEFAULT_SAMPLE_CTC,
+  previewCompensation,
+  type PreviewLineInput,
+} from "../lib/salary-structure-preview";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import GuideModal from "../ui/GuideModal";
@@ -105,6 +110,34 @@ const formatCtc = (currency: string, annual: string | number | null | undefined)
   return `${currency} ${money(annual)} / Year · ${currency} ${money(monthly)} / Month`;
 };
 
+const linesToPreviewInputs = (
+  lines: Array<{
+    componentId: string;
+    calculationMethod: CalcMethod;
+    percent: string;
+    amount: string;
+    referenceComponentId: string;
+  }>,
+  catalog: SalaryComponent[],
+): PreviewLineInput[] => {
+  const byId = new Map(catalog.map((c) => [c.id, c]));
+  return lines
+    .filter((line) => line.componentId)
+    .map((line, index) => {
+      const component = byId.get(line.componentId);
+      return {
+        componentId: line.componentId,
+        componentName: component?.name ?? "Component",
+        componentType: (component?.componentType ?? "earning") as ComponentType,
+        calculationMethod: line.calculationMethod,
+        percent: line.percent === "" ? null : Number(line.percent),
+        amount: line.amount === "" ? null : Number(line.amount),
+        referenceComponentId: line.referenceComponentId || null,
+        sortOrder: index,
+      };
+    });
+};
+
 function LabeledField({
   label,
   required,
@@ -119,6 +152,101 @@ function LabeledField({
       <FieldLabel required={required}>{label}</FieldLabel>
       {children}
     </label>
+  );
+}
+
+function CtcAllocationPanel({
+  currency,
+  sampleCtc,
+  onSampleCtcChange,
+  preview,
+  showAddRemaining,
+  onAddRemaining,
+}: {
+  currency: string;
+  sampleCtc: string;
+  onSampleCtcChange?: (value: string) => void;
+  preview: ReturnType<typeof previewCompensation>;
+  showAddRemaining?: boolean;
+  onAddRemaining?: () => void;
+}) {
+  const sample = Number(sampleCtc);
+  const allocatedPct =
+    preview.ok && Number.isFinite(sample) && sample > 0
+      ? Math.min(100, Math.max(0, preview.allocatedPct))
+      : 0;
+  const statusClass = !preview.ok
+    ? "is-error"
+    : preview.status === "balanced"
+      ? "is-balanced"
+      : preview.status === "under"
+        ? "is-under"
+        : "is-over";
+
+  return (
+    <div className={`ctc-allocation-panel ${statusClass}`}>
+      <div className="ctc-allocation-head">
+        <div>
+          <strong>CTC allocation check</strong>
+          <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+            Earnings + employer contributions must equal sample CTC. Deductions (like employee PF)
+            do not fill CTC.
+          </p>
+        </div>
+        {onSampleCtcChange ? (
+          <LabeledField label="Sample annual CTC">
+            <input
+              type="number"
+              min={1}
+              step="0.01"
+              value={sampleCtc}
+              onChange={(e) => onSampleCtcChange(e.target.value)}
+              placeholder={DEFAULT_SAMPLE_CTC}
+            />
+          </LabeledField>
+        ) : null}
+      </div>
+
+      <div className="ctc-allocation-meter" aria-hidden>
+        <div className="ctc-allocation-meter-fill" style={{ width: `${allocatedPct}%` }} />
+      </div>
+
+      {!preview.ok ? (
+        <p className="ctc-allocation-status">{preview.message}</p>
+      ) : (
+        <>
+          <p className="ctc-allocation-status">
+            {preview.status === "balanced"
+              ? `Balanced — ${currency} ${money(preview.allocationTotal)} matches sample CTC.`
+              : preview.status === "under"
+                ? `${currency} ${money(preview.allocationTotal)} of ${currency} ${money(sample)} allocated (${money(preview.allocatedPct)}%). Still need ${currency} ${money(preview.gap)}.`
+                : `Over by ${currency} ${money(Math.abs(preview.gap))} — lower % / fixed amounts or raise sample CTC.`}
+          </p>
+          <ul className="ctc-allocation-lines">
+            {preview.lines.map((line) => (
+              <li key={line.componentId}>
+                <span>
+                  {line.componentName}
+                  <em>
+                    {COMPONENT_TYPE_LABEL[line.componentType]} ·{" "}
+                    {METHOD_LABEL[line.calculationMethod]}
+                  </em>
+                </span>
+                <strong>
+                  {currency} {money(line.annualAmount)}
+                  {line.componentType === "deduction" ? " · not in CTC" : ""}
+                </strong>
+              </li>
+            ))}
+          </ul>
+          {showAddRemaining && preview.status === "under" && onAddRemaining ? (
+            <Button type="button" variant="ghost" onClick={onAddRemaining}>
+              <Plus size={16} /> Add earning to fill remaining CTC
+            </Button>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -153,7 +281,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     name: "",
     description: "",
     currency: "INR",
-    sampleCtc: "",
+    sampleCtc: DEFAULT_SAMPLE_CTC,
     lines: [] as Array<{
       componentId: string;
       calculationMethod: CalcMethod;
@@ -163,6 +291,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }>,
   });
   const [templateBusy, setTemplateBusy] = useState(false);
+  const [activateLines, setActivateLines] = useState<
+    Array<{
+      componentId: string;
+      calculationMethod: CalcMethod;
+      percent: string;
+      amount: string;
+      referenceComponentId: string;
+    }>
+  >([]);
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignForm, setAssignForm] = useState({
@@ -192,6 +329,32 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => (templates ?? []).filter((t) => t.status === "active"),
     [templates],
   );
+
+  const templatePreview = useMemo(() => {
+    const sample = Number(templateForm.sampleCtc);
+    return previewCompensation(
+      Number.isFinite(sample) && sample > 0 ? sample : Number(DEFAULT_SAMPLE_CTC),
+      linesToPreviewInputs(templateForm.lines, activeComponents),
+    );
+  }, [templateForm.sampleCtc, templateForm.lines, activeComponents]);
+
+  const activatePreview = useMemo(() => {
+    const sample = Number(activateSampleCtc);
+    if (!Number.isFinite(sample) || sample <= 0) {
+      return previewCompensation(0, []);
+    }
+    return previewCompensation(sample, linesToPreviewInputs(activateLines, activeComponents));
+  }, [activateSampleCtc, activateLines, activeComponents]);
+
+  const annualByLineIndex = useMemo(() => {
+    if (!templatePreview.ok) return new Map<number, number>();
+    const map = new Map<number, number>();
+    templateForm.lines.forEach((line, index) => {
+      const found = templatePreview.lines.find((l) => l.componentId === line.componentId);
+      if (found) map.set(index, found.annualAmount);
+    });
+    return map;
+  }, [templatePreview, templateForm.lines]);
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -316,7 +479,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   const openCreateTemplate = () => {
-    setTemplateForm({ name: "", description: "", currency: "INR", sampleCtc: "", lines: [] });
+    setTemplateForm({
+      name: "",
+      description: "",
+      currency: "INR",
+      sampleCtc: DEFAULT_SAMPLE_CTC,
+      lines: [],
+    });
     setTemplateModal("create");
   };
 
@@ -329,7 +498,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         name: res.data.name,
         description: res.data.description ?? "",
         currency: res.data.currency,
-        sampleCtc: "",
+        sampleCtc: DEFAULT_SAMPLE_CTC,
         lines: (res.data.lines ?? []).map((line) => ({
           componentId: line.componentId,
           calculationMethod: line.calculationMethod,
@@ -342,6 +511,43 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load template.");
     }
+  };
+
+  const addRemainingEarningLine = () => {
+    const used = new Set(templateForm.lines.map((l) => l.componentId));
+    const alreadyHasRemaining = templateForm.lines.some(
+      (l) => l.calculationMethod === "remaining_of_ctc",
+    );
+    if (alreadyHasRemaining) {
+      showError("This template already has a Remaining CTC line.");
+      return;
+    }
+    const preferred =
+      activeComponents.find(
+        (c) =>
+          c.componentType === "earning" &&
+          !used.has(c.id) &&
+          /special|flex|balance|other allow/i.test(c.name),
+      ) ?? activeComponents.find((c) => c.componentType === "earning" && !used.has(c.id));
+    if (!preferred) {
+      showError(
+        "Create an earning component first (e.g. Special Allowance), then add it as Remaining CTC.",
+      );
+      return;
+    }
+    setTemplateForm((f) => ({
+      ...f,
+      lines: [
+        ...f.lines,
+        {
+          componentId: preferred.id,
+          calculationMethod: "remaining_of_ctc",
+          percent: "",
+          amount: "",
+          referenceComponentId: "",
+        },
+      ],
+    }));
   };
 
   const saveTemplate = async (e: React.FormEvent) => {
@@ -391,9 +597,28 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const openActivate = (row: SalaryTemplate) => {
+  const openActivate = async (row: SalaryTemplate) => {
     setActivateFor(row);
-    setActivateSampleCtc("");
+    setActivateSampleCtc(DEFAULT_SAMPLE_CTC);
+    setActivateLines([]);
+    try {
+      const res = await api<{ success: true; data: SalaryTemplate }>(
+        `/api/org/payroll/salary-templates/${row.id}`,
+      );
+      setActivateFor(res.data);
+      setActivateLines(
+        (res.data.lines ?? []).map((line) => ({
+          componentId: line.componentId,
+          calculationMethod: line.calculationMethod,
+          percent: line.percent ?? "",
+          amount: line.amount ?? "",
+          referenceComponentId: line.referenceComponentId ?? "",
+        })),
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not load template.");
+      setActivateFor(null);
+    }
   };
 
   const confirmActivate = async () => {
@@ -401,6 +626,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     const sampleCtc = Number(activateSampleCtc);
     if (!Number.isFinite(sampleCtc) || sampleCtc <= 0) {
       showError("Enter any positive annual CTC to validate this template.");
+      return;
+    }
+    if (!activatePreview.ok || activatePreview.status !== "balanced") {
+      showError(
+        activatePreview.ok
+          ? activatePreview.status === "under"
+            ? `Still short by ${activateFor.currency} ${money(activatePreview.gap)}. Add a Remaining CTC earning or raise earning %.`
+            : `Over-allocated by ${activateFor.currency} ${money(Math.abs(activatePreview.gap))}.`
+          : activatePreview.message,
+      );
       return;
     }
     setActivateBusy(true);
@@ -737,7 +972,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 <button
                                   type="button"
                                   className="text-btn"
-                                  onClick={() => openActivate(row)}
+                                  onClick={() => void openActivate(row)}
                                 >
                                   Activate
                                 </button>
@@ -949,26 +1184,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   required
                 />
               </LabeledField>
-              {templateModal !== "create" && templateModal.status === "active" ? (
-                <LabeledField label="Sample annual CTC (re-validate)">
-                  <input
-                    type="number"
-                    min={1}
-                    step="0.01"
-                    value={templateForm.sampleCtc}
-                    onChange={(e) => setTemplateForm((f) => ({ ...f, sampleCtc: e.target.value }))}
-                    required
-                    placeholder="Required to save changes on an active template"
-                  />
-                </LabeledField>
-              ) : null}
               <div className="stack">
                 <div className="toolbar">
                   <div>
                     <strong>Salary items</strong>
                     <p className="muted" style={{ margin: "0.25rem 0 0" }}>
                       Each item is a component plus how it is calculated (for example Basic = 50% of
-                      CTC).
+                      CTC). Deductions do not fill CTC — use Remaining CTC on an earning for the
+                      leftover.
                     </p>
                   </div>
                   <Button
@@ -1103,6 +1326,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         </select>
                       </LabeledField>
                     ) : null}
+                    {annualByLineIndex.has(index) ? (
+                      <p className="muted ctc-line-annual">
+                        ≈ {templateForm.currency} {money(annualByLineIndex.get(index))} / Year at
+                        sample CTC
+                        {activeComponents.find((c) => c.id === line.componentId)?.componentType ===
+                        "deduction"
+                          ? " (deduction — not counted in CTC)"
+                          : ""}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       className="icon-btn"
@@ -1118,6 +1351,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </div>
                 ))}
               </div>
+              <CtcAllocationPanel
+                currency={templateForm.currency}
+                sampleCtc={templateForm.sampleCtc}
+                onSampleCtcChange={(value) => setTemplateForm((f) => ({ ...f, sampleCtc: value }))}
+                preview={templatePreview}
+                showAddRemaining={canTemplates}
+                onAddRemaining={addRemainingEarningLine}
+              />
               <div className="row-actions">
                 <Button type="button" variant="ghost" onClick={() => setTemplateModal(null)}>
                   Cancel
@@ -1289,7 +1530,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
       {activateFor ? (
         <div className="guide-overlay" role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true">
+          <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
             <div className="guide-modal-header">
               <h2>Activate {activateFor.name}</h2>
               <button
@@ -1303,32 +1544,27 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <div className="stack">
               <p className="muted">
-                Enter any sample annual CTC to check that this template’s rules allocate correctly.
-                There is no maximum. Fixed amounts in the template only need the sample (and later
-                assignments) to be large enough that Remaining CTC stays non-negative.
+                Sample CTC only checks the rules — it is not a salary limit. Assignments can use any
+                CTC later. Activation needs earnings + employer contributions to equal the sample.
               </p>
-              <LabeledField label="Sample annual CTC" required>
-                <input
-                  type="number"
-                  min={1}
-                  step="0.01"
-                  value={activateSampleCtc}
-                  onChange={(e) => setActivateSampleCtc(e.target.value)}
-                  placeholder="e.g. 800000"
-                  required
-                  autoFocus
-                />
-              </LabeledField>
+              <CtcAllocationPanel
+                currency={activateFor.currency}
+                sampleCtc={activateSampleCtc}
+                onSampleCtcChange={setActivateSampleCtc}
+                preview={activatePreview}
+              />
               <div className="row-actions">
                 <Button type="button" variant="ghost" onClick={() => setActivateFor(null)}>
                   Cancel
                 </Button>
                 <Button
                   type="button"
-                  disabled={activateBusy}
+                  disabled={
+                    activateBusy || !activatePreview.ok || activatePreview.status !== "balanced"
+                  }
                   onClick={() => void confirmActivate()}
                 >
-                  Activate
+                  {activateBusy ? "Activating…" : "Activate"}
                 </Button>
               </div>
             </div>
@@ -1342,22 +1578,31 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <li>
               <h3>1. Add pay pieces (Components)</h3>
               <p>
-                Things like Basic, HRA, or Employer PF. Each piece has a type (earning, deduction,
-                or employer contribution) and a simple rule for how its amount is calculated.
+                Things like Basic, HRA, Special Allowance, or Employer PF. Mark the type carefully:
+                earnings and employer contributions fill CTC; deductions (employee PF, tax) do not.
               </p>
             </li>
             <li>
               <h3>2. Make a package (Templates)</h3>
               <p>
-                Group those pieces into a reusable package — for example “IC Standard”. Activate the
-                template when it is ready to use.
+                Combine pieces with rules (% of CTC, % of another component, fixed, or Remaining
+                CTC). Watch the allocation meter — it must reach 100% before you can activate.
+                Remaining CTC on an earning (often Special Allowance) fills whatever is left.
               </p>
             </li>
             <li>
               <h3>3. Give it to someone (Employee CTC)</h3>
               <p>
-                Choose the person, pick the template, enter their annual CTC, and set when it
+                Choose the person, pick the active template, enter their annual CTC, and set when it
                 starts. Preview the breakup, then confirm.
+              </p>
+            </li>
+            <li>
+              <h3>Example that balances</h3>
+              <p>
+                At ₹8,00,000 CTC: Basic 50% → ₹4,00,000; HRA 40% of Basic → ₹1,60,000; Employer PF
+                12% of Basic → ₹48,000; Other fixed ₹48,000; Special Allowance = Remaining →
+                ₹1,44,000. Total = ₹8,00,000.
               </p>
             </li>
             <li>
