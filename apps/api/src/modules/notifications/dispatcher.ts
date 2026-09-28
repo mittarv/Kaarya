@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { deliverMail, getMailer, renderMail } from "./mailer.js";
 
 const BATCH_SIZE = 25;
@@ -17,6 +17,15 @@ export const retryDelayMinutes = (attemptsSoFar: number) =>
 
 const errorText = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 500);
+
+/** MySQL 1146 / Prisma P2021: the notification migration has not been applied. */
+export const isMissingTableError = (error: unknown) => {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (error.code === "P2021") return true;
+  const cause = (error.meta?.driverAdapterError as { cause?: Record<string, unknown> } | undefined)
+    ?.cause;
+  return cause?.kind === "TableDoesNotExist" || String(cause?.originalCode ?? "") === "1146";
+};
 
 /**
  * Claims due rows with a single UPDATE ... LIMIT so concurrent API instances never pick
@@ -140,6 +149,13 @@ const runOnce = async () => {
       await purgeOldNotifications();
     }
   } catch (error) {
+    if (isMissingTableError(error)) {
+      stopNotificationDispatcher();
+      logger.warn(
+        "Notification tables are missing; email dispatch is paused. Run `pnpm db:migrate` and restart the API.",
+      );
+      return;
+    }
     logger.warn({ err: errorText(error) }, "Notification dispatcher run failed");
   } finally {
     running = false;
