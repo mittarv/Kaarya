@@ -2,7 +2,7 @@ import { Router } from "express";
 import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { notifyOrgAdmins, notifyUser } from "../notifications/in-app.js";
+import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,

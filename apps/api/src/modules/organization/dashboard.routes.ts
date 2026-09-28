@@ -75,7 +75,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       employedWhere = {
         organizationId,
         ...employedMembershipFilter(),
-        ...(scopeFilter ?? {}),
+        ...scopeFilter,
       };
     }
   }

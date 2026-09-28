@@ -21,7 +21,6 @@ import {
   Settings,
   Shield,
   Sun,
-  UserRound,
   Users,
   Wallet,
   X,

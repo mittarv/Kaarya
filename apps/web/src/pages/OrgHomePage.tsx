@@ -12,12 +12,11 @@ import { api } from "../lib/api";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
-import { notifyOrgDataChanged, ORG_DATA_EVENT } from "../lib/org-events";
+import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   membershipBySlug,
-  rewriteNavRoute,
   SELECT_ENTITY_PATH,
   writeStoredOrganizationId,
 } from "../lib/org-routes";
