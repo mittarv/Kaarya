@@ -183,7 +183,16 @@ const saveDepartment = async (
   res: Parameters<typeof notFound>[0],
   existing?: DepartmentRow,
 ) => {
-  if (existing?.instanceDepartmentId) {
+  if (!existing) {
+    res.status(403).json({
+      success: false,
+      code: "instance_managed",
+      message: "New departments are created in the platform Departments settings.",
+    });
+    return;
+  }
+
+  if (existing.instanceDepartmentId) {
     const requestedName = typeof req.body?.name === "string" ? req.body.name.trim() : existing.name;
     if (requestedName !== existing.name) {
       res.status(403).json({
@@ -317,15 +326,6 @@ departmentRouter.post("/", ...departmentWrite, async (req: AuthedRequest, res) =
 });
 
 departmentRouter.put("/:departmentId", ...departmentWrite, async (req: AuthedRequest, res) => {
-  const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
-  if (!department) {
-    notFound(res);
-    return;
-  }
-  await saveDepartment(req, res, department);
-});
-
-departmentRouter.patch("/:departmentId", ...departmentWrite, async (req: AuthedRequest, res) => {
   const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
   if (!department) {
     notFound(res);

@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
-import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -148,52 +147,43 @@ export default function OrgEntityStructurePage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const { orgSlug = "" } = useParams<{ orgSlug: string }>();
-  const user = readUser();
-  const isSuperadmin = Boolean(
-    user?.isPlatformSuperadmin ||
-    user?.isInstanceOwner ||
-    user?.memberships?.some((m) => m.accessMode === "organization_superadmin"),
-  );
-  const canManage = permissions.includes("structure.manage") || isSuperadmin;
-  const roleView: "superadmin" | "admin" | "employee" = isSuperadmin
-    ? "superadmin"
-    : canManage
-      ? "admin"
-      : "employee";
+  const canManageStructure = permissions.includes("structure.manage");
+  const canViewStructure = canManageStructure || permissions.includes("structure.view");
+  const canManageCostCenters = permissions.includes("cost_center.manage") || canManageStructure;
+  const canViewCostCenters =
+    canManageCostCenters ||
+    permissions.includes("cost_center.reports") ||
+    permissions.includes("structure.view");
+  const canManageRevenueCenters =
+    permissions.includes("revenue_center.manage") || canManageStructure;
+  const canViewRevenueCenters =
+    canManageRevenueCenters ||
+    permissions.includes("revenue_center.reports") ||
+    permissions.includes("structure.view");
 
-  // Compute visible tabs based on permissions
+  // Compute visible tabs based purely on permissions
   const visibleTabs = useMemo(() => {
     return ALL_ENTITY_TABS.filter((tab) => {
       if (tab.key === "costCenters") {
-        return (
-          isSuperadmin ||
-          canManage ||
-          permissions.includes("cost_center.manage") ||
-          permissions.includes("cost_center.reports") ||
-          permissions.includes("structure.manage") ||
-          permissions.includes("structure.view") ||
-          permissions.length === 0
-        );
+        return canViewCostCenters;
       }
       if (tab.key === "revenueCenters") {
-        return (
-          isSuperadmin ||
-          canManage ||
-          permissions.includes("revenue_center.manage") ||
-          permissions.includes("revenue_center.reports") ||
-          permissions.includes("structure.manage") ||
-          permissions.includes("structure.view") ||
-          permissions.length === 0
-        );
+        return canViewRevenueCenters;
       }
-      return true;
+      return canViewStructure;
     });
-  }, [permissions, isSuperadmin, canManage]);
+  }, [canViewStructure, canViewCostCenters, canViewRevenueCenters]);
 
   // Navigation State
   const [activeTab, setActiveTab] = useState<EntityTabKey>(
     () => visibleTabs[0]?.key ?? "departments",
   );
+
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.key === activeTab)) {
+      setActiveTab(visibleTabs[0].key);
+    }
+  }, [visibleTabs, activeTab]);
 
   // Options State
   const [_departmentHeads, setDepartmentHeads] = useState<Array<{ id: string; name: string }>>([]);
@@ -202,26 +192,22 @@ export default function OrgEntityStructurePage({
   );
   const [centerOwners, setCenterOwners] = useState<Array<{ id: string; name: string }>>([]);
 
-  // Can the user manage the currently active tab? (Department create/edit is superadmin-only; employee views are read-only)
+  // Can the user manage the currently active tab?
   const canManageCurrentTab = useMemo(() => {
-    if (roleView === "employee") return false;
-    if (activeTab === "departments") {
-      return isSuperadmin;
-    }
     if (activeTab === "costCenters") {
-      return isSuperadmin || permissions.includes("cost_center.manage") || canManage;
+      return canManageCostCenters;
     }
     if (activeTab === "revenueCenters") {
-      return isSuperadmin || permissions.includes("revenue_center.manage") || canManage;
+      return canManageRevenueCenters;
     }
-    return canManage;
-  }, [roleView, activeTab, isSuperadmin, canManage, permissions]);
+    return canManageStructure;
+  }, [activeTab, canManageCostCenters, canManageRevenueCenters, canManageStructure]);
 
-  // Department creation is available for Admin / Superadmin; job titles require at least 1 department; Employee views are read-only
+  // Department creation is platform-managed; job titles require at least 1 department
   const canAddCurrentEntity = useMemo(() => {
     if (!canManageCurrentTab) return false;
     if (activeTab === "departments") {
-      return canManageCurrentTab;
+      return false;
     }
     if (activeTab === "titles") {
       return departmentOptions.length > 0;
@@ -249,19 +235,6 @@ export default function OrgEntityStructurePage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const searchRequestId = useRef(0);
-
-  // Cached Counts from Directory
-  const [employeeCounts, setEmployeeCounts] = useState<{
-    departments: Map<string, number>;
-    designations: Map<string, number>;
-    levels: Map<string, number>;
-    types: Map<string, number>;
-  }>({
-    departments: new Map(),
-    designations: new Map(),
-    levels: new Map(),
-    types: new Map(),
-  });
 
   // Action Menu State
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -403,90 +376,40 @@ export default function OrgEntityStructurePage({
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  // Load employee directory summaries to compute live counts per entity
-  useEffect(() => {
-    let unmounted = false;
-    const loadCounts = async () => {
-      try {
-        const res = await api<{
-          success: boolean;
-          data: {
-            items?: Array<{
-              id?: string;
-              membershipId?: string;
-              firstName?: string;
-              lastName?: string;
-              email?: string;
-              departmentId?: string | null;
-              designationId?: string | null;
-              salaryGradeId?: string | null;
-              employmentType?: string | null;
-              employmentStatus?: string | null;
-            }>;
-            members?: Array<{
-              id?: string;
-              membershipId?: string;
-              firstName?: string;
-              lastName?: string;
-              email?: string;
-              departmentId?: string | null;
-              designationId?: string | null;
-              salaryGradeId?: string | null;
-              employmentType?: string | null;
-              employmentStatus?: string | null;
-            }>;
-          };
-        }>("/api/org/employees?directoryScope=all&perPage=200");
+  // Load employee directory candidates for adding to department
+  const loadAddMemberCandidates = useCallback(async () => {
+    try {
+      const res = await api<{
+        success: boolean;
+        data: {
+          items?: Array<{
+            id?: string;
+            firstName?: string;
+            lastName?: string;
+            email?: string;
+            departmentId?: string | null;
+          }>;
+          members?: Array<{
+            id?: string;
+            firstName?: string;
+            lastName?: string;
+            email?: string;
+            departmentId?: string | null;
+          }>;
+        };
+      }>("/api/org/employees?directoryScope=all&perPage=100");
 
-        const rawList = res?.data?.members || res?.data?.items || [];
-        if (unmounted || !rawList.length) return;
-
-        setAllOrgEmployees(
-          rawList.map((item) => ({
-            id: String(item.membershipId || item.id || ""),
-            name:
-              `${item.firstName || ""} ${item.lastName || ""}`.trim() || item.email || "Employee",
-            departmentId: item.departmentId || null,
-          })),
-        );
-
-        const deptMap = new Map<string, number>();
-        const desigMap = new Map<string, number>();
-        const levelMap = new Map<string, number>();
-        const typeMap = new Map<string, number>();
-
-        for (const item of rawList) {
-          if (item.employmentStatus === "exited") continue;
-
-          if (item.departmentId) {
-            deptMap.set(item.departmentId, (deptMap.get(item.departmentId) ?? 0) + 1);
-          }
-          if (item.designationId) {
-            desigMap.set(item.designationId, (desigMap.get(item.designationId) ?? 0) + 1);
-          }
-          if (item.salaryGradeId) {
-            levelMap.set(item.salaryGradeId, (levelMap.get(item.salaryGradeId) ?? 0) + 1);
-          }
-          if (item.employmentType) {
-            const key = item.employmentType.trim().toLowerCase();
-            typeMap.set(key, (typeMap.get(key) ?? 0) + 1);
-          }
-        }
-
-        setEmployeeCounts({
-          departments: deptMap,
-          designations: desigMap,
-          levels: levelMap,
-          types: typeMap,
-        });
-      } catch {
-        // Non-blocking
-      }
-    };
-    void loadCounts();
-    return () => {
-      unmounted = true;
-    };
+      const rawList = res?.data?.members || res?.data?.items || [];
+      setAllOrgEmployees(
+        rawList.map((item) => ({
+          id: String(item.id || ""),
+          name: `${item.firstName || ""} ${item.lastName || ""}`.trim() || item.email || "Employee",
+          departmentId: item.departmentId || null,
+        })),
+      );
+    } catch {
+      // Non-blocking
+    }
   }, []);
 
   // Fetch employees for viewing a selected department (Screenshot 1)
@@ -675,7 +598,7 @@ export default function OrgEntityStructurePage({
           status = item.isActive ? "active" : "inactive";
         }
 
-        // Count normalization from API or cached directory lookup
+        // Count normalization from API
         let count = 0;
         if (typeof item.employeeCount === "number") {
           count = item.employeeCount;
@@ -688,18 +611,11 @@ export default function OrgEntityStructurePage({
           typeof (item as Record<string, any>)["_count"]?.memberships === "number"
         ) {
           count = (item as Record<string, any>)["_count"].memberships;
-        } else {
-          if (activeTab === "departments") {
-            count = employeeCounts.departments.get(id) ?? 0;
-          } else if (activeTab === "titles") {
-            count = employeeCounts.designations.get(id) ?? 0;
-          } else if (activeTab === "levels") {
-            count = employeeCounts.levels.get(id) ?? 0;
-          } else if (activeTab === "employeeTypes") {
-            count =
-              employeeCounts.types.get(name.trim().toLowerCase()) ??
-              (code ? (employeeCounts.types.get(code.trim().toLowerCase()) ?? 0) : 0);
-          }
+        } else if (
+          item &&
+          typeof (item as Record<string, any>)["_count"]?.assignments === "number"
+        ) {
+          count = (item as Record<string, any>)["_count"].assignments;
         }
 
         return {
@@ -724,14 +640,6 @@ export default function OrgEntityStructurePage({
         }
       } else if (statusFilter !== "all") {
         filtered = filtered.filter((r) => r.status === statusFilter);
-      }
-      if (debouncedSearch) {
-        const needle = debouncedSearch.toLowerCase();
-        filtered = filtered.filter(
-          (r) =>
-            r.name.toLowerCase().includes(needle) ||
-            (r.code && r.code.toLowerCase().includes(needle)),
-        );
       }
 
       // Sort locally if API endpoint did not sort by requested field
@@ -797,7 +705,6 @@ export default function OrgEntityStructurePage({
     sortOrder,
     page,
     currentTabConfig,
-    employeeCounts,
   ]);
 
   useEffect(() => {
@@ -970,8 +877,8 @@ export default function OrgEntityStructurePage({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ departmentId: res.data.id }),
             });
-          } catch {
-            // Non-blocking
+          } catch (err) {
+            showError(err instanceof Error ? err.message : "Failed to add member to department.");
           }
         }
 
@@ -1024,7 +931,7 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        const method = activeTab === "titles" ? "PUT" : "PATCH";
+        const method = activeTab === "titles" || activeTab === "departments" ? "PUT" : "PATCH";
         await api(`${currentTabConfig.endpoint}/${editingRow.id}`, {
           method,
           headers: { "Content-Type": "application/json" },
@@ -1200,7 +1107,7 @@ export default function OrgEntityStructurePage({
     if (isFilteredEmpty) {
       return "Try adjusting your search terms or status filters.";
     }
-    if (roleView === "employee") {
+    if (!canManageCurrentTab) {
       return `No ${currentTabConfig.label.toLowerCase()} have been added to your organization yet.`;
     }
     switch (activeTab) {
@@ -1248,7 +1155,7 @@ export default function OrgEntityStructurePage({
         </button>
       );
     }
-    if (roleView === "employee") {
+    if (!canManageCurrentTab) {
       return null;
     }
     if (activeTab === "departments" && !canAddCurrentEntity) {
@@ -1337,7 +1244,7 @@ export default function OrgEntityStructurePage({
             name: item.name,
             status: st,
             createdAt: item.createdAt || new Date().toISOString(),
-            employeesCount: item._count?.memberships ?? 0,
+            employeesCount: (item as any).employeesCount ?? item._count?.memberships ?? 0,
             raw: item,
           };
         });
@@ -1373,7 +1280,7 @@ export default function OrgEntityStructurePage({
           name: item.name,
           status: item.isActive === false || item.status === "inactive" ? "inactive" : "active",
           createdAt: item.createdAt || "",
-          employeesCount: item._count?.memberships ?? 0,
+          employeesCount: (item as any).employeesCount ?? item._count?.memberships ?? 0,
           raw: item,
         }));
         setAllJobTitlesForCounts(mapped);
@@ -1720,8 +1627,8 @@ export default function OrgEntityStructurePage({
                 </select>
               </div>
 
-              {/* + Add job title button - Hidden in employee view */}
-              {roleView !== "employee" && canManageCurrentTab && (
+              {/* + Add job title button */}
+              {canManageCurrentTab && (
                 <button
                   type="button"
                   className="job-titles-add-btn"
@@ -1787,20 +1694,20 @@ export default function OrgEntityStructurePage({
                       <ArrowUpDown size={12} className="sort-icon" />
                     </div>
                   </th>
-                  {/* Actions column - NOT implemented in employee view */}
-                  {roleView !== "employee" && <th className="th-actions">Actions</th>}
+                  {/* Actions column */}
+                  {canManageCurrentTab && <th className="th-actions">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {jobTitlesLoading ? (
                   <tr>
-                    <td colSpan={roleView !== "employee" ? 5 : 4} className="table-empty-cell">
+                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
                       <LoadingMark label="Loading job titles…" />
                     </td>
                   </tr>
                 ) : paginatedJobTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={roleView !== "employee" ? 5 : 4} className="table-empty-cell">
+                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
                       No job titles found.
                     </td>
                   </tr>
@@ -1829,8 +1736,8 @@ export default function OrgEntityStructurePage({
                           </span>
                         </td>
                         <td className="td-created">{formatCreatedDate(title.createdAt)}</td>
-                        {/* Actions cell - NOT implemented in employee view */}
-                        {roleView !== "employee" && (
+                        {/* Actions cell */}
+                        {canManageCurrentTab && (
                           <td className="td-actions" onClick={(e) => e.stopPropagation()}>
                             <div className="job-titles-actions-wrap">
                               <button
@@ -1985,6 +1892,14 @@ export default function OrgEntityStructurePage({
     );
   };
 
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="entity-management-container">
+        <p className="hint">You do not have permission to view organizational structure.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="entity-management-container">
       {selectedDepartment ? (
@@ -2010,6 +1925,7 @@ export default function OrgEntityStructurePage({
                   className="dept-action-btn"
                   onClick={() => {
                     setSelectedMemberToAdd("");
+                    void loadAddMemberCandidates();
                     setAddMemberModalOpen(true);
                   }}
                 >
@@ -2374,7 +2290,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <th className="is-actions th-col-actions">Actions</th>
                             )}
                           </tr>
@@ -2412,7 +2328,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <th className="is-actions th-col-actions">Actions</th>
                             )}
                           </tr>
@@ -2445,7 +2361,7 @@ export default function OrgEntityStructurePage({
                               </div>
                             </th>
                             <th>Description</th>
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <th className="is-actions th-col-actions">Actions</th>
                             )}
                           </tr>
@@ -2489,7 +2405,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <th className="is-actions th-col-actions">Actions</th>
                             )}
                           </tr>
@@ -2527,7 +2443,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <th className="is-actions th-col-actions">Actions</th>
                             )}
                           </tr>
@@ -2674,7 +2590,7 @@ export default function OrgEntityStructurePage({
                             )}
 
                             {/* Actions: View Link Button + Three-dot Menu */}
-                            {roleView !== "employee" && (
+                            {canManageCurrentTab && (
                               <td
                                 className="entity-actions-cell th-col-actions"
                                 onClick={(e) => e.stopPropagation()}
@@ -2766,30 +2682,31 @@ export default function OrgEntityStructurePage({
                                               ) : (
                                                 <>
                                                   <Lightbulb size={14} aria-hidden="true" />
-                                                  <span>Reactive</span>
+                                                  <span>Reactivate</span>
                                                 </>
                                               )}
                                             </button>
                                           )}
 
-                                          {/* Delete option for employeeTypes or custom records */}
-                                          {(activeTab === "employeeTypes" ||
-                                            (activeTab === "departments"
-                                              ? !row.raw.instanceManaged || isSuperadmin
-                                              : true)) && (
-                                            <button
-                                              type="button"
-                                              className="entity-action-item is-danger"
-                                              role="menuitem"
-                                              onClick={() => {
-                                                setActiveMenuId(null);
-                                                setDeletingRow(row);
-                                              }}
-                                            >
-                                              <Trash2 size={14} aria-hidden="true" />
-                                              <span>Delete</span>
-                                            </button>
-                                          )}
+                                          {/* Delete option for employeeTypes or custom records (not supported for centers or instance-managed depts) */}
+                                          {activeTab !== "costCenters" &&
+                                            activeTab !== "revenueCenters" &&
+                                            (activeTab !== "departments" ||
+                                              (!row.raw.instanceManaged &&
+                                                !row.raw.instanceDepartmentId)) && (
+                                              <button
+                                                type="button"
+                                                className="entity-action-item is-danger"
+                                                role="menuitem"
+                                                onClick={() => {
+                                                  setActiveMenuId(null);
+                                                  setDeletingRow(row);
+                                                }}
+                                              >
+                                                <Trash2 size={14} aria-hidden="true" />
+                                                <span>Delete</span>
+                                              </button>
+                                            )}
                                         </div>
                                       ) : null}
                                     </div>

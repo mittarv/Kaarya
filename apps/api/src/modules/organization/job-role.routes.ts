@@ -347,7 +347,17 @@ jobRoleRouter.put("/:roleId", ...roleWrite, async (req: AuthedRequest, res) => {
     return;
   }
 
-  // Marking inactive allows existing employees to keep their title, but prevents new assignments (as per Figma specification)
+  if (!isActive && role.isActive) {
+    const dependencies = await countJobRoleDependencies(prisma, req.organizationId!, role.id);
+    if (dependencies.employees > 0) {
+      res.status(409).json({
+        success: false,
+        code: "job_role_in_use",
+        message: JOB_ROLE_MESSAGES.deactivateDependency,
+      });
+      return;
+    }
+  }
 
   try {
     const saved = await prisma.$transaction(async (tx) => {

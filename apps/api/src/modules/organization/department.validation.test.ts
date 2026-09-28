@@ -62,4 +62,25 @@ describe("validateDepartment", () => {
     expect(normalizeNameKey("Finance")).toBe(normalizeNameKey(" finance "));
     expect(normalizeNameKey("FINANCE")).toBe("finance");
   });
+
+  it("handles description field: undefined when omitted, trimmed string, null when blank", () => {
+    const omitted = validateDepartment({ name: "Finance" });
+    expect(omitted.fields).toEqual({});
+    expect(omitted.values?.description).toBeUndefined();
+
+    const withDesc = validateDepartment({ name: "Finance", description: "  Handles money  " });
+    expect(withDesc.fields).toEqual({});
+    expect(withDesc.values?.description).toBe("Handles money");
+
+    const blankDesc = validateDepartment({ name: "Finance", description: "   " });
+    expect(blankDesc.fields).toEqual({});
+    expect(blankDesc.values?.description).toBeNull();
+  });
+
+  it("rejects description exceeding 191 characters", () => {
+    const tooLong = "a".repeat(192);
+    const result = validateDepartment({ name: "Finance", description: tooLong });
+    expect(result.fields.description).toBe(DEPARTMENT_MESSAGES.descriptionInvalid);
+    expect(result.values).toBeNull();
+  });
 });

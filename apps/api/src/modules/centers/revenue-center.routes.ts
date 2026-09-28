@@ -15,6 +15,7 @@ import {
   parseStatusFilter,
   resolveOwnerMembership,
   toDateOnly,
+  todayIsoDate,
 } from "./centers.shared.js";
 import {
   REVENUE_CENTER_MESSAGES,
@@ -31,7 +32,7 @@ import {
 
 const revenueCenterRouter = Router();
 
-const centerInclude = {
+const centerInclude = (today: Date) => ({
   owner: {
     select: {
       id: true,
@@ -42,10 +43,15 @@ const centerInclude = {
   },
   _count: {
     select: {
-      assignments: true,
+      assignments: {
+        where: {
+          OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }],
+          membership: { employmentStatus: { not: "exited" as const } },
+        },
+      },
     },
   },
-} as const;
+});
 
 const listRead = [
   requireAuth,
@@ -61,17 +67,20 @@ const optionsRead = [
 
 const reportsRead = [requireAuth, requirePermission("revenue_center.reports")] as const;
 
-const loadRevenueCenter = (organizationId: string, id: string) =>
-  prisma.revenueCenter.findFirst({
+const loadRevenueCenter = (organizationId: string, id: string) => {
+  const today = toDateOnly(todayIsoDate());
+  return prisma.revenueCenter.findFirst({
     where: { id, organizationId },
-    include: centerInclude,
+    include: centerInclude(today),
   });
+};
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
   res.status(404).json({ success: false, message: REVENUE_CENTER_MESSAGES.notFound });
 };
 
 revenueCenterRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
+  const today = toDateOnly(todayIsoDate());
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
   const status = parseStatusFilter(req.query.status);
   const rows = await prisma.revenueCenter.findMany({
@@ -99,7 +108,7 @@ revenueCenterRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
           }
         : {}),
     },
-    include: centerInclude,
+    include: centerInclude(today),
     orderBy: { name: "asc" },
   });
   res.json({ success: true, data: rows.map((row) => serializeRevenueCenter(row)) });
@@ -213,6 +222,7 @@ revenueCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) =>
   };
 
   try {
+    const today = toDateOnly(todayIsoDate());
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.revenueCenter.create({
         data: {
@@ -224,7 +234,7 @@ revenueCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) =>
           ownerMembershipId: owner.id,
           status: parsed.values!.status,
         },
-        include: centerInclude,
+        include: centerInclude(today),
       });
       const serialized = serializeRevenueCenter(row);
       await writeAuditLog(tx, {
@@ -324,6 +334,7 @@ revenueCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res
   };
 
   try {
+    const today = toDateOnly(todayIsoDate());
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.revenueCenter.update({
         where: { id: existing.id },
@@ -339,7 +350,7 @@ revenueCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res
             : {}),
           ...(parsed.values!.status ? { status: parsed.values!.status } : {}),
         },
-        include: centerInclude,
+        include: centerInclude(today),
       });
       const before = revenueCenterSnapshot(serializeRevenueCenter(existing));
       const serialized = serializeRevenueCenter(row);
@@ -393,11 +404,12 @@ revenueCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedReque
     actorName: actorDisplayName(req.user),
   };
 
+  const today = toDateOnly(todayIsoDate());
   const saved = await prisma.$transaction(async (tx) => {
     const row = await tx.revenueCenter.update({
       where: { id: existing.id },
       data: { status: parsed.data.status },
-      include: centerInclude,
+      include: centerInclude(today),
     });
     const before = revenueCenterSnapshot(serializeRevenueCenter(existing));
     const serialized = serializeRevenueCenter(row);
