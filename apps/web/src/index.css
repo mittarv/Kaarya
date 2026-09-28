@@ -16248,7 +16248,9 @@ html[data-theme="dark"] .compl-btn-primary:hover,
   font: inherit;
   font-size: 0.875rem;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
   box-sizing: border-box;
 }
 
@@ -16731,7 +16733,9 @@ html[data-theme="dark"] .compl-modal-close:hover,
   font-size: 0.875rem;
   box-sizing: border-box;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .compl-form-input:focus {
@@ -16900,4 +16904,3 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
   border-color: var(--line);
   color: var(--text);
 }
-

@@ -1,14 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Building2,
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Pencil,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, Info, Pencil, Plus, Search, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
@@ -544,9 +535,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
               <h3>No legal entities found</h3>
               {search.trim() ? (
                 <>
-                  <p>
-                    No legal entities match your search query &ldquo;{search}&rdquo;.
-                  </p>
+                  <p>No legal entities match your search query &ldquo;{search}&rdquo;.</p>
                   <button
                     type="button"
                     className="compl-btn-outline"
@@ -632,7 +621,8 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
               {/* Pagination Bar */}
               <div className="compl-pagination-bar">
                 <span>
-                  Showing {filteredEntities.length === 0 ? 0 : (entityPage - 1) * ITEMS_PER_PAGE + 1}
+                  Showing{" "}
+                  {filteredEntities.length === 0 ? 0 : (entityPage - 1) * ITEMS_PER_PAGE + 1}
                   {" - "}
                   {Math.min(entityPage * ITEMS_PER_PAGE, filteredEntities.length)} of{" "}
                   {filteredEntities.length} legal entities
@@ -1026,7 +1016,8 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   {/* Pagination Bar for Filing Status table (no endless scrolling!) */}
                   <div className="compl-pagination-bar">
                     <span>
-                      Showing {filteredRecords.length === 0 ? 0 : (filingPage - 1) * ITEMS_PER_PAGE + 1}
+                      Showing{" "}
+                      {filteredRecords.length === 0 ? 0 : (filingPage - 1) * ITEMS_PER_PAGE + 1}
                       {" - "}
                       {Math.min(filingPage * ITEMS_PER_PAGE, filteredRecords.length)} of{" "}
                       {filteredRecords.length} filing records
@@ -1145,9 +1136,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     onChange={(val) => setEntityForm((f) => ({ ...f, currency: val }))}
                     options={currencyOptions}
                   />
-                  <span className="compl-form-help">
-                    Select the base currency for this entity.
-                  </span>
+                  <span className="compl-form-help">Select the base currency for this entity.</span>
                 </div>
               </div>
 
