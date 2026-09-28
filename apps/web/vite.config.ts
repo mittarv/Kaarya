@@ -47,7 +47,7 @@ export default defineConfig({
     host: true,
     port,
     strictPort: true,
-    allowedHosts: [".ngrok-free.app", ".ngrok.io", ".ngrok.app"],
+    allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.io", ".ngrok.app"],
     proxy: {
       "/superadmin": {
         target: `http://127.0.0.1:${superadminPort}`,

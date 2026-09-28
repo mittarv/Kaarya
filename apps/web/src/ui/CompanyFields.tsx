@@ -5,6 +5,7 @@ import {
   COUNTRY_DIAL_CODES,
   FALLBACK_COUNTRIES,
   dialCodeForCountry,
+  currencySelectOptions,
   findCountryOption,
   isIndiaCountry,
   withCountryDialCode,
@@ -82,11 +83,10 @@ export default function CompanyFields({
   }, [selectedCountry, value.timezone]);
 
   const currencyOptions = useMemo(() => {
-    const codes = new Set<string>();
-    if (selectedCountry?.currencyCode) codes.add(selectedCountry.currencyCode);
-    if (value.currency) codes.add(value.currency);
-    return Array.from(codes).toSorted();
-  }, [selectedCountry, value.currency]);
+    const codes = countries.map((country) => country.currencyCode);
+    if (value.currency) codes.push(value.currency);
+    return currencySelectOptions(codes);
+  }, [countries, value.currency]);
 
   const set = (patch: Partial<CompanyForm>) => onChange({ ...value, ...patch });
 
@@ -236,7 +236,7 @@ export default function CompanyFields({
           <legend className="sr-only">Location</legend>
           <div className="grid-3">
             <label>
-              <FieldLabel required={!readOnly}>Country</FieldLabel>
+              <FieldLabel required={!readOnly}>Country of Incorporation</FieldLabel>
               <Select
                 value={countrySelectValue}
                 onChange={onCountryChange}
@@ -246,6 +246,19 @@ export default function CompanyFields({
                 options={[
                   { value: "", label: "Select country" },
                   ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                  ...countries.map((country) => ({ value: country.code, label: country.name })),
+                ]}
+              />
+            </label>
+            <label>
+              <FieldLabel>Country of Operation</FieldLabel>
+              <Select
+                value={value.operatingCountry}
+                onChange={(next) => set({ operatingCountry: next })}
+                disabled={readOnly}
+                placeholder="Select country"
+                options={[
+                  { value: "", label: "Select country" },
                   ...countries.map((country) => ({ value: country.code, label: country.name })),
                 ]}
               />
@@ -320,10 +333,7 @@ export default function CompanyFields({
                   onChange={(next) => set({ currency: next })}
                   disabled={readOnly}
                   placeholder="Select currency"
-                  options={[
-                    { value: "", label: "Select currency" },
-                    ...currencyOptions.map((code) => ({ value: code, label: code })),
-                  ]}
+                  options={[{ value: "", label: "Select currency" }, ...currencyOptions]}
                 />
               </label>
               <label>

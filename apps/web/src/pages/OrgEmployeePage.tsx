@@ -448,7 +448,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 type="email"
                 value={pending ? form.email : person.email}
                 onChange={(e) => set("email", e.target.value)}
-                disabled={locked || !pending}
+                disabled={pending ? !canManageInvite : locked}
                 required={editing && pending}
               />
             </label>
@@ -896,6 +896,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               </SettingsFold>
 
               <SettingsFold title="Permanent Address" openWhen={editing} nested>
+                <label className="row-check">
+                  <input
+                    type="checkbox"
+                    disabled={locked}
+                    onChange={(event) => {
+                      if (!event.target.checked) return;
+                      setForm((current) => ({
+                        ...current,
+                        permanentAddressLine1: current.addressLine1,
+                        permanentAddressLine2: current.addressLine2,
+                        permanentCity: current.city,
+                        permanentState: current.state,
+                        permanentPostalCode: current.postalCode,
+                        permanentCountry: current.country,
+                      }));
+                    }}
+                  />
+                  Same as above
+                </label>
                 <label>
                   Address line 1
                   <input
@@ -1219,7 +1238,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 <div className="grid-2">
                   <SensitiveField
                     fieldKey="profile.taxIdentifier"
-                    label="PAN / tax identifier"
+                    label="PAN"
                     value={form.taxIdentifier}
                     masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                     userId={person.id}
@@ -1238,7 +1257,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       <input
                         value={current}
                         onChange={(e) => set("taxIdentifier", e.target.value)}
-                        disabled={!editable}
+                        required
+                        minLength={5}
+                        disabled={!editable || locked}
                       />
                     )}
                   </SensitiveField>

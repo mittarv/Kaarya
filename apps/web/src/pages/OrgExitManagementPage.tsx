@@ -34,6 +34,7 @@ import type {
 } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
+import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 
@@ -1935,228 +1936,177 @@ export default function OrgExitManagementPage({
             </Button>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {fieldDefs.map((field, idx) => (
-              <div
-                key={field.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "0.75rem",
-                  borderRadius: "6px",
-                  border: "1px solid var(--border-color, #e5e7eb)",
-                  background: field.isActive ? "transparent" : "var(--bg-card-hover, #f9fafb)",
-                  opacity: field.isActive ? 1 : 0.6,
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <strong style={{ fontSize: "0.95rem" }}>{field.label}</strong>
-                    <code
-                      style={{
-                        fontSize: "0.75rem",
-                        background: "#f3f4f6",
-                        padding: "2px 4px",
-                        borderRadius: 4,
-                      }}
-                    >
-                      {field.key}
-                    </code>
-                    {field.isLocked && <span className="badge is-info">System Locked</span>}
-                    {field.required && <span className="badge is-danger">Required</span>}
-                    <span className="badge">{field.fieldType}</span>
-                    <span className="badge is-success">Applies: {field.appliesTo}</span>
-                    <span className="badge">Visible: {field.visibility}</span>
-                  </div>
-                  {field.options && field.options.length > 0 && (
-                    <p
-                      style={{
-                        margin: "0.25rem 0 0",
-                        fontSize: "0.75rem",
-                        color: "var(--text-muted, #6b7280)",
-                      }}
-                    >
-                      Options: {field.options.join(", ")}
-                    </p>
-                  )}
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={idx === 0}
-                    onClick={() => void handleMoveField(idx, "up")}
-                  >
-                    <ArrowUp size={14} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={idx === fieldDefs.length - 1}
-                    onClick={() => void handleMoveField(idx, "down")}
-                  >
-                    <ArrowDown size={14} />
-                  </Button>
-                  {!field.isLocked && (
-                    <>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Key</th>
+                  <th>Type</th>
+                  <th>Applies to</th>
+                  <th>Visible to</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {fieldDefs.map((field, idx) => (
+                  <tr key={field.id}>
+                    <td>
+                      <strong>{field.label}</strong>
+                      {field.options && field.options.length > 0 ? (
+                        <p className="hint">Options: {field.options.join(", ")}</p>
+                      ) : null}
+                    </td>
+                    <td>{field.key}</td>
+                    <td>{field.fieldType}</td>
+                    <td>{field.appliesTo}</td>
+                    <td>{field.visibility}</td>
+                    <td>
+                      {field.isLocked ? "System" : field.isActive ? "Active" : "Inactive"}
+                      {field.required ? " · Required" : ""}
+                    </td>
+                    <td className="row-actions">
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => {
-                          setEditingFieldId(field.id);
-                          setFieldKey(field.key);
-                          setFieldLabel(field.label);
-                          setFieldType(field.fieldType);
-                          setFieldAppliesTo(field.appliesTo);
-                          setFieldVisibility(field.visibility);
-                          setFieldRequired(field.required);
-                          setFieldOptionsText(field.options?.join("\n") || "");
-                          setFieldModalOpen(true);
-                        }}
+                        disabled={idx === 0}
+                        onClick={() => void handleMoveField(idx, "up")}
                       >
-                        <Edit2 size={14} />
+                        <ArrowUp size={14} />
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
+                        disabled={idx === fieldDefs.length - 1}
+                        onClick={() => void handleMoveField(idx, "down")}
                       >
-                        {field.isActive ? "Deactivate" : "Activate"}
+                        <ArrowDown size={14} />
                       </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+                      {!field.isLocked && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingFieldId(field.id);
+                              setFieldKey(field.key);
+                              setFieldLabel(field.label);
+                              setFieldType(field.fieldType);
+                              setFieldAppliesTo(field.appliesTo);
+                              setFieldVisibility(field.visibility);
+                              setFieldRequired(field.required);
+                              setFieldOptionsText(field.options?.join("\n") || "");
+                              setFieldModalOpen(true);
+                            }}
+                          >
+                            <Edit2 size={14} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
+                          >
+                            {field.isActive ? "Deactivate" : "Activate"}
+                          </Button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          {/* Field Add/Edit Modal */}
-          {fieldModalOpen && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              style={{
-                position: "fixed",
-                inset: 0,
-                backgroundColor: "rgba(0,0,0,0.5)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1000,
-              }}
-            >
-              <div className="card" style={{ maxWidth: "480px", width: "100%", margin: "1rem" }}>
-                <h3 style={{ marginTop: 0 }}>
-                  {editingFieldId ? "Edit Field" : "Create Custom Field"}
-                </h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  {!editingFieldId && (
-                    <label>
-                      <FieldLabel required>Field Key (Internal ID)</FieldLabel>
-                      <input
-                        type="text"
-                        required
-                        value={fieldKey}
-                        onChange={(e) => setFieldKey(e.target.value)}
-                        placeholder="e.g. feedback_score"
-                      />
-                    </label>
-                  )}
-                  <label>
-                    <FieldLabel required>Field Label (Display Name)</FieldLabel>
-                    <input
-                      type="text"
-                      required
-                      value={fieldLabel}
-                      onChange={(e) => setFieldLabel(e.target.value)}
-                      placeholder="e.g. Feedback Score"
-                    />
-                  </label>
-                  {!editingFieldId && (
-                    <label>
-                      <FieldLabel required>Field Type</FieldLabel>
-                      <select
-                        value={fieldType}
-                        onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
-                      >
-                        <option value="text">Single Line Text</option>
-                        <option value="textarea">Multi-line Text</option>
-                        <option value="date">Date</option>
-                        <option value="dropdown">Dropdown Options</option>
-                        <option value="checkbox">Checkbox (Yes/No)</option>
-                        <option value="number">Number</option>
-                      </select>
-                    </label>
-                  )}
-                  {fieldType === "dropdown" && (
-                    <label>
-                      <FieldLabel required>Dropdown Options (One per line)</FieldLabel>
-                      <textarea
-                        rows={3}
-                        required
-                        value={fieldOptionsText}
-                        onChange={(e) => setFieldOptionsText(e.target.value)}
-                        placeholder="Option 1&#10;Option 2&#10;Option 3"
-                      />
-                    </label>
-                  )}
-                  <label>
-                    <FieldLabel required>Applies To</FieldLabel>
-                    <select
-                      value={fieldAppliesTo}
-                      onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
-                    >
-                      <option value="both">Both (Voluntary &amp; Offboarding)</option>
-                      <option value="voluntary">Voluntary Exit Only</option>
-                      <option value="offboarding">Offboarding Only</option>
-                    </select>
-                  </label>
-                  <label>
-                    <FieldLabel required>Visibility Scope</FieldLabel>
-                    <select
-                      value={fieldVisibility}
-                      onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
-                    >
-                      <option value="both">Visible to Employee &amp; Operations</option>
-                      <option value="employee">Employee Only</option>
-                      <option value="operations">Operations &amp; HR Only</option>
-                    </select>
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <input
-                      type="checkbox"
-                      checked={fieldRequired}
-                      onChange={(e) => setFieldRequired(e.target.checked)}
-                    />
-                    <span>Required Field</span>
-                  </label>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      gap: "0.5rem",
-                      marginTop: "1rem",
-                    }}
-                  >
-                    <Button type="button" variant="ghost" onClick={() => setFieldModalOpen(false)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={savingField}
-                      onClick={() => void handleSaveField()}
-                    >
-                      {savingField ? <TypingLoader size="sm" /> : "Save Field"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <FormModal
+            open={fieldModalOpen}
+            title={editingFieldId ? "Edit field" : "Add custom field"}
+            busy={savingField}
+            submitLabel="Save field"
+            onClose={() => setFieldModalOpen(false)}
+            onSubmit={() => void handleSaveField()}
+          >
+            {!editingFieldId && (
+              <label>
+                <FieldLabel required>Field Key (Internal ID)</FieldLabel>
+                <input
+                  type="text"
+                  required
+                  value={fieldKey}
+                  onChange={(e) => setFieldKey(e.target.value)}
+                  placeholder="e.g. feedback_score"
+                />
+              </label>
+            )}
+            <label>
+              <FieldLabel required>Field Label (Display Name)</FieldLabel>
+              <input
+                type="text"
+                required
+                value={fieldLabel}
+                onChange={(e) => setFieldLabel(e.target.value)}
+                placeholder="e.g. Feedback Score"
+              />
+            </label>
+            {!editingFieldId && (
+              <label>
+                <FieldLabel required>Field Type</FieldLabel>
+                <select
+                  value={fieldType}
+                  onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
+                >
+                  <option value="text">Single Line Text</option>
+                  <option value="textarea">Multi-line Text</option>
+                  <option value="date">Date</option>
+                  <option value="dropdown">Dropdown Options</option>
+                  <option value="checkbox">Checkbox (Yes/No)</option>
+                  <option value="number">Number</option>
+                </select>
+              </label>
+            )}
+            {fieldType === "dropdown" && (
+              <label>
+                <FieldLabel required>Dropdown Options (One per line)</FieldLabel>
+                <textarea
+                  rows={3}
+                  required
+                  value={fieldOptionsText}
+                  onChange={(e) => setFieldOptionsText(e.target.value)}
+                  placeholder="Option 1&#10;Option 2&#10;Option 3"
+                />
+              </label>
+            )}
+            <label>
+              <FieldLabel required>Applies To</FieldLabel>
+              <select
+                value={fieldAppliesTo}
+                onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
+              >
+                <option value="both">Both (Voluntary &amp; Offboarding)</option>
+                <option value="voluntary">Voluntary Exit Only</option>
+                <option value="offboarding">Offboarding Only</option>
+              </select>
+            </label>
+            <label>
+              <FieldLabel required>Visibility Scope</FieldLabel>
+              <select
+                value={fieldVisibility}
+                onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
+              >
+                <option value="both">Visible to Employee &amp; Operations</option>
+                <option value="employee">Employee Only</option>
+                <option value="operations">Operations &amp; HR Only</option>
+              </select>
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={fieldRequired}
+                onChange={(e) => setFieldRequired(e.target.checked)}
+              />
+              <span>Required Field</span>
+            </label>
+          </FormModal>
         </section>
       )}
 

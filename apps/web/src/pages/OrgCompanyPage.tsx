@@ -831,7 +831,9 @@ function AddressSection({
       </label>
       <div className="grid-2">
         <label>
-          <FieldLabel required={!readOnly}>Country</FieldLabel>
+          <FieldLabel required={!readOnly}>
+            {title === "Registered office" ? "Country of Incorporation" : "Country"}
+          </FieldLabel>
           <Select
             value={countrySelectValue}
             onChange={(next) => onChange({ ...value, country: next, state: "" })}

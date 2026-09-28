@@ -47,6 +47,34 @@ export const mailTemplates = {
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
     ),
   }),
+  profileChangePending: (vars: MailVars) => ({
+    subject: `Profile change waiting for approval · ${vars.orgName}`,
+    html: wrap(
+      "Profile change to review",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.employeeName} submitted a ${vars.section} update. It stays pending until an administrator approves it.</p>`,
+    ),
+  }),
+  profileChangeDecision: (vars: MailVars) => ({
+    subject: `Profile change ${vars.status} · ${vars.orgName}`,
+    html: wrap(
+      `Profile change ${vars.status}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your ${vars.section} update was <strong style="color:#f8fafc;">${vars.status}</strong>.</p>`,
+    ),
+  }),
+  policyPublished: (vars: MailVars) => ({
+    subject: `${vars.policyTitle} published · ${vars.orgName}`,
+    html: wrap(
+      "A policy was published",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, <strong style="color:#f8fafc;">${vars.policyTitle}</strong> is now published for ${vars.orgName}.</p>${button(vars.appUrl, "Open Karya")}`,
+    ),
+  }),
+  employeeAdded: (vars: MailVars) => ({
+    subject: `You have been added to ${vars.orgName}`,
+    html: wrap(
+      `Hi ${vars.firstName}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">You are now an employee of <strong style="color:#f8fafc;">${vars.orgName}</strong>. Sign in with this email address using Google or a one-time code, then complete your profile.</p>${button(vars.appUrl, "Open Karya")}`,
+    ),
+  }),
   employeeInvite: (vars: MailVars) => ({
     subject: `Join ${vars.orgName} on Karya [${vars.inviteCode}]`,
     html: wrap(

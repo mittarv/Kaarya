@@ -177,11 +177,21 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     moduleId: "operations",
     name: "Leave & Attendance",
     description:
-      "Entity-level leave types, shifts, and attendance; Organization holiday calendars attached to the entity.",
+      "Leave tracker, attendance tracker, balance adjustments, and leave type and shift configuration.",
     locked: false,
     route: "/app/leave",
     productModuleId: "leave",
     defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "approvals",
+    moduleId: "operations",
+    name: "Approvals",
+    description: "Pending leave requests and attendance regularizations in your scope.",
+    locked: false,
+    route: "/app/approvals",
+    productModuleId: null,
+    defaultScope: "TEAM",
   },
   {
     id: "knowledge_base",
@@ -243,16 +253,17 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     productModuleId: "payroll",
     defaultScope: "ORGANIZATION",
   },
-  {
-    id: "statutory_compliance",
-    moduleId: "payroll",
-    name: "Compliance & Statutory",
-    description: "Legal entities, statutory schemes, rates, and filing status.",
-    locked: false,
-    route: "/app/compliance",
-    productModuleId: "payroll",
-    defaultScope: "ORGANIZATION",
-  },
+  // Compliance module is disabled for now. Keep the definition commented so it can be restored.
+  // {
+  //   id: "statutory_compliance",
+  //   moduleId: "payroll",
+  //   name: "Compliance & Statutory",
+  //   description: "Legal entities, statutory schemes, rates, and filing status.",
+  //   locked: false,
+  //   route: "/app/compliance",
+  //   productModuleId: "payroll",
+  //   defaultScope: "ORGANIZATION",
+  // },
   {
     id: "admin_overview",
     moduleId: "administration",
@@ -908,12 +919,13 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "audit_trail",
   "org_settings",
   "leave_management",
+  "approvals",
   "team_attendance",
   "knowledge_base",
   "announcements",
   "salary_structure",
   "reimbursement",
-  "statutory_compliance",
+  // "statutory_compliance",
   "cost_revenue_centers",
 ]);
 
@@ -1064,6 +1076,9 @@ export const buildNavigation = (
   const catalog = catalogForEnabledModules(enabledProductModuleIds);
   const granted = new Set([...LOCKED_PERMISSION_IDS, ...permissionIds]);
   const features = catalog.features.filter((feature) => {
+    if (feature.id === "approvals") {
+      return granted.has("leave.approve") || granted.has("attendance.approve");
+    }
     if (feature.locked) {
       return true;
     }

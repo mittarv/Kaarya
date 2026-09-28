@@ -3,7 +3,8 @@ import { env } from "../../config/env.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
-import { prisma } from "../../lib/prisma.js";
+import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 
 const dashboardRouter = Router();
@@ -32,6 +33,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const todayStart = startOfUtcDay();
 
   const canUsers = has(granted, "people.read");
+  const canPendingAdmin =
+    has(granted, "company.manage") ||
+    has(granted, "roles.manage") ||
+    has(granted, "settings.manage");
   const canActivity =
     has(granted, "company.manage") ||
     has(granted, "roles.manage") ||
@@ -40,6 +45,40 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "people.edit");
   const canAccessRequests = has(granted, "roles.manage");
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
+
+  let employedWhere: Prisma.MembershipWhereInput = {
+    organizationId,
+    ...employedMembershipFilter(),
+  };
+  if (canUsers && req.membershipId && req.user) {
+    const viewer = await prisma.membership.findFirst({
+      where: { id: req.membershipId, organizationId },
+      select: {
+        id: true,
+        userId: true,
+        departmentId: true,
+        roleSlug: true,
+        designationId: true,
+      },
+    });
+    if (viewer) {
+      const scope = await resolvePermissionScope(
+        organizationId,
+        { roleSlug: viewer.roleSlug, designationId: viewer.designationId },
+        "people.read",
+      );
+      const scopeFilter = await directoryScopeFilter(organizationId, scope, {
+        membershipId: viewer.id,
+        departmentId: viewer.departmentId,
+        userId: viewer.userId,
+      });
+      employedWhere = {
+        organizationId,
+        ...employedMembershipFilter(),
+        ...scopeFilter,
+      };
+    }
+  }
 
   const [
     org,
@@ -61,15 +100,14 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     canUsers
       ? prisma.membership.groupBy({
           by: ["employmentStatus"],
-          where: { organizationId, ...employedMembershipFilter() },
+          where: employedWhere,
           _count: { _all: true },
         })
       : Promise.resolve([] as Array<{ employmentStatus: string; _count: { _all: number } }>),
     canUsers
       ? prisma.membership.count({
           where: {
-            organizationId,
-            ...employedMembershipFilter(),
+            ...employedWhere,
             createdAt: {
               gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
             },
@@ -219,13 +257,15 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           latest: null,
           href: "/app/overview",
         },
-        pendingActions: {
-          available: true,
-          count: setupPendingCount,
-          breakdown: incompleteSetupSteps,
-          href: "/app/overview",
-          setupComplete: setupProgress.complete,
-        },
+        pendingActions: canPendingAdmin
+          ? {
+              available: true as const,
+              count: setupPendingCount,
+              breakdown: incompleteSetupSteps,
+              href: "/app/overview",
+              setupComplete: setupProgress.complete,
+            }
+          : { available: false as const },
         pendingAccessRequests: canAccessRequests
           ? {
               available: true,

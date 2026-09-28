@@ -2,23 +2,25 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
-  Megaphone,
   Building2,
   CalendarDays,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  Banknote,
   ClipboardList,
   Clock3,
   Fingerprint,
   Gauge,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
+  Receipt,
   Settings,
   Shield,
   Sun,
-  UserRound,
   Users,
   Wallet,
   X,
@@ -34,155 +36,240 @@ import {
   resolvedTheme,
   type ThemePreference,
 } from "../lib/theme";
-import type { NavigationItem } from "../lib/types";
-
-export type OrgNavItem = { to: string; label: string; end?: boolean };
-
 type Props = {
   orgName: string;
   logoUrl?: string | null;
   userName?: string;
   userRole?: string;
-  nav?: OrgNavItem[];
-  mySpace?: NavigationItem | null;
+  permissions?: string[];
+  isEmployed?: boolean;
   orgBase?: string;
   profilePath?: string;
-  /** When true, sidebar is a single My Space list (no Operations / Admin headings). */
-  employeeNav?: boolean;
-  hideAdminNav?: boolean;
   onNavigate?: (to: string) => boolean;
   children: ReactNode;
 };
 
-type SidebarLink = {
+type NavLinkItem = {
+  kind: "link";
   id: string;
-  to: string;
   name: string;
+  to: string;
   end?: boolean;
-  group: "space" | "work" | "admin";
 };
 
-const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access & Permissions",
-  people_directory: "People",
-  org_structure: "Entity structure",
-  leave_management: "Leave & Attendance",
-  knowledge_base: "Entity Policies",
-  announcements: "Announcements",
-  team_attendance: "Attendance",
-  payroll_admin: "Payroll",
-  salary_structure: "Salary Structure",
-  reimbursement: "Reimbursement",
-  statutory_compliance: "Compliance",
-  company_profile: "Entity",
-  audit_trail: "Activity Log",
-  org_settings: "Settings",
-  admin_overview: "Overview",
-  my_space: "Dashboard",
-  my_space_home: "Dashboard",
-  my_profile: "Profile",
-  my_compensation: "Compensation",
-  my_reimbursement: "Reimbursement",
-  my_attendance: "Time & Leave",
-  my_leave: "My leave",
-  approvals: "Approvals",
-  voluntary_exit: "Exit & Resignation",
-  exit_management: "Exit and Resignation",
+type NavGroupItem = {
+  kind: "group";
+  id: string;
+  label: string;
+  to?: string;
+  end?: boolean;
+  children: NavItem[];
+};
+
+type NavItem = NavLinkItem | NavGroupItem;
+
+type NavBlock = {
+  id: "employee" | "admin";
+  items: NavItem[];
 };
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
-  my_space: LayoutDashboard,
-  my_space_home: LayoutDashboard,
-  my_profile: UserRound,
-  my_attendance: Clock3,
-  my_leave: CalendarDays,
-  admin_overview: Gauge,
-  company_profile: Building2,
-  people_directory: Users,
-  org_structure: ClipboardList,
-  access_permissions: Shield,
-  audit_trail: Fingerprint,
-  org_settings: Settings,
-  leave_management: CalendarDays,
-  knowledge_base: BookOpen,
-  announcements: Megaphone,
-  team_attendance: Clock3,
-  payroll_admin: Wallet,
-  salary_structure: Wallet,
-  reimbursement: Wallet,
-  statutory_compliance: ClipboardList,
-  my_compensation: Wallet,
-  my_reimbursement: Wallet,
-  voluntary_exit: LogOut,
-  exit_management: LogOut,
+  dashboard: LayoutDashboard,
+  time: Clock3,
+  entity_policies_self: BookOpen,
+  leave_requests: CalendarDays,
+  leave_balance: CalendarDays,
+  holidays: CalendarDays,
+  people: Users,
+  policies: BookOpen,
+  compensation: Banknote,
+  my_reimbursement: Receipt,
+  exit: LogOut,
+  requests: LifeBuoy,
+  overview: Gauge,
+  management: Users,
+  finance: Wallet,
+  admin: Shield,
+  structure: ClipboardList,
+  leave_ops: CalendarDays,
+  approvals: ClipboardList,
+  entity_policies: BookOpen,
+  salary: Banknote,
+  reimbursement: Receipt,
+  entity: Building2,
+  access: Shield,
+  audit: Fingerprint,
+  settings: Settings,
 };
 
-const ADMIN_IDS = new Set([
-  "admin_overview",
-  "company_profile",
-  "access_permissions",
-  "audit_trail",
-  "org_settings",
-]);
+const iconFor = (id: string): LucideIcon => ICON_BY_ID[id] ?? LayoutDashboard;
 
-const iconFor = (id: string, to: string): LucideIcon => {
-  if (ICON_BY_ID[id]) return ICON_BY_ID[id];
-  if (to.includes("profile")) return UserRound;
-  if (to.includes("settings")) return Settings;
-  if (to.includes("overview")) return Gauge;
-  if (to.includes("people")) return Users;
-  if (to.includes("company")) return Building2;
-  if (to.includes("access")) return Shield;
-  if (to.includes("audit")) return Fingerprint;
-  if (to.includes("structure")) return ClipboardList;
-  if (to.includes("leave")) return CalendarDays;
-  if (to.includes("time-leave") || to.includes("attendance")) return Clock3;
-  if (to.includes("approvals")) return ClipboardList;
-  if (to.includes("payroll")) return Wallet;
-  if (to.includes("compensation")) return Wallet;
-  if (to.includes("reimbursement")) return Wallet;
-  if (to.includes("knowledge")) return BookOpen;
-  if (to.includes("exit")) return LogOut;
-  return LayoutDashboard;
+const allows = (permissions: string[], ...ids: string[]) =>
+  ids.some((id) => permissions.includes(id));
+
+const link = (id: string, name: string, to: string, end?: boolean): NavLinkItem => ({
+  kind: "link",
+  id,
+  name,
+  to,
+  end,
+});
+
+const group = (
+  id: string,
+  label: string,
+  children: NavItem[],
+  to?: string,
+): NavGroupItem | null => {
+  const visible = children.filter(Boolean);
+  if (!visible.length && !to) return null;
+  return { kind: "group", id, label, to, children: visible };
 };
 
-const displayName = (id: string, name: string) => SHORT_NAMES[id] || name;
+const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolean): NavBlock[] => {
+  const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
+  const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
-const isSettingsLink = (item: SidebarLink) =>
-  item.id === "org_settings" || /(^|\/)settings\/?$/.test(item.to);
+  if (isEmployed) {
+    const timeChildren: NavItem[] = [
+      link("leave_requests", "Leave Requests", `${path("time-leave")}?pane=requests`),
+      link("leave_balance", "Leave Balance", `${path("time-leave")}?pane=balance`),
+      link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
+    ];
+    const time = group("time", "Time & Attendance", timeChildren);
+    if (time) mySpace.push(time);
+  }
 
-const isProfileLink = (item: SidebarLink) =>
-  item.id === "my_profile" || /(^|\/)profile\/?$/.test(item.to);
+  const entityChildren: NavItem[] = [];
+  if (allows(permissions, "people.read")) {
+    entityChildren.push(link("people", "People", path("people")));
+  }
+  if (allows(permissions, "knowledge.view")) {
+    entityChildren.push(link("policies", "Policies", path("knowledge")));
+  }
+  const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
+  if (entityGroup) mySpace.push(entityGroup);
 
-const groupFor = (id: string, to: string, orgBase: string): SidebarLink["group"] => {
-  const profilePrefix = orgBase ? `${orgBase}/profile` : "/profile";
-  if (
-    id === "my_space" ||
-    id === "my_space_home" ||
-    id === "my_profile" ||
-    id === "my_compensation" ||
-    id === "my_reimbursement" ||
-    id === "my_attendance" ||
-    id === "my_leave" ||
-    id === "time_leave" ||
-    id === "voluntary_exit" ||
-    to === orgBase ||
-    to.startsWith(profilePrefix) ||
-    to.includes("/compensation") ||
-    to.includes("/my-reimbursement")
-  ) {
-    return "space";
+  const requestChildren: NavItem[] = [];
+  if (allows(permissions, "compensation.self.view")) {
+    requestChildren.push(link("compensation", "My Compensation", path("compensation")));
+  }
+  if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
+    requestChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
+  }
+  if (isEmployed) {
+    requestChildren.push(link("exit", "Voluntary Exit", path("exit")));
+  }
+  const requests = group("requests", "My Requests & Helpdesk", requestChildren);
+  if (requests) mySpace.push(requests);
+
+  const management: NavItem[] = [];
+  if (allows(permissions, "dashboard.view")) {
+    management.push(link("overview", "Overview", path("overview")));
+  }
+
+  const workforceChildren: NavItem[] = [];
+  if (allows(permissions, "people.invite", "people.edit")) {
+    workforceChildren.push(link("people_ops", "People", path("people")));
+  }
+  if (allows(permissions, "structure.view", "structure.manage")) {
+    workforceChildren.push(link("structure", "Entity Structure", path("structure")));
   }
   if (
-    ADMIN_IDS.has(id) ||
-    to.startsWith(`${orgBase}/overview`) ||
-    to.startsWith(`${orgBase}/settings`) ||
-    to.startsWith(`${orgBase}/access`)
+    allows(
+      permissions,
+      "leave.view",
+      "leave.approve",
+      "leave.edit",
+      "leave.adjust",
+      "attendance.view",
+      "attendance.approve",
+      "attendance.correct",
+      "attendance.configure",
+      "policies.configure",
+    )
   ) {
-    return "admin";
+    workforceChildren.push(link("leave_ops", "Leave & Attendance", path("leave")));
   }
-  // Leave, People, Structure, etc. — Operations for admins; employees fold leave into My Space below.
-  return "work";
+  if (allows(permissions, "leave.approve", "attendance.approve")) {
+    workforceChildren.push(link("approvals", "Approvals", path("approvals")));
+  }
+  if (allows(permissions, "knowledge.upload", "announcements.create")) {
+    workforceChildren.push(link("entity_policies", "Entity Policies", path("knowledge")));
+  }
+  const workforce = group("management", "Management", workforceChildren);
+  if (workforce) management.push(workforce);
+
+  const financeChildren: NavItem[] = [];
+  if (
+    allows(
+      permissions,
+      "compensation.view",
+      "compensation.assign",
+      "compensation.components.manage",
+      "compensation.templates.manage",
+    )
+  ) {
+    financeChildren.push(link("salary", "Salary Structure", path("payroll")));
+  }
+  if (
+    allows(
+      permissions,
+      "reimbursement.categories.manage",
+      "reimbursement.claims.review",
+      "reimbursement.claims.finance_approve",
+      "reimbursement.disbursement.manage",
+      "reimbursement.reports.view",
+    )
+  ) {
+    financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
+  }
+  const finance = group("finance", "Finance", financeChildren);
+  if (finance) management.push(finance);
+
+  const adminChildren: NavItem[] = [];
+  if (allows(permissions, "company.read", "company.manage")) {
+    adminChildren.push(link("entity", "Entity", path("company")));
+  }
+  if (allows(permissions, "roles.manage")) {
+    adminChildren.push(link("access", "Access & Permissions", path("access")));
+  }
+  if (allows(permissions, "audit.view")) {
+    adminChildren.push(link("audit", "Activity Log", path("audit")));
+  }
+  if (allows(permissions, "settings.manage")) {
+    adminChildren.push(link("settings", "Settings", path("settings")));
+  }
+  const admin = group("admin", "Admin", adminChildren);
+  if (admin) management.push(admin);
+
+  const blocks: NavBlock[] = [{ id: "employee", items: mySpace }];
+  if (management.length) blocks.push({ id: "admin", items: management });
+  return blocks;
+};
+
+const pathOf = (to: string) => to.split("?")[0] ?? to;
+
+const isItemActive = (to: string, pathname: string, search: string, end?: boolean) => {
+  const path = pathOf(to);
+  const query = to.includes("?") ? to.slice(to.indexOf("?") + 1) : "";
+  const onPath = end
+    ? pathname === path || pathname === `${path}/`
+    : pathname === path || pathname.startsWith(`${path}/`);
+  if (!onPath) return false;
+  if (!query) {
+    if (path.endsWith("/time-leave")) {
+      const pane = new URLSearchParams(search).get("pane");
+      return pane !== "requests" && pane !== "balance" && pane !== "holidays";
+    }
+    return true;
+  }
+  const want = new URLSearchParams(query);
+  const have = new URLSearchParams(search);
+  for (const [key, value] of want) {
+    if (have.get(key) !== value) return false;
+  }
+  return true;
 };
 
 export default function OrgShell({
@@ -190,12 +277,10 @@ export default function OrgShell({
   logoUrl,
   userName,
   userRole,
-  nav = [],
-  mySpace,
+  permissions = [],
+  isEmployed = true,
   orgBase = "",
   profilePath,
-  employeeNav = false,
-  hideAdminNav = false,
   onNavigate,
   children,
 }: Props) {
@@ -214,85 +299,12 @@ export default function OrgShell({
     setLogoFailed(false);
   }, [logoUrl]);
 
-  const links = useMemo<SidebarLink[]>(() => {
-    const fromMySpace: SidebarLink[] = mySpace
-      ? [
-          {
-            id: mySpace.id,
-            to: mySpace.to,
-            name: displayName(mySpace.id, mySpace.name),
-            end: true,
-            group: "space",
-          },
-          ...(mySpace.children ?? [])
-            .filter((child) => child.id !== "my_leave")
-            .map((child) => ({
-              id: child.id,
-              to: child.to,
-              name: displayName(child.id, child.name),
-              group: groupFor(child.id, child.to, orgBase),
-            })),
-        ]
-      : [];
-    const fromNav: SidebarLink[] = nav.map((item) => ({
-      id: item.to,
-      to: item.to,
-      name: item.label,
-      end: item.end,
-      group: groupFor(item.to, item.to, orgBase),
-    }));
-    const seen = new Set<string>();
-    return [...fromMySpace, ...fromNav].filter((item) => {
-      if (seen.has(item.to)) return false;
-      seen.add(item.to);
-      return true;
-    });
-  }, [mySpace, nav]);
-
-  const settingsLinks = useMemo(() => links.filter(isSettingsLink), [links]);
-
-  const groups = useMemo(() => {
-    // Profile lives in the account dropdown only — never in the side panel.
-    const rest = links.filter((item) => !isSettingsLink(item) && !isProfileLink(item));
-    const space = rest.filter((item) => item.group === "space");
-    const work = rest.filter((item) => item.group === "work");
-    const admin = rest
-      .filter((item) => item.group === "admin")
-      .sort((a, b) => {
-        const score = (item: typeof a) =>
-          item.id === "admin_overview" || item.to.includes("/overview") ? 1 : 0;
-        return score(b) - score(a);
-      });
-
-    // Employees: My Space only, and only these items. No Operations heading.
-    if (employeeNav) {
-      const allowed = new Set([
-        "my_space",
-        "my_attendance",
-        "people_directory",
-        "knowledge_base",
-        "announcements",
-      ]);
-      return [
-        {
-          id: "space",
-          label: null as string | null,
-          items: [...space, ...work, ...admin].filter((item) => allowed.has(item.id)),
-        },
-      ].filter((group) => group.items.length);
-    }
-
-    // Admins / ops: Leave under Operations; Admin tools in Admin.
-    return [
-      { id: "space", label: null as string | null, items: space },
-      { id: "work", label: work.length ? "Operations" : null, items: work },
-      {
-        id: "admin",
-        label: !hideAdminNav && admin.length ? "Admin" : null,
-        items: hideAdminNav ? [] : admin,
-      },
-    ].filter((group) => group.items.length);
-  }, [links, employeeNav, hideAdminNav]);
+  const navBlocks = useMemo(
+    () => buildSidebar(orgBase, permissions, isEmployed),
+    [orgBase, permissions, isEmployed],
+  );
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [navFocus, setNavFocus] = useState<string | null>(null);
 
   useEffect(() => {
     const onTheme = () => setThemePref(readThemePreference());
@@ -341,16 +353,19 @@ export default function OrgShell({
     });
   };
 
-  const renderNavLink = (item: SidebarLink) => {
-    const Icon = iconFor(item.id, item.to);
+  const renderLink = (item: NavLinkItem, groupId: string | null) => {
+    const Icon = iconFor(item.id);
+    const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
+    const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
     return (
       <NavLink
         key={item.id}
         to={item.to}
         end={item.end}
         title={item.name}
-        className={({ isActive }) => `workspace-nav-link ${isActive ? "is-active" : ""}`}
+        className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
+          if (groupId) setNavFocus(groupId);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
           }
@@ -359,6 +374,66 @@ export default function OrgShell({
         <Icon size={16} strokeWidth={2.15} aria-hidden />
         <span>{item.name}</span>
       </NavLink>
+    );
+  };
+
+  const groups = navBlocks.flatMap((block) =>
+    block.items.filter((item): item is NavGroupItem => item.kind === "group"),
+  );
+  const groupIsCurrent = (group: NavGroupItem) =>
+    group.children.some(
+      (child) =>
+        child.kind === "link" &&
+        isItemActive(child.to, location.pathname, location.search, child.end),
+    );
+  const matchingGroups = groups.filter(groupIsCurrent);
+  const focusedGroupId =
+    (navFocus && matchingGroups.some((group) => group.id === navFocus)
+      ? navFocus
+      : matchingGroups[0]?.id) ?? null;
+  const duplicateOwnedByFocus = (item: NavLinkItem, groupId: string | null) => {
+    if (!groupId || !focusedGroupId || groupId === focusedGroupId) return false;
+    const focus = groups.find((group) => group.id === focusedGroupId);
+    if (!focus) return false;
+    const path = pathOf(item.to);
+    return focus.children.some(
+      (child) =>
+        child.kind === "link" &&
+        pathOf(child.to) === path &&
+        isItemActive(child.to, location.pathname, location.search, child.end),
+    );
+  };
+
+  useEffect(() => {
+    if (!focusedGroupId) return;
+    setOpenGroups((current) =>
+      current[focusedGroupId] ? current : { ...current, [focusedGroupId]: true },
+    );
+  }, [focusedGroupId, location.pathname, location.search]);
+
+  const renderItem = (item: NavItem, groupId: string | null = null): ReactNode => {
+    if (item.kind === "link") return renderLink(item, groupId);
+    const open = Boolean(openGroups[item.id]);
+    const Icon = iconFor(item.id);
+    return (
+      <div key={item.id} className={`workspace-nav-nest${open ? " is-open" : ""}`}>
+        <button
+          type="button"
+          className={`workspace-nav-link workspace-nav-toggle${open ? " is-open" : ""}`}
+          aria-expanded={open}
+          title={item.label}
+          onClick={() => setOpenGroups((current) => ({ ...current, [item.id]: !current[item.id] }))}
+        >
+          <Icon size={16} strokeWidth={2.15} aria-hidden />
+          <span>{item.label}</span>
+          <ChevronDown size={14} strokeWidth={2.2} className="workspace-nav-chevron" aria-hidden />
+        </button>
+        {open && item.children.length ? (
+          <div className="workspace-nav-children">
+            {item.children.map((child) => renderItem(child, item.id))}
+          </div>
+        ) : null}
+      </div>
     );
   };
 
@@ -419,16 +494,13 @@ export default function OrgShell({
         </button>
 
         <nav className="workspace-nav">
-          {groups.map((group) => (
-            <div key={group.id} className="workspace-nav-group">
-              {group.label ? <p className="workspace-nav-label">{group.label}</p> : null}
-              {group.items.map(renderNavLink)}
+          {navBlocks.map((block, index) => (
+            <div key={block.id} className="workspace-nav-group">
+              {index > 0 ? <div className="workspace-nav-divider" role="separator" /> : null}
+              {block.items.map((item) => renderItem(item))}
             </div>
           ))}
         </nav>
-        {settingsLinks.length ? (
-          <div className="workspace-nav-foot">{settingsLinks.map(renderNavLink)}</div>
-        ) : null}
       </aside>
 
       <div className="workspace-frame">

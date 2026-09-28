@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { BriefcaseBusiness, ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { orgSlugFromUser, readUser } from "../lib/auth";
-import { orgPath } from "../lib/paths";
 import type {
   AccessCatalog,
   AccessConfig,
@@ -13,7 +11,6 @@ import type {
   AccessRoleConfig,
   AccessStructureContext,
 } from "../lib/types";
-import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
 type Draft = {
@@ -161,8 +158,6 @@ export default function OrgAccessPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams] = useSearchParams();
-  const orgSlug = orgSlugFromUser(readUser()) || "";
-  const structurePath = orgSlug ? orgPath(orgSlug, "structure") : "/app/structure";
   const canManage = permissions.includes("roles.manage");
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [catalog, setCatalog] = useState<AccessCatalog | null>(null);
@@ -694,12 +689,9 @@ export default function OrgAccessPage({
             <BriefcaseBusiness size={28} strokeWidth={1.8} aria-hidden />
             <h3>Add a job title to continue</h3>
             <p>
-              Permissions are assigned to job titles. Create at least one under Entity structure,
-              then return here to set access for your team.
+              Permissions are assigned to job titles. A platform administrator creates job titles in
+              Superadmin under Entity structure. Return here to set access once a title exists.
             </p>
-            <Link to={structurePath}>
-              <Button type="button">Go to Entity structure</Button>
-            </Link>
           </div>
         </section>
       ) : (

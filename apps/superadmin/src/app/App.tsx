@@ -10,7 +10,7 @@ import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationS
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
 import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
 import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
-import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
+import EntityStructurePage from "@/modules/structure/EntityStructurePage";
 import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import UamPage from "@/modules/uam/UamPage";
@@ -163,7 +163,7 @@ function PanelRoute({
   if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;
   if (panel === "policies") return <HandbookPoliciesPage />;
-  if (panel === "departments") return <DepartmentsSettingsPage />;
+  if (panel === "departments") return <EntityStructurePage />;
   if (panel === "organizations") return <OrganizationsPage />;
   return <UamPage />;
 }
