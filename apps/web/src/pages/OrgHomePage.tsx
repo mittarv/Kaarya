@@ -15,11 +15,7 @@ import { submitHandler } from "../lib/catalog";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import {
-  membershipBySlug,
-  SELECT_ENTITY_PATH,
-  writeStoredOrganizationId,
-} from "../lib/org-routes";
+import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
