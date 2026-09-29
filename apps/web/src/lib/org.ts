@@ -8,6 +8,7 @@ export type CompanyForm = {
   timezone: string;
   currency: string;
   country: string;
+  operatingCountry: string;
   city: string;
   addressLine1: string;
   addressLine2: string;
@@ -59,6 +60,7 @@ export const emptyCompanyForm = (): CompanyForm => ({
   timezone: "",
   currency: "",
   country: "",
+  operatingCountry: "",
   city: "",
   addressLine1: "",
   addressLine2: "",
@@ -80,6 +82,7 @@ export const companyFormFromOrg = (org: Organization): CompanyForm => ({
   timezone: org.timezone ?? "",
   currency: org.currency ?? "",
   country: org.country ?? "",
+  operatingCountry: org.operatingCountry ?? "",
   city: org.city ?? "",
   addressLine1: org.addressLine1 ?? "",
   addressLine2: org.addressLine2 ?? "",
@@ -99,6 +102,7 @@ export const companyPayload = (form: CompanyForm) => ({
   timezone: blank(form.timezone),
   currency: blank(form.currency),
   country: blank(form.country),
+  operatingCountry: blank(form.operatingCountry),
   city: blank(form.city),
   addressLine1: blank(form.addressLine1),
   addressLine2: blank(form.addressLine2),

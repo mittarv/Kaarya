@@ -3,18 +3,25 @@ import path from "node:path";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   deleteEmployeeDocumentFile,
+  documentTypeHasExpiry,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
+import { notifyOrgAdmins, notifyUser } from "../notifications/in-app.js";
 import {
   parseDocumentUpload,
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
-import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 
 const router = Router({ mergeParams: true });
 
@@ -100,10 +107,20 @@ router.post(
       res.status(400).json({ success: false, message: meta.message });
       return;
     }
+    const needsExpiry = documentTypeHasExpiry(meta.documentType);
+    if (needsExpiry && !upload.expiresOn) {
+      res
+        .status(400)
+        .json({ success: false, message: "Expiry date is required for this document type." });
+      return;
+    }
+    if (upload.expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)) {
+      res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+      return;
+    }
     const expiresOn =
-      upload.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
-        ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
-        : null;
+      needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
+    const selfUpload = !(req.permissions || []).includes("people.edit");
     try {
       const row = await saveEmployeeDocument({
         organizationId: req.organizationId!,
@@ -115,7 +132,7 @@ router.post(
         mimeType: upload.mime,
         buffer: upload.buffer,
         expiresOn,
-        verificationStatus: upload.verificationStatus,
+        verificationStatus: selfUpload ? "pending" : upload.verificationStatus,
       });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -133,6 +150,29 @@ router.post(
           fileName: row.fileName,
         },
       });
+      if (selfUpload) {
+        const employeeName =
+          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+          req.user?.email ||
+          "An employee";
+        const org = await prisma.organization.findUnique({
+          where: { id: req.organizationId },
+          select: { name: true },
+        });
+        await notifyOrgAdmins({
+          organizationId: req.organizationId!,
+          title: "Document waiting for approval",
+          body: `${employeeName} uploaded ${meta.title}. It stays pending until an administrator reviews it.`,
+          mail: {
+            name: "profileChangePending",
+            vars: {
+              orgName: org?.name ?? "your entity",
+              employeeName,
+              section: "document",
+            },
+          },
+        });
+      }
       res.status(201).json({
         success: true,
         message: "Document uploaded.",
@@ -198,6 +238,68 @@ router.get(
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
     res.send(buffer);
+  },
+);
+
+router.post(
+  "/:documentId/decision",
+  requireAuth,
+  requirePermission("people.edit"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "people.edit", "people.edit");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const rejected = req.body?.decision === "rejected";
+    const updated = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data: { verificationStatus: rejected ? "rejected" : "verified" },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+    const owner = await prisma.user.findUnique({
+      where: { id: membership.userId },
+      select: { email: true, firstName: true },
+    });
+    const org = await prisma.organization.findUnique({
+      where: { id: req.organizationId },
+      select: { name: true },
+    });
+    if (owner) {
+      await notifyUser({
+        organizationId: req.organizationId!,
+        userId: membership.userId,
+        title: rejected ? "Document rejected" : "Document approved",
+        body: `${row.title} was ${rejected ? "rejected" : "approved"}.`,
+        email: owner.email,
+        mail: {
+          name: "profileChangeDecision",
+          vars: {
+            firstName: owner.firstName,
+            orgName: org?.name ?? "your entity",
+            section: "document",
+            status: rejected ? "rejected" : "approved",
+          },
+        },
+      });
+    }
+    res.json({
+      success: true,
+      message: rejected ? "Document rejected." : "Document approved.",
+      data: serializeEmployeeDocument(updated),
+    });
   },
 );
 

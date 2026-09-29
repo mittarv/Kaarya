@@ -38,8 +38,8 @@ export type AccessPermissionDefinition = {
 export const ACCESS_MODULES: AccessModuleDefinition[] = [
   {
     id: "my_space",
-    name: "My Space",
-    description: "Personal employee workspace shown after login.",
+    name: "Dashboard",
+    description: "Personal employee dashboard shown after login.",
     locked: true,
     productModuleId: null,
   },
@@ -84,8 +84,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "my_space_home",
     moduleId: "my_space",
-    name: "My Space",
-    description: "Default employee workspace.",
+    name: "Dashboard",
+    description: "Default employee dashboard.",
     locked: true,
     route: "/app",
     productModuleId: null,
@@ -98,6 +98,46 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     description: "View and update your own employment and personal profile.",
     locked: true,
     route: "/app/profile",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_compensation",
+    moduleId: "my_space",
+    name: "Compensation",
+    description: "View your current CTC and salary breakdown.",
+    locked: true,
+    route: "/app/compensation",
+    productModuleId: "payroll",
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_reimbursement",
+    moduleId: "my_space",
+    name: "Reimbursement",
+    description: "Submit and track your expense reimbursement claims.",
+    locked: true,
+    route: "/app/my-reimbursement",
+    productModuleId: "payroll",
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_attendance",
+    moduleId: "my_space",
+    name: "Time & Leave",
+    description: "Personal attendance and leave for the signed-in employee.",
+    locked: true,
+    route: "/app/time-leave",
+    productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_leave",
+    moduleId: "my_space",
+    name: "My leave",
+    description: "Leave requests live under Time & Leave.",
+    locked: true,
+    route: "/app/time-leave",
     productModuleId: null,
     defaultScope: "SELF",
   },
@@ -137,17 +177,27 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     moduleId: "operations",
     name: "Leave & Attendance",
     description:
-      "Entity-level leave types, shifts, and attendance; Organization holiday calendars attached to the entity.",
+      "Leave tracker, attendance tracker, balance adjustments, and leave type and shift configuration.",
     locked: false,
     route: "/app/leave",
     productModuleId: "leave",
     defaultScope: "ORGANIZATION",
   },
   {
+    id: "approvals",
+    moduleId: "operations",
+    name: "Approvals",
+    description: "Pending leave requests and attendance regularizations in your scope.",
+    locked: false,
+    route: "/app/approvals",
+    productModuleId: null,
+    defaultScope: "TEAM",
+  },
+  {
     id: "knowledge_base",
     moduleId: "operations",
     name: "Entity Policies",
-    description: "Organization handbook defaults (with entity override) and entity policies.",
+    description: "Organization handbook defaults (with entity override) and entity announcements.",
     locked: false,
     route: "/app/knowledge",
     productModuleId: "knowledge",
@@ -157,9 +207,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "announcements",
     moduleId: "operations",
     name: "Announcements",
-    description: "News and notices for this entity.",
+    description: "News and notices (opened from Entity Policies).",
     locked: false,
-    route: "/app/announcements",
+    route: "/app/knowledge",
     productModuleId: "knowledge",
     defaultScope: "ORGANIZATION",
   },
@@ -184,19 +234,40 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     defaultScope: "ORGANIZATION",
   },
   {
-    id: "statutory_compliance",
+    id: "salary_structure",
     moduleId: "payroll",
-    name: "Compliance & Statutory",
-    description: "Legal entities, statutory schemes, rates, and filing status.",
+    name: "Salary Structure",
+    description: "Salary components, templates, and employee CTC assignment.",
     locked: false,
-    route: "/app/compliance",
+    route: "/app/payroll",
     productModuleId: "payroll",
     defaultScope: "ORGANIZATION",
   },
   {
+    id: "reimbursement",
+    moduleId: "payroll",
+    name: "Reimbursement",
+    description: "Expense categories, claim review, and payout queue.",
+    locked: false,
+    route: "/app/reimbursement",
+    productModuleId: "payroll",
+    defaultScope: "ORGANIZATION",
+  },
+  // Compliance module is disabled for now. Keep the definition commented so it can be restored.
+  // {
+  //   id: "statutory_compliance",
+  //   moduleId: "payroll",
+  //   name: "Compliance & Statutory",
+  //   description: "Legal entities, statutory schemes, rates, and filing status.",
+  //   locked: false,
+  //   route: "/app/compliance",
+  //   productModuleId: "payroll",
+  //   defaultScope: "ORGANIZATION",
+  // },
+  {
     id: "admin_overview",
     moduleId: "administration",
-    name: "Dashboard",
+    name: "Overview",
     description: "Centralized snapshot of users, activity, and admin tasks.",
     locked: false,
     route: "/app/overview",
@@ -246,8 +317,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "voluntary_exit",
     moduleId: "my_space",
-    name: "Voluntary Exit",
-    description: "Submit voluntary exit and track exit status.",
+    name: "Resignation & Exit",
+    description: "Submit voluntary resignation and track exit status.",
     locked: true,
     route: "/app/exit",
     productModuleId: null,
@@ -256,7 +327,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "exit_management",
     moduleId: "people_structure",
-    name: "Exit & Offboarding",
+    name: "Exit and Resignation",
     description:
       "Manage voluntary exits, offboarding, clearance, and settlements from Employee Management.",
     locked: false,
@@ -331,6 +402,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     action: "create",
     locked: false,
   },
+  {
+    id: "compensation.self.view",
+    featureId: "my_compensation",
+    name: "View",
+    action: "view",
+    locked: true,
+  },
+  {
+    id: "reimbursement.self.view",
+    featureId: "my_reimbursement",
+    name: "View own claims",
+    action: "view",
+    locked: true,
+  },
+  {
+    id: "reimbursement.self.submit",
+    featureId: "my_reimbursement",
+    name: "Submit claims",
+    action: "create",
+    locked: true,
+  },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
     id: "people.invite",
@@ -340,6 +432,41 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
+  {
+    id: "cost_center.manage",
+    featureId: "cost_revenue_centers",
+    name: "Manage cost centers",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "revenue_center.manage",
+    featureId: "cost_revenue_centers",
+    name: "Manage revenue centers",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "centers.assign",
+    featureId: "cost_revenue_centers",
+    name: "Assign cost/revenue centers",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "cost_center.reports",
+    featureId: "cost_revenue_centers",
+    name: "View cost center reports",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "revenue_center.reports",
+    featureId: "cost_revenue_centers",
+    name: "View revenue center reports",
+    action: "view",
+    locked: false,
+  },
   {
     id: "people.reveal_sensitive",
     featureId: "people_directory",
@@ -380,41 +507,6 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "org_structure",
     name: "Edit",
     action: "edit",
-    locked: false,
-  },
-  {
-    id: "cost_center.manage",
-    featureId: "cost_revenue_centers",
-    name: "Manage cost centers",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "revenue_center.manage",
-    featureId: "cost_revenue_centers",
-    name: "Manage revenue centers",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "centers.assign",
-    featureId: "cost_revenue_centers",
-    name: "Assign cost/revenue centers",
-    action: "edit",
-    locked: false,
-  },
-  {
-    id: "cost_center.reports",
-    featureId: "cost_revenue_centers",
-    name: "View cost center reports",
-    action: "view",
-    locked: false,
-  },
-  {
-    id: "revenue_center.reports",
-    featureId: "cost_revenue_centers",
-    name: "View revenue center reports",
-    action: "view",
     locked: false,
   },
   { id: "leave.view", featureId: "leave_management", name: "View", action: "view", locked: false },
@@ -653,6 +745,69 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "compensation.components.manage",
+    featureId: "salary_structure",
+    name: "Manage salary components",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "compensation.templates.manage",
+    featureId: "salary_structure",
+    name: "Manage salary templates",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "compensation.assign",
+    featureId: "salary_structure",
+    name: "Assign / revise compensation",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "compensation.view",
+    featureId: "salary_structure",
+    name: "View compensation data",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "reimbursement.categories.manage",
+    featureId: "reimbursement",
+    name: "Manage categories",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "reimbursement.claims.review",
+    featureId: "reimbursement",
+    name: "Review claims",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "reimbursement.claims.finance_approve",
+    featureId: "reimbursement",
+    name: "Finance approve",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "reimbursement.disbursement.manage",
+    featureId: "reimbursement",
+    name: "Manage disbursement",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "reimbursement.reports.view",
+    featureId: "reimbursement",
+    name: "View reports",
+    action: "view",
+    locked: false,
+  },
+  {
     id: "legal_entity.manage",
     featureId: "statutory_compliance",
     name: "Manage legal entities",
@@ -750,21 +905,28 @@ export const LOCKED_PERMISSION_IDS = ACCESS_PERMISSIONS.filter((row) => row.lock
 export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "my_space_home",
   "my_profile",
+  "my_compensation",
+  "my_reimbursement",
+  "my_attendance",
+  "my_leave",
   "voluntary_exit",
   "exit_management",
   "people_directory",
   "org_structure",
-  "cost_revenue_centers",
   "admin_overview",
   "company_profile",
   "access_permissions",
   "audit_trail",
   "org_settings",
   "leave_management",
+  "approvals",
   "team_attendance",
   "knowledge_base",
   "announcements",
-  "statutory_compliance",
+  "salary_structure",
+  "reimbursement",
+  // "statutory_compliance",
+  "cost_revenue_centers",
 ]);
 
 const moduleById = new Map(ACCESS_MODULES.map((row) => [row.id, row]));
@@ -857,6 +1019,10 @@ export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
   const features = ACCESS_FEATURES.filter((feature) => {
+    // Exit / resignation is temporarily hidden from product access surfaces.
+    if (feature.id === "exit_management" || feature.id === "voluntary_exit") {
+      return false;
+    }
     if (feature.locked) {
       return true;
     }
@@ -910,6 +1076,9 @@ export const buildNavigation = (
   const catalog = catalogForEnabledModules(enabledProductModuleIds);
   const granted = new Set([...LOCKED_PERMISSION_IDS, ...permissionIds]);
   const features = catalog.features.filter((feature) => {
+    if (feature.id === "approvals") {
+      return granted.has("leave.approve") || granted.has("attendance.approve");
+    }
     if (feature.locked) {
       return true;
     }
@@ -924,10 +1093,26 @@ export const buildNavigation = (
       .filter(
         (feature) =>
           feature.id !== "my_space_home" &&
+          feature.id !== "my_leave" &&
           feature.id !== "exit_management" &&
-          feature.id !== "voluntary_exit",
+          feature.id !== "voluntary_exit" &&
+          // Announcements live as a tab inside Entity Policies, not a second sidebar item.
+          feature.id !== "announcements",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
+
+    // Announcements-only access still needs the shared Entity Policies screen.
+    if (
+      module.id === "operations" &&
+      !children.some((row) => row.id === "knowledge_base") &&
+      features.some((feature) => feature.id === "announcements")
+    ) {
+      children.push({
+        id: "knowledge_base",
+        name: "Entity Policies",
+        to: "/app/knowledge",
+      });
+    }
 
     if (module.id === "my_space") {
       return {

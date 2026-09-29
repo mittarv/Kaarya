@@ -10,6 +10,7 @@ import {
   type AudienceTarget,
 } from "./applicability.js";
 import { promoteDueAnnouncements } from "./knowledge.service.js";
+import { notifyAnnouncementPublished } from "../notifications/events/knowledge.js";
 import { serializeAnnouncement } from "./serialize-knowledge.js";
 
 const router = Router();
@@ -21,20 +22,50 @@ const targetSchema = z.object({
   targetValue: z.string().trim().min(1).max(191),
 });
 
-const upsertSchema = z.object({
-  title: z.string().trim().min(2).max(191),
-  content: z.string().trim().min(1).max(200_000),
-  targets: z.array(targetSchema).optional().default([]),
-  scheduledFor: z.string().datetime().optional().nullable(),
-  publish: z.boolean().optional().default(false),
-});
+const upsertSchema = z
+  .object({
+    title: z.string().trim().max(191),
+    content: z.string().trim().max(200_000),
+    targets: z.array(targetSchema).optional().default([]),
+    scheduledFor: z.string().datetime().optional().nullable(),
+    publish: z.boolean().optional().default(false),
+  })
+  .superRefine((data, ctx) => {
+    const publishing = Boolean(data.publish) || Boolean(data.scheduledFor);
+    if (publishing) {
+      if (data.title.trim().length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["title"],
+          message: "Title is required to publish.",
+        });
+      }
+      if (data.content.trim().length < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["content"],
+          message: "Body is required to publish.",
+        });
+      }
+      return;
+    }
+    // Drafts may be incomplete, but need at least a title or body to reopen later.
+    if (!data.title.trim() && !data.content.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["title"],
+        message: "Add a title or body before saving a draft.",
+      });
+    }
+  });
 
 const editSchema = z.object({
-  title: z.string().trim().min(2).max(191).optional(),
-  content: z.string().trim().min(1).max(200_000).optional(),
+  title: z.string().trim().max(191).optional(),
+  content: z.string().trim().max(200_000).optional(),
   targets: z.array(targetSchema).optional(),
   scheduledFor: z.string().datetime().optional().nullable(),
   status: z.enum(["draft", "scheduled", "published", "archived"]).optional(),
+  publish: z.boolean().optional(),
 });
 
 const dedupeTargets = (targets: AudienceTarget[]) => {
@@ -249,6 +280,9 @@ router.post(
       description: `Created announcement ${row.title}.`,
       metadata: { status },
     });
+    if (row.status === "published") {
+      await notifyAnnouncementPublished(req.organizationId!, row.id, req.membershipId ?? null);
+    }
     res.status(201).json({ success: true, data: serializeAnnouncement(row) });
   },
 );
@@ -283,20 +317,49 @@ router.patch(
           ? new Date(parsed.data.scheduledFor)
           : null;
     let status = parsed.data.status ?? existing.status;
+    if (parsed.data.publish === true) {
+      status = scheduledFor && scheduledFor.getTime() > now.getTime() ? "scheduled" : "published";
+    } else if (parsed.data.publish === false && status === "published") {
+      status = "draft";
+    }
     let publishedAt = existing.publishedAt;
-    if (status === "published" && !publishedAt) {
-      publishedAt = now;
+    if (status === "published") {
+      if (!parsed.data.title?.trim() && existing.title.trim().length < 2) {
+        res.status(400).json({ success: false, message: "Title is required to publish." });
+        return;
+      }
+      if (!parsed.data.content?.trim() && existing.content.trim().length < 1) {
+        res.status(400).json({ success: false, message: "Body is required to publish." });
+        return;
+      }
+      publishedAt = publishedAt ?? now;
+    }
+    if (status === "draft") {
+      publishedAt = null;
     }
     if (status === "scheduled" && scheduledFor && scheduledFor.getTime() <= now.getTime()) {
       status = "published";
       publishedAt = publishedAt ?? now;
     }
+    const nextTitle = parsed.data.title !== undefined ? parsed.data.title.trim() : existing.title;
+    const nextContent =
+      parsed.data.content !== undefined ? parsed.data.content.trim() : existing.content;
+    if (status === "published" || status === "scheduled") {
+      if (nextTitle.trim().length < 2) {
+        res.status(400).json({ success: false, message: "Title is required to publish." });
+        return;
+      }
+      if (nextContent.trim().length < 1) {
+        res.status(400).json({ success: false, message: "Body is required to publish." });
+        return;
+      }
+    }
     await prisma.$transaction(async (tx) => {
       await tx.announcement.update({
         where: { id: existing.id },
         data: {
-          title: parsed.data.title?.trim(),
-          content: parsed.data.content?.trim(),
+          title: nextTitle,
+          content: nextContent,
           status,
           publishedAt,
           scheduledFor: status === "scheduled" ? scheduledFor : null,
@@ -333,6 +396,9 @@ router.patch(
       description: `Updated announcement ${row.title}.`,
       metadata: { status },
     });
+    if (existing.status !== "published" && row.status === "published") {
+      await notifyAnnouncementPublished(req.organizationId!, row.id, req.membershipId ?? null);
+    }
     res.json({ success: true, data: serializeAnnouncement(row) });
   },
 );

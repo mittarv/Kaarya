@@ -1,0 +1,61 @@
+import {
+  CALCULATION_METHODS,
+  COMPONENT_TYPES,
+  type CalculationMethod,
+  type ComponentType,
+} from "./calculation-engine.js";
+
+export { CALCULATION_METHODS, COMPONENT_TYPES };
+export type { CalculationMethod, ComponentType };
+
+export const COMPONENT_STATUSES = ["active", "inactive"] as const;
+export const TEMPLATE_STATUSES = ["draft", "active", "inactive"] as const;
+export const COMPENSATION_STATUSES = ["scheduled", "current", "historical"] as const;
+
+export const decimalToString = (
+  value: { toString(): string } | number | string | null | undefined,
+) => {
+  if (value === null || value === undefined) return null;
+  return String(value);
+};
+
+export const decimalToNumber = (
+  value: { toString(): string } | number | string | null | undefined,
+): number | null => {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+export const toDateOnly = (value: Date | string) => {
+  if (typeof value === "string") return value.slice(0, 10);
+  return value.toISOString().slice(0, 10);
+};
+
+export const parseDateOnly = (value: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return null;
+  return date;
+};
+
+/** Same window as GET /compensations/for-period: version overlaps [from, to]. */
+export const compensationOverlapsPeriod = (
+  effectiveFrom: string,
+  effectiveTo: string | null,
+  from: string,
+  to: string,
+) => effectiveFrom <= to && (effectiveTo === null || effectiveTo >= from);
+
+export const addDays = (date: Date, days: number) => {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+};
+
+export const isComponentType = (value: string): value is ComponentType =>
+  (COMPONENT_TYPES as readonly string[]).includes(value);
+
+export const isCalculationMethod = (value: string): value is CalculationMethod =>
+  (CALCULATION_METHODS as readonly string[]).includes(value);

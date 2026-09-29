@@ -1,0 +1,249 @@
+/** Client-side CTC preview mirroring apps/api calculation-engine (UX only). */
+
+export type PreviewComponentType = "earning" | "deduction" | "employer_contribution";
+export type PreviewCalcMethod =
+  "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
+
+export type PreviewLineInput = {
+  componentId: string;
+  componentName: string;
+  componentType: PreviewComponentType;
+  calculationMethod: PreviewCalcMethod;
+  percent?: number | null;
+  amount?: number | null;
+  referenceComponentId?: string | null;
+  sortOrder: number;
+};
+
+export type PreviewLineResult = PreviewLineInput & { annualAmount: number };
+
+export type PreviewSuccess = {
+  ok: true;
+  lines: PreviewLineResult[];
+  earningsTotal: number;
+  employerTotal: number;
+  deductionsTotal: number;
+  allocationTotal: number;
+  gap: number;
+  allocatedPct: number;
+  status: "balanced" | "under" | "over" | "error";
+};
+
+export type PreviewFailure = {
+  ok: false;
+  code: string;
+  message: string;
+};
+
+export type PreviewResult = PreviewSuccess | PreviewFailure;
+
+const TOLERANCE = 0.01;
+
+export const roundMoney = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+};
+
+const asNumber = (value: number | null | undefined): number | null => {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+export const previewCompensation = (
+  annualCtc: number,
+  lines: PreviewLineInput[],
+): PreviewResult => {
+  if (!Number.isFinite(annualCtc) || annualCtc <= 0) {
+    return { ok: false, code: "invalid_ctc", message: "Enter a positive sample annual CTC." };
+  }
+  if (!lines.length) {
+    return { ok: false, code: "empty", message: "Add at least one salary item." };
+  }
+
+  const byId = new Map(lines.map((line) => [line.componentId, line]));
+  if (byId.size !== lines.length) {
+    return {
+      ok: false,
+      code: "duplicate_component",
+      message: "The same component is listed more than once.",
+    };
+  }
+
+  const remainingLines = lines.filter((l) => l.calculationMethod === "remaining_of_ctc");
+  if (remainingLines.length > 1) {
+    return {
+      ok: false,
+      code: "template_multiple_remaining",
+      message: "Only one Remaining CTC line is allowed.",
+    };
+  }
+  if (remainingLines.some((l) => l.componentType !== "earning")) {
+    return {
+      ok: false,
+      code: "template_remaining_not_earning",
+      message: "Remaining CTC must be an earning (e.g. Special Allowance).",
+    };
+  }
+
+  for (const line of lines) {
+    if (line.calculationMethod === "percent_of_component") {
+      if (!line.referenceComponentId || !byId.has(line.referenceComponentId)) {
+        return {
+          ok: false,
+          code: "template_missing_reference",
+          message: `Pick what ${line.componentName} is based on.`,
+        };
+      }
+      if (line.referenceComponentId === line.componentId) {
+        return {
+          ok: false,
+          code: "template_circular_reference",
+          message: `${line.componentName} cannot reference itself.`,
+        };
+      }
+    }
+  }
+
+  const dependents = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+  for (const line of lines) {
+    indegree.set(line.componentId, indegree.get(line.componentId) ?? 0);
+    if (line.calculationMethod === "percent_of_component" && line.referenceComponentId) {
+      const list = dependents.get(line.referenceComponentId) ?? [];
+      list.push(line.componentId);
+      dependents.set(line.referenceComponentId, list);
+      indegree.set(line.componentId, (indegree.get(line.componentId) ?? 0) + 1);
+    }
+  }
+
+  const queue = [...indegree.entries()].filter(([, d]) => d === 0).map(([id]) => id);
+  const topo: string[] = [];
+  while (queue.length) {
+    const id = queue.shift()!;
+    topo.push(id);
+    for (const child of dependents.get(id) ?? []) {
+      const next = (indegree.get(child) ?? 0) - 1;
+      indegree.set(child, next);
+      if (next === 0) queue.push(child);
+    }
+  }
+  if (topo.length !== lines.length) {
+    return {
+      ok: false,
+      code: "template_circular_reference",
+      message: "Component percentage references form a cycle.",
+    };
+  }
+
+  const amounts = new Map<string, number>();
+
+  for (const id of topo) {
+    const line = byId.get(id)!;
+    if (line.calculationMethod === "remaining_of_ctc") continue;
+
+    if (line.calculationMethod === "fixed") {
+      const amount = asNumber(line.amount);
+      if (amount === null || amount < 0) {
+        return {
+          ok: false,
+          code: "template_amount_invalid",
+          message: `Enter a fixed amount for ${line.componentName}.`,
+        };
+      }
+      amounts.set(line.componentId, roundMoney(amount));
+      continue;
+    }
+
+    if (line.calculationMethod === "percent_of_ctc") {
+      const percent = asNumber(line.percent);
+      if (percent === null || percent < 0 || percent > 100) {
+        return {
+          ok: false,
+          code: "template_percent_invalid",
+          message: `Percent for ${line.componentName} must be between 0 and 100.`,
+        };
+      }
+      amounts.set(line.componentId, roundMoney((annualCtc * percent) / 100));
+      continue;
+    }
+
+    if (line.calculationMethod === "percent_of_component") {
+      const percent = asNumber(line.percent);
+      if (percent === null || percent < 0 || percent > 100) {
+        return {
+          ok: false,
+          code: "template_percent_invalid",
+          message: `Percent for ${line.componentName} must be between 0 and 100.`,
+        };
+      }
+      const base = amounts.get(line.referenceComponentId!);
+      if (base === undefined) {
+        return {
+          ok: false,
+          code: "template_missing_reference",
+          message: `Could not resolve the base amount for ${line.componentName}.`,
+        };
+      }
+      amounts.set(line.componentId, roundMoney((base * percent) / 100));
+    }
+  }
+
+  if (remainingLines[0]) {
+    const remainingLine = remainingLines[0];
+    let used = 0;
+    for (const line of lines) {
+      if (line.componentId === remainingLine.componentId) continue;
+      if (line.componentType === "deduction") continue;
+      used += amounts.get(line.componentId) ?? 0;
+    }
+    const remaining = roundMoney(annualCtc - used);
+    if (remaining < -TOLERANCE) {
+      return {
+        ok: false,
+        code: "template_remaining_negative",
+        message:
+          "Other earnings and employer contributions already exceed this CTC. Lower their % or fixed amounts.",
+      };
+    }
+    amounts.set(remainingLine.componentId, Math.max(0, remaining));
+  }
+
+  const results: PreviewLineResult[] = [...lines]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.componentName.localeCompare(b.componentName))
+    .map((line) => ({
+      ...line,
+      annualAmount: amounts.get(line.componentId) ?? 0,
+    }));
+
+  let earningsTotal = 0;
+  let employerTotal = 0;
+  let deductionsTotal = 0;
+  for (const line of results) {
+    if (line.componentType === "earning")
+      earningsTotal = roundMoney(earningsTotal + line.annualAmount);
+    else if (line.componentType === "employer_contribution")
+      employerTotal = roundMoney(employerTotal + line.annualAmount);
+    else deductionsTotal = roundMoney(deductionsTotal + line.annualAmount);
+  }
+
+  const allocationTotal = roundMoney(earningsTotal + employerTotal);
+  const gap = roundMoney(annualCtc - allocationTotal);
+  const allocatedPct = annualCtc > 0 ? roundMoney((allocationTotal / annualCtc) * 100) : 0;
+  const balanced = Math.abs(gap) <= TOLERANCE;
+  const status: PreviewSuccess["status"] = balanced ? "balanced" : gap > 0 ? "under" : "over";
+
+  return {
+    ok: true,
+    lines: results,
+    earningsTotal,
+    employerTotal,
+    deductionsTotal,
+    allocationTotal,
+    gap,
+    allocatedPct,
+    status,
+  };
+};
+
+export const DEFAULT_SAMPLE_CTC = "800000";

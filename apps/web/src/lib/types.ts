@@ -19,6 +19,7 @@ export type Organization = {
   timezone?: string | null;
   currency?: string | null;
   country?: string | null;
+  operatingCountry?: string | null;
   city?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
@@ -232,6 +233,7 @@ export type PersonSummary = {
   designation: string | null;
   employmentType?: string | null;
   employmentStatus: string;
+  joinedOn?: string | null;
   reportsTo?: { userId: string; name: string } | null;
   openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];
@@ -423,6 +425,7 @@ export type EmployeeDocumentType = {
   key: string;
   label: string;
   category?: string;
+  hasExpiry?: boolean;
 };
 
 export type LeaveType = {
@@ -794,13 +797,15 @@ export type AdminOverview = {
       latest: { title: string; publishedAt: string } | null;
       href: string;
     };
-    pendingActions: {
-      available: true;
-      count: number;
-      breakdown: Array<{ label: string; count: number; href?: string }>;
-      href: string;
-      setupComplete?: boolean;
-    };
+    pendingActions:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          breakdown: Array<{ label: string; count: number; href?: string }>;
+          href: string;
+          setupComplete?: boolean;
+        };
     pendingAccessRequests: { available: false } | { available: true; count: number; href: string };
     integrations:
       | { available: false }

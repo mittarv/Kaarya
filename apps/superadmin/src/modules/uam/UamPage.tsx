@@ -53,7 +53,7 @@ const firstMemberId = (list: StaffRow[]) => list.find((row) => !row.isOwner)?.id
 export default function UamPage() {
   const { setNotice, setError } = usePlatform();
   const current = readUser();
-  const canManage = Boolean(current?.isInstanceOwner);
+  const canManage = Boolean(current?.isInstanceOwner || current?.instancePanels?.includes("uam"));
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -92,6 +92,8 @@ export default function UamPage() {
   }, [reload, setError]);
 
   const selected = members.find((row) => row.id === selectedId) ?? null;
+  const selectedIsSelf = Boolean(selected && selected.user.id === current?.id);
+  const selectedLocked = !selected || selected.isOwner || selectedIsSelf || !canManage;
   const needle = search.trim().toLowerCase();
   const visible = useMemo(
     () =>
@@ -266,7 +268,9 @@ export default function UamPage() {
                     <p className="uam-detail-lede">
                       {selected.isOwner
                         ? "This account can open every panel in organization admin."
-                        : "Choose which panels this account can open."}
+                        : selectedIsSelf
+                          ? "Another admin with Access & Permissions can change your panels."
+                          : "Choose which panels this account can open."}
                     </p>
                   </div>
                 </div>
@@ -283,23 +287,21 @@ export default function UamPage() {
                   <PanelPicker
                     value={selected.isOwner ? panelChoices.map((item) => item.id) : editPanels}
                     onChange={setEditPanels}
-                    disabled={selected.isOwner || !canManage}
+                    disabled={selectedLocked}
                   />
                 </div>
 
-                {selected.isOwner || !canManage ? null : (
+                {selectedLocked ? null : (
                   <div className="uam-detail-foot">
-                    {selected.user.id === current?.id ? null : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="uam-remove-btn"
-                        onClick={() => setConfirmRemove(selected)}
-                      >
-                        <IconTrash width={15} height={15} />
-                        Remove access
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="uam-remove-btn"
+                      onClick={() => setConfirmRemove(selected)}
+                    >
+                      <IconTrash width={15} height={15} />
+                      Remove access
+                    </Button>
                     <span className="uam-detail-spacer" />
                     {dirty ? (
                       <>

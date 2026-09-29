@@ -1,3 +1,26 @@
+export const CURRENCY_NAMES: Record<string, string> = {
+  INR: "Indian Rupee",
+  USD: "US Dollar",
+  GBP: "British Pound",
+  AED: "UAE Dirham",
+  SGD: "Singapore Dollar",
+  EUR: "Euro",
+  AUD: "Australian Dollar",
+  CAD: "Canadian Dollar",
+  JPY: "Japanese Yen",
+  CNY: "Chinese Yuan",
+  SAR: "Saudi Riyal",
+  ZAR: "South African Rand",
+};
+
+export const currencySelectOptions = (codes: Iterable<string>) => {
+  const unique = Array.from(new Set(Array.from(codes).filter(Boolean))).toSorted();
+  return unique.map((code) => ({
+    value: code,
+    label: CURRENCY_NAMES[code] ?? code,
+  }));
+};
+
 export type CountryOption = {
   code: string;
   name: string;
@@ -172,6 +195,32 @@ export const dialCodeForCountry = (
   if (!match) return null;
   if (match.dialCode) return match.dialCode;
   return COUNTRY_DIAL_CODES[match.code.toUpperCase()] ?? null;
+};
+
+const dialCodesLongestFirst = () =>
+  [...new Set(Object.values(COUNTRY_DIAL_CODES))].toSorted((a, b) => b.length - a.length);
+
+/** Calling code already present on the number, if it matches a known prefix. */
+export const matchingDialCode = (phone: string | null | undefined): string | null => {
+  const compact = (phone?.trim() ?? "").replace(/[\s()-]/g, "");
+  if (!compact.startsWith("+")) return null;
+  return dialCodesLongestFirst().find((dial) => compact.startsWith(dial)) ?? null;
+};
+
+/** Split a stored phone into its calling code and the national number. */
+export const splitPhone = (phone: string | null | undefined, fallbackDial = "+91") => {
+  const trimmed = phone?.trim() ?? "";
+  const dials = dialCodesLongestFirst();
+  const knownFallback = dials.includes(fallbackDial) ? fallbackDial : "+91";
+  if (!trimmed) {
+    return { dial: knownFallback, national: "" };
+  }
+  const matched = matchingDialCode(trimmed);
+  if (matched) {
+    const compact = trimmed.replace(/[\s()-]/g, "");
+    return { dial: matched, national: compact.slice(matched.length) };
+  }
+  return { dial: knownFallback, national: trimmed.replace(/^\+/, "") };
 };
 
 /** True when the phone is empty or only contains a known dial-code prefix. */

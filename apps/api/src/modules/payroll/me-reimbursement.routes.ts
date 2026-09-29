@@ -1,0 +1,464 @@
+import { Router, type Response } from "express";
+import { z } from "zod";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { prisma } from "../../lib/prisma.js";
+import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  notifyClaimSubmitted,
+  notifyClaimWithdrawn,
+} from "../notifications/events/reimbursement.js";
+import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
+import {
+  parseReceiptUpload,
+  receiptStorageKeyFor,
+  type ReceiptUploadRequest,
+} from "./parse-receipt-upload.js";
+import {
+  appendEvent,
+  claimInclude,
+  findDuplicateOpen,
+  monthOtherTotal,
+} from "./reimbursement-claim-helpers.js";
+import { evaluateClaimLimits, type ClaimStatus } from "./reimbursement-policy.js";
+import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
+
+const router = Router();
+const view = [requireAuth, requirePermission("reimbursement.self.view")] as const;
+const submit = [requireAuth, requirePermission("reimbursement.self.submit")] as const;
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const claimBodySchema = z.object({
+  categoryId: z.string().uuid(),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  description: z.string().trim().min(1).max(1000),
+  amountClaimed: z.number().positive(),
+  currency: z.string().trim().length(3).optional(),
+  resubmittedFromId: z.string().uuid().optional().nullable(),
+  submit: z.boolean().optional(),
+});
+
+const requireMembership = (req: AuthedRequest, res: Response) => {
+  if (!req.membershipId) {
+    res.status(403).json({ success: false, message: "No membership in this organization." });
+    return null;
+  }
+  return req.membershipId;
+};
+
+router.get("/", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const rows = await prisma.reimbursementClaim.findMany({
+    where: { entityId: req.organizationId!, membershipId },
+    include: claimInclude,
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  res.json({ success: true, data: rows.map((row) => serializeReimbursementClaim(row)) });
+});
+
+router.get("/:id", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const row = await prisma.reimbursementClaim.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      membershipId,
+    },
+    include: claimInclude,
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  res.json({ success: true, data: serializeReimbursementClaim(row) });
+});
+
+router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const row = await prisma.reimbursementClaim.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      membershipId,
+    },
+  });
+  if (!row?.receiptStorageKey) {
+    res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  const objectKey = reimbursementReceiptObjectKey(
+    req.organizationId!,
+    row.id,
+    row.receiptStorageKey,
+  );
+  try {
+    const blob = await getBlobStorage().getObject(objectKey);
+    res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${(row.receiptFileName || "receipt").replace(/"/g, "")}"`,
+    );
+    res.send(blob);
+  } catch {
+    res.status(404).json({ success: false, message: "Receipt file missing." });
+  }
+});
+
+const createOrUpdateClaim = async (
+  req: AuthedRequest,
+  res: Response,
+  existingId: string | null,
+) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const parsed = (existingId ? claimBodySchema.partial() : claimBodySchema).safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+
+  let existing = null as Awaited<ReturnType<typeof prisma.reimbursementClaim.findFirst>>;
+  if (existingId) {
+    existing = await prisma.reimbursementClaim.findFirst({
+      where: { id: existingId, entityId: req.organizationId!, membershipId },
+      include: { category: true },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Claim not found." });
+      return;
+    }
+    if (!["draft", "submitted"].includes(existing.status)) {
+      res
+        .status(409)
+        .json({ success: false, message: "Only draft or submitted claims can be edited." });
+      return;
+    }
+  }
+
+  const categoryId = parsed.data.categoryId ?? existing?.categoryId;
+  if (!categoryId) {
+    res.status(400).json({ success: false, message: "Category is required." });
+    return;
+  }
+
+  const category = await prisma.reimbursementCategory.findFirst({
+    where: { id: categoryId, entityId: req.organizationId! },
+  });
+  if (!category) {
+    res.status(400).json({ success: false, message: "Category not found." });
+    return;
+  }
+
+  const expenseDateRaw =
+    parsed.data.expenseDate ?? (existing ? existing.expenseDate.toISOString().slice(0, 10) : "");
+  const expenseDate = parseDateOnly(expenseDateRaw);
+  if (!expenseDate) {
+    res.status(400).json({ success: false, message: "Invalid expense date." });
+    return;
+  }
+
+  const amountClaimed = parsed.data.amountClaimed ?? decimalToNumber(existing?.amountClaimed) ?? 0;
+  const description = parsed.data.description ?? existing?.description ?? "";
+  const org = await prisma.organization.findUnique({
+    where: { id: req.organizationId! },
+    select: { currency: true },
+  });
+  const currency = (
+    parsed.data.currency ??
+    existing?.currency ??
+    org?.currency ??
+    "INR"
+  ).toUpperCase();
+
+  if (parsed.data.resubmittedFromId) {
+    const prior = await prisma.reimbursementClaim.findFirst({
+      where: {
+        id: parsed.data.resubmittedFromId,
+        entityId: req.organizationId!,
+        membershipId,
+        status: "rejected",
+      },
+    });
+    if (!prior) {
+      res.status(400).json({ success: false, message: "Resubmit source claim not found." });
+      return;
+    }
+  }
+
+  // Default POST creates draft unless submit:true
+  const wantSubmit = Boolean(parsed.data.submit);
+
+  let exceededLimit = existing?.exceededLimit ?? false;
+  let duplicateWarn = false;
+
+  if (wantSubmit) {
+    const monthTotal = await monthOtherTotal(
+      req.organizationId!,
+      membershipId,
+      categoryId,
+      expenseDate,
+      existing?.id,
+    );
+    const limit = evaluateClaimLimits({
+      category,
+      amount: amountClaimed,
+      monthOtherTotal: monthTotal,
+      hasReceipt: Boolean(existing?.receiptStorageKey),
+    });
+    if (!limit.ok) {
+      res.status(400).json({ success: false, code: limit.code, message: limit.message });
+      return;
+    }
+    exceededLimit = limit.exceededLimit;
+
+    const dup = await findDuplicateOpen({
+      entityId: req.organizationId!,
+      membershipId,
+      categoryId,
+      expenseDate,
+      amountClaimed,
+      excludeClaimId: existing?.id,
+    });
+    if (dup) {
+      res.status(409).json({
+        success: false,
+        code: "duplicate_claim",
+        message: "An open claim with the same category, date, and amount already exists.",
+      });
+      return;
+    }
+    // Soft warn for near-duplicates is omitted when exact open duplicate blocks.
+    duplicateWarn = false;
+  }
+
+  const fromStatus = existing?.status ?? null;
+  // Keep submitted claims in the Ops queue when saving field tweaks without
+  // re-submit; only explicit withdraw (or a fresh draft create) should demote.
+  const toStatus: ClaimStatus = wantSubmit
+    ? "submitted"
+    : existing?.status === "submitted"
+      ? "submitted"
+      : "draft";
+
+  const row = await prisma.$transaction(async (tx) => {
+    const data = {
+      categoryId,
+      expenseDate,
+      description,
+      currency,
+      amountClaimed,
+      exceededLimit,
+      status: toStatus,
+      submittedAt: wantSubmit ? new Date() : (existing?.submittedAt ?? null),
+      resubmittedFromId:
+        parsed.data.resubmittedFromId !== undefined
+          ? parsed.data.resubmittedFromId
+          : (existing?.resubmittedFromId ?? null),
+    };
+
+    const saved = existing
+      ? await tx.reimbursementClaim.update({
+          where: { id: existing.id },
+          data,
+          include: claimInclude,
+        })
+      : await tx.reimbursementClaim.create({
+          data: {
+            entityId: req.organizationId!,
+            membershipId,
+            ...data,
+          },
+          include: claimInclude,
+        });
+
+    await appendEvent(tx, {
+      claimId: saved.id,
+      actorUserId: req.user!.id,
+      action: existing ? (wantSubmit ? "submit" : "update") : wantSubmit ? "submit" : "create",
+      fromStatus,
+      toStatus,
+      amountClaimed,
+      comment: null,
+    });
+    return saved;
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: existing ? "UPDATE" : "CREATE",
+    entityType: "reimbursement_claim",
+    entityId: row.id,
+    module: "my_space",
+    feature: "my_reimbursement",
+    description: wantSubmit
+      ? "Submitted reimbursement claim."
+      : existing?.status === "submitted"
+        ? "Updated submitted reimbursement claim."
+        : "Saved reimbursement claim draft.",
+  });
+
+  if (wantSubmit) {
+    await notifyClaimSubmitted(row, {
+      membershipId,
+      name: actorDisplayName(req.user!),
+    });
+  }
+
+  res.status(existing ? 200 : 201).json({
+    success: true,
+    data: serializeReimbursementClaim(row, { duplicateWarn }),
+  });
+};
+
+router.post("/", ...submit, async (req: AuthedRequest, res) => {
+  await createOrUpdateClaim(req, res, null);
+});
+
+router.put("/:id", ...submit, async (req: AuthedRequest, res) => {
+  await createOrUpdateClaim(req, res, paramId(req.params.id));
+});
+
+router.post("/:id/submit", ...submit, async (req: AuthedRequest, res) => {
+  req.body = { ...req.body, submit: true };
+  await createOrUpdateClaim(req, res, paramId(req.params.id));
+});
+
+router.post("/:id/withdraw", ...submit, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const claim = await prisma.reimbursementClaim.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      membershipId,
+    },
+  });
+  if (!claim) {
+    res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (!["submitted", "under_review"].includes(claim.status)) {
+    res.status(409).json({ success: false, message: "Only submitted claims can be withdrawn." });
+    return;
+  }
+
+  const fromStatus = claim.status;
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.reimbursementClaim.update({
+      where: { id: claim.id },
+      data: { status: "withdrawn" },
+      include: claimInclude,
+    });
+    await appendEvent(tx, {
+      claimId: claim.id,
+      actorUserId: req.user!.id,
+      action: "withdraw",
+      fromStatus,
+      toStatus: "withdrawn",
+      amountClaimed: decimalToNumber(claim.amountClaimed),
+    });
+    return row;
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "UPDATE",
+    entityType: "reimbursement_claim",
+    entityId: claim.id,
+    module: "my_space",
+    feature: "my_reimbursement",
+    description: "Withdrew reimbursement claim.",
+  });
+
+  await notifyClaimWithdrawn(updated, { membershipId, name: actorDisplayName(req.user!) });
+
+  res.json({ success: true, data: serializeReimbursementClaim(updated) });
+});
+
+router.post(
+  "/:id/receipt",
+  ...submit,
+  parseReceiptUpload,
+  async (req: ReceiptUploadRequest & AuthedRequest, res) => {
+    const membershipId = requireMembership(req, res);
+    if (!membershipId) return;
+    const upload = req.receiptUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a receipt file." });
+      return;
+    }
+
+    const claim = await prisma.reimbursementClaim.findFirst({
+      where: {
+        id: paramId(req.params.id),
+        entityId: req.organizationId!,
+        membershipId,
+      },
+    });
+    if (!claim) {
+      res.status(404).json({ success: false, message: "Claim not found." });
+      return;
+    }
+    if (!["draft", "submitted"].includes(claim.status)) {
+      res.status(409).json({
+        success: false,
+        message: "Receipt can only be attached to draft/submitted claims.",
+      });
+      return;
+    }
+
+    const storageKey = receiptStorageKeyFor(upload.fileName);
+    const objectKey = reimbursementReceiptObjectKey(req.organizationId!, claim.id, storageKey);
+    await getBlobStorage().putObject(objectKey, upload.buffer, upload.mime);
+
+    if (claim.receiptStorageKey) {
+      try {
+        await getBlobStorage().deleteObject(
+          reimbursementReceiptObjectKey(req.organizationId!, claim.id, claim.receiptStorageKey),
+        );
+      } catch {
+        /* ignore missing prior */
+      }
+    }
+
+    const updated = await prisma.reimbursementClaim.update({
+      where: { id: claim.id },
+      data: {
+        receiptStorageKey: storageKey,
+        receiptFileName: upload.fileName,
+        receiptMimeType: upload.mime,
+        receiptFileSize: upload.buffer.length,
+      },
+      include: claimInclude,
+    });
+
+    await appendEvent(prisma, {
+      claimId: claim.id,
+      actorUserId: req.user!.id,
+      action: "receipt_upload",
+      fromStatus: claim.status,
+      toStatus: claim.status,
+    });
+
+    res.json({ success: true, data: serializeReimbursementClaim(updated) });
+  },
+);
+
+export default router;

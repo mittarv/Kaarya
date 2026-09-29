@@ -5,8 +5,8 @@ export const INSTANCE_PANELS = [
   { id: "branding", label: "Brand & Appearance" },
   { id: "organizations", label: "Entities" },
   { id: "calendars", label: "Holiday Calendars" },
-  { id: "policies", label: "POLICIES" },
-  { id: "departments", label: "Departments" },
+  { id: "policies", label: "Policies" },
+  { id: "departments", label: "Entity structure" },
   { id: "uam", label: "Access & Permissions" },
 ] as const;
 
@@ -55,3 +55,10 @@ export const hasInstancePanel = (
   if (access.isInstanceOwner) return true;
   return Boolean(access.instancePanels?.includes(panel));
 };
+
+/** The owner and staff holding Access & Permissions may open any entity with full powers. */
+export const ENTITY_ENTER_PANEL: InstancePanelId = "uam";
+
+export const canEnterEntityAsSuperadmin = (
+  access: { isInstanceOwner?: boolean; instancePanels?: string[] } | null | undefined,
+) => hasInstancePanel(access, ENTITY_ENTER_PANEL);

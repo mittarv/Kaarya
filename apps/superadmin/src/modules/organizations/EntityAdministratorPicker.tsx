@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconSearch } from "../admin/icons";
 import { adminDisplayName, type EntityAdmin } from "../admin/utils";
 
@@ -44,6 +44,9 @@ export default function EntityAdministratorPicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [panelStyle, setPanelStyle] = useState<{ top: number; left: number; width: number } | null>(
+    null,
+  );
 
   const filtered = useMemo(
     () => admins.filter((admin) => matchesQuery(admin, query)),
@@ -58,6 +61,26 @@ export default function EntityAdministratorPicker({
   const closedDisplay = displayForValue(value, admins);
   const inputValue = open ? query : closedDisplay;
   const showClear = open ? query.length > 0 : closedDisplay.length > 0;
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelStyle(null);
+      return;
+    }
+    const place = () => {
+      const control = rootRef.current?.querySelector(".admin-combobox-control");
+      if (!(control instanceof HTMLElement)) return;
+      const rect = control.getBoundingClientRect();
+      setPanelStyle({ top: rect.bottom + 6, left: rect.left, width: rect.width });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     const onDoc = (event: MouseEvent) => {
@@ -114,6 +137,16 @@ export default function EntityAdministratorPicker({
       ? "Enter a work email to invite"
       : "Search administrators or enter an email to invite";
 
+  const panelBox = panelStyle
+    ? {
+        position: "fixed" as const,
+        top: panelStyle.top,
+        left: panelStyle.left,
+        width: panelStyle.width,
+        right: "auto",
+      }
+    : undefined;
+
   return (
     <div className="admin-admin-picker" ref={rootRef}>
       <span className="admin-admin-picker-label">{label}</span>
@@ -164,7 +197,7 @@ export default function EntityAdministratorPicker({
         </div>
 
         {open && admins.length > 0 ? (
-          <div className="admin-combobox-panel" id={listId} role="listbox">
+          <div className="admin-combobox-panel" id={listId} role="listbox" style={panelBox}>
             {filtered.map((admin) => (
               <button
                 key={admin.id}
@@ -204,7 +237,7 @@ export default function EntityAdministratorPicker({
           </div>
         ) : null}
         {open && admins.length === 0 && allowInvite && trimmedQuery ? (
-          <div className="admin-combobox-panel" id={listId} role="listbox">
+          <div className="admin-combobox-panel" id={listId} role="listbox" style={panelBox}>
             {showInviteAction ? (
               <button
                 type="button"

@@ -4,7 +4,14 @@ import {
   LOCKED_PERMISSION_IDS,
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
-import { PERMISSIONS, PROTECTED_ROLE_SLUG } from "./permissions.js";
+import {
+  HR_ADMIN_EXCLUDED_PERMISSIONS,
+  isHrAdminTitle,
+  MEMBER_ROLE_SLUG,
+  PERMISSIONS,
+  PROTECTED_ROLE_SLUG,
+  ROLE_TEMPLATES,
+} from "./permissions.js";
 
 export { MEMBER_ROLE_SLUG } from "./permissions.js";
 import type { Prisma } from "./prisma.js";
@@ -32,6 +39,43 @@ const scopeForDefaultJobRolePermission = (permission: Permission) =>
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 
+const knownPermissions = (granted: Set<string>): Permission[] =>
+  [...granted].filter((permission) =>
+    (PERMISSIONS as readonly string[]).includes(permission),
+  ) as Permission[];
+
+/**
+ * Org admin keeps the role row only. Every other role merges that row with
+ * job-title grants. HR Admin (role `hr` or an HR Admin job title) also receives
+ * the HR template, then loses {@link HR_ADMIN_EXCLUDED_PERMISSIONS} even when
+ * the title still lists them.
+ */
+export const combineMemberPermissions = (input: {
+  roleSlug: string;
+  rolePermissions: readonly string[];
+  designationName: string | null;
+  designationPermissions: readonly string[];
+}): Permission[] => {
+  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
+
+  if (input.roleSlug !== MEMBER_ROLE_SLUG) {
+    for (const permission of input.rolePermissions) granted.add(permission);
+    if (isOrgAdminRole(input.roleSlug)) return knownPermissions(granted);
+  }
+
+  if (isHrAdminTitle(input.designationName) || input.roleSlug === "hr") {
+    const hr = ROLE_TEMPLATES.find((role) => role.slug === "hr");
+    for (const permission of hr?.permissions ?? []) granted.add(permission);
+  }
+  for (const permission of input.designationPermissions) granted.add(permission);
+
+  if (input.roleSlug === "hr" || isHrAdminTitle(input.designationName)) {
+    for (const permission of HR_ADMIN_EXCLUDED_PERMISSIONS) granted.delete(permission);
+  }
+
+  return knownPermissions(granted);
+};
+
 export const seedJobRolePermissions = async (
   tx: Pick<Prisma.TransactionClient, "designationPermission">,
   designationId: string,
@@ -52,32 +96,38 @@ export const permissionsForMember = async (
     designationId: string | null;
   },
 ): Promise<Permission[]> => {
-  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
-
-  if (isOrgAdminRole(input.roleSlug)) {
+  let rolePermissions: string[] = [];
+  if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     const role = await prisma.orgRole.findUnique({
       where: { organizationId_slug: { organizationId, slug: input.roleSlug } },
       include: { permissions: true },
     });
-    for (const row of role?.permissions ?? []) {
-      granted.add(row.permission);
+    rolePermissions = (role?.permissions ?? []).map((row) => row.permission);
+    if (isOrgAdminRole(input.roleSlug)) {
+      return combineMemberPermissions({
+        roleSlug: input.roleSlug,
+        rolePermissions,
+        designationName: null,
+        designationPermissions: [],
+      });
     }
-    return [...granted].filter((permission) =>
-      (PERMISSIONS as readonly string[]).includes(permission),
-    ) as Permission[];
   }
 
+  let designationName: string | null = null;
+  let designationPermissions: string[] = [];
   if (input.designationId) {
-    const rows = await prisma.designationPermission.findMany({
-      where: { designationId: input.designationId },
-      select: { permission: true },
+    const designation = await prisma.designation.findUnique({
+      where: { id: input.designationId },
+      select: { name: true, permissions: { select: { permission: true } } },
     });
-    for (const row of rows) {
-      granted.add(row.permission);
-    }
+    designationName = designation?.name ?? null;
+    designationPermissions = (designation?.permissions ?? []).map((row) => row.permission);
   }
 
-  return [...granted].filter((permission) =>
-    (PERMISSIONS as readonly string[]).includes(permission),
-  ) as Permission[];
+  return combineMemberPermissions({
+    roleSlug: input.roleSlug,
+    rolePermissions,
+    designationName,
+    designationPermissions,
+  });
 };

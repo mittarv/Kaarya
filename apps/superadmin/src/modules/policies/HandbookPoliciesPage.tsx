@@ -31,14 +31,20 @@ type HandbookPolicy = {
   attachedEntityCount: number;
 };
 
+const POLICY_FILE_RANGE = "1 KB – 10 MB";
+
+const fileWithinRange = (file: File | null) => {
+  if (!file) return true;
+  return file.size >= 1024 && file.size <= 10 * 1024 * 1024;
+};
+
 const emptyForm = () => ({
   title: "",
-  category: "HR Policies",
+  category: "",
   body: "",
   externalUrl: "",
   effectiveOn: "",
   requiresAcknowledgement: true,
-  publish: true,
   file: null as File | null,
 });
 
@@ -48,7 +54,6 @@ const emptyVersionForm = () => ({
   effectiveOn: "",
   versionLabel: "",
   requiresAcknowledgement: true,
-  publish: true,
   file: null as File | null,
 });
 
@@ -62,7 +67,6 @@ const appendPolicyFields = (
     effectiveOn: string;
     versionLabel?: string;
     requiresAcknowledgement: boolean;
-    publish: boolean;
     file: File | null;
   },
 ) => {
@@ -73,7 +77,7 @@ const appendPolicyFields = (
   if (values.body.trim()) form.append("body", values.body.trim());
   if (values.externalUrl.trim()) form.append("externalUrl", values.externalUrl.trim());
   form.append("requiresAcknowledgement", String(values.requiresAcknowledgement));
-  form.append("publish", String(values.publish));
+  form.append("publish", "true");
   if (values.file) form.append("file", values.file, values.file.name);
 };
 
@@ -114,8 +118,12 @@ export default function HandbookPoliciesPage() {
 
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (form.publish && !form.file && !form.body.trim() && !form.externalUrl.trim()) {
-      setError("Add a file, a link, or body text before publishing.");
+    if (!form.file && !form.body.trim() && !form.externalUrl.trim()) {
+      setError("Add a file, a link, or a description before publishing.");
+      return;
+    }
+    if (!fileWithinRange(form.file)) {
+      setError(`File must be ${POLICY_FILE_RANGE}.`);
       return;
     }
     setBusy(true);
@@ -128,7 +136,6 @@ export default function HandbookPoliciesPage() {
         externalUrl: form.externalUrl,
         effectiveOn: form.effectiveOn,
         requiresAcknowledgement: form.requiresAcknowledgement,
-        publish: form.publish,
         file: form.file,
       });
       const body = await api<{ success: true; message: string }>(
@@ -149,13 +156,12 @@ export default function HandbookPoliciesPage() {
   const onAddVersion = async (event: FormEvent) => {
     event.preventDefault();
     if (!detail) return;
-    if (
-      versionForm.publish &&
-      !versionForm.file &&
-      !versionForm.body.trim() &&
-      !versionForm.externalUrl.trim()
-    ) {
-      setError("Add a file, a link, or body text before publishing.");
+    if (!versionForm.file && !versionForm.body.trim() && !versionForm.externalUrl.trim()) {
+      setError("Add a file, a link, or a description before publishing.");
+      return;
+    }
+    if (!fileWithinRange(versionForm.file)) {
+      setError(`File must be ${POLICY_FILE_RANGE}.`);
       return;
     }
     setBusy(true);
@@ -167,7 +173,6 @@ export default function HandbookPoliciesPage() {
         effectiveOn: versionForm.effectiveOn,
         versionLabel: versionForm.versionLabel.trim() || undefined,
         requiresAcknowledgement: versionForm.requiresAcknowledgement,
-        publish: versionForm.publish,
         file: versionForm.file,
       });
       const body = await api<{ success: true; message: string }>(
@@ -325,7 +330,7 @@ export default function HandbookPoliciesPage() {
   return (
     <div className="admin-panel handbook-policies-page">
       <AdminPageHeader
-        title="POLICIES"
+        title="Policies"
         description={
           <>
             Configure and manage policies across all entities.
@@ -356,7 +361,6 @@ export default function HandbookPoliciesPage() {
       {!loading && rows.length === 0 ? (
         <div className="admin-empty">
           <h3>No policies yet</h3>
-          <p>Add Code of Conduct, POSH, or handbook defaults. They will appear on every entity.</p>
           <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
             Add first policy
           </Button>
@@ -404,7 +408,7 @@ export default function HandbookPoliciesPage() {
                           {row.title}
                         </button>
                       </td>
-                      <td>{row.category}</td>
+                      <td>{row.category.trim() || "—"}</td>
                       <td>
                         {row.currentVersion
                           ? `v${row.currentVersion.versionLabel} · ${row.currentVersion.status}`
@@ -455,7 +459,7 @@ export default function HandbookPoliciesPage() {
                 <div>
                   <h3>{detail.title}</h3>
                   <p className="hint">
-                    {detail.category}
+                    {detail.category.trim() || "—"}
                     {detail.currentVersion
                       ? ` · v${detail.currentVersion.versionLabel} · ${detail.currentVersion.status}`
                       : ""}
@@ -507,7 +511,7 @@ export default function HandbookPoliciesPage() {
                   {detail.currentVersion?.body ? (
                     <pre className="handbook-body">{detail.currentVersion.body}</pre>
                   ) : !detail.currentVersion?.hasFile && !detail.currentVersion?.externalUrl ? (
-                    <p className="hint">No body text, file, or link on the current version.</p>
+                    <p className="hint">No description, file, or link on the current version.</p>
                   ) : null}
                 </section>
 
@@ -539,11 +543,7 @@ export default function HandbookPoliciesPage() {
                 ) : null}
               </div>
             </aside>
-          ) : (
-            <p className="handbook-select-hint hint">
-              Select a policy row to preview content, download files, or publish a new version.
-            </p>
-          )}
+          ) : null}
         </div>
       ) : null}
 
@@ -569,7 +569,7 @@ export default function HandbookPoliciesPage() {
                 className="admin-btn-primary"
                 disabled={busy}
               >
-                {busy ? "Saving…" : form.publish ? "Publish to all entities" : "Save draft"}
+                {busy ? "Publishing…" : "Publish"}
               </Button>
             </>
           }
@@ -589,18 +589,17 @@ export default function HandbookPoliciesPage() {
                     onChange={(event) => setForm({ ...form, title: event.target.value })}
                     required
                     maxLength={191}
-                    placeholder="Code of Conduct"
+                    placeholder="Policy title"
                     autoFocus
                   />
                 </label>
-                <label className="admin-field is-required">
+                <label className="admin-field">
                   <span>Category</span>
                   <input
                     value={form.category}
                     onChange={(event) => setForm({ ...form, category: event.target.value })}
-                    required
                     maxLength={120}
-                    placeholder="HR Policies"
+                    placeholder="Optional"
                   />
                 </label>
               </div>
@@ -616,7 +615,9 @@ export default function HandbookPoliciesPage() {
 
             <div className="handbook-modal-section">
               <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">Upload a file, paste a link, add body text, or combine them.</p>
+              <p className="hint">
+                Upload a file, paste a link, add a description, or combine them.
+              </p>
               <label className="admin-field">
                 <span>Upload file</span>
                 <input
@@ -624,10 +625,11 @@ export default function HandbookPoliciesPage() {
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
                 />
+                <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {form.file ? <small>{form.file.name}</small> : null}
               </label>
               <label className="admin-field">
-                <span>Body</span>
+                <span>Description</span>
                 <textarea
                   value={form.body}
                   onChange={(event) => setForm({ ...form, body: event.target.value })}
@@ -644,7 +646,7 @@ export default function HandbookPoliciesPage() {
                   placeholder="https://docs.google.com/…"
                   maxLength={2000}
                 />
-                <small>Optional. Can be used with or instead of body text.</small>
+                <small>Optional. Can be used with or instead of a description.</small>
               </label>
             </div>
 
@@ -662,17 +664,6 @@ export default function HandbookPoliciesPage() {
                   <span>
                     <strong>Requires acknowledgement</strong>
                     <em>Employees must acknowledge this policy.</em>
-                  </span>
-                </label>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={form.publish}
-                    onChange={(event) => setForm({ ...form, publish: event.target.checked })}
-                  />
-                  <span>
-                    <strong>Publish now</strong>
-                    <em>Apply to every active entity immediately.</em>
                   </span>
                 </label>
               </div>
@@ -703,7 +694,7 @@ export default function HandbookPoliciesPage() {
                 className="admin-btn-primary"
                 disabled={busy}
               >
-                {busy ? "Saving…" : versionForm.publish ? "Publish version" : "Save draft"}
+                {busy ? "Publishing…" : "Publish"}
               </Button>
             </>
           }
@@ -742,7 +733,9 @@ export default function HandbookPoliciesPage() {
 
             <div className="handbook-modal-section">
               <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">Upload a file, paste a link, add body text, or combine them.</p>
+              <p className="hint">
+                Upload a file, paste a link, add a description, or combine them.
+              </p>
               <label className="admin-field">
                 <span>Upload file</span>
                 <input
@@ -755,10 +748,11 @@ export default function HandbookPoliciesPage() {
                     })
                   }
                 />
+                <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {versionForm.file ? <small>{versionForm.file.name}</small> : null}
               </label>
               <label className="admin-field">
-                <span>Body</span>
+                <span>Description</span>
                 <textarea
                   value={versionForm.body}
                   onChange={(event) => setVersionForm({ ...versionForm, body: event.target.value })}
@@ -797,22 +791,6 @@ export default function HandbookPoliciesPage() {
                   <span>
                     <strong>Requires acknowledgement</strong>
                     <em>Employees must acknowledge this policy.</em>
-                  </span>
-                </label>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={versionForm.publish}
-                    onChange={(event) =>
-                      setVersionForm({ ...versionForm, publish: event.target.checked })
-                    }
-                  />
-                  <span>
-                    <strong>Publish to Organization defaults</strong>
-                    <em>
-                      Entity-specific settings remain unchanged when organization-level settings are
-                      updated.
-                    </em>
                   </span>
                 </label>
               </div>

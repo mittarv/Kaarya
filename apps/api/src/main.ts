@@ -3,6 +3,10 @@ import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { migrateInlineLogos } from "./lib/uploads.js";
 import { prisma } from "./lib/prisma.js";
+import {
+  startNotificationDispatcher,
+  stopNotificationDispatcher,
+} from "./modules/notifications/dispatcher.js";
 
 const app = createApp();
 const server = app.listen(env.port, () => {
@@ -10,10 +14,12 @@ const server = app.listen(env.port, () => {
   void migrateInlineLogos().catch((error) => {
     logger.warn({ err: error }, "Inline logo migration failed");
   });
+  startNotificationDispatcher();
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
+  stopNotificationDispatcher();
   server.close();
   await prisma.$disconnect();
   process.exit(0);

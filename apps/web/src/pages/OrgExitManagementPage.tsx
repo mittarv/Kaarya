@@ -34,10 +34,21 @@ import type {
 } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
+import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 
-type Tab = "cases" | "fields" | "notice" | "clearance";
+type Tab = "cases" | "offboarding" | "offboarded" | "fields" | "notice" | "clearance";
+type PeopleExitRoster = "offboarding" | "offboarded";
+
+const EXIT_STAGE_LABEL: Record<string, string> = {
+  draft: "Draft",
+  acknowledged: "Acknowledged",
+  notice: "Notice Period",
+  clearance: "Clearance",
+  settlement: "Settlement",
+  closed: "Closed",
+};
 
 const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
   { key: "draft", label: "Draft" },
@@ -77,6 +88,9 @@ export default function OrgExitManagementPage({
   embedded = false,
   initialCaseId = null,
   openOffboard = false,
+  initialOffboardMembershipId = null,
+  initialPeopleRoster = null,
+  onPeopleRosterChange,
   onOffboardHandled,
   onCaseClosed,
 }: {
@@ -84,11 +98,14 @@ export default function OrgExitManagementPage({
   embedded?: boolean;
   initialCaseId?: string | null;
   openOffboard?: boolean;
+  initialOffboardMembershipId?: string | null;
+  initialPeopleRoster?: PeopleExitRoster | null;
+  onPeopleRosterChange?: (roster: PeopleExitRoster | null) => void;
   onOffboardHandled?: () => void;
   onCaseClosed?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const [tab, setTab] = useState<Tab>("cases");
+  const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
   // Cases Tab State
@@ -98,6 +115,14 @@ export default function OrgExitManagementPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCase, setSelectedCase] = useState<ExitCase | null>(null);
   const [_caseLoading, setCaseLoading] = useState(false);
+
+  // People roster lists (offboarding / offboarded)
+  const [rosterPeople, setRosterPeople] = useState<PeopleDirectory | null>(null);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
+  const [offboardingTotal, setOffboardingTotal] = useState(0);
+  const [offboardedTotal, setOffboardedTotal] = useState(0);
 
   // Advance stage modal & notes
   const [advanceModal, setAdvanceModal] = useState<{
@@ -244,12 +269,99 @@ export default function OrgExitManagementPage({
   const loadInitial = useCallback(async () => {
     setLoading(true);
     await Promise.all([loadCases(), loadFieldDefs(), loadNoticePolicy(), loadClearanceTemplates()]);
+    // Prefetch roster counts for tab labels.
+    try {
+      const [offboardingBody, offboardedBody] = await Promise.all([
+        api<{ success: true; data: PeopleDirectory }>(
+          "/api/org/employees?roster=offboarding&perPage=1",
+        ),
+        api<{ success: true; data: PeopleDirectory }>(
+          "/api/org/employees?roster=offboarded&perPage=1",
+        ),
+      ]);
+      setOffboardingTotal(
+        offboardingBody.data.offboardingTotal ?? offboardingBody.data.pagination?.total ?? 0,
+      );
+      setOffboardedTotal(
+        offboardedBody.data.offboardedTotal ??
+          offboardedBody.data.deactivatedTotal ??
+          offboardedBody.data.pagination?.total ??
+          0,
+      );
+    } catch {
+      /* counts are best-effort */
+    }
     setLoading(false);
   }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates]);
 
   useEffect(() => {
     void loadInitial();
   }, [loadInitial]);
+
+  useEffect(() => {
+    if (initialPeopleRoster && initialPeopleRoster !== tab) {
+      setTab(initialPeopleRoster);
+    }
+  }, [initialPeopleRoster]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedRosterSearch(rosterSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [rosterSearch]);
+
+  const loadRosterPeople = useCallback(
+    async (roster: PeopleExitRoster) => {
+      setRosterLoading(true);
+      try {
+        const params = new URLSearchParams({
+          roster,
+          perPage: "50",
+          page: "1",
+          sortBy: "name",
+          sortOrder: "asc",
+        });
+        if (debouncedRosterSearch) params.set("search", debouncedRosterSearch);
+        const body = await api<{ success: true; data: PeopleDirectory }>(
+          `/api/org/employees?${params}`,
+        );
+        setRosterPeople(body.data);
+        if (roster === "offboarding") {
+          setOffboardingTotal(body.data.offboardingTotal ?? body.data.pagination?.total ?? 0);
+        } else {
+          setOffboardedTotal(
+            body.data.offboardedTotal ??
+              body.data.deactivatedTotal ??
+              body.data.pagination?.total ??
+              0,
+          );
+        }
+      } catch (err) {
+        showError(err instanceof Error ? err.message : "Failed to load people.");
+      } finally {
+        setRosterLoading(false);
+      }
+    },
+    [debouncedRosterSearch, showError],
+  );
+
+  useEffect(() => {
+    if (tab === "offboarding" || tab === "offboarded") {
+      void loadRosterPeople(tab);
+      onPeopleRosterChange?.(tab);
+    } else if (tab === "cases") {
+      onPeopleRosterChange?.(null);
+    }
+  }, [tab, loadRosterPeople, onPeopleRosterChange]);
+
+  const selectExitTab = (next: Tab) => {
+    setTab(next);
+    setSelectedCase(null);
+    if (next === "offboarding" || next === "offboarded") {
+      onPeopleRosterChange?.(next);
+    } else if (next === "cases") {
+      onPeopleRosterChange?.(null);
+    }
+  };
 
   useEffect(() => {
     if (!initialCaseId) return;
@@ -270,7 +382,16 @@ export default function OrgExitManagementPage({
       );
       setPeople(activePeople);
       setOffboardFields((fieldsRes.data || []).filter((f) => !f.isLocked));
-      setOffboardMembershipId(activePeople[0]?.membershipId ?? activePeople[0]?.id ?? "");
+      const preferred = activePeople.find(
+        (person) => (person.membershipId ?? person.id) === initialOffboardMembershipId,
+      );
+      setOffboardMembershipId(
+        preferred?.membershipId ??
+          preferred?.id ??
+          activePeople[0]?.membershipId ??
+          activePeople[0]?.id ??
+          "",
+      );
       setOffboardLastWorkingDay(new Date().toISOString().split("T")[0]);
       setOffboardNoticeApplicable(true);
       setOffboardFieldValues({});
@@ -278,7 +399,7 @@ export default function OrgExitManagementPage({
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to prepare offboarding dialog.");
     }
-  }, [showError]);
+  }, [initialOffboardMembershipId, showError]);
 
   const onOffboardHandledRef = useRef(onOffboardHandled);
   onOffboardHandledRef.current = onOffboardHandled;
@@ -657,6 +778,14 @@ export default function OrgExitManagementPage({
         {(
           [
             { id: "cases", label: "Exit Cases" },
+            {
+              id: "offboarding",
+              label: `Offboarding in progress${offboardingTotal ? ` (${offboardingTotal})` : ""}`,
+            },
+            {
+              id: "offboarded",
+              label: `Offboarded${offboardedTotal ? ` (${offboardedTotal})` : ""}`,
+            },
             { id: "fields", label: "Field Configuration" },
             { id: "notice", label: "Notice Policy" },
             { id: "clearance", label: "Clearance Checklist" },
@@ -668,7 +797,7 @@ export default function OrgExitManagementPage({
             role="tab"
             aria-selected={tab === t.id}
             className={`people-chip-tab${tab === t.id ? " is-active" : ""}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectExitTab(t.id)}
           >
             {t.label}
           </button>
@@ -1664,6 +1793,119 @@ export default function OrgExitManagementPage({
         </>
       )}
 
+      {(tab === "offboarding" || tab === "offboarded") && (
+        <>
+          <div className="people-directory-toolbar exit-cases-toolbar">
+            <label className="people-search-field">
+              <Search size={16} strokeWidth={2} aria-hidden />
+              <input
+                className="people-filter-control"
+                type="search"
+                placeholder="Search by name, email, or employee ID"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+              />
+            </label>
+          </div>
+          {rosterLoading ? (
+            <LoadingMark
+              label={tab === "offboarding" ? "Loading offboarding" : "Loading offboarded"}
+            />
+          ) : !(rosterPeople?.members.length ?? 0) ? (
+            <div className="exit-empty-state">
+              <UserMinus size={48} strokeWidth={1.5} aria-hidden />
+              <p>
+                {tab === "offboarding"
+                  ? "No offboarding in progress"
+                  : "No offboarded employees yet"}
+              </p>
+            </div>
+          ) : (
+            <div className="people-group">
+              <div className="people-group-head">
+                <h2>{tab === "offboarding" ? "Offboarding in progress" : "Offboarded"}</h2>
+                <span className="people-group-count">{rosterPeople?.members.length ?? 0}</span>
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table people-directory-table exit-cases-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>ID</th>
+                      <th>Department</th>
+                      <th>Job title</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rosterPeople!.members.map((member) => (
+                      <tr key={member.id}>
+                        <td>
+                          <div className="people-name-cell">
+                            <strong>
+                              {[member.firstName, member.lastName]
+                                .filter(Boolean)
+                                .join(" ")
+                                .trim() || member.email}
+                            </strong>
+                            <span className="muted">{member.email}</span>
+                          </div>
+                        </td>
+                        <td>{member.employeeNumber || "—"}</td>
+                        <td>{member.department || "—"}</td>
+                        <td>{member.designation || member.roleName || "—"}</td>
+                        <td>
+                          <div className="people-status-cell">
+                            <span
+                              className={`status-pill people-status-pill${
+                                member.employmentStatus === "exited" ? " is-attention" : ""
+                              }`}
+                            >
+                              {member.employmentStatus === "exited"
+                                ? "Offboarded"
+                                : member.employmentStatus.replace(/_/g, " ")}
+                            </span>
+                            {member.openExitCase ? (
+                              <button
+                                type="button"
+                                className="people-exit-chip"
+                                onClick={() => {
+                                  selectExitTab("cases");
+                                  void loadCaseDetail(member.openExitCase!.id);
+                                }}
+                              >
+                                Offboarding ·{" "}
+                                {EXIT_STAGE_LABEL[member.openExitCase.status] ||
+                                  member.openExitCase.status.replace(/_/g, " ")}
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          {member.openExitCase ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => {
+                                selectExitTab("cases");
+                                void loadCaseDetail(member.openExitCase!.id);
+                              }}
+                            >
+                              Open case
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
       {/* Field Configuration Tab */}
       {tab === "fields" && (
         <section className="card card-compact">
@@ -1694,228 +1936,177 @@ export default function OrgExitManagementPage({
             </Button>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {fieldDefs.map((field, idx) => (
-              <div
-                key={field.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "0.75rem",
-                  borderRadius: "6px",
-                  border: "1px solid var(--border-color, #e5e7eb)",
-                  background: field.isActive ? "transparent" : "var(--bg-card-hover, #f9fafb)",
-                  opacity: field.isActive ? 1 : 0.6,
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <strong style={{ fontSize: "0.95rem" }}>{field.label}</strong>
-                    <code
-                      style={{
-                        fontSize: "0.75rem",
-                        background: "#f3f4f6",
-                        padding: "2px 4px",
-                        borderRadius: 4,
-                      }}
-                    >
-                      {field.key}
-                    </code>
-                    {field.isLocked && <span className="badge is-info">System Locked</span>}
-                    {field.required && <span className="badge is-danger">Required</span>}
-                    <span className="badge">{field.fieldType}</span>
-                    <span className="badge is-success">Applies: {field.appliesTo}</span>
-                    <span className="badge">Visible: {field.visibility}</span>
-                  </div>
-                  {field.options && field.options.length > 0 && (
-                    <p
-                      style={{
-                        margin: "0.25rem 0 0",
-                        fontSize: "0.75rem",
-                        color: "var(--text-muted, #6b7280)",
-                      }}
-                    >
-                      Options: {field.options.join(", ")}
-                    </p>
-                  )}
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={idx === 0}
-                    onClick={() => void handleMoveField(idx, "up")}
-                  >
-                    <ArrowUp size={14} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={idx === fieldDefs.length - 1}
-                    onClick={() => void handleMoveField(idx, "down")}
-                  >
-                    <ArrowDown size={14} />
-                  </Button>
-                  {!field.isLocked && (
-                    <>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Key</th>
+                  <th>Type</th>
+                  <th>Applies to</th>
+                  <th>Visible to</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {fieldDefs.map((field, idx) => (
+                  <tr key={field.id}>
+                    <td>
+                      <strong>{field.label}</strong>
+                      {field.options && field.options.length > 0 ? (
+                        <p className="hint">Options: {field.options.join(", ")}</p>
+                      ) : null}
+                    </td>
+                    <td>{field.key}</td>
+                    <td>{field.fieldType}</td>
+                    <td>{field.appliesTo}</td>
+                    <td>{field.visibility}</td>
+                    <td>
+                      {field.isLocked ? "System" : field.isActive ? "Active" : "Inactive"}
+                      {field.required ? " · Required" : ""}
+                    </td>
+                    <td className="row-actions">
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => {
-                          setEditingFieldId(field.id);
-                          setFieldKey(field.key);
-                          setFieldLabel(field.label);
-                          setFieldType(field.fieldType);
-                          setFieldAppliesTo(field.appliesTo);
-                          setFieldVisibility(field.visibility);
-                          setFieldRequired(field.required);
-                          setFieldOptionsText(field.options?.join("\n") || "");
-                          setFieldModalOpen(true);
-                        }}
+                        disabled={idx === 0}
+                        onClick={() => void handleMoveField(idx, "up")}
                       >
-                        <Edit2 size={14} />
+                        <ArrowUp size={14} />
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
+                        disabled={idx === fieldDefs.length - 1}
+                        onClick={() => void handleMoveField(idx, "down")}
                       >
-                        {field.isActive ? "Deactivate" : "Activate"}
+                        <ArrowDown size={14} />
                       </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+                      {!field.isLocked && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingFieldId(field.id);
+                              setFieldKey(field.key);
+                              setFieldLabel(field.label);
+                              setFieldType(field.fieldType);
+                              setFieldAppliesTo(field.appliesTo);
+                              setFieldVisibility(field.visibility);
+                              setFieldRequired(field.required);
+                              setFieldOptionsText(field.options?.join("\n") || "");
+                              setFieldModalOpen(true);
+                            }}
+                          >
+                            <Edit2 size={14} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
+                          >
+                            {field.isActive ? "Deactivate" : "Activate"}
+                          </Button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          {/* Field Add/Edit Modal */}
-          {fieldModalOpen && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              style={{
-                position: "fixed",
-                inset: 0,
-                backgroundColor: "rgba(0,0,0,0.5)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1000,
-              }}
-            >
-              <div className="card" style={{ maxWidth: "480px", width: "100%", margin: "1rem" }}>
-                <h3 style={{ marginTop: 0 }}>
-                  {editingFieldId ? "Edit Field" : "Create Custom Field"}
-                </h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  {!editingFieldId && (
-                    <label>
-                      <FieldLabel required>Field Key (Internal ID)</FieldLabel>
-                      <input
-                        type="text"
-                        required
-                        value={fieldKey}
-                        onChange={(e) => setFieldKey(e.target.value)}
-                        placeholder="e.g. feedback_score"
-                      />
-                    </label>
-                  )}
-                  <label>
-                    <FieldLabel required>Field Label (Display Name)</FieldLabel>
-                    <input
-                      type="text"
-                      required
-                      value={fieldLabel}
-                      onChange={(e) => setFieldLabel(e.target.value)}
-                      placeholder="e.g. Feedback Score"
-                    />
-                  </label>
-                  {!editingFieldId && (
-                    <label>
-                      <FieldLabel required>Field Type</FieldLabel>
-                      <select
-                        value={fieldType}
-                        onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
-                      >
-                        <option value="text">Single Line Text</option>
-                        <option value="textarea">Multi-line Text</option>
-                        <option value="date">Date</option>
-                        <option value="dropdown">Dropdown Options</option>
-                        <option value="checkbox">Checkbox (Yes/No)</option>
-                        <option value="number">Number</option>
-                      </select>
-                    </label>
-                  )}
-                  {fieldType === "dropdown" && (
-                    <label>
-                      <FieldLabel required>Dropdown Options (One per line)</FieldLabel>
-                      <textarea
-                        rows={3}
-                        required
-                        value={fieldOptionsText}
-                        onChange={(e) => setFieldOptionsText(e.target.value)}
-                        placeholder="Option 1&#10;Option 2&#10;Option 3"
-                      />
-                    </label>
-                  )}
-                  <label>
-                    <FieldLabel required>Applies To</FieldLabel>
-                    <select
-                      value={fieldAppliesTo}
-                      onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
-                    >
-                      <option value="both">Both (Voluntary &amp; Offboarding)</option>
-                      <option value="voluntary">Voluntary Exit Only</option>
-                      <option value="offboarding">Offboarding Only</option>
-                    </select>
-                  </label>
-                  <label>
-                    <FieldLabel required>Visibility Scope</FieldLabel>
-                    <select
-                      value={fieldVisibility}
-                      onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
-                    >
-                      <option value="both">Visible to Employee &amp; Operations</option>
-                      <option value="employee">Employee Only</option>
-                      <option value="operations">Operations &amp; HR Only</option>
-                    </select>
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <input
-                      type="checkbox"
-                      checked={fieldRequired}
-                      onChange={(e) => setFieldRequired(e.target.checked)}
-                    />
-                    <span>Required Field</span>
-                  </label>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      gap: "0.5rem",
-                      marginTop: "1rem",
-                    }}
-                  >
-                    <Button type="button" variant="ghost" onClick={() => setFieldModalOpen(false)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={savingField}
-                      onClick={() => void handleSaveField()}
-                    >
-                      {savingField ? <TypingLoader size="sm" /> : "Save Field"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <FormModal
+            open={fieldModalOpen}
+            title={editingFieldId ? "Edit field" : "Add custom field"}
+            busy={savingField}
+            submitLabel="Save field"
+            onClose={() => setFieldModalOpen(false)}
+            onSubmit={() => void handleSaveField()}
+          >
+            {!editingFieldId && (
+              <label>
+                <FieldLabel required>Field Key (Internal ID)</FieldLabel>
+                <input
+                  type="text"
+                  required
+                  value={fieldKey}
+                  onChange={(e) => setFieldKey(e.target.value)}
+                  placeholder="e.g. feedback_score"
+                />
+              </label>
+            )}
+            <label>
+              <FieldLabel required>Field Label (Display Name)</FieldLabel>
+              <input
+                type="text"
+                required
+                value={fieldLabel}
+                onChange={(e) => setFieldLabel(e.target.value)}
+                placeholder="e.g. Feedback Score"
+              />
+            </label>
+            {!editingFieldId && (
+              <label>
+                <FieldLabel required>Field Type</FieldLabel>
+                <select
+                  value={fieldType}
+                  onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
+                >
+                  <option value="text">Single Line Text</option>
+                  <option value="textarea">Multi-line Text</option>
+                  <option value="date">Date</option>
+                  <option value="dropdown">Dropdown Options</option>
+                  <option value="checkbox">Checkbox (Yes/No)</option>
+                  <option value="number">Number</option>
+                </select>
+              </label>
+            )}
+            {fieldType === "dropdown" && (
+              <label>
+                <FieldLabel required>Dropdown Options (One per line)</FieldLabel>
+                <textarea
+                  rows={3}
+                  required
+                  value={fieldOptionsText}
+                  onChange={(e) => setFieldOptionsText(e.target.value)}
+                  placeholder="Option 1&#10;Option 2&#10;Option 3"
+                />
+              </label>
+            )}
+            <label>
+              <FieldLabel required>Applies To</FieldLabel>
+              <select
+                value={fieldAppliesTo}
+                onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
+              >
+                <option value="both">Both (Voluntary &amp; Offboarding)</option>
+                <option value="voluntary">Voluntary Exit Only</option>
+                <option value="offboarding">Offboarding Only</option>
+              </select>
+            </label>
+            <label>
+              <FieldLabel required>Visibility Scope</FieldLabel>
+              <select
+                value={fieldVisibility}
+                onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
+              >
+                <option value="both">Visible to Employee &amp; Operations</option>
+                <option value="employee">Employee Only</option>
+                <option value="operations">Operations &amp; HR Only</option>
+              </select>
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={fieldRequired}
+                onChange={(e) => setFieldRequired(e.target.checked)}
+              />
+              <span>Required Field</span>
+            </label>
+          </FormModal>
         </section>
       )}
 

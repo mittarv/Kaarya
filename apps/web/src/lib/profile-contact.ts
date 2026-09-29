@@ -2,6 +2,7 @@ import {
   dialCodeForCountry,
   findCountryOption,
   isDialCodeOnlyPhone,
+  matchingDialCode,
   type CountryOption,
 } from "./country-options";
 
@@ -25,11 +26,12 @@ export const validateMobileNumber = (
   if (!trimmed) return "Enter a mobile number.";
   if (isDialCodeOnlyPhone(trimmed)) return "Enter the full mobile number after the dial code.";
 
-  const dial = dialCodeForCountry(countries, country);
   const normalized = normalizePhone(trimmed);
   const digitCount = (normalized.match(DIGITS) || []).length;
+  const ownDial = matchingDialCode(trimmed);
+  const dial = ownDial || dialCodeForCountry(countries, country);
 
-  if (dial) {
+  if (dial && !ownDial) {
     const dialDigits = dial.replace(/\D/g, "");
     if (!normalized.replace(/\D/g, "").startsWith(dialDigits)) {
       return `Mobile number should start with ${dial}.`;

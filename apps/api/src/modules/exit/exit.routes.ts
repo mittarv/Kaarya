@@ -55,6 +55,11 @@ import { serializeNoticePolicy, serializeNoticePreview } from "./serialize-notic
 import { getSettlementCase, updateSettlementCase } from "./settlement.service.js";
 import { parseUpdateSettlement } from "./settlement.validation.js";
 import { serializeSettlementCase } from "./serialize-settlement.js";
+import {
+  notifyExitStage,
+  notifyOffboardingStarted,
+  notifyResignationSubmitted,
+} from "../notifications/events/exit.js";
 
 export const exitRouter = Router();
 
@@ -752,6 +757,8 @@ exitRouter.post(
         },
       });
 
+      await notifyResignationSubmitted(created);
+
       res.status(201).json({
         success: true,
         message: "Resignation submitted successfully.",
@@ -814,6 +821,11 @@ exitRouter.post(
           lastWorkingDay: parsed.data.lastWorkingDay,
           noticeApplicable: parsed.data.noticeApplicable,
         },
+      });
+
+      await notifyOffboardingStarted(created, {
+        membershipId: req.membershipId,
+        name: actorDisplayName(req.user),
       });
 
       res.status(201).json({
@@ -897,6 +909,11 @@ exitRouter.post(
         updatedValues: { status: "acknowledged" },
       });
 
+      await notifyExitStage(updated, {
+        membershipId: req.membershipId ?? null,
+        name: actorDisplayName(req.user),
+      });
+
       res.json({
         success: true,
         message: "Resignation acknowledged.",
@@ -947,6 +964,12 @@ exitRouter.post(
         description: `Advanced exit case to stage "${parsed.data.targetStatus}"${parsed.data.note ? `: ${parsed.data.note}` : ""}`,
         updatedValues: { status: parsed.data.targetStatus },
       });
+
+      await notifyExitStage(
+        updated,
+        { membershipId: req.membershipId ?? null, name: actorDisplayName(req.user) },
+        parsed.data.note,
+      );
 
       res.json({
         success: true,

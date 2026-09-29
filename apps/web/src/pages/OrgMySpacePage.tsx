@@ -1,92 +1,90 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  Building2,
-  CalendarDays,
-  ClipboardList,
-  Fingerprint,
-  Gauge,
-  LayoutDashboard,
-  Settings,
-  Shield,
-  UserRound,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { LogIn, LogOut } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type {
-  AttendanceRecord,
-  MeAccess,
-  OrgSetupProgress,
-  PeopleOptions,
-  Workspace,
-} from "../lib/types";
+import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
 import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
-import Button from "../ui/Button";
-import Select from "../ui/Select";
+import { PersonAvatar } from "../ui/PersonAvatar";
 
-const SHORT_NAMES: Record<string, string> = {
-  access_permissions: "Access & Permissions",
-  people_directory: "People",
-  org_structure: "Entity structure",
-  leave_management: "Leave & Attendance",
-  knowledge_base: "Entity Policies",
-  announcements: "Announcements",
-  team_attendance: "Attendance",
-  payroll_admin: "Payroll",
-  statutory_compliance: "Compliance",
-  company_profile: "Entity",
-  audit_trail: "Activity Log",
-  org_settings: "Settings",
-  admin_overview: "Dashboard",
-  my_profile: "Profile",
+const formatHire = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(`${iso}T00:00:00`);
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" });
 };
 
-const SHORTCUT_ICONS: Record<string, LucideIcon> = {
-  access_permissions: Shield,
-  people_directory: Users,
-  org_structure: ClipboardList,
-  leave_management: CalendarDays,
-  knowledge_base: LayoutDashboard,
-  announcements: ClipboardList,
-  team_attendance: CalendarDays,
-  payroll_admin: LayoutDashboard,
-  company_profile: Building2,
-  audit_trail: Fingerprint,
-  org_settings: Settings,
-  admin_overview: Gauge,
-  my_profile: UserRound,
+type SelfProfileLite = {
+  email: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string | null;
+  employeeNumber?: string | null;
+  joinedOn?: string | null;
+  salaryGrade?: { name: string } | null;
+  reportsTo?: { name: string } | null;
+  designation?: { name: string } | null;
 };
+
+type DashText = { id: string; text: string };
+
+type DashPerson = { membershipId: string; name: string; label: string; month?: number };
+
+type DashHome = {
+  myUpdates: DashText[];
+  organizationalUpdates: DashText[];
+  birthdaysTitle: string;
+  birthdays: DashPerson[];
+  anniversaries: DashPerson[];
+  week: { title: string; range: string; days: Array<{ name: string; date: string }> };
+  onLeave: Array<{ date: string; name: string }>;
+  employees: { total: number; series: Array<{ name: string; count: number }> };
+};
+
+const CHART_COLORS = [
+  "var(--teal)",
+  "var(--primary)",
+  "var(--accent)",
+  "var(--teal-deep)",
+  "var(--navy-deep)",
+  "var(--heading-accent)",
+  "var(--magenta)",
+];
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 export default function OrgMySpacePage({
   workspace,
-  onEmploymentChange,
 }: {
   workspace: Workspace;
   onEmploymentChange?: () => void;
 }) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
-  const access: MeAccess | undefined = workspace.access;
   const permissions = workspace.permissions || [];
-  const isOrgAdmin = workspace.role === "org_admin";
   const isEmployed = workspace.isEmployed !== false;
-  const operatorOnly = isOrgAdmin && !isEmployed;
   // Setup alerts belong on Admin Overview only — never on employee My Space.
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
-  const [options, setOptions] = useState<PeopleOptions | null>(null);
-  const [departmentId, setDepartmentId] = useState("");
-  const [designationId, setDesignationId] = useState("");
-  const [onboarding, setOnboarding] = useState(false);
-  const [onboardError, setOnboardError] = useState<string | null>(null);
+  const [notices, setNotices] = useState<Array<{ id: string; title: string; body: string }>>([]);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -108,71 +106,21 @@ export default function OrgMySpacePage({
   }, [loadSetup, location.pathname]);
 
   useEffect(() => {
+    void api<{ success: true; data: Array<{ id: string; title: string; body: string }> }>(
+      "/api/org/me/notifications",
+    )
+      .then((body) => setNotices(body.data.slice(0, 5)))
+      .catch(() => setNotices([]));
+  }, []);
+
+  useEffect(() => {
     const refresh = () => void loadSetup();
     window.addEventListener(ORG_DATA_EVENT, refresh);
     return () => window.removeEventListener(ORG_DATA_EVENT, refresh);
   }, [loadSetup]);
 
-  useEffect(() => {
-    if (!operatorOnly) return;
-    let cancelled = false;
-    void api<{ success: true; data: PeopleOptions }>("/api/org/employees/options")
-      .then((body) => {
-        if (cancelled) return;
-        setOptions(body.data);
-        const firstDept = body.data.departments[0]?.id || "";
-        setDepartmentId(firstDept);
-        const firstRole = body.data.designations.find((row) => row.departmentId === firstDept);
-        setDesignationId(firstRole?.id || "");
-      })
-      .catch(() => {
-        if (!cancelled) setOptions(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [operatorOnly]);
-
-  const shortcuts =
-    access?.navigation?.flatMap((item) =>
-      item.id === "my_space"
-        ? (item.children ?? [])
-        : item.children?.length
-          ? item.children
-          : [{ id: item.id, name: item.name, to: item.to }],
-    ) ?? [];
-  const staff = permissions.some(
-    (permission) => permission !== "space.view" && !permission.startsWith("space."),
-  );
   const setupPending = seesSetup && !setupLoaded;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
-  const rolesForDepartment = (options?.designations || []).filter(
-    (row) => !departmentId || row.departmentId === departmentId,
-  );
-
-  const onboardAsEmployee = async () => {
-    if (!designationId) {
-      setOnboardError("Select a job title to join the employee roster.");
-      return;
-    }
-    setOnboarding(true);
-    setOnboardError(null);
-    try {
-      await api("/api/org/me/employment", {
-        method: "POST",
-        body: JSON.stringify({
-          departmentId: departmentId || null,
-          designationId,
-        }),
-      });
-      onEmploymentChange?.();
-      window.dispatchEvent(new Event(ORG_DATA_EVENT));
-    } catch (err) {
-      setOnboardError(err instanceof Error ? err.message : "Could not complete onboarding.");
-    } finally {
-      setOnboarding(false);
-    }
-  };
 
   if (setupPending) {
     return <LoadingMark label="Loading Mitt Arv…" fullPage showText />;
@@ -180,76 +128,29 @@ export default function OrgMySpacePage({
 
   return (
     <div className="myspace">
-      <header className="myspace-head">
-        <div>
-          <h1>
-            {setupInProgress ? "Getting started" : operatorOnly ? "Entity admin" : "Welcome back"}
-          </h1>
-          {operatorOnly ? (
-            <p className="hint">
-              You can run this entity with full admin access. You are not on the employee roster
-              until you onboard as an employee.
-            </p>
-          ) : null}
-        </div>
-      </header>
+      {isEmployed ? null : (
+        <header className="myspace-head">
+          <div>
+            <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
+          </div>
+        </header>
+      )}
 
-      {operatorOnly ? (
-        <section className="myspace-onboard" aria-label="Employee onboarding">
-          <Callout title="Onboard as an employee" tone="info" dismissible={false}>
-            Keep your admin access, and join the people directory so personal HR features (profile,
-            resignation, and self-service) become available.
-          </Callout>
-          {options && (options.departments.length || options.designations.length) ? (
-            <div className="myspace-onboard-form">
-              <label>
-                <span>Department</span>
-                <Select
-                  value={departmentId}
-                  onChange={(value) => {
-                    setDepartmentId(value);
-                    const nextRole = (options.designations || []).find(
-                      (row) => row.departmentId === value,
-                    );
-                    setDesignationId(nextRole?.id || "");
-                  }}
-                  options={[
-                    { value: "", label: "Select department" },
-                    ...options.departments.map((row) => ({ value: row.id, label: row.name })),
-                  ]}
-                />
-              </label>
-              <label>
-                <span>Job title</span>
-                <Select
-                  value={designationId}
-                  onChange={setDesignationId}
-                  options={[
-                    { value: "", label: "Select job title" },
-                    ...rolesForDepartment.map((row) => ({ value: row.id, label: row.name })),
-                  ]}
-                />
-              </label>
-              {onboardError ? <p className="field-error">{onboardError}</p> : null}
-              <Button type="button" onClick={() => void onboardAsEmployee()} disabled={onboarding}>
-                {onboarding ? "Onboarding…" : "Onboard as employee"}
-              </Button>
-            </div>
-          ) : (
-            <p className="hint">
-              Add a department and job title under{" "}
-              <Link className="text-btn" to={rewriteNavRoute(slug, "/app/structure")}>
-                Entity structure
-              </Link>{" "}
-              first, then return here to join the roster.
-            </p>
-          )}
+      {notices.length ? (
+        <section className="panel" aria-label="Notifications">
+          <h2>Notifications</h2>
+          <ul className="entity-policy-version-list">
+            {notices.map((notice) => (
+              <li key={notice.id}>
+                <strong>{notice.title}</strong>
+                <p className="hint">{notice.body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 
-      {!operatorOnly &&
-      workspace.personalProfileComplete === false &&
-      workspace.missingProfileFields?.length ? (
+      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
         <Callout
           title="Complete your profile"
           action={{
@@ -261,23 +162,25 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {!operatorOnly && isEmployed ? <MySpaceAttendancePunchWidget /> : null}
-
-      {!operatorOnly && isEmployed ? (
-        <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
+      {isEmployed ? (
+        <>
+          <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
+          <EmployeeDashboard slug={slug} />
+        </>
       ) : null}
 
-      {isEmployed && !permissions.includes("exit.view") ? (
+      {/* Exit / resignation entry points are temporarily hidden from My Space. */}
+      {/* {isEmployed && !permissions.includes("exit.view") ? (
         <Callout
-          title="Voluntary Exit"
+          title="Resignation & Exit"
           action={{
             label: "Open",
             to: rewriteNavRoute(slug, "/app/exit"),
           }}
         >
-          Submit or track your voluntary exit and status.
+          Submit or track your resignation and exit status.
         </Callout>
-      ) : null}
+      ) : null} */}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
@@ -286,75 +189,6 @@ export default function OrgMySpacePage({
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
         />
-      ) : null}
-
-      {!setupInProgress && staff && workspace.stats ? (
-        <section className="myspace-stats" aria-label="Entity snapshot">
-          <article>
-            <span className="myspace-stat-icon" aria-hidden>
-              <Users size={20} strokeWidth={2.1} />
-            </span>
-            <div>
-              <span>People</span>
-              <strong>{workspace.stats.people}</strong>
-            </div>
-          </article>
-          <article>
-            <span className="myspace-stat-icon" aria-hidden>
-              <Building2 size={20} strokeWidth={2.1} />
-            </span>
-            <div>
-              <span>Departments</span>
-              <strong>{workspace.stats.departments}</strong>
-            </div>
-          </article>
-          <article>
-            <span className="myspace-stat-icon" aria-hidden>
-              <ClipboardList size={20} strokeWidth={2.1} />
-            </span>
-            <div>
-              <span>Job titles</span>
-              <strong>{workspace.stats.designations}</strong>
-            </div>
-          </article>
-        </section>
-      ) : null}
-
-      {!setupInProgress ? (
-        <section className="myspace-access">
-          <div className="myspace-access-head">
-            <h2>Quick access</h2>
-            <p>
-              {operatorOnly
-                ? "Admin and operations shortcuts. Personal employee tools appear after you onboard."
-                : "Shortcuts from your system access role — not job titles."}
-            </p>
-          </div>
-          {shortcuts.length ? (
-            <ul className="myspace-grid">
-              {shortcuts.map((item) => {
-                const Icon = SHORTCUT_ICONS[item.id] || LayoutDashboard;
-                return (
-                  <li key={item.id}>
-                    <Link className="myspace-link" to={rewriteNavRoute(slug, item.to)}>
-                      <span className="myspace-link-icon" aria-hidden>
-                        <Icon size={18} strokeWidth={2.1} />
-                      </span>
-                      <span className="myspace-link-label">
-                        {SHORT_NAMES[item.id] || item.name}
-                      </span>
-                      <span className="myspace-link-arrow" aria-hidden>
-                        →
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="hint">Ask an administrator if you need access to more features.</p>
-          )}
-        </section>
       ) : null}
     </div>
   );
@@ -439,7 +273,7 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
           title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
           action={{
             label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/announcements"),
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
           }}
         >
           Stay up to date with company notices targeted to you.
@@ -449,7 +283,255 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
   );
 }
 
-function MySpaceAttendancePunchWidget() {
+function EmployeeDashboard({ slug }: { slug: string }) {
+  const [profile, setProfile] = useState<SelfProfileLite | null>(null);
+  const [home, setHome] = useState<DashHome | null>(null);
+  const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
+  const [leaveDay, setLeaveDay] = useState("");
+  const [anniversaryMonth, setAnniversaryMonth] = useState(new Date().getMonth() + 1);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile")
+      .then((body) => {
+        if (!cancelled) setProfile(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) setProfile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: DashHome }>(
+      `/api/org/me/dashboard?anniversaryMonth=${anniversaryMonth}`,
+    )
+      .then((body) => {
+        if (cancelled) return;
+        setHome(body.data);
+        setLeaveDay((current) => current || body.data.week.days[0]?.date || "");
+      })
+      .catch(() => {
+        if (!cancelled) setHome(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [anniversaryMonth]);
+
+  const user = readUser();
+  const leaveNames = (home?.onLeave ?? [])
+    .filter((row) => row.date === leaveDay)
+    .map((row) => row.name);
+  const leaveDayName = home?.week.days.find((day) => day.date === leaveDay)?.name ?? "this day";
+  const anniversaryRows = (home?.anniversaries ?? []).filter(
+    (row) => row.month === anniversaryMonth,
+  );
+  const series = home?.employees.series ?? [];
+  const chartMax = Math.max(1, ...series.map((item) => item.count));
+  const ticks = useMemo(() => {
+    const steps = 4;
+    return Array.from({ length: steps + 1 }, (_, index) =>
+      Math.round((chartMax * (steps - index)) / steps),
+    );
+  }, [chartMax]);
+
+  const updates =
+    updateTab === "mine" ? (home?.myUpdates ?? []) : (home?.organizationalUpdates ?? []);
+
+  return (
+    <div className="dash-home">
+      <header className="dash-top">
+        <h1>Dashboard</h1>
+        <DashboardPunchCard />
+      </header>
+      <div className="dash-board">
+        <section className="dash-card dash-updates">
+          <div className="dash-tabs" role="tablist" aria-label="Updates">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={updateTab === "mine"}
+              className={`dash-tab${updateTab === "mine" ? " is-active" : ""}`}
+              onClick={() => setUpdateTab("mine")}
+            >
+              My updates
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={updateTab === "org"}
+              className={`dash-tab${updateTab === "org" ? " is-active" : ""}`}
+              onClick={() => setUpdateTab("org")}
+            >
+              Organizational updates
+            </button>
+          </div>
+          <ul className="dash-lines">
+            {updates.length ? (
+              updates.map((item) => <li key={item.id}>{item.text}</li>)
+            ) : (
+              <li className="dash-empty">Nothing new right now.</li>
+            )}
+          </ul>
+        </section>
+
+        <section className="dash-card dash-leave">
+          <h2>
+            On Leave – {home?.week.title ?? "This week"}
+            {home?.week.range ? ` [${home.week.range}]` : ""}
+          </h2>
+          <select
+            aria-label="Day of the week"
+            value={leaveDay}
+            onChange={(event) => setLeaveDay(event.target.value)}
+          >
+            {(home?.week.days ?? []).map((day) => (
+              <option key={day.date} value={day.date}>
+                {day.name}
+              </option>
+            ))}
+          </select>
+          {leaveNames.length ? (
+            <ul className="dash-lines">
+              {leaveNames.map((name, index) => (
+                <li key={`${leaveDay}-${name}-${index}`}>{name}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="dash-leave-empty">No employees on leave for {leaveDayName}</p>
+          )}
+        </section>
+
+        <section className="dash-card dash-profile-card">
+          <PersonAvatar
+            firstName={profile?.firstName || user?.firstName}
+            lastName={profile?.lastName || user?.lastName}
+            email={profile?.email || user?.email}
+            avatarUrl={profile?.avatarUrl}
+            size="lg"
+          />
+          <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+            View Profile
+          </Link>
+          <dl className="dash-profile-meta">
+            <div>
+              <dt>Email:</dt>
+              <dd>{profile?.email || user?.email || "—"}</dd>
+            </div>
+            <div>
+              <dt>Level:</dt>
+              <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
+            </div>
+            <div>
+              <dt>Reporting Manager:</dt>
+              <dd>{profile?.reportsTo?.name || "—"}</dd>
+            </div>
+            <div>
+              <dt>Employee ID:</dt>
+              <dd>{profile?.employeeNumber || "—"}</dd>
+            </div>
+            <div>
+              <dt>Hire Date:</dt>
+              <dd>{formatHire(profile?.joinedOn)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="dash-card dash-birthdays">
+          <h2>{home?.birthdaysTitle ?? "Birthdays"}</h2>
+          <ul className="dash-lines">
+            {home?.birthdays.length ? (
+              home.birthdays.map((item) => (
+                <li key={item.membershipId}>
+                  <strong>{item.label}</strong>
+                  <span>– {item.name}</span>
+                </li>
+              ))
+            ) : (
+              <li className="dash-empty">No birthdays this month.</li>
+            )}
+          </ul>
+        </section>
+
+        <section className="dash-card dash-chart">
+          <div className="dash-chart-pill">
+            <span>Employees</span>
+            <span className="dash-chart-sep" aria-hidden>
+              |
+            </span>
+            <strong>{home?.employees.total ?? 0}</strong>
+          </div>
+          <div className="dash-chart-plot">
+            <div className="dash-chart-axis">
+              {ticks.map((tick, index) => (
+                <span key={`${tick}-${index}`}>{tick}</span>
+              ))}
+            </div>
+            <div className="dash-bars">
+              {series.map((item, index) => (
+                <div key={item.name} className="dash-bar-col">
+                  <div className="dash-bar-track">
+                    <span
+                      className="dash-bar-fill"
+                      style={{
+                        height: `${Math.max(item.count ? 8 : 0, (item.count / chartMax) * 100)}%`,
+                        background: CHART_COLORS[index % CHART_COLORS.length],
+                      }}
+                    />
+                  </div>
+                  <span className="dash-bar-label">{item.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <ul className="dash-chart-legend">
+            {series.map((item, index) => (
+              <li key={item.name}>
+                <span style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
+                {item.name}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="dash-card dash-anniversaries">
+          <div className="dash-card-head">
+            <h2>Work Anniversaries</h2>
+            <select
+              aria-label="Anniversary month"
+              value={anniversaryMonth}
+              onChange={(event) => setAnniversaryMonth(Number(event.target.value))}
+            >
+              {MONTHS.map((name, index) => (
+                <option key={name} value={index + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <ul className="dash-lines">
+            {anniversaryRows.length ? (
+              anniversaryRows.map((item) => (
+                <li key={item.membershipId}>
+                  <strong>{item.label}</strong>
+                  <span>– {item.name}</span>
+                </li>
+              ))
+            ) : (
+              <li className="dash-empty">No work anniversaries this month.</li>
+            )}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function DashboardPunchCard() {
   const { showError, showSuccess } = useAppSnackbar();
   const [busy, setBusy] = useState(false);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
@@ -494,37 +576,34 @@ function MySpaceAttendancePunchWidget() {
     }
   };
 
-  const statusText = todayRecord?.checkOut
-    ? `Checked in at ${new Date(todayRecord.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · Checked out at ${new Date(todayRecord.checkOut).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    : todayRecord?.checkIn
-      ? `Checked in at ${new Date(todayRecord.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-      : "Not checked in yet today.";
+  const checkedIn = Boolean(todayRecord?.checkIn);
+  const checkedOut = Boolean(todayRecord?.checkOut);
+  const statusText = checkedOut
+    ? "Completed for today"
+    : checkedIn
+      ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+      : "Not checked in yet";
 
   return (
-    <section className="card card-compact myspace-punch-card" aria-label="Daily attendance">
-      <div className="section-head">
-        <div className="section-head-copy">
-          <h2>Daily attendance</h2>
-          <p className="muted">{statusText}</p>
-        </div>
-        <div className="section-head-actions row-actions">
-          <Button
-            type="button"
-            disabled={busy || Boolean(todayRecord?.checkIn)}
-            onClick={() => void punch("check_in")}
-          >
-            {busy ? "Saving…" : "Check In"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={busy || !todayRecord?.checkIn || Boolean(todayRecord?.checkOut)}
-            onClick={() => void punch("check_out")}
-          >
-            {busy ? "Saving…" : "Check Out"}
-          </Button>
-        </div>
-      </div>
-    </section>
+    <div className="dash-punch" aria-label="Daily attendance" title={statusText}>
+      <button
+        type="button"
+        className="dash-punch-btn"
+        disabled={busy || checkedIn}
+        onClick={() => void punch("check_in")}
+      >
+        <LogIn size={16} aria-hidden />
+        {busy && !checkedIn ? "Saving…" : "Check-In"}
+      </button>
+      <button
+        type="button"
+        className="dash-punch-btn"
+        disabled={busy || !checkedIn || checkedOut}
+        onClick={() => void punch("check_out")}
+      >
+        <LogOut size={16} aria-hidden />
+        {busy && checkedIn && !checkedOut ? "Saving…" : "Check-Out"}
+      </button>
+    </div>
   );
 }
