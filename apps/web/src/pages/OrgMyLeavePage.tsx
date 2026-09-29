@@ -706,9 +706,9 @@ function OrgMyLeavePage({
       ) : null}
 
       {drawerOpen ? (
-        <div className="la-drawer-overlay" role="presentation">
+        <div className="guide-overlay" role="presentation">
           <form
-            className="la-drawer"
+            className="la-apply-popup"
             role="dialog"
             aria-modal="true"
             aria-labelledby="apply-leave-title"

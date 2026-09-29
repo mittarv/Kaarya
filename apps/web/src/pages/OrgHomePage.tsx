@@ -46,12 +46,6 @@ import NotFoundPage from "./NotFoundPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
-const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
-const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
-const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
-const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
-const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
-const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
@@ -201,7 +195,7 @@ export default function OrgHomePage() {
   }
 
   if (workspaceLoading && !workspace) {
-    return <LoadingMark label="Loading workspaceâ€¦" fullPage showText />;
+    return <LoadingMark label="Loading workspace…" fullPage showText />;
   }
 
   if (!workspace) {
@@ -212,8 +206,6 @@ export default function OrgHomePage() {
   const needed = SECTION_PERMISSION[section];
 
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
-  const canOpenStructure =
-    can(permissions, "structure.view") || can(permissions, "structure.manage");
   const canOpenReimbursement =
     can(permissions, "reimbursement.categories.manage") ||
     can(permissions, "reimbursement.claims.review") ||
@@ -226,7 +218,8 @@ export default function OrgHomePage() {
   if (section === "company" && !canOpenCompany) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "structure" && !canOpenStructure) {
+  // Departments, job titles, levels, types, and centers are managed in the organization superadmin.
+  if (section === "structure") {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "people" && !canOpenPeopleDirectory(permissions)) {
@@ -284,8 +277,7 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const needsPersonalProfile =
-    workspace.isEmployed !== false &&
-    (workspace.personalProfileComplete === false || workspace.profileComplete === false);
+    workspace.isEmployed !== false && workspace.personalProfileComplete === false;
   // Org admins keep operating the entity; they still complete personal details in Profile.
   // Everyone else is gated the same way as a newly joined employee.
   if (needsPersonalProfile && workspace.role !== "org_admin") {
@@ -456,7 +448,7 @@ export default function OrgHomePage() {
       ) : null}
       {/* Compliance module disabled
       {section === "compliance" ? (
-        <Suspense fallback={<TypingLoader label="Loading complianceâ€¦" />}>
+        <Suspense fallback={<TypingLoader label="Loading compliance…" />}>
           <OrgCompliancePage permissions={permissions} />
         </Suspense>
       ) : null}
@@ -494,7 +486,6 @@ export default function OrgHomePage() {
           }
         />
       ) : null}
-      {section === "structure" ? <StructureSection permissions={permissions} /> : null}
       {section === "people" && !inviteId ? (
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
@@ -514,7 +505,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "exit" ? (
         EXIT_UI_ENABLED ? (
-          <Suspense fallback={<TypingLoader label="Loading exitâ€¦" />}>
+          <Suspense fallback={<TypingLoader label="Loading exit…" />}>
             <OrgVoluntaryExitPage />
           </Suspense>
         ) : (
@@ -564,58 +555,6 @@ export default function OrgHomePage() {
         </div>
       ) : null}
     </OrgShell>
-  );
-}
-
-type StructureTabId = "departments" | "roles" | "levels" | "types" | "cost" | "revenue";
-
-function StructureSection({ permissions }: { permissions: string[] }) {
-  const tabs: Array<{ id: StructureTabId; label: string }> = [
-    { id: "departments", label: "Departments" },
-    { id: "roles", label: "Job titles" },
-    { id: "levels", label: "Levels" },
-    { id: "types", label: "Employee types" },
-    { id: "cost", label: "Cost centers" },
-    { id: "revenue", label: "Revenue centers" },
-  ];
-  const [tab, setTab] = useState<StructureTabId>("departments");
-
-  return (
-    <div className="org-stack">
-      <header className="people-page-head">
-        <div>
-          <h1>Entity structure</h1>
-          <p className="lede">Departments, job titles, levels, employee types, and centers.</p>
-        </div>
-      </header>
-      <div className="people-module-tabs" role="tablist" aria-label="Entity structure">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`people-module-tab${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <Suspense fallback={<LoadingMark label="Loading entity structure" />}>
-        {tab === "departments" ? <OrgDepartmentsPage permissions={permissions} /> : null}
-        {tab === "roles" ? (
-          <OrgJobRolesPage
-            permissions={permissions}
-            onConfigureDepartments={() => setTab("departments")}
-          />
-        ) : null}
-        {tab === "levels" ? <OrgLevelsPage permissions={permissions} /> : null}
-        {tab === "types" ? <OrgEmployeeTypesPage permissions={permissions} /> : null}
-        {tab === "cost" ? <OrgCostCentersPage permissions={permissions} /> : null}
-        {tab === "revenue" ? <OrgRevenueCentersPage permissions={permissions} /> : null}
-      </Suspense>
-    </div>
   );
 }
 
@@ -1345,7 +1284,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <label className="people-search-pill">
                   <Search size={16} strokeWidth={2} aria-hidden />
                   <input
-                    type="search"
+                    type="text"
+                    role="searchbox"
+                    autoComplete="off"
                     placeholder="Search employees"
                     value={search}
                     onChange={(event) => {
@@ -1521,13 +1462,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   <td
                                     className={invite.employeeNumber ? undefined : "is-empty-cell"}
                                   >
-                                    {invite.employeeNumber || "—"}
+                                    {invite.employeeNumber || <span className="empty-dash">—</span>}
                                   </td>
                                   <td className={invite.department ? undefined : "is-empty-cell"}>
-                                    {invite.department || "—"}
+                                    {invite.department || <span className="empty-dash">—</span>}
                                   </td>
                                   <td className={invite.roleName ? undefined : "is-empty-cell"}>
-                                    {invite.roleName || "—"}
+                                    {invite.roleName || <span className="empty-dash">—</span>}
                                   </td>
                                   <td>
                                     <div className="row-actions">
@@ -1604,10 +1545,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   </span>
                                 </td>
                                 <td className={member.employeeNumber ? undefined : "is-empty-cell"}>
-                                  {member.employeeNumber || "â€”"}
+                                  {member.employeeNumber || <span className="empty-dash">—</span>}
                                 </td>
                                 <td className={member.department ? undefined : "is-empty-cell"}>
-                                  {member.department || "â€”"}
+                                  {member.department || <span className="empty-dash">—</span>}
                                 </td>
                                 <td
                                   className={
@@ -1616,12 +1557,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                       : "is-empty-cell"
                                   }
                                 >
-                                  {member.designation || member.roleName || "â€”"}
+                                  {member.designation || member.roleName || (
+                                    <span className="empty-dash">—</span>
+                                  )}
                                 </td>
                                 <td
                                   className={member.reportsTo?.name ? undefined : "is-empty-cell"}
                                 >
-                                  {member.reportsTo?.name || "â€”"}
+                                  {member.reportsTo?.name || <span className="empty-dash">—</span>}
                                 </td>
                                 {canManagePeople && canViewEmployeeDetail ? (
                                   <td>
@@ -1670,10 +1613,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       )}
 
       {inviteOpen && canOpenInvite ? (
-        <div className="guide-overlay is-drawer" role="presentation">
+        <div className="guide-overlay" role="presentation">
           {inviteSuccess ? (
             <div
-              className="guide-modal is-drawer people-invite-modal"
+              className="guide-modal people-invite-modal"
               role="dialog"
               aria-modal="true"
               aria-labelledby="people-invite-success-title"
@@ -1715,7 +1658,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             </div>
           ) : (
             <form
-              className={`guide-modal is-drawer people-invite-modal${inviting ? " is-busy" : ""}`}
+              className={`guide-modal people-invite-modal${inviting ? " is-busy" : ""}`}
               role="dialog"
               aria-modal="true"
               aria-labelledby="people-invite-title"
@@ -1874,7 +1817,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {inviting ? (
                     <>
                       <TypingLoader size="sm" decorative />
-                      Adding employeeâ€¦
+                      Adding employee…
                     </>
                   ) : (
                     "Add employee"

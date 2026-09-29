@@ -31,6 +31,7 @@ export type CountryOption = {
   postalLabel?: string;
   postalHint?: string | null;
   postalPattern?: string | null;
+  states?: Array<{ code: string; name: string } | string>;
 };
 
 /** E.164 country calling codes for phone placeholders / prefixes. */
