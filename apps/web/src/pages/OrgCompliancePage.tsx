@@ -3,6 +3,7 @@ import { Building2, ChevronLeft, ChevronRight, Info, Pencil, Plus, Search, X } f
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -76,6 +77,7 @@ const ITEMS_PER_PAGE = 10;
 
 export default function OrgCompliancePage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const countries = useCountryCatalog();
   const canEntities = permissions.includes("legal_entity.manage");
   const canSchemes = permissions.includes("statutory_scheme.manage");
   const canRates = permissions.includes("statutory_rate.manage");
@@ -94,17 +96,6 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const [schemes, setSchemes] = useState<StatutoryScheme[] | null>(null);
   const [records, setRecords] = useState<FilingRecord[] | null>(null);
   const [requirements, setRequirements] = useState<FilingRequirement[] | null>(null);
-
-  // Loading states per pane to prevent premature "no data" flashes
-  const [loadingPanes, setLoadingPanes] = useState<{
-    entities: boolean;
-    schemes: boolean;
-    filings: boolean;
-  }>({
-    entities: true,
-    schemes: false,
-    filings: false,
-  });
 
   // Search & Filter state
   const [search, setSearch] = useState("");
@@ -142,58 +133,43 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
         "/api/org/legal-entities/options",
       );
       setEntityOptions(res.data);
-    } catch {
-      // Fallback
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not load legal entity options.");
     }
   };
 
   const loadEntities = async () => {
-    setLoadingPanes((p) => ({ ...p, entities: true }));
-    try {
-      const params = new URLSearchParams({ status: statusFilter });
-      if (search.trim()) params.set("search", search.trim());
-      const res = await api<{ success: true; data: LegalEntity[] }>(
-        `/api/org/legal-entities?${params}`,
-      );
-      setEntities(res.data);
-    } finally {
-      setLoadingPanes((p) => ({ ...p, entities: false }));
-    }
+    const params = new URLSearchParams({ status: statusFilter });
+    if (search.trim()) params.set("search", search.trim());
+    const res = await api<{ success: true; data: LegalEntity[] }>(
+      `/api/org/legal-entities?${params}`,
+    );
+    setEntities(res.data);
   };
 
   const loadSchemes = async () => {
-    setLoadingPanes((p) => ({ ...p, schemes: true }));
-    try {
-      const params = new URLSearchParams({ status: statusFilter });
-      if (search.trim()) params.set("search", search.trim());
-      const res = await api<{ success: true; data: StatutoryScheme[] }>(
-        `/api/org/statutory-schemes?${params}`,
-      );
-      setSchemes(res.data);
-    } finally {
-      setLoadingPanes((p) => ({ ...p, schemes: false }));
-    }
+    const params = new URLSearchParams({ status: statusFilter });
+    if (search.trim()) params.set("search", search.trim());
+    const res = await api<{ success: true; data: StatutoryScheme[] }>(
+      `/api/org/statutory-schemes?${params}`,
+    );
+    setSchemes(res.data);
   };
 
   const loadFilings = async () => {
-    setLoadingPanes((p) => ({ ...p, filings: true }));
-    try {
-      if (canFilingTrack) {
-        const params = new URLSearchParams();
-        if (filingStatus !== "all") params.set("status", filingStatus);
-        const res = await api<{ success: true; data: FilingRecord[] }>(
-          `/api/org/filings/records?${params}`,
-        );
-        setRecords(res.data);
-      }
-      if (canFilingReq) {
-        const res = await api<{ success: true; data: FilingRequirement[] }>(
-          "/api/org/filings/requirements",
-        );
-        setRequirements(res.data);
-      }
-    } finally {
-      setLoadingPanes((p) => ({ ...p, filings: false }));
+    if (canFilingTrack) {
+      const params = new URLSearchParams();
+      if (filingStatus !== "all") params.set("status", filingStatus);
+      const res = await api<{ success: true; data: FilingRecord[] }>(
+        `/api/org/filings/records?${params}`,
+      );
+      setRecords(res.data);
+    }
+    if (canFilingReq) {
+      const res = await api<{ success: true; data: FilingRequirement[] }>(
+        "/api/org/filings/requirements",
+      );
+      setRequirements(res.data);
     }
   };
 
@@ -509,7 +485,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           </div>
 
-          {loadingPanes.entities || entities === null ? (
+          {entities === null ? (
             <LoadingMark label="Loading legal entities…" />
           ) : filteredEntities.length === 0 ? (
             <div className="compl-empty-state">
@@ -700,7 +676,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           </div>
 
-          {loadingPanes.schemes || schemes === null ? (
+          {schemes === null ? (
             <LoadingMark label="Loading schemes…" />
           ) : filteredSchemes.length === 0 ? (
             <div className="compl-empty-state">
@@ -921,7 +897,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
           {canFilingTrack && (
             <>
-              {loadingPanes.filings || records === null ? (
+              {records === null ? (
                 <LoadingMark label="Loading filings…" />
               ) : filteredRecords.length === 0 ? (
                 <div className="compl-empty-state">
@@ -1094,7 +1070,14 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   <CountrySelect
                     id="entity-country"
                     value={entityForm.country}
-                    onChange={(val) => setEntityForm((f) => ({ ...f, country: val }))}
+                    onChange={(val) => {
+                      const matched = countries.find((c) => c.code === val);
+                      setEntityForm((f) => ({
+                        ...f,
+                        country: val,
+                        currency: matched?.currencyCode || f.currency,
+                      }));
+                    }}
                   />
                   <span className="compl-form-help">
                     Select the country where this entity is registered.
@@ -1193,12 +1176,10 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   value={schemeForm.legalEntityId}
                   onChange={(next) => setSchemeForm((f) => ({ ...f, legalEntityId: next }))}
                   placeholder="Select legal entity"
-                  options={(entityOptions.length > 0 ? entityOptions : entities || []).map(
-                    (row) => ({
-                      value: row.id,
-                      label: row.name,
-                    }),
-                  )}
+                  options={entityOptions.map((row) => ({
+                    value: row.id,
+                    label: row.name,
+                  }))}
                 />
               </div>
 
