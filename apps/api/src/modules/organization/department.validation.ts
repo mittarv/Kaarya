@@ -83,8 +83,10 @@ export const validateDepartment = (
 
   let description: string | null | undefined = undefined;
   if (input.description !== undefined) {
-    if (typeof input.description !== "string") {
+    if (input.description === null) {
       description = null;
+    } else if (typeof input.description !== "string") {
+      fields.description = DEPARTMENT_MESSAGES.descriptionInvalid;
     } else {
       const trimmed = normalizeLabel(input.description);
       if (trimmed.length > 191) {

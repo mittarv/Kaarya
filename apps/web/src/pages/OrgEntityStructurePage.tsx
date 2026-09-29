@@ -149,13 +149,12 @@ export default function OrgEntityStructurePage({
   const { orgSlug = "" } = useParams<{ orgSlug: string }>();
   const canManageStructure = permissions.includes("structure.manage");
   const canViewStructure = canManageStructure || permissions.includes("structure.view");
-  const canManageCostCenters = permissions.includes("cost_center.manage") || canManageStructure;
+  const canManageCostCenters = permissions.includes("cost_center.manage");
   const canViewCostCenters =
     canManageCostCenters ||
     permissions.includes("cost_center.reports") ||
     permissions.includes("structure.view");
-  const canManageRevenueCenters =
-    permissions.includes("revenue_center.manage") || canManageStructure;
+  const canManageRevenueCenters = permissions.includes("revenue_center.manage");
   const canViewRevenueCenters =
     canManageRevenueCenters ||
     permissions.includes("revenue_center.reports") ||
@@ -279,16 +278,6 @@ export default function OrgEntityStructurePage({
     typePlural: string;
   } | null>(null);
 
-  // Create Department 2-Step Modal State (Screenshot 4 & 5)
-  const [createDeptStep, setCreateDeptStep] = useState<1 | 2>(1);
-
-  // Add Member to Department Modal State
-  const [addMemberModalOpen, setAddMemberModalOpen] = useState(false);
-  const [selectedMemberToAdd, setSelectedMemberToAdd] = useState<string>("");
-  const [allOrgEmployees, setAllOrgEmployees] = useState<
-    Array<{ id: string; name: string; departmentId?: string | null }>
-  >([]);
-
   // Form State for Create / Edit
   const [formName, setFormName] = useState("");
   const [formCode, setFormCode] = useState("");
@@ -376,42 +365,6 @@ export default function OrgEntityStructurePage({
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  // Load employee directory candidates for adding to department
-  const loadAddMemberCandidates = useCallback(async () => {
-    try {
-      const res = await api<{
-        success: boolean;
-        data: {
-          items?: Array<{
-            id?: string;
-            firstName?: string;
-            lastName?: string;
-            email?: string;
-            departmentId?: string | null;
-          }>;
-          members?: Array<{
-            id?: string;
-            firstName?: string;
-            lastName?: string;
-            email?: string;
-            departmentId?: string | null;
-          }>;
-        };
-      }>("/api/org/employees?directoryScope=all&perPage=100");
-
-      const rawList = res?.data?.members || res?.data?.items || [];
-      setAllOrgEmployees(
-        rawList.map((item) => ({
-          id: String(item.id || ""),
-          name: `${item.firstName || ""} ${item.lastName || ""}`.trim() || item.email || "Employee",
-          departmentId: item.departmentId || null,
-        })),
-      );
-    } catch {
-      // Non-blocking
-    }
-  }, []);
-
   // Fetch employees for viewing a selected department (Screenshot 1)
   const loadDepartmentEmployees = useCallback(
     async (deptId: string, pageNumber = 1) => {
@@ -483,11 +436,6 @@ export default function OrgEntityStructurePage({
       return deptEmpSortOrder === "asc" ? cmp : -cmp;
     });
   }, [deptEmployees, deptEmpSortBy, deptEmpSortOrder]);
-
-  const availableMembersToAdd = useMemo(() => {
-    if (!selectedDepartment) return [];
-    return allOrgEmployees.filter((e) => e.departmentId !== selectedDepartment.id);
-  }, [allOrgEmployees, selectedDepartment]);
 
   // Load contextual options for forms and empty state checks
   useEffect(() => {
@@ -768,8 +716,6 @@ export default function OrgEntityStructurePage({
     setDeptNameError(null);
     setEntityModalError(null);
     setEntityNameError(null);
-    setCreateDeptStep(1);
-    setSelectedMemberToAdd("");
     setCreating(true);
     setEditingRow(null);
   };
@@ -819,14 +765,7 @@ export default function OrgEntityStructurePage({
           status: formStatus,
         };
 
-        if (activeTab === "departments") {
-          payload = {
-            name: formName.trim(),
-            description: formDescription.trim() || null,
-            status: formStatus,
-            headEmployeeId: formExtra.headEmployeeId || null,
-          };
-        } else if (activeTab === "titles") {
+        if (activeTab === "titles") {
           const deptId = String(formExtra.departmentId || departmentOptions[0]?.id || "");
           if (!deptId) {
             showError("Please pick a department for this job title.");
@@ -861,26 +800,11 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        const res = await api<{ success: boolean; data: { id: string } }>(
-          currentTabConfig.endpoint,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          },
-        );
-
-        if (activeTab === "departments" && selectedMemberToAdd && res?.data?.id) {
-          try {
-            await api(`/api/org/employees/${selectedMemberToAdd}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ departmentId: res.data.id }),
-            });
-          } catch (err) {
-            showError(err instanceof Error ? err.message : "Failed to add member to department.");
-          }
-        }
+        await api<{ success: boolean; data: { id: string } }>(currentTabConfig.endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
 
         showSuccess(`${currentTabConfig.singular} created successfully.`);
         setCreatedSuccessInfo({
@@ -960,8 +884,6 @@ export default function OrgEntityStructurePage({
       setDeptNameError(null);
       setEntityModalError(null);
       setEntityNameError(null);
-      setCreateDeptStep(1);
-      setSelectedMemberToAdd("");
       void fetchData();
       onChanged?.();
     } catch (err) {
@@ -1918,30 +1840,20 @@ export default function OrgEntityStructurePage({
               <h2>{selectedDepartment.name}</h2>
               <p>View department details and the employees in this department.</p>
             </div>
-            {canManageCurrentTab && (
-              <div className="dept-detail-header-actions">
-                <button
-                  type="button"
-                  className="dept-action-btn"
-                  onClick={() => {
-                    setSelectedMemberToAdd("");
-                    void loadAddMemberCandidates();
-                    setAddMemberModalOpen(true);
-                  }}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span>Add Member</span>
-                </button>
-                <button
-                  type="button"
-                  className="dept-action-btn"
-                  onClick={() => openEditModal(selectedDepartment)}
-                >
-                  <Pencil size={15} aria-hidden="true" />
-                  <span>Edit Department</span>
-                </button>
-              </div>
-            )}
+            {canManageCurrentTab &&
+              !selectedDepartment.raw.instanceManaged &&
+              !selectedDepartment.raw.instanceDepartmentId && (
+                <div className="dept-detail-header-actions">
+                  <button
+                    type="button"
+                    className="dept-action-btn"
+                    onClick={() => openEditModal(selectedDepartment)}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    <span>Edit Department</span>
+                  </button>
+                </div>
+              )}
           </div>
 
           <div className="dept-summary-card">
@@ -2290,9 +2202,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {canManageCurrentTab && (
-                              <th className="is-actions th-col-actions">Actions</th>
-                            )}
+                            <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
 
@@ -2328,9 +2238,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {canManageCurrentTab && (
-                              <th className="is-actions th-col-actions">Actions</th>
-                            )}
+                            <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
 
@@ -2348,12 +2256,6 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            <th className="is-sortable" onClick={() => handleSort("employees")}>
-                              <div className="th-sort-inner">
-                                <span>Employees</span>
-                                <ArrowUpDown size={12} className="sort-icon" />
-                              </div>
-                            </th>
                             <th className="is-sortable" onClick={() => handleSort("isDefault")}>
                               <div className="th-sort-inner">
                                 <span>Default</span>
@@ -2361,9 +2263,7 @@ export default function OrgEntityStructurePage({
                               </div>
                             </th>
                             <th>Description</th>
-                            {canManageCurrentTab && (
-                              <th className="is-actions th-col-actions">Actions</th>
-                            )}
+                            <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
 
@@ -2405,9 +2305,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {canManageCurrentTab && (
-                              <th className="is-actions th-col-actions">Actions</th>
-                            )}
+                            <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
 
@@ -2443,9 +2341,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
-                            {canManageCurrentTab && (
-                              <th className="is-actions th-col-actions">Actions</th>
-                            )}
+                            <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
                       </thead>
@@ -2520,9 +2416,6 @@ export default function OrgEntityStructurePage({
                                   <span className="entity-name-text">{row.name}</span>
                                 </td>
                                 <td className="is-muted-cell">{row.code || "—"}</td>
-                                <td className="entity-employees-cell">
-                                  {formatEmployeeCount(row.employeesCount)}
-                                </td>
                                 <td>
                                   {row.raw.isDefault ? (
                                     <span className="entity-default-badge">Default</span>
@@ -2590,60 +2483,63 @@ export default function OrgEntityStructurePage({
                             )}
 
                             {/* Actions: View Link Button + Three-dot Menu */}
-                            {canManageCurrentTab && (
-                              <td
-                                className="entity-actions-cell th-col-actions"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="entity-actions-wrap">
-                                  <button
-                                    type="button"
-                                    className="entity-view-btn"
-                                    onClick={() => handleViewRow(row)}
-                                    title={`View ${row.name} details`}
+                            <td
+                              className="entity-actions-cell th-col-actions"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="entity-actions-wrap">
+                                <button
+                                  type="button"
+                                  className="entity-view-btn"
+                                  onClick={() => handleViewRow(row)}
+                                  title={`View ${row.name} details`}
+                                >
+                                  View
+                                </button>
+
+                                {canManageCurrentTab && (
+                                  <div
+                                    className={`entity-menu-wrap${activeMenuId === row.id ? " is-open" : ""}`}
                                   >
-                                    View
-                                  </button>
-
-                                  {canManageCurrentTab ? (
-                                    <div
-                                      className={`entity-menu-wrap${activeMenuId === row.id ? " is-open" : ""}`}
+                                    <button
+                                      type="button"
+                                      className="entity-menu-btn"
+                                      aria-label={`More options for ${row.name}`}
+                                      aria-haspopup="true"
+                                      aria-expanded={activeMenuId === row.id}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveMenuId((prev) =>
+                                          prev === row.id ? null : row.id,
+                                        );
+                                      }}
                                     >
-                                      <button
-                                        type="button"
-                                        className="entity-menu-btn"
-                                        aria-label={`More options for ${row.name}`}
-                                        aria-haspopup="true"
-                                        aria-expanded={activeMenuId === row.id}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setActiveMenuId((prev) =>
-                                            prev === row.id ? null : row.id,
-                                          );
-                                        }}
+                                      <MoreVertical size={16} />
+                                    </button>
+
+                                    {activeMenuId === row.id ? (
+                                      <div
+                                        className="entity-action-popover"
+                                        ref={menuRef}
+                                        role="menu"
                                       >
-                                        <MoreVertical size={16} />
-                                      </button>
-
-                                      {activeMenuId === row.id ? (
-                                        <div
-                                          className="entity-action-popover"
-                                          ref={menuRef}
-                                          role="menu"
+                                        <button
+                                          type="button"
+                                          className="entity-action-item is-view"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setActiveMenuId(null);
+                                            handleViewRow(row);
+                                          }}
                                         >
-                                          <button
-                                            type="button"
-                                            className="entity-action-item is-view"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              setActiveMenuId(null);
-                                              handleViewRow(row);
-                                            }}
-                                          >
-                                            <Eye size={14} aria-hidden="true" />
-                                            <span>View</span>
-                                          </button>
+                                          <Eye size={14} aria-hidden="true" />
+                                          <span>View</span>
+                                        </button>
 
+                                        {!(
+                                          activeTab === "departments" &&
+                                          (row.raw.instanceManaged || row.raw.instanceDepartmentId)
+                                        ) && (
                                           <button
                                             type="button"
                                             className="entity-action-item"
@@ -2653,67 +2549,67 @@ export default function OrgEntityStructurePage({
                                             <Pencil size={14} aria-hidden="true" />
                                             <span>Edit</span>
                                           </button>
+                                        )}
 
-                                          {/* Deactivate/Reactivate only for entities with status (not employeeTypes) */}
-                                          {activeTab !== "employeeTypes" && (
+                                        {/* Deactivate/Reactivate only for entities with status (not employeeTypes) */}
+                                        {activeTab !== "employeeTypes" && (
+                                          <button
+                                            type="button"
+                                            className={`entity-action-item ${
+                                              row.status === "active"
+                                                ? "is-deactivate"
+                                                : "is-reactivate"
+                                            }`}
+                                            role="menuitem"
+                                            onClick={() => {
+                                              setActiveMenuId(null);
+                                              if (row.status === "active") {
+                                                setDeactivatingRow(row);
+                                              } else {
+                                                void handleToggleStatus(row);
+                                              }
+                                            }}
+                                            disabled={actionBusy}
+                                          >
+                                            {row.status === "active" ? (
+                                              <>
+                                                <Trash2 size={14} aria-hidden="true" />
+                                                <span>Deactivate</span>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Lightbulb size={14} aria-hidden="true" />
+                                                <span>Reactivate</span>
+                                              </>
+                                            )}
+                                          </button>
+                                        )}
+
+                                        {/* Delete option for employeeTypes or custom records (not supported for centers or instance-managed depts) */}
+                                        {activeTab !== "costCenters" &&
+                                          activeTab !== "revenueCenters" &&
+                                          (activeTab !== "departments" ||
+                                            (!row.raw.instanceManaged &&
+                                              !row.raw.instanceDepartmentId)) && (
                                             <button
                                               type="button"
-                                              className={`entity-action-item ${
-                                                row.status === "active"
-                                                  ? "is-deactivate"
-                                                  : "is-reactivate"
-                                              }`}
+                                              className="entity-action-item is-danger"
                                               role="menuitem"
                                               onClick={() => {
                                                 setActiveMenuId(null);
-                                                if (row.status === "active") {
-                                                  setDeactivatingRow(row);
-                                                } else {
-                                                  void handleToggleStatus(row);
-                                                }
+                                                setDeletingRow(row);
                                               }}
-                                              disabled={actionBusy}
                                             >
-                                              {row.status === "active" ? (
-                                                <>
-                                                  <Trash2 size={14} aria-hidden="true" />
-                                                  <span>Deactivate</span>
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <Lightbulb size={14} aria-hidden="true" />
-                                                  <span>Reactivate</span>
-                                                </>
-                                              )}
+                                              <Trash2 size={14} aria-hidden="true" />
+                                              <span>Delete</span>
                                             </button>
                                           )}
-
-                                          {/* Delete option for employeeTypes or custom records (not supported for centers or instance-managed depts) */}
-                                          {activeTab !== "costCenters" &&
-                                            activeTab !== "revenueCenters" &&
-                                            (activeTab !== "departments" ||
-                                              (!row.raw.instanceManaged &&
-                                                !row.raw.instanceDepartmentId)) && (
-                                              <button
-                                                type="button"
-                                                className="entity-action-item is-danger"
-                                                role="menuitem"
-                                                onClick={() => {
-                                                  setActiveMenuId(null);
-                                                  setDeletingRow(row);
-                                                }}
-                                              >
-                                                <Trash2 size={14} aria-hidden="true" />
-                                                <span>Delete</span>
-                                              </button>
-                                            )}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              </td>
-                            )}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -2862,146 +2758,6 @@ export default function OrgEntityStructurePage({
         </div>
       )}
 
-      {/* Create Department 2-Step Modal (Screenshots 4 & 5) */}
-      {creating && activeTab === "departments" && canManageCurrentTab && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-compact">
-            <header className="entity-modal-header">
-              <div>
-                <h2>Create Department</h2>
-                <p className="entity-modal-subtitle">Add a new department to your organization.</p>
-              </div>
-              <button
-                type="button"
-                className="entity-modal-close-btn"
-                aria-label="Close modal"
-                onClick={() => {
-                  setCreating(false);
-                  setCreateDeptStep(1);
-                  setDeptModalError(null);
-                  setDeptNameError(null);
-                }}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            {createDeptStep === 1 ? (
-              <form
-                noValidate
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!formName.trim()) {
-                    setDeptNameError("Department name is required. Please enter a name.");
-                    setDeptModalError("Please enter a department name.");
-                    return;
-                  }
-                  setDeptNameError(null);
-                  setDeptModalError(null);
-                  setCreateDeptStep(2);
-                }}
-              >
-                <div className="entity-modal-body">
-                  {deptModalError && (
-                    <div className="entity-modal-error-banner" role="alert">
-                      <AlertCircle size={16} />
-                      <span>{deptModalError}</span>
-                    </div>
-                  )}
-                  <div className="field-group">
-                    <FieldLabel required>Department Name</FieldLabel>
-                    <input
-                      id="form-create-dept-name"
-                      type="text"
-                      className={`text-input${deptNameError ? " has-error" : ""}`}
-                      value={formName}
-                      onChange={(e) => {
-                        setFormName(e.target.value);
-                        if (deptNameError) setDeptNameError(null);
-                        if (deptModalError) setDeptModalError(null);
-                      }}
-                      placeholder="Enter department name"
-                      autoFocus
-                    />
-                    {deptNameError ? (
-                      <p className="field-error-text" role="alert">
-                        <AlertCircle size={13} />
-                        <span>{deptNameError}</span>
-                      </p>
-                    ) : (
-                      <p className="field-help-text">
-                        Department name must be unique within the organization.
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <footer className="entity-modal-footer is-split">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setCreating(false);
-                      setCreateDeptStep(1);
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Next
-                  </button>
-                </footer>
-              </form>
-            ) : (
-              <form onSubmit={handleSave}>
-                <div className="entity-modal-body">
-                  <div className="field-group">
-                    <FieldLabel>Description(Optional)</FieldLabel>
-                    <textarea
-                      id="form-create-dept-desc"
-                      className="text-input"
-                      rows={3}
-                      value={formDescription}
-                      onChange={(e) => setFormDescription(e.target.value)}
-                      placeholder="Enter a description about this department (optional)"
-                    />
-                  </div>
-
-                  <div className="field-group">
-                    <FieldLabel>Add in members(Optional)</FieldLabel>
-                    <Select
-                      id="form-create-dept-member"
-                      value={selectedMemberToAdd}
-                      onChange={(val) => setSelectedMemberToAdd(val)}
-                      options={[
-                        { value: "", label: "Select member (optional)" },
-                        ...allOrgEmployees.map((emp) => ({
-                          value: emp.id,
-                          label: emp.name,
-                        })),
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                <footer className="entity-modal-footer is-split">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setCreateDeptStep(1)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={actionBusy}>
-                    {actionBusy ? "Creating…" : "Create"}
-                  </button>
-                </footer>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Deactivate Entity Confirmation Modal (Screenshot 3) */}
       {deactivatingRow && canManageCurrentTab && (
         <div className="entity-modal-overlay" role="dialog" aria-modal="true">
@@ -3086,95 +2842,6 @@ export default function OrgEntityStructurePage({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Member Modal (Department Detail View) */}
-      {addMemberModalOpen && selectedDepartment && canManageCurrentTab && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-compact">
-            <header className="entity-modal-header">
-              <div>
-                <h2>Add Member</h2>
-                <p className="entity-modal-subtitle">
-                  Add an employee to {selectedDepartment.name} department.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="entity-modal-close-btn"
-                aria-label="Close modal"
-                onClick={() => {
-                  setAddMemberModalOpen(false);
-                  setSelectedMemberToAdd("");
-                }}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!selectedMemberToAdd) {
-                  showError("Please select a member to add.");
-                  return;
-                }
-                setActionBusy(true);
-                try {
-                  await api(`/api/org/employees/${selectedMemberToAdd}`, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ departmentId: selectedDepartment.id }),
-                  });
-                  showSuccess("Member added to department.");
-                  setAddMemberModalOpen(false);
-                  setSelectedMemberToAdd("");
-                  void loadDepartmentEmployees(selectedDepartment.id, deptEmpPage);
-                  void fetchData();
-                } catch (err) {
-                  showError(err instanceof Error ? err.message : "Failed to add member.");
-                } finally {
-                  setActionBusy(false);
-                }
-              }}
-            >
-              <div className="entity-modal-body">
-                <div className="field-group">
-                  <FieldLabel required>Select Member</FieldLabel>
-                  <Select
-                    id="form-add-member-select"
-                    value={selectedMemberToAdd}
-                    onChange={(val) => setSelectedMemberToAdd(val)}
-                    options={[
-                      { value: "", label: "Choose an employee..." },
-                      ...availableMembersToAdd.map((m) => ({
-                        value: m.id,
-                        label: m.name,
-                      })),
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <footer className="entity-modal-footer is-split">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={actionBusy}
-                  onClick={() => {
-                    setAddMemberModalOpen(false);
-                    setSelectedMemberToAdd("");
-                  }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={actionBusy}>
-                  {actionBusy ? "Adding…" : "Add Member"}
-                </button>
-              </footer>
-            </form>
           </div>
         </div>
       )}
@@ -3406,12 +3073,14 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
 
-                <div className="entity-detail-item">
-                  <span className="entity-detail-label">Employees</span>
-                  <span className="entity-detail-value is-strong">
-                    {formatEmployeeCount(viewingRow.employeesCount)}
-                  </span>
-                </div>
+                {activeTab !== "employeeTypes" && (
+                  <div className="entity-detail-item">
+                    <span className="entity-detail-label">Employees</span>
+                    <span className="entity-detail-value is-strong">
+                      {formatEmployeeCount(viewingRow.employeesCount)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="entity-detail-item">
                   <span className="entity-detail-label">Created On</span>

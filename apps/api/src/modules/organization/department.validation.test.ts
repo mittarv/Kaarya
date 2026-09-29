@@ -77,10 +77,14 @@ describe("validateDepartment", () => {
     expect(blankDesc.values?.description).toBeNull();
   });
 
-  it("rejects description exceeding 191 characters", () => {
+  it("rejects description exceeding 191 characters or non-string", () => {
     const tooLong = "a".repeat(192);
     const result = validateDepartment({ name: "Finance", description: tooLong });
     expect(result.fields.description).toBe(DEPARTMENT_MESSAGES.descriptionInvalid);
     expect(result.values).toBeNull();
+
+    const nonString = validateDepartment({ name: "Finance", description: 12345 });
+    expect(nonString.fields.description).toBe(DEPARTMENT_MESSAGES.descriptionInvalid);
+    expect(nonString.values).toBeNull();
   });
 });

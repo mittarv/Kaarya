@@ -21106,7 +21106,8 @@ button.la-overview-metric:focus-visible {
   align-items: start;
 }
 
-.field-label {
+.entity-management-container .field-label,
+.entity-modal-card .field-label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -21116,7 +21117,8 @@ button.la-overview-metric:focus-visible {
   user-select: none;
 }
 
-.field-label .req {
+.entity-management-container .field-label .req,
+.entity-modal-card .field-label .req {
   color: #ef4444;
   font-weight: 600;
   font-size: 13px;
@@ -21289,7 +21291,8 @@ textarea.text-input {
   color: #94a3b8;
 }
 
-[data-theme="dark"] .field-label {
+[data-theme="dark"] .entity-management-container .field-label,
+[data-theme="dark"] .entity-modal-card .field-label {
   color: #cbd5e1;
 }
 
