@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Ban,
+  Check,
   ChevronDown,
   FileText,
   Filter,
@@ -18,6 +20,21 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+
+const COMMON_CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD", "JPY", "CHF"];
+
+const getCurrencySymbol = (currencyCode: string) => {
+  try {
+    const formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currencyCode.trim().toUpperCase() || "INR",
+      currencyDisplay: "narrowSymbol",
+    });
+    return formatter.formatToParts(0).find((p) => p.type === "currency")?.value || currencyCode;
+  } catch {
+    return currencyCode;
+  }
+};
 
 type ComponentType = "earning" | "deduction" | "employer_contribution";
 type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
@@ -237,6 +254,97 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => (templates ?? []).filter((t) => t.status === "active"),
     [templates],
   );
+
+  const componentMap = useMemo(() => {
+    const map = new Map<string, SalaryComponent>();
+    for (const c of components ?? []) {
+      map.set(c.id, c);
+    }
+    return map;
+  }, [components]);
+
+  const currencyOptions = useMemo(() => {
+    const current = templateForm.currency.trim().toUpperCase();
+    if (current && !COMMON_CURRENCIES.includes(current)) {
+      return [current, ...COMMON_CURRENCIES];
+    }
+    return COMMON_CURRENCIES;
+  }, [templateForm.currency]);
+
+  const groupedComponents = useMemo(() => {
+    const groups: Array<{
+      type: ComponentType;
+      label: string;
+      items: SalaryComponent[];
+      badgeClass: string;
+    }> = [
+      {
+        type: "earning",
+        label: "Earnings",
+        items: filteredComponents.filter((c) => c.componentType === "earning"),
+        badgeClass: "is-earning",
+      },
+      {
+        type: "deduction",
+        label: "Deductions",
+        items: filteredComponents.filter((c) => c.componentType === "deduction"),
+        badgeClass: "is-deduction",
+      },
+    ];
+
+    const contributions = filteredComponents.filter(
+      (c) => c.componentType === "employer_contribution",
+    );
+    if (contributions.length > 0) {
+      groups.push({
+        type: "employer_contribution",
+        label: "Employer Contributions",
+        items: contributions,
+        badgeClass: "is-contribution",
+      });
+    }
+
+    return groups;
+  }, [filteredComponents]);
+
+  const getComponentFormula = (c: SalaryComponent) => {
+    switch (c.calculationMethod) {
+      case "percent_of_ctc":
+        return c.defaultPercent ? `${c.defaultPercent}% of CTC` : "% of CTC";
+      case "percent_of_component":
+        return c.defaultPercent ? `${c.defaultPercent}% of component` : "% of component";
+      case "fixed":
+        return c.defaultAmount ? `Fixed (${c.defaultAmount})` : "Fixed amount";
+      case "remaining_of_ctc":
+        return "Remaining of CTC (balancing)";
+      default:
+        return METHOD_LABEL[c.calculationMethod] || c.calculationMethod;
+    }
+  };
+
+  const getTemplateLineFormula = (line: {
+    calculationMethod: CalcMethod;
+    percent?: string | null;
+    amount?: string | null;
+    referenceComponentId?: string | null;
+  }) => {
+    switch (line.calculationMethod) {
+      case "percent_of_ctc":
+        return line.percent ? `${line.percent}% of CTC` : "% of CTC";
+      case "percent_of_component": {
+        const ref = line.referenceComponentId ? componentMap.get(line.referenceComponentId) : null;
+        return line.percent
+          ? `${line.percent}% of ${ref?.name || "base"}`
+          : `% of ${ref?.name || "base"}`;
+      }
+      case "fixed":
+        return line.amount ? `Fixed: ${line.amount}` : "Fixed amount";
+      case "remaining_of_ctc":
+        return "Remaining of CTC (balancing)";
+      default:
+        return METHOD_LABEL[line.calculationMethod] || line.calculationMethod;
+    }
+  };
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -573,7 +681,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   return (
-    <div className="org-stack org-stack-compact">
+    <div className="org-stack org-stack-compact salary-structure-page">
       <header className="salary-page-head">
         <div className="salary-page-title-wrap">
           <h1 className="salary-page-title">Salary Structure</h1>
@@ -587,27 +695,77 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         </button>
       </header>
 
+      <div className="salary-stat-grid" aria-label="Salary Structure Overview">
+        <div className="salary-stat-card">
+          <div className="salary-stat-icon is-primary">
+            <Wallet size={20} aria-hidden />
+          </div>
+          <div className="salary-stat-content">
+            <span className="salary-stat-val">{components.length}</span>
+            <span className="salary-stat-label">Total Components</span>
+            <span className="salary-stat-sub">{activeComponents.length} active</span>
+          </div>
+        </div>
+
+        <div className="salary-stat-card">
+          <div className="salary-stat-icon is-success">
+            <Plus size={20} aria-hidden />
+          </div>
+          <div className="salary-stat-content">
+            <span className="salary-stat-val">
+              {components.filter((c) => c.componentType === "earning").length}
+            </span>
+            <span className="salary-stat-label">Earnings</span>
+            <span className="salary-stat-sub">Additions to pay</span>
+          </div>
+        </div>
+
+        <div className="salary-stat-card">
+          <div className="salary-stat-icon is-warning">
+            <Filter size={20} aria-hidden />
+          </div>
+          <div className="salary-stat-content">
+            <span className="salary-stat-val">
+              {components.filter((c) => c.componentType === "deduction").length}
+            </span>
+            <span className="salary-stat-label">Deductions</span>
+            <span className="salary-stat-sub">Statutory & other cuts</span>
+          </div>
+        </div>
+
+        <div className="salary-stat-card">
+          <div className="salary-stat-icon is-info">
+            <Layers size={20} aria-hidden />
+          </div>
+          <div className="salary-stat-content">
+            <span className="salary-stat-val">{activeTemplates.length}</span>
+            <span className="salary-stat-label">Active Structures</span>
+            <span className="salary-stat-sub">{templates.length} total templates</span>
+          </div>
+        </div>
+      </div>
+
       <div className="salary-tabs-bar" role="tablist">
         <button
           type="button"
           className={`salary-tab-pill ${tab === "components" ? "is-active" : ""}`}
           onClick={() => setTab("components")}
         >
-          Components{components?.length ? `(${components.length})` : ""}
+          Components ({components.length})
         </button>
         <button
           type="button"
           className={`salary-tab-pill ${tab === "templates" ? "is-active" : ""}`}
           onClick={() => setTab("templates")}
         >
-          Templates
+          Templates ({templates.length})
         </button>
         <button
           type="button"
           className={`salary-tab-pill ${tab === "assignments" ? "is-active" : ""}`}
           onClick={() => setTab("assignments")}
         >
-          Employee CTC
+          Employee CTC ({compensations.length})
         </button>
       </div>
 
@@ -617,9 +775,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <div className="salary-card-title-group">
               <h2>Salary Components</h2>
               <p className="salary-card-meta">
-                {components === null
-                  ? "Loading…"
-                  : `${filteredComponents.length} component${filteredComponents.length === 1 ? "" : "s"}`}
+                {filteredComponents.length} component{filteredComponents.length === 1 ? "" : "s"}
               </p>
             </div>
             <div className="salary-card-actions">
@@ -632,24 +788,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   onChange={(e) => setComponentSearch(e.target.value)}
                 />
               </div>
-              <button
-                type="button"
-                className={`salary-filter-btn ${statusFilter !== "all" ? "is-active" : ""}`}
-                title={
-                  statusFilter === "all"
-                    ? "Filter by status"
-                    : statusFilter === "active"
-                      ? "Showing active only"
-                      : "Showing inactive only"
-                }
-                onClick={() =>
-                  setStatusFilter((prev) =>
-                    prev === "all" ? "active" : prev === "active" ? "inactive" : "all",
-                  )
-                }
-              >
-                <Filter size={15} />
-              </button>
+              <div className="salary-filter-select-wrap">
+                <Filter size={14} aria-hidden />
+                <select
+                  className="salary-filter-select"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
+                  aria-label="Filter components by status"
+                >
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
               {canComponents ? (
                 <button type="button" className="salary-btn-add" onClick={openCreateComponent}>
                   <Plus size={16} /> Add component
@@ -678,63 +829,90 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <p>No components match your search or filter.</p>
             </div>
           ) : (
-            <div className="salary-table-wrap">
-              <table className="salary-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "22%" }}>Name</th>
-                    <th style={{ width: "14%" }}>Type</th>
-                    <th style={{ width: "18%" }}>Method</th>
-                    <th style={{ width: "12%" }}>Taxable</th>
-                    <th style={{ width: "16%" }}>Status</th>
-                    <th style={{ width: "18%" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredComponents.map((row) => (
-                    <tr key={row.id}>
-                      <td className="salary-td-name">{row.name}</td>
-                      <td>
-                        <span className="salary-type-pill">
-                          {COMPONENT_TYPE_LABEL[row.componentType]}
+            <div className="salary-groups-wrap">
+              {groupedComponents
+                .filter((g) => g.items.length > 0)
+                .map((group) => (
+                  <div key={group.type} className="salary-group-section">
+                    <div className="salary-group-header">
+                      <div className="salary-group-header-left">
+                        <span>{group.label}</span>
+                        <span className={`salary-group-badge ${group.badgeClass}`}>
+                          {group.items.length}{" "}
+                          {group.items.length === 1 ? "component" : "components"}
                         </span>
-                      </td>
-                      <td className="salary-td-method">{METHOD_LABEL[row.calculationMethod]}</td>
-                      <td className="salary-td-taxable">{row.taxable ? "Yes" : "No"}</td>
-                      <td>
-                        <span
-                          className={`salary-status-badge ${row.status === "active" ? "is-active" : "is-inactive"}`}
-                        >
-                          <span className="salary-status-dot" />
-                          {row.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="salary-td-actions">
-                        {canComponents ? (
-                          <div className="salary-actions-wrap">
-                            <button
-                              type="button"
-                              className="salary-action-edit"
-                              onClick={() => openEditComponent(row)}
-                            >
-                              <Pencil size={14} /> Edit
-                            </button>
-                            <span className="salary-action-divider">|</span>
-                            <button
-                              type="button"
-                              className={`salary-action-deactivate ${row.status === "active" ? "is-deactivate" : "is-activate"}`}
-                              onClick={() => void toggleComponentStatus(row)}
-                            >
-                              <Trash2 size={14} />
-                              {row.status === "active" ? "Deactivate" : "Activate"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    </div>
+                    <div
+                      className="salary-table-wrap"
+                      style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}
+                    >
+                      <table className="salary-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: "22%" }}>Name</th>
+                            <th style={{ width: "12%" }}>Code</th>
+                            <th style={{ width: "24%" }}>Calculation Rule / Formula</th>
+                            <th style={{ width: "10%" }}>Taxable</th>
+                            <th style={{ width: "14%" }}>Status</th>
+                            <th style={{ width: "18%" }}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.items.map((row) => (
+                            <tr key={row.id}>
+                              <td className="salary-td-name">{row.name}</td>
+                              <td className="salary-td-code">{row.code || "—"}</td>
+                              <td>
+                                <span className="salary-formula-chip">
+                                  {getComponentFormula(row)}
+                                </span>
+                              </td>
+                              <td className="salary-td-taxable">{row.taxable ? "Yes" : "No"}</td>
+                              <td>
+                                <span
+                                  className={`salary-status-badge ${row.status === "active" ? "is-active" : "is-inactive"}`}
+                                >
+                                  <span className="salary-status-dot" />
+                                  {row.status.toUpperCase()}
+                                </span>
+                              </td>
+                              <td className="salary-td-actions">
+                                {canComponents ? (
+                                  <div className="salary-actions-wrap">
+                                    <button
+                                      type="button"
+                                      className="salary-action-edit"
+                                      onClick={() => openEditComponent(row)}
+                                    >
+                                      <Pencil size={14} /> Edit
+                                    </button>
+                                    <span className="salary-action-divider">|</span>
+                                    <button
+                                      type="button"
+                                      className={`salary-action-deactivate ${row.status === "active" ? "is-deactivate" : "is-activate"}`}
+                                      onClick={() => void toggleComponentStatus(row)}
+                                    >
+                                      {row.status === "active" ? (
+                                        <>
+                                          <Ban size={14} /> Deactivate
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Check size={14} /> Activate
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
         </section>
@@ -746,9 +924,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <div className="salary-card-title-group">
               <h2>Templates</h2>
               <p className="salary-card-meta">
-                {templates === null
-                  ? "Loading…"
-                  : `${filteredTemplates.length} template${filteredTemplates.length === 1 ? "" : "s"}`}
+                {filteredTemplates.length} template{filteredTemplates.length === 1 ? "" : "s"}
               </p>
             </div>
             <div className="salary-card-actions">
@@ -756,7 +932,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <Search size={15} className="salary-search-icon" aria-hidden />
                 <input
                   type="text"
-                  placeholder="Search components..."
+                  placeholder="Search templates..."
                   value={templateSearch}
                   onChange={(e) => setTemplateSearch(e.target.value)}
                 />
@@ -769,11 +945,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           </div>
 
-          {templates === null ? (
-            <div style={{ padding: "2rem", textAlign: "center" }}>
-              <LoadingMark label="Loading templates…" />
-            </div>
-          ) : templates.length === 0 ? (
+          {templates.length === 0 ? (
             <div className="structure-empty">
               <Layers size={28} strokeWidth={1.6} aria-hidden />
               <div>
@@ -856,7 +1028,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 className="salary-action-deactivate is-activate"
                                 onClick={() => openActivate(row)}
                               >
-                                Activate
+                                <Check size={14} /> Activate
                               </button>
                             ) : (
                               <button
@@ -864,7 +1036,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 className="salary-action-deactivate"
                                 onClick={() => void deactivateTemplate(row)}
                               >
-                                <Trash2 size={14} /> Deactivate
+                                <Ban size={14} /> Deactivate
                               </button>
                             )}
                           </div>
@@ -961,17 +1133,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       ) : null}
 
       {componentModal ? (
-        <div
-          className="salary-modal-overlay"
-          role="presentation"
-          onClick={() => setComponentModal(null)}
-        >
-          <div
-            className="salary-modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="salary-modal-overlay" role="presentation">
+          <div className="salary-modal-dialog" role="dialog" aria-modal="true">
             <div className="salary-modal-header">
               <div>
                 <h2>{componentModal === "create" ? "Add component" : "Edit component"}</h2>
@@ -992,11 +1155,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <form className="salary-modal-form" onSubmit={(e) => void saveComponent(e)}>
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="comp-name">
                   <span>Name</span>
                   <span className="salary-required-star">*</span>
                 </label>
                 <input
+                  id="comp-name"
                   type="text"
                   className="salary-form-input"
                   placeholder="Enter component name"
@@ -1007,10 +1171,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="comp-code">
                   <span>Code</span>
                 </label>
                 <input
+                  id="comp-code"
                   type="text"
                   className="salary-form-input"
                   placeholder="Enter unique code (e.g. HRA, BAS001)"
@@ -1020,12 +1185,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="comp-type">
                   <span>Type</span>
                   <span className="salary-required-star">*</span>
                 </label>
                 <div className="salary-select-wrap">
                   <select
+                    id="comp-type"
                     className="salary-form-select"
                     value={componentForm.componentType}
                     onChange={(e) =>
@@ -1046,12 +1212,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="comp-method">
                   <span>Default method</span>
                   <span className="salary-required-star">*</span>
                 </label>
                 <div className="salary-select-wrap">
                   <select
+                    id="comp-method"
                     className="salary-form-select"
                     value={componentForm.calculationMethod}
                     onChange={(e) =>
@@ -1072,8 +1239,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-toggle-field">
-                <label className="salary-toggle-switch">
+                <label className="salary-toggle-switch" htmlFor="comp-taxable">
                   <input
+                    id="comp-taxable"
                     type="checkbox"
                     checked={componentForm.taxable}
                     onChange={(e) => setComponentForm((f) => ({ ...f, taxable: e.target.checked }))}
@@ -1104,16 +1272,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       ) : null}
 
       {templateModal ? (
-        <div
-          className="salary-modal-overlay"
-          role="presentation"
-          onClick={() => setTemplateModal(null)}
-        >
+        <div className="salary-modal-overlay" role="presentation">
           <div
             className="salary-modal-dialog salary-template-dialog"
             role="dialog"
             aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="salary-modal-header">
               <div>
@@ -1135,13 +1298,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <form className="salary-modal-form" onSubmit={(e) => void saveTemplate(e)}>
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="template-name">
                   <span>Name</span>
                   <span className="salary-required-star">*</span>
                 </label>
                 <div className="salary-input-with-icon">
                   <FileText size={16} className="salary-field-icon" aria-hidden />
                   <input
+                    id="template-name"
                     type="text"
                     className="salary-form-input salary-input-prefixed"
                     placeholder="Enter template name"
@@ -1153,13 +1317,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-form-group">
-                <label className="salary-form-label">
+                <label className="salary-form-label" htmlFor="template-currency">
                   <span>Currency</span>
                   <span className="salary-required-star">*</span>
                 </label>
                 <div className="salary-select-wrap">
-                  <span className="salary-currency-symbol">₹</span>
+                  <span className="salary-currency-symbol">
+                    {getCurrencySymbol(templateForm.currency)}
+                  </span>
                   <select
+                    id="template-currency"
                     className="salary-form-select salary-select-prefixed"
                     value={templateForm.currency}
                     onChange={(e) =>
@@ -1167,11 +1334,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                     required
                   >
-                    <option value="INR">INR</option>
-                    <option value="USD">USD</option>
-                    <option value="EUR">EUR</option>
-                    <option value="GBP">GBP</option>
-                    <option value="AED">AED</option>
+                    {currencyOptions.map((curr) => (
+                      <option key={curr} value={curr}>
+                        {curr}
+                      </option>
+                    ))}
                   </select>
                   <ChevronDown size={16} className="salary-select-chevron" />
                 </div>
@@ -1179,11 +1346,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
               {templateModal !== "create" && templateModal.status === "active" ? (
                 <div className="salary-form-group">
-                  <label className="salary-form-label">
+                  <label className="salary-form-label" htmlFor="template-sample-ctc">
                     <span>Sample annual CTC (re-validate)</span>
                     <span className="salary-required-star">*</span>
                   </label>
                   <input
+                    id="template-sample-ctc"
                     type="number"
                     min={1}
                     step="0.01"
@@ -1206,8 +1374,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 </div>
 
                 {templateForm.lines.length === 0 ? (
-                  <div
+                  <button
+                    type="button"
                     className="salary-dashed-box"
+                    disabled={!activeComponents.length}
                     onClick={() => {
                       if (activeComponents.length) {
                         setTemplateForm((f) => ({
@@ -1225,29 +1395,33 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         }));
                       }
                     }}
-                    role="button"
-                    tabIndex={0}
                   >
                     <div className="salary-add-circle-btn">
                       <Plus size={18} />
                     </div>
                     <span className="salary-dashed-title">Add component</span>
                     <span className="salary-dashed-desc">
-                      No items yet. Add Basic, HRA, and the rest of your structure here.
+                      {activeComponents.length === 0
+                        ? "No active components available. Please create and activate components first."
+                        : "No items yet. Add Basic, HRA, and the rest of your structure here."}
                     </span>
-                  </div>
+                  </button>
                 ) : (
                   <div className="salary-template-lines-wrap">
                     {templateForm.lines.map((line, index) => (
                       <div key={index} className="salary-template-line-card">
                         <div className="salary-line-card-fields">
                           <div className="salary-form-group">
-                            <label className="salary-form-label">
+                            <label
+                              className="salary-form-label"
+                              htmlFor={`line-${index}-component`}
+                            >
                               <span>Component</span>
                               <span className="salary-required-star">*</span>
                             </label>
                             <div className="salary-select-wrap">
                               <select
+                                id={`line-${index}-component`}
                                 className="salary-form-select"
                                 value={line.componentId}
                                 onChange={(e) =>
@@ -1274,12 +1448,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           </div>
 
                           <div className="salary-form-group">
-                            <label className="salary-form-label">
+                            <label className="salary-form-label" htmlFor={`line-${index}-method`}>
                               <span>How it is calculated</span>
                               <span className="salary-required-star">*</span>
                             </label>
                             <div className="salary-select-wrap">
                               <select
+                                id={`line-${index}-method`}
                                 className="salary-form-select"
                                 value={line.calculationMethod}
                                 onChange={(e) =>
@@ -1305,11 +1480,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
                           {line.calculationMethod === "fixed" ? (
                             <div className="salary-form-group">
-                              <label className="salary-form-label">
+                              <label className="salary-form-label" htmlFor={`line-${index}-amount`}>
                                 <span>Amount</span>
                                 <span className="salary-required-star">*</span>
                               </label>
                               <input
+                                id={`line-${index}-amount`}
                                 type="number"
                                 min={0}
                                 step="0.01"
@@ -1322,6 +1498,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                     return { ...f, lines };
                                   })
                                 }
+                                required
                               />
                             </div>
                           ) : null}
@@ -1329,11 +1506,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           {line.calculationMethod === "percent_of_ctc" ||
                           line.calculationMethod === "percent_of_component" ? (
                             <div className="salary-form-group">
-                              <label className="salary-form-label">
+                              <label
+                                className="salary-form-label"
+                                htmlFor={`line-${index}-percent`}
+                              >
                                 <span>Percent</span>
                                 <span className="salary-required-star">*</span>
                               </label>
                               <input
+                                id={`line-${index}-percent`}
                                 type="number"
                                 min={0}
                                 max={100}
@@ -1347,18 +1528,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                     return { ...f, lines };
                                   })
                                 }
+                                required
                               />
                             </div>
                           ) : null}
 
                           {line.calculationMethod === "percent_of_component" ? (
                             <div className="salary-form-group">
-                              <label className="salary-form-label">
+                              <label className="salary-form-label" htmlFor={`line-${index}-ref`}>
                                 <span>Based on which component</span>
                                 <span className="salary-required-star">*</span>
                               </label>
                               <div className="salary-select-wrap">
                                 <select
+                                  id={`line-${index}-ref`}
                                   className="salary-form-select"
                                   value={line.referenceComponentId}
                                   onChange={(e) =>
@@ -1384,12 +1567,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                               </div>
                             </div>
                           ) : null}
+
+                          <div className="salary-form-group" style={{ alignSelf: "flex-end" }}>
+                            <span className="salary-formula-chip" title="Calculated formula">
+                              {getTemplateLineFormula(line)}
+                            </span>
+                          </div>
                         </div>
 
                         <button
                           type="button"
                           className="salary-line-trash-btn"
                           title="Remove line"
+                          aria-label="Remove line"
                           onClick={() =>
                             setTemplateForm((f) => ({
                               ...f,
