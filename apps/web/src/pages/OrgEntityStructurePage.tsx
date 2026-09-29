@@ -1149,6 +1149,7 @@ export default function OrgEntityStructurePage({
             createdAt?: string;
             departmentId?: string;
             department?: { id: string; name: string };
+            employeesCount?: number;
             _count?: { memberships: number };
           }>;
         }>(`/api/org/job-roles${qs ? `?${qs}` : ""}`);
@@ -1166,7 +1167,7 @@ export default function OrgEntityStructurePage({
             name: item.name,
             status: st,
             createdAt: item.createdAt || new Date().toISOString(),
-            employeesCount: (item as any).employeesCount ?? item._count?.memberships ?? 0,
+            employeesCount: item.employeesCount ?? item._count?.memberships ?? 0,
             raw: item,
           };
         });
@@ -1193,6 +1194,7 @@ export default function OrgEntityStructurePage({
           createdAt?: string;
           departmentId?: string;
           department?: { id: string; name: string };
+          employeesCount?: number;
           _count?: { memberships: number };
         }>;
       }>("/api/org/job-roles");
@@ -1202,7 +1204,7 @@ export default function OrgEntityStructurePage({
           name: item.name,
           status: item.isActive === false || item.status === "inactive" ? "inactive" : "active",
           createdAt: item.createdAt || "",
-          employeesCount: (item as any).employeesCount ?? item._count?.memberships ?? 0,
+          employeesCount: item.employeesCount ?? item._count?.memberships ?? 0,
           raw: item,
         }));
         setAllJobTitlesForCounts(mapped);

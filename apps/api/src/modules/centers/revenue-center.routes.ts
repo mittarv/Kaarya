@@ -45,7 +45,7 @@ const centerInclude = (today: Date) => ({
     select: {
       assignments: {
         where: {
-          OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }],
+          ...openAssignmentWhere(today),
           membership: { employmentStatus: { not: "exited" as const } },
         },
       },
