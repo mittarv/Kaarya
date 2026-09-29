@@ -3,6 +3,7 @@ import { normalizeLabel, normalizeNameKey } from "../../lib/names.js";
 export const DEPARTMENT_MESSAGES = {
   nameRequired: "Department name is required.",
   nameInvalid: "Please enter a valid department name.",
+  descriptionInvalid: "Department description cannot exceed 191 characters.",
   duplicate: "A department with this name already exists.",
   headInvalid: "Please select a valid employee as the department Head/Manager.",
   statusInvalid: "Select Active or Inactive.",
@@ -15,6 +16,7 @@ export const DEPARTMENT_MESSAGES = {
 
 export type DepartmentInput = {
   name?: unknown;
+  description?: unknown;
   headEmployeeId?: unknown;
   headMembershipId?: unknown;
   status?: unknown;
@@ -24,6 +26,7 @@ export type DepartmentInput = {
 export type ValidatedDepartment = {
   name: string;
   nameKey: string;
+  description?: string | null;
   headEmployeeId: string | null;
   status: "active" | "inactive";
   tools: string[];
@@ -78,6 +81,22 @@ export const validateDepartment = (
     }
   }
 
+  let description: string | null | undefined = undefined;
+  if (input.description !== undefined) {
+    if (input.description === null) {
+      description = null;
+    } else if (typeof input.description !== "string") {
+      fields.description = DEPARTMENT_MESSAGES.descriptionInvalid;
+    } else {
+      const trimmed = normalizeLabel(input.description);
+      if (trimmed.length > 191) {
+        fields.description = DEPARTMENT_MESSAGES.descriptionInvalid;
+      } else {
+        description = trimmed.length ? trimmed : null;
+      }
+    }
+  }
+
   if (Object.keys(fields).length) {
     return { values: null, fields };
   }
@@ -86,6 +105,7 @@ export const validateDepartment = (
     values: {
       name: name!,
       nameKey: normalizeNameKey(name!),
+      description,
       headEmployeeId,
       status,
       tools,

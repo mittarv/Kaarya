@@ -18,6 +18,7 @@ type DepartmentRecord = {
   updatedAt: Date;
   head?: HeadRecord | null;
   toolAccess?: Array<{ moduleId: string; allowed: boolean }>;
+  _count?: { memberships?: number } | null;
 };
 
 const personName = (user: HeadRecord["user"]) =>
@@ -44,6 +45,7 @@ export const serializeDepartment = (department: DepartmentRecord) => ({
   head: serializeHead(department.head),
   status: department.status,
   tools: (department.toolAccess || []).filter((row) => row.allowed).map((row) => row.moduleId),
+  employeesCount: department._count?.memberships ?? 0,
   createdAt: department.createdAt.toISOString(),
   updatedAt: department.updatedAt.toISOString(),
 });

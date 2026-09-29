@@ -1,18 +1,4 @@
-import {
-  ArrowUpDown,
-  BriefcaseBusiness,
-  Building2,
-  CheckCircle2,
-  Filter,
-  CircleDollarSign,
-  Layers3,
-  Network,
-  Wallet,
-  UserMinus,
-  UserPlus,
-  UsersRound,
-  X,
-} from "lucide-react";
+import { ArrowUpDown, CheckCircle2, Filter, UserMinus, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -61,12 +47,7 @@ import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
 
-const OrgDepartmentsPage = lazy(() => import("./OrgDepartmentsPage"));
-const OrgJobRolesPage = lazy(() => import("./OrgJobRolesPage"));
-const OrgLevelsPage = lazy(() => import("./OrgLevelsPage"));
-const OrgEmployeeTypesPage = lazy(() => import("./OrgEmployeeTypesPage"));
-const OrgCostCentersPage = lazy(() => import("./OrgCostCentersPage"));
-const OrgRevenueCentersPage = lazy(() => import("./OrgRevenueCentersPage"));
+const OrgEntityStructurePage = lazy(() => import("./OrgEntityStructurePage"));
 const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
@@ -634,35 +615,6 @@ export default function OrgHomePage() {
   );
 }
 
-const STRUCTURE_TABS = [
-  { id: "departments", label: "Departments", icon: Building2 },
-  { id: "titles", label: "Job titles", icon: BriefcaseBusiness },
-  { id: "levels", label: "Levels", icon: Layers3 },
-  { id: "employeeTypes", label: "Employee types", icon: UsersRound },
-  { id: "costCenters", label: "Cost centers", icon: Wallet },
-  { id: "revenueCenters", label: "Revenue centers", icon: CircleDollarSign },
-] as const;
-
-type StructurePane = (typeof STRUCTURE_TABS)[number]["id"];
-
-const structureTabVisible = (id: StructurePane, permissions: string[]) => {
-  if (id === "costCenters") {
-    return (
-      permissions.includes("cost_center.manage") ||
-      permissions.includes("cost_center.reports") ||
-      permissions.includes("structure.view")
-    );
-  }
-  if (id === "revenueCenters") {
-    return (
-      permissions.includes("revenue_center.manage") ||
-      permissions.includes("revenue_center.reports") ||
-      permissions.includes("structure.view")
-    );
-  }
-  return true;
-};
-
 function LeaveSection({
   permissions,
   isEmployed = true,
@@ -790,72 +742,11 @@ function LeaveSection({
 }
 
 function StructureTab({ permissions }: { permissions: string[] }) {
-  const visibleTabs = STRUCTURE_TABS.filter((item) => structureTabVisible(item.id, permissions));
-  const [pane, setPane] = useState<StructurePane>(() => visibleTabs[0]?.id ?? "departments");
-
   return (
     <div className="org-stack structure-page">
-      <header className="structure-hero">
-        <div className="structure-hero-icon" aria-hidden>
-          <Network size={20} strokeWidth={2} />
-        </div>
-        <div className="structure-hero-copy">
-          <h1>Entity structure</h1>
-          <p>
-            Define departments, job titles, and employment details used to manage and onboard
-            employees.
-          </p>
-        </div>
-      </header>
-
-      <section className="card structure-card">
-        <div className="structure-tabs" role="tablist" aria-label="Entity structure sections">
-          {" "}
-          {visibleTabs.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={pane === item.id}
-                className={`structure-tab${pane === item.id ? " is-active" : ""}`}
-                onClick={() => setPane(item.id)}
-              >
-                <Icon size={16} strokeWidth={2} aria-hidden />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="structure-pane">
-          <Suspense fallback={<LoadingMark label="Loading structure" />}>
-            {pane === "departments" ? (
-              <OrgDepartmentsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-            ) : null}
-            {pane === "titles" ? (
-              <OrgJobRolesPage
-                permissions={permissions}
-                onConfigureDepartments={() => setPane("departments")}
-                onChanged={notifyOrgDataChanged}
-              />
-            ) : null}
-            {pane === "levels" ? (
-              <OrgLevelsPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-            ) : null}
-            {pane === "employeeTypes" ? (
-              <OrgEmployeeTypesPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-            ) : null}
-            {pane === "costCenters" ? (
-              <OrgCostCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-            ) : null}
-            {pane === "revenueCenters" ? (
-              <OrgRevenueCentersPage permissions={permissions} onChanged={notifyOrgDataChanged} />
-            ) : null}
-          </Suspense>
-        </div>
-      </section>
+      <Suspense fallback={<LoadingMark label="Loading structure" />}>
+        <OrgEntityStructurePage permissions={permissions} onChanged={notifyOrgDataChanged} />
+      </Suspense>
     </div>
   );
 }

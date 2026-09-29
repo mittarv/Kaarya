@@ -1322,6 +1322,15 @@ const getLevels = async (req: AuthedRequest, res: import("express").Response) =>
           }
         : {}),
     },
+    include: {
+      _count: {
+        select: {
+          memberships: {
+            where: { employmentStatus: { not: "exited" } },
+          },
+        },
+      },
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
   res.json({ success: true, data: rows.map(serializeSalaryGrade) });
