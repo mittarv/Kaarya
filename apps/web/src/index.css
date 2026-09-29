@@ -16855,7 +16855,6 @@ html[data-theme="dark"] .reim-page-btn.is-active {
 }
 
 /* Reimbursement Modal Backdrop & Centering */
-.modal-backdrop,
 .reim-modal-overlay {
   position: fixed;
   inset: 0;

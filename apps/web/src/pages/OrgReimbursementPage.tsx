@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { activeMembership, readUser } from "../lib/auth";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -98,11 +99,21 @@ const formatDate = (dateStr: string | null | undefined) => {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-const formatCycle = (dateStr: string | null | undefined) => {
-  if (!dateStr) return "—";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+const formatPayrollCycle = (payrollCycleId: string | null | undefined) => {
+  if (!payrollCycleId) return "—";
+  const d = new Date(payrollCycleId.length === 7 ? `${payrollCycleId}-01` : payrollCycleId);
+  if (!isNaN(d.getTime()) && /^\d{4}/.test(payrollCycleId)) {
+    return d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  }
+  return payrollCycleId;
+};
+
+const getLocalDateString = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 const getInitials = (name?: string | null) => {
@@ -183,6 +194,12 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
 
+  const user = readUser();
+  const orgCurrency =
+    activeMembership(user)?.organization?.currency ||
+    claims.find((c) => c.currency)?.currency ||
+    "INR";
+
   // Search & Pagination States
   const [categorySearch, setCategorySearch] = useState("");
   const [categoryPage, setCategoryPage] = useState(1);
@@ -190,13 +207,13 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [reviewSearch, setReviewSearch] = useState("");
   const [reviewCategoryFilter, setReviewCategoryFilter] = useState("all");
   const [reviewStatusFilter, setReviewStatusFilter] = useState("all");
-  const [reviewDateFilter, setReviewDateFilter] = useState("this_month");
+  const [reviewDateFilter, setReviewDateFilter] = useState("all");
   const [reviewPage, setReviewPage] = useState(1);
 
   const [disburseSearch, setDisburseSearch] = useState("");
   const [disburseCategoryFilter, setDisburseCategoryFilter] = useState("all");
   const [disburseStatusFilter, setDisburseStatusFilter] = useState("all");
-  const [disburseCycleFilter, setDisburseCycleFilter] = useState("this_month");
+  const [disburseCycleFilter, setDisburseCycleFilter] = useState("all");
   const [disbursePage, setDisbursePage] = useState(1);
 
   // Modals & Menu
@@ -212,12 +229,14 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   });
 
   const [reviewClaim, setReviewClaim] = useState<Claim | null>(null);
+  const [reviewMode, setReviewMode] = useState<"approve" | "reject">("approve");
   const [reviewAmount, setReviewAmount] = useState("");
   const [reviewComment, setReviewComment] = useState("");
+  const reviewCommentRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [viewClaim, setViewClaim] = useState<Claim | null>(null);
   const [payingClaim, setPayingClaim] = useState<Claim | null>(null);
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(getLocalDateString);
   const [paymentReference, setPaymentReference] = useState("");
   const [paymentComment, setPaymentComment] = useState("");
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
@@ -328,7 +347,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           (c.membership?.name && c.membership.name.toLowerCase().includes(q)) ||
           (c.membership?.employeeNumber && c.membership.employeeNumber.toLowerCase().includes(q)) ||
           (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
-          (c.description && c.description.toLowerCase().includes(q)),
+          (c.description && c.description.toLowerCase().includes(q)) ||
+          c.id.toLowerCase().includes(q) ||
+          getClaimCode(c).toLowerCase().includes(q),
       );
     }
     if (reviewCategoryFilter !== "all") {
@@ -340,7 +361,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     if (reviewDateFilter !== "all") {
       const now = new Date();
       list = list.filter((c) => {
-        const dateStr = c.expenseDate || c.createdAt;
+        const dateStr = c.submittedAt || c.createdAt || c.expenseDate;
         if (!dateStr) return true;
         const d = new Date(dateStr);
         if (isNaN(d.getTime())) return true;
@@ -363,6 +384,22 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     return filteredReviewClaims.slice(start, start + PAGE_SIZE);
   }, [filteredReviewClaims, reviewPage]);
 
+  const cycleOptions = useMemo(() => {
+    const set = new Set<string>();
+    disbursementQueue.forEach((c) => {
+      if (c.payrollCycleId) set.add(c.payrollCycleId);
+    });
+    const dynamic = Array.from(set).map((cycleId) => ({
+      value: cycleId,
+      label: formatPayrollCycle(cycleId),
+    }));
+    return [
+      { value: "all", label: "All cycles" },
+      { value: "unassigned", label: "Unassigned (—)" },
+      ...dynamic,
+    ];
+  }, [disbursementQueue]);
+
   const filteredDisbursementClaims = useMemo(() => {
     let list = disbursementQueue;
     const q = disburseSearch.trim().toLowerCase();
@@ -372,7 +409,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           (c.membership?.name && c.membership.name.toLowerCase().includes(q)) ||
           (c.membership?.employeeNumber && c.membership.employeeNumber.toLowerCase().includes(q)) ||
           (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
-          c.id.toLowerCase().includes(q),
+          c.id.toLowerCase().includes(q) ||
+          getClaimCode(c).toLowerCase().includes(q),
       );
     }
     if (disburseCategoryFilter !== "all") {
@@ -388,21 +426,11 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       });
     }
     if (disburseCycleFilter !== "all") {
-      const now = new Date();
-      list = list.filter((c) => {
-        const dateStr = c.expenseDate || c.createdAt;
-        if (!dateStr) return true;
-        const d = new Date(dateStr);
-        if (isNaN(d.getTime())) return true;
-        if (disburseCycleFilter === "this_month") {
-          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-        }
-        if (disburseCycleFilter === "last_month") {
-          const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-          return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
-        }
-        return true;
-      });
+      if (disburseCycleFilter === "unassigned") {
+        list = list.filter((c) => !c.payrollCycleId);
+      } else {
+        list = list.filter((c) => c.payrollCycleId === disburseCycleFilter);
+      }
     }
     return list;
   }, [
@@ -641,16 +669,22 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     }
   };
 
-  const openReview = async (row: Claim) => {
+  const openReview = async (row: Claim, mode: "approve" | "reject" = "approve") => {
+    setReviewMode(mode);
     setReviewClaim(row);
-    setReviewAmount(row.amountClaimed);
+    setReviewAmount(mode === "reject" ? "0" : row.amountClaimed);
     setReviewComment("");
+    if (mode === "reject") {
+      setTimeout(() => reviewCommentRef.current?.focus(), 50);
+    }
     try {
       const body = await api<{ success: true; data: Claim }>(
         `/api/org/payroll/reimbursement-claims/${row.id}`,
       );
       setReviewClaim(body.data);
-      setReviewAmount(body.data.amountClaimed);
+      if (mode !== "reject") {
+        setReviewAmount(body.data.amountClaimed);
+      }
     } catch {
       // Keep list snapshot if detail fetch fails.
     }
@@ -870,9 +904,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   {paginatedCategories.map((row) => (
                     <tr key={row.id}>
                       <td className="reim-cell-bold">{row.name}</td>
-                      <td>
-                        {row.policyLimit ? `₹ ${Number(row.policyLimit).toLocaleString()}` : "—"}
-                      </td>
+                      <td>{row.policyLimit ? money(row.policyLimit, orgCurrency) : "—"}</td>
                       <td>{row.limitType === "per_month" ? "Per Month" : "Per Claim"}</td>
                       <td>
                         <span
@@ -1034,9 +1066,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                       setReviewPage(1);
                     }}
                     options={[
+                      { value: "all", label: "All time" },
                       { value: "this_month", label: "This Month" },
                       { value: "last_month", label: "Last Month" },
-                      { value: "all", label: "All Time" },
                     ]}
                   />
                 </div>
@@ -1118,7 +1150,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                               type="button"
                               className="reim-icon-btn is-cross"
                               title="Review & Reject"
-                              onClick={() => void openReview(row)}
+                              onClick={() => void openReview(row, "reject")}
                             >
                               <X size={16} />
                             </button>
@@ -1304,11 +1336,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                       setDisburseCycleFilter(val);
                       setDisbursePage(1);
                     }}
-                    options={[
-                      { value: "this_month", label: "This Month" },
-                      { value: "last_month", label: "Last Month" },
-                      { value: "all", label: "All Time" },
-                    ]}
+                    options={cycleOptions}
                   />
                 </div>
               </div>
@@ -1358,7 +1386,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         <td className="reim-cell-bold">
                           {money(row.amountApproved || row.amountClaimed, row.currency)}
                         </td>
-                        <td>{formatCycle(row.expenseDate)}</td>
+                        <td>{formatPayrollCycle(row.payrollCycleId)}</td>
                         <td>{getDisbursementStatusBadge(row.status)}</td>
                         <td>{getApprovedDate(row)}</td>
                         <td>
@@ -1486,7 +1514,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       {/* Modal: New / Edit Category */}
       {showCategoryModal ? (
         <div
-          className="modal-backdrop reim-modal-overlay"
+          className="reim-modal-overlay"
           role="dialog"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCategoryModal(false);
@@ -1628,7 +1656,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       {/* Modal: Review Claim */}
       {reviewClaim ? (
         <div
-          className="modal-backdrop reim-modal-overlay"
+          className="reim-modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-review-claim-title"
@@ -1639,13 +1667,13 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           <div className="modal-card reim-modal-card">
             <header className="reim-modal-head">
               <h2 id="modal-review-claim-title" className="reim-modal-title">
-                Review claim
+                {reviewMode === "reject" ? "Reject claim" : "Review claim"}
               </h2>
               <button type="button" className="icon-btn" onClick={() => setReviewClaim(null)}>
                 <X size={18} />
               </button>
             </header>
-            <div className="modal-body form-grid">
+            <div className="reim-modal-body">
               <div
                 style={{
                   background: "var(--surface-raised, #f8fafc)",
@@ -1686,41 +1714,70 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 )}
               </div>
 
-              <div className="reim-form-group">
-                <label className="reim-form-label">
-                  <span>Approved amount</span>
-                  <span className="reim-req">*</span>
-                </label>
-                <input
-                  className="reim-form-input"
-                  value={reviewAmount}
-                  onChange={(e) => setReviewAmount(e.target.value)}
-                  placeholder="Enter amount"
-                  inputMode="decimal"
-                />
-              </div>
+              {reviewMode !== "reject" && (
+                <div className="reim-form-group">
+                  <label className="reim-form-label">
+                    <span>Approved amount</span>
+                    <span className="reim-req">*</span>
+                  </label>
+                  <input
+                    className="reim-form-input"
+                    value={reviewAmount}
+                    onChange={(e) => setReviewAmount(e.target.value)}
+                    placeholder="Enter amount"
+                    inputMode="decimal"
+                  />
+                </div>
+              )}
 
               <div className="reim-form-group">
-                <label className="reim-form-label">Reviewer Comment</label>
+                <label className="reim-form-label">
+                  Reviewer Comment {reviewMode === "reject" && <span className="reim-req">*</span>}
+                </label>
                 <textarea
+                  ref={reviewCommentRef}
                   className="reim-form-textarea"
                   rows={2}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder="Optional review remarks"
+                  placeholder={
+                    reviewMode === "reject"
+                      ? "Reason for rejecting this claim..."
+                      : "Optional review remarks"
+                  }
                 />
               </div>
             </div>
-            <footer className="modal-footer">
-              <Button type="button" variant="ghost" onClick={() => void runReview("reject")}>
-                Reject
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => void runReview("partial")}>
-                Partial approve
-              </Button>
-              <Button type="button" onClick={() => void runReview("approve")}>
-                Approve full
-              </Button>
+            <footer className="reim-modal-footer">
+              {reviewMode === "reject" ? (
+                <>
+                  <Button type="button" variant="ghost" onClick={() => setReviewClaim(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setReviewMode("approve")}>
+                    Switch to approve
+                  </Button>
+                  <Button
+                    type="button"
+                    style={{ background: "#dc2626", borderColor: "#dc2626", color: "#ffffff" }}
+                    onClick={() => void runReview("reject")}
+                  >
+                    Reject claim
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button type="button" variant="ghost" onClick={() => void runReview("reject")}>
+                    Reject
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => void runReview("partial")}>
+                    Partial approve
+                  </Button>
+                  <Button type="button" onClick={() => void runReview("approve")}>
+                    Approve full
+                  </Button>
+                </>
+              )}
             </footer>
           </div>
         </div>
@@ -1729,7 +1786,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       {/* Modal: View Claim in Disbursement */}
       {viewClaim ? (
         <div
-          className="modal-backdrop reim-modal-overlay"
+          className="reim-modal-overlay"
           role="dialog"
           onClick={(e) => {
             if (e.target === e.currentTarget) setViewClaim(null);
@@ -1845,7 +1902,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   </div>
                   <div className="reim-detail-row">
                     <span className="reim-detail-label">Payroll cycle</span>
-                    <span className="reim-detail-val">{formatCycle(viewClaim.expenseDate)}</span>
+                    <span className="reim-detail-val">
+                      {formatPayrollCycle(viewClaim.payrollCycleId)}
+                    </span>
                   </div>
                   <div className="reim-detail-row">
                     <span className="reim-detail-label">Payment status</span>
@@ -1953,7 +2012,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       {/* Modal: Mark as Paid in Disbursement */}
       {payingClaim ? (
         <div
-          className="modal-backdrop reim-modal-overlay"
+          className="reim-modal-overlay"
           role="dialog"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSubmittingPayment) setPayingClaim(null);
@@ -2023,7 +2082,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-paid-stat-item">
                   <span className="reim-paid-stat-label">Payroll cycle</span>
                   <span className="reim-paid-stat-value">
-                    {formatCycle(payingClaim.expenseDate)}
+                    <span>{formatPayrollCycle(payingClaim.payrollCycleId)}</span>
                   </span>
                 </div>
                 <div className="reim-paid-stat-item">

@@ -17,7 +17,11 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
-import { appendEvent, claimInclude } from "./reimbursement-claim-helpers.js";
+import {
+  appendEvent,
+  claimInclude,
+  validateDisbursementPaidAt,
+} from "./reimbursement-claim-helpers.js";
 import {
   resolvePostApproveStatus,
   REVIEWABLE_STATUSES,
@@ -494,9 +498,13 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
       res.status(409).json({ success: false, message: "Cannot mark paid from this status." });
       return;
     }
+    const validated = validateDisbursementPaidAt(parsed.data.paidAt, claim.readyForPayoutAt);
+    if (!validated.ok) {
+      res.status(validated.status).json({ success: false, message: validated.message });
+      return;
+    }
     toStatus = "paid";
-    const customPaidAt = parsed.data.paidAt ? new Date(parsed.data.paidAt) : null;
-    data.paidAt = customPaidAt && !isNaN(customPaidAt.getTime()) ? customPaidAt : new Date();
+    data.paidAt = validated.date;
   } else {
     if (!["ready_for_payout", "queued_for_payroll"].includes(claim.status)) {
       res.status(409).json({ success: false, message: "Cannot mark failed from this status." });

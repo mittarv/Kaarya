@@ -90,3 +90,53 @@ export const findDuplicateOpen = async (input: {
     amountsEqual(decimalToNumber(row.amountClaimed) ?? 0, input.amountClaimed),
   );
 };
+
+export const validateDisbursementPaidAt = (
+  paidAtInput: string | null | undefined,
+  readyForPayoutAt?: Date | null,
+): { ok: true; date: Date } | { ok: false; status: number; message: string } => {
+  if (!paidAtInput) {
+    return { ok: true, date: new Date() };
+  }
+  const trimmed = paidAtInput.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Invalid payment date format. Expected YYYY-MM-DD.",
+    };
+  }
+  const [year, month, day] = trimmed.split("-").map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (
+    isNaN(parsedDate.getTime()) ||
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Invalid payment date.",
+    };
+  }
+  const maxAllowedDate = new Date(Date.now() + 14 * 3600 * 1000).toISOString().slice(0, 10);
+  if (trimmed > maxAllowedDate) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Payment date cannot be in the future.",
+    };
+  }
+  if (readyForPayoutAt) {
+    const readyDateStr = readyForPayoutAt.toISOString().slice(0, 10);
+    if (trimmed < readyDateStr) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Payment date cannot be before the claim was ready for payout.",
+      };
+    }
+  }
+  return { ok: true, date: parsedDate };
+};
