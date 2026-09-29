@@ -16498,12 +16498,13 @@ button.la-overview-metric:focus-visible {
 .salary-table th {
   text-align: left;
   padding: 0.95rem 1.25rem;
-  color: var(--text, #1e293b);
-  font-size: 0.84rem;
+  color: var(--muted, #64748b);
+  font-size: 0.82rem;
   font-weight: 700;
-  text-transform: capitalize;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   border-bottom: 1px solid var(--line, #e2e8f0);
-  background: var(--surface-raised, #f8fafc);
+  background: color-mix(in srgb, var(--text, #0f172a) 4%, var(--surface, #ffffff));
   white-space: nowrap;
 }
 
@@ -16522,6 +16523,22 @@ button.la-overview-metric:focus-visible {
 .salary-td-name {
   font-weight: 600;
   color: var(--text, #0f172a);
+}
+
+.salary-td-template-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.salary-template-title {
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+.salary-template-desc {
+  font-size: 0.78rem;
+  color: var(--muted, #64748b);
 }
 
 .salary-type-pill {
@@ -17184,6 +17201,34 @@ span.salary-form-label {
 /* ==========================================================================
    Dark Mode Overrides for Salary Structure Page
    ========================================================================== */
+
+html[data-theme="dark"] .salary-table-wrap {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .salary-table th {
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+  color: var(--muted, #cbd5e1);
+  border-bottom-color: var(--line);
+}
+
+html[data-theme="dark"] .salary-table td {
+  border-bottom-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .salary-action-edit {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .salary-action-edit:hover {
+  color: #38bdf8;
+}
+
+html[data-theme="dark"] .salary-action-divider {
+  color: var(--line);
+}
 
 html[data-theme="dark"] .salary-tab-pill.is-active {
   background: #0e3a4e;
