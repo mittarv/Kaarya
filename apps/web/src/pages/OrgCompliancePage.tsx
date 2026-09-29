@@ -464,10 +464,12 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             <div className="compl-search-box">
               <Search className="compl-search-icon" size={16} />
               <input
+                type="text"
                 className="compl-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Legal Entities..."
+                aria-label="Search Legal Entities"
               />
             </div>
 
@@ -645,10 +647,12 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             <div className="compl-search-box">
               <Search className="compl-search-icon" size={16} />
               <input
+                type="text"
                 className="compl-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Schemes, legal entity, or type.."
+                aria-label="Search Schemes, legal entity, or type"
               />
             </div>
 

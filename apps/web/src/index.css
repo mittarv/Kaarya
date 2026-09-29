@@ -16215,12 +16215,17 @@ html[data-theme="dark"] .compl-card,
   left: 0.85rem;
   color: var(--muted, #64748b);
   pointer-events: none;
+  z-index: 1;
 }
 
+.compl-page .compl-card .compl-toolbar .compl-search-box input.compl-search-input,
+.compl-toolbar .compl-search-box input.compl-search-input,
+.compl-search-box input.compl-search-input,
+.compl-search-box input,
 .compl-search-input {
   width: 100%;
   height: 2.5rem;
-  padding: 0 0.85rem 0 2.45rem;
+  padding: 0 0.85rem 0 2.6rem !important;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.55rem;
   background: var(--surface, #ffffff);
@@ -16234,16 +16239,52 @@ html[data-theme="dark"] .compl-card,
   box-sizing: border-box;
 }
 
+.compl-page .compl-card .compl-toolbar .compl-search-box input.compl-search-input:focus,
+.compl-toolbar .compl-search-box input.compl-search-input:focus,
+.compl-search-box input.compl-search-input:focus,
+.compl-search-box input:focus,
 .compl-search-input:focus {
   border-color: var(--focus, var(--primary));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus, var(--primary)) 20%, transparent);
 }
 
+.compl-search-box input.compl-search-input::placeholder,
+.compl-search-box input::placeholder,
+.compl-search-input::placeholder {
+  color: var(--muted, #64748b);
+  opacity: 1;
+}
+
+html[data-theme="dark"]
+  .compl-page
+  .compl-card
+  .compl-toolbar
+  .compl-search-box
+  input.compl-search-input,
+html[data-theme="dark"] .compl-search-box input.compl-search-input,
+html[data-theme="dark"] .compl-search-box input,
 html[data-theme="dark"] .compl-search-input,
+[data-theme="dark"]
+  .compl-page
+  .compl-card
+  .compl-toolbar
+  .compl-search-box
+  input.compl-search-input,
+[data-theme="dark"] .compl-search-box input.compl-search-input,
+[data-theme="dark"] .compl-search-box input,
 [data-theme="dark"] .compl-search-input {
   background: var(--surface);
   border-color: var(--line);
   color: var(--text);
+}
+
+html[data-theme="dark"] .compl-search-box input.compl-search-input::placeholder,
+html[data-theme="dark"] .compl-search-box input::placeholder,
+html[data-theme="dark"] .compl-search-input::placeholder,
+[data-theme="dark"] .compl-search-box input.compl-search-input::placeholder,
+[data-theme="dark"] .compl-search-box input::placeholder,
+[data-theme="dark"] .compl-search-input::placeholder {
+  color: var(--muted);
 }
 
 .compl-filter-unit {
@@ -16731,10 +16772,15 @@ html[data-theme="dark"] .compl-form-input,
   left: 0.85rem;
   color: var(--muted, #64748b);
   pointer-events: none;
+  z-index: 1;
 }
 
+.compl-modal-card .compl-input-icon-wrap input.compl-form-input,
+.compl-modal-card .compl-input-icon-wrap input,
+.compl-input-icon-wrap input.compl-form-input,
+.compl-input-icon-wrap input,
 .compl-input-icon-wrap .compl-form-input {
-  padding-left: 2.45rem;
+  padding-left: 2.6rem !important;
 }
 
 .compl-form-help {
