@@ -228,3 +228,18 @@ export const withCountryDialCode = (
   }
   return phone;
 };
+
+export const currencySelectOptions = (
+  countries: CountryOption[],
+  currentCurrency?: string | null,
+): string[] => {
+  const codes = new Set<string>();
+  for (const c of countries) {
+    if (c.currencyCode) {
+      codes.add(c.currencyCode.toUpperCase());
+    }
+  }
+  const current = currentCurrency?.trim().toUpperCase();
+  if (current) codes.add(current);
+  return Array.from(codes).sort();
+};

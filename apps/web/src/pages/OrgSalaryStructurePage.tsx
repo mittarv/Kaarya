@@ -21,7 +21,8 @@ import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 
-const COMMON_CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD", "JPY", "CHF"];
+import { useCountryCatalog } from "../lib/useCountryCatalog";
+import { currencySelectOptions } from "../lib/country-options";
 
 const getCurrencySymbol = (currencyCode: string) => {
   try {
@@ -263,13 +264,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     return map;
   }, [components]);
 
-  const currencyOptions = useMemo(() => {
-    const current = templateForm.currency.trim().toUpperCase();
-    if (current && !COMMON_CURRENCIES.includes(current)) {
-      return [current, ...COMMON_CURRENCIES];
-    }
-    return COMMON_CURRENCIES;
-  }, [templateForm.currency]);
+  const countryList = useCountryCatalog();
+
+  const currencyOptions = useMemo(
+    () => currencySelectOptions(countryList, templateForm.currency),
+    [countryList, templateForm.currency],
+  );
 
   const groupedComponents = useMemo(() => {
     const groups: Array<{
@@ -314,7 +314,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       case "percent_of_component":
         return c.defaultPercent ? `${c.defaultPercent}% of component` : "% of component";
       case "fixed":
-        return c.defaultAmount ? `Fixed (${c.defaultAmount})` : "Fixed amount";
+        return c.defaultAmount ? `Fixed (${money(c.defaultAmount)})` : "Fixed amount";
       case "remaining_of_ctc":
         return "Remaining of CTC (balancing)";
       default:
@@ -322,12 +322,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const getTemplateLineFormula = (line: {
-    calculationMethod: CalcMethod;
-    percent?: string | null;
-    amount?: string | null;
-    referenceComponentId?: string | null;
-  }) => {
+  const getTemplateLineFormula = (
+    line: {
+      calculationMethod: CalcMethod;
+      percent?: string | null;
+      amount?: string | null;
+      referenceComponentId?: string | null;
+    },
+    currency?: string,
+  ) => {
     switch (line.calculationMethod) {
       case "percent_of_ctc":
         return line.percent ? `${line.percent}% of CTC` : "% of CTC";
@@ -337,8 +340,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           ? `${line.percent}% of ${ref?.name || "base"}`
           : `% of ${ref?.name || "base"}`;
       }
-      case "fixed":
-        return line.amount ? `Fixed: ${line.amount}` : "Fixed amount";
+      case "fixed": {
+        const symbol = currency ? getCurrencySymbol(currency) : "";
+        const formatted = money(line.amount);
+        return line.amount ? `Fixed: ${symbol ? `${symbol} ` : ""}${formatted}` : "Fixed amount";
+      }
       case "remaining_of_ctc":
         return "Remaining of CTC (balancing)";
       default:
@@ -1570,7 +1576,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
                           <div className="salary-form-group" style={{ alignSelf: "flex-end" }}>
                             <span className="salary-formula-chip" title="Calculated formula">
-                              {getTemplateLineFormula(line)}
+                              {getTemplateLineFormula(line, templateForm.currency)}
                             </span>
                           </div>
                         </div>
