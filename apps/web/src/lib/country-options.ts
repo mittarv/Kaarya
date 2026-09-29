@@ -229,7 +229,7 @@ export const withCountryDialCode = (
   return phone;
 };
 
-export const currencySelectOptions = (
+export const currencyCodesFromCatalog = (
   countries: CountryOption[],
   currentCurrency?: string | null,
 ): string[] => {

@@ -22,7 +22,7 @@ import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 
 import { useCountryCatalog } from "../lib/useCountryCatalog";
-import { currencySelectOptions } from "../lib/country-options";
+import { currencyCodesFromCatalog } from "../lib/country-options";
 
 const getCurrencySymbol = (currencyCode: string) => {
   try {
@@ -267,7 +267,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const countryList = useCountryCatalog();
 
   const currencyOptions = useMemo(
-    () => currencySelectOptions(countryList, templateForm.currency),
+    () => currencyCodesFromCatalog(countryList, templateForm.currency),
     [countryList, templateForm.currency],
   );
 
