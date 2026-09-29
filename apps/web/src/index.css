@@ -9882,6 +9882,23 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   background: color-mix(in srgb, var(--line) 15%, transparent);
 }
 
+.audit-table-row {
+  cursor: pointer;
+}
+
+.audit-table-row:focus-visible td {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--line) 15%, transparent);
+}
+
+.audit-empty-state {
+  padding: 1.5rem 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .audit-cell-datetime {
   display: grid;
   gap: 0.15rem;

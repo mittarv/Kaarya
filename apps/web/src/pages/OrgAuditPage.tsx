@@ -397,9 +397,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {loading && !list ? <LoadingMark label="Loading activity" /> : null}
         {list && !list.items.length && !loading ? (
-          <p className="hint" style={{ padding: "1.5rem 0", textAlign: "center" }}>
-            No recent activity matches your filter.
-          </p>
+          <p className="audit-empty-state">No recent activity matches your filter.</p>
         ) : null}
 
         {list?.items.length ? (
@@ -425,7 +423,18 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                     row.status?.toLowerCase() === "success" || row.status?.toLowerCase() === "ok";
 
                   return (
-                    <tr key={row.id} onClick={() => setSelected(row)} style={{ cursor: "pointer" }}>
+                    <tr
+                      key={row.id}
+                      className="audit-table-row"
+                      tabIndex={0}
+                      onClick={() => setSelected(row)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelected(row);
+                        }
+                      }}
+                    >
                       <td>
                         <div className="audit-cell-datetime">
                           <span className="audit-cell-date">{dateStr}</span>

@@ -348,14 +348,33 @@ export default function OrgCompanyPage({
     if (!editing) {
       return;
     }
+    // Check dirty before touching state — dirty depends on !readOnly so we must
+    // read it now, before any setState calls flip it.
+    const isDirty = dirty;
     setEditingSection(null);
     setReadOnly(true);
-    if (dirty) {
+    if (isDirty) {
       setPendingCompanyId(null);
       setConfirmClose(true);
       return;
     }
-    void openModal(editing, "view");
+    // Not dirty — restore form to the saved baseline without a network fetch.
+    const savedForm = formFromCompany(editing);
+    const savedSameAs = {
+      headquarters: shouldMirrorRegisteredOffice(
+        savedForm.registeredOffice,
+        savedForm.headquarters,
+      ),
+      corporate: shouldMirrorRegisteredOffice(savedForm.registeredOffice, savedForm.corporate),
+    };
+    const mirrored = applyRegisteredOfficeMirrors(
+      savedForm.registeredOffice,
+      savedForm,
+      savedSameAs,
+    );
+    setForm({ ...savedForm, ...mirrored });
+    setSameAsRegistered(savedSameAs);
+    setFields({});
   };
 
   const discardUnsaved = () => {
