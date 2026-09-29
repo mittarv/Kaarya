@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Receipt } from "lucide-react";
+import { Ban, CircleCheck, Plus, Receipt } from "lucide-react";
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -66,6 +67,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
   const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [pendingCategory, setPendingCategory] = useState<Category | null>(null);
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [categoryForm, setCategoryForm] = useState({
     name: "",
     policyLimit: "",
@@ -167,15 +170,19 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   };
 
   const toggleCategory = async (row: Category) => {
+    setCategoryBusy(true);
     try {
       await api(`/api/org/payroll/reimbursement-categories/${row.id}`, {
         method: "PUT",
         body: JSON.stringify({ status: row.status === "active" ? "inactive" : "active" }),
       });
       showSuccess(row.status === "active" ? "Category deactivated." : "Category activated.");
+      setPendingCategory(null);
       await load();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update category.");
+    } finally {
+      setCategoryBusy(false);
     }
   };
 
@@ -294,17 +301,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     }
   };
 
+  const activeCategoryCount = categories.filter((row) => row.status === "active").length;
+
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero salary-structure-hero">
+    <div className="salary-structure-page">
+      <header className="salary-structure-hero">
         <div className="salary-structure-hero-copy">
-          <p className="eyebrow">Payroll</p>
           <h1>Reimbursement</h1>
-          <p>Configure expense categories, review claims, and prepare the payroll payout queue.</p>
+          <p className="lede">
+            Configure expense categories, review claims, and prepare the payroll payout queue.
+          </p>
         </div>
       </header>
 
-      <div className="segmented" role="tablist">
+      <div className="salary-tabs" role="tablist">
         {canManage ? (
           <button
             type="button"
@@ -336,28 +346,43 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
       {tab === "categories" && canManage ? (
         <section className="stack">
-          <div className="section-head">
-            <h2>Categories</h2>
-            <Button type="button" onClick={() => setShowCategoryForm(true)}>
-              <Plus size={16} /> Add category
-            </Button>
-          </div>
-          <div className="section-head">
-            <div>
-              <FieldLabel>Finance approval threshold</FieldLabel>
-              <input
-                value={thresholdDraft}
-                onChange={(e) => setThresholdDraft(e.target.value)}
-                placeholder="Leave blank for none"
-                inputMode="decimal"
-              />
+          <div className="salary-toolbar">
+            <div className="salary-toolbar-lead">
+              <div>
+                <h2>Categories</h2>
+                <p className="salary-toolbar-meta">
+                  {activeCategoryCount} active{" "}
+                  {activeCategoryCount === 1 ? "category" : "categories"}
+                </p>
+              </div>
             </div>
-            <Button type="button" variant="ghost" onClick={() => void saveThreshold()}>
-              Save threshold
-            </Button>
-            <span className="muted">
-              Current: {threshold === null ? "No second-level approval" : money(String(threshold))}
-            </span>
+            <div className="salary-toolbar-actions">
+              <Button type="button" onClick={() => setShowCategoryForm(true)}>
+                <Plus size={16} /> Add category
+              </Button>
+            </div>
+          </div>
+          <div className="salary-toolbar">
+            <div className="salary-toolbar-lead">
+              <label className="salary-threshold">
+                <FieldLabel>Finance approval threshold</FieldLabel>
+                <input
+                  value={thresholdDraft}
+                  onChange={(e) => setThresholdDraft(e.target.value)}
+                  placeholder="Leave blank for none"
+                  inputMode="decimal"
+                />
+              </label>
+            </div>
+            <div className="salary-toolbar-actions">
+              <span className="muted">
+                Current:{" "}
+                {threshold === null ? "No second-level approval" : money(String(threshold))}
+              </span>
+              <Button type="button" variant="ghost" onClick={() => void saveThreshold()}>
+                Save threshold
+              </Button>
+            </div>
           </div>
           {categories.length === 0 ? (
             <div className="structure-empty">
@@ -366,43 +391,62 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               <p>Create Travel, Food, or any expense bucket your entity reimburses.</p>
             </div>
           ) : (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Limit</th>
-                    <th>Receipt</th>
-                    <th>Taxable</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {categories.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>
-                        {row.policyLimit
-                          ? `${money(row.policyLimit)} / ${row.limitType.replace("_", " ")}`
-                          : "No limit"}
-                      </td>
-                      <td>{row.receiptRequired ? "Required" : "Optional"}</td>
-                      <td>{row.taxable ? "Yes" : "No"}</td>
-                      <td>{row.status}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void toggleCategory(row)}
-                        >
-                          {row.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                      </td>
+            <div className="salary-table-card">
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Limit</th>
+                      <th>Receipt</th>
+                      <th>Taxable</th>
+                      <th>Status</th>
+                      <th className="is-end">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {categories.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.name}</td>
+                        <td>
+                          {row.policyLimit
+                            ? `${money(row.policyLimit)} / ${row.limitType.replace("_", " ")}`
+                            : "No limit"}
+                        </td>
+                        <td>{row.receiptRequired ? "Required" : "Optional"}</td>
+                        <td>{row.taxable ? "Yes" : "No"}</td>
+                        <td>
+                          <span
+                            className={`salary-badge${row.status === "active" ? "" : " is-inactive"}`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="salary-row-actions">
+                            <button
+                              type="button"
+                              className={`salary-icon-btn${row.status === "active" ? " is-danger" : " is-ok"}`}
+                              aria-label={
+                                row.status === "active"
+                                  ? `Deactivate ${row.name}`
+                                  : `Activate ${row.name}`
+                              }
+                              onClick={() => setPendingCategory(row)}
+                            >
+                              {row.status === "active" ? (
+                                <Ban size={16} />
+                              ) : (
+                                <CircleCheck size={16} />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>
@@ -410,86 +454,102 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
       {tab === "review" ? (
         <section className="stack">
-          <h2>Pending review</h2>
+          <div className="salary-toolbar">
+            <div className="salary-toolbar-lead">
+              <h2>Pending review</h2>
+            </div>
+          </div>
           {reviewQueue.length === 0 ? (
             <div className="structure-empty">
               <h3>Nothing to review</h3>
               <p>Submitted claims from your team will appear here.</p>
             </div>
           ) : (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Category</th>
-                    <th>Date</th>
-                    <th>Claimed</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {reviewQueue.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.membership?.name ?? "—"}</td>
-                      <td>{row.category?.name ?? "—"}</td>
-                      <td>{row.expenseDate}</td>
-                      <td>
-                        {money(row.amountClaimed, row.currency)}
-                        {row.exceededLimit ? " · flagged" : ""}
-                      </td>
-                      <td>{statusLabel(row.status)}</td>
-                      <td>
-                        {canReview ? (
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void openReview(row)}
-                          >
-                            Review
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {canFinance && financeQueue.length > 0 ? (
-            <>
-              <h2 className="section-follow">Awaiting finance</h2>
+            <div className="salary-table-card">
               <div className="data-table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Employee</th>
-                      <th>Approved</th>
+                      <th>Category</th>
+                      <th>Date</th>
+                      <th>Claimed</th>
                       <th>Status</th>
-                      <th />
+                      <th className="is-end">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {financeQueue.map((row) => (
+                    {reviewQueue.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.membership?.name ?? "—"}</td>
-                        <td>{money(row.amountApproved, row.currency)}</td>
-                        <td>{statusLabel(row.status)}</td>
+                        <td className="is-strong">{row.membership?.name ?? "—"}</td>
+                        <td>{row.category?.name ?? "—"}</td>
+                        <td>{row.expenseDate}</td>
                         <td>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void financeApprove(row)}
-                          >
-                            Finance approve
-                          </button>
+                          {money(row.amountClaimed, row.currency)}
+                          {row.exceededLimit ? " · flagged" : ""}
+                        </td>
+                        <td>
+                          <span className="salary-badge">{statusLabel(row.status)}</span>
+                        </td>
+                        <td>
+                          {canReview ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void openReview(row)}
+                            >
+                              Review
+                            </button>
+                          ) : null}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {canFinance && financeQueue.length > 0 ? (
+            <>
+              <div className="salary-toolbar">
+                <div className="salary-toolbar-lead">
+                  <h2>Awaiting finance</h2>
+                </div>
+              </div>
+              <div className="salary-table-card">
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>Approved</th>
+                        <th>Status</th>
+                        <th className="is-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {financeQueue.map((row) => (
+                        <tr key={row.id}>
+                          <td className="is-strong">{row.membership?.name ?? "—"}</td>
+                          <td>{money(row.amountApproved, row.currency)}</td>
+                          <td>
+                            <span className="salary-badge">{statusLabel(row.status)}</span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void financeApprove(row)}
+                            >
+                              Finance approve
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           ) : null}
@@ -498,75 +558,82 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
       {tab === "disbursement" ? (
         <section className="stack">
-          <h2>Payout queue</h2>
+          <div className="salary-toolbar">
+            <div className="salary-toolbar-lead">
+              <h2>Payout queue</h2>
+            </div>
+          </div>
           {disbursementQueue.length === 0 ? (
             <div className="structure-empty">
               <h3>Queue is empty</h3>
-              <p>Approved claims ready for payroll will show here for HRMS-45 pull.</p>
             </div>
           ) : (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Category</th>
-                    <th>Approved</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {disbursementQueue.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.membership?.name ?? "—"}</td>
-                      <td>{row.category?.name ?? "—"}</td>
-                      <td>{money(row.amountApproved, row.currency)}</td>
-                      <td>{statusLabel(row.status)}</td>
-                      <td className="row-actions">
-                        {canDisburse && row.status === "ready_for_payout" ? (
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void disburse(row, "queue")}
-                          >
-                            Queue
-                          </button>
-                        ) : null}
-                        {canDisburse &&
-                        (row.status === "ready_for_payout" ||
-                          row.status === "queued_for_payroll") ? (
-                          <>
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => void disburse(row, "mark_paid")}
-                            >
-                              Mark paid
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => void disburse(row, "mark_failed")}
-                            >
-                              Mark failed
-                            </button>
-                          </>
-                        ) : null}
-                        {canDisburse && row.status === "payment_failed" ? (
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void disburse(row, "mark_ready")}
-                          >
-                            Re-open
-                          </button>
-                        ) : null}
-                      </td>
+            <div className="salary-table-card">
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Category</th>
+                      <th>Approved</th>
+                      <th>Status</th>
+                      <th className="is-end">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {disbursementQueue.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.membership?.name ?? "—"}</td>
+                        <td>{row.category?.name ?? "—"}</td>
+                        <td>{money(row.amountApproved, row.currency)}</td>
+                        <td>
+                          <span className="salary-badge">{statusLabel(row.status)}</span>
+                        </td>
+                        <td className="row-actions">
+                          {canDisburse && row.status === "ready_for_payout" ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void disburse(row, "queue")}
+                            >
+                              Queue
+                            </button>
+                          ) : null}
+                          {canDisburse &&
+                          (row.status === "ready_for_payout" ||
+                            row.status === "queued_for_payroll") ? (
+                            <>
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => void disburse(row, "mark_paid")}
+                              >
+                                Mark paid
+                              </button>
+                              <button
+                                type="button"
+                                className="text-btn"
+                                onClick={() => void disburse(row, "mark_failed")}
+                              >
+                                Mark failed
+                              </button>
+                            </>
+                          ) : null}
+                          {canDisburse && row.status === "payment_failed" ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => void disburse(row, "mark_ready")}
+                            >
+                              Re-open
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>
@@ -683,6 +750,25 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           </>
         ) : null}
       </FormModal>
+
+      <ConfirmDialog
+        open={Boolean(pendingCategory)}
+        title={pendingCategory?.status === "active" ? "Deactivate category?" : "Activate category?"}
+        description={
+          pendingCategory
+            ? pendingCategory.status === "active"
+              ? `${pendingCategory.name} will no longer be available for new claims.`
+              : `${pendingCategory.name} will be available for new claims again.`
+            : undefined
+        }
+        confirmLabel={pendingCategory?.status === "active" ? "Deactivate" : "Activate"}
+        danger={pendingCategory?.status === "active"}
+        busy={categoryBusy}
+        onClose={() => !categoryBusy && setPendingCategory(null)}
+        onConfirm={() => {
+          if (pendingCategory) void toggleCategory(pendingCategory);
+        }}
+      />
     </div>
   );
 }

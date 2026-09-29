@@ -333,10 +333,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             title="Job titles"
             value={jobTitles}
             loading={false}
-            href={orgPath(slug, "structure")}
             support={
               jobTitles === 0
-                ? "None created yet"
+                ? "Added in the organization superadmin"
                 : `${departments.toLocaleString()} ${departments === 1 ? "department" : "departments"}`
             }
           />

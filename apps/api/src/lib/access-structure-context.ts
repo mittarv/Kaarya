@@ -59,7 +59,7 @@ export const loadAccessStructureContext = async (
     {
       permission: "structure.view",
       label: "Structure · View",
-      reason: "Open job titles, levels, and employee types under Structure (read-only).",
+      reason: "Structure catalogs are maintained in the organization superadmin.",
     },
   ];
 
@@ -67,7 +67,8 @@ export const loadAccessStructureContext = async (
     recommendations.push({
       permission: "structure.manage",
       label: "Structure · Edit",
-      reason: "Create or change job titles, levels, and employee types under Structure.",
+      reason:
+        "Structure changes are made in the organization superadmin and applied to every entity.",
     });
   }
 
