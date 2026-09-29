@@ -17,7 +17,11 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
-import { appendEvent, claimInclude } from "./reimbursement-claim-helpers.js";
+import {
+  appendEvent,
+  claimInclude,
+  validateDisbursementPaidAt,
+} from "./reimbursement-claim-helpers.js";
 import {
   resolvePostApproveStatus,
   REVIEWABLE_STATUSES,
@@ -136,6 +140,7 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
           userId: true,
           departmentId: true,
           reportsToMembershipId: true,
+          department: { select: { name: true } },
           user: { select: { firstName: true, lastName: true, email: true } },
         },
       },
@@ -178,6 +183,7 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
             userId: true,
             departmentId: true,
             reportsToMembershipId: true,
+            department: { select: { name: true } },
             user: { select: { firstName: true, lastName: true, email: true } },
           },
         },
@@ -439,6 +445,7 @@ router.post("/:id/finance-approve", ...finance, async (req: AuthedRequest, res) 
 
 const disbursementSchema = z.object({
   action: z.enum(["mark_ready", "queue", "mark_paid", "mark_failed"]),
+  paidAt: z.string().trim().optional().nullable(),
   comment: z.string().trim().max(1000).optional().nullable(),
 });
 
@@ -465,7 +472,6 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
     status?: string;
     paidAt?: Date | null;
     readyForPayoutAt?: Date | null;
-    reviewerComment?: string | null;
   } = {};
 
   if (parsed.data.action === "mark_ready") {
@@ -492,8 +498,13 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
       res.status(409).json({ success: false, message: "Cannot mark paid from this status." });
       return;
     }
+    const validated = validateDisbursementPaidAt(parsed.data.paidAt, claim.readyForPayoutAt);
+    if (!validated.ok) {
+      res.status(validated.status).json({ success: false, message: validated.message });
+      return;
+    }
     toStatus = "paid";
-    data.paidAt = new Date();
+    data.paidAt = validated.date;
   } else {
     if (!["ready_for_payout", "queued_for_payroll"].includes(claim.status)) {
       res.status(409).json({ success: false, message: "Cannot mark failed from this status." });
@@ -503,9 +514,6 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
   }
 
   data.status = toStatus;
-  if (parsed.data.comment !== undefined) {
-    data.reviewerComment = parsed.data.comment;
-  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.reimbursementClaim.update({
