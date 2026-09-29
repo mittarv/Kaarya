@@ -184,11 +184,15 @@ inviteRouter.post("/:token/accept", async (req, res) => {
   });
 
   if (invite.kind === "ORG_ADMIN") {
-    await sendMail(email, "adminWelcome", {
-      firstName,
-      orgName: invite.organization.name,
-      appUrl: env.appUrl,
-    });
+    try {
+      await sendMail(email, "adminWelcome", {
+        firstName,
+        orgName: invite.organization.name,
+        appUrl: env.appUrl,
+      });
+    } catch (error) {
+      console.error("[mail] admin welcome failed", error);
+    }
   }
 
   const token = signAuthToken({
