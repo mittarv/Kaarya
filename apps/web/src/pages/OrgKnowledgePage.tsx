@@ -1349,6 +1349,7 @@ export default function OrgKnowledgePage({
                 title="Add entity policy"
                 description="Create a policy for this entity."
                 busy={busy}
+                pinned
                 submitLabel={busy ? "Publishing…" : "Publish"}
                 onClose={() => setShowCreatePolicy(false)}
                 onSubmit={async () => {
@@ -1424,7 +1425,7 @@ export default function OrgKnowledgePage({
                   <textarea
                     value={policyForm.body}
                     onChange={(event) => setPolicyForm({ ...policyForm, body: event.target.value })}
-                    rows={5}
+                    rows={3}
                   />
                 </label>
                 <label className="row-check">

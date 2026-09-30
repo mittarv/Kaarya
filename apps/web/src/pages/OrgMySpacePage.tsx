@@ -46,15 +46,15 @@ type DashHome = {
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
-const TYPE_TONES = ["navy", "teal", "magenta", "teal-deep", "blend"] as const;
+const TYPE_TONES = ["navy", "teal", "magenta", "amber", "violet"] as const;
 
 const toneFor = (name: string, index: number) => {
   const known: Record<string, (typeof TYPE_TONES)[number]> = {
     User: "navy",
     Contract: "teal",
     "Full-time": "magenta",
-    Intern: "teal-deep",
-    "Part-time": "blend",
+    Intern: "amber",
+    "Part-time": "violet",
   };
   return known[name] ?? TYPE_TONES[index % TYPE_TONES.length]!;
 };
@@ -618,10 +618,11 @@ function DashboardPunchCard() {
 
   const checkedIn = Boolean(todayRecord?.checkIn);
   const checkedOut = Boolean(todayRecord?.checkOut);
-  const statusText = checkedOut
-    ? "Completed for today"
-    : checkedIn
-      ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+  const openSession = checkedIn && !checkedOut;
+  const statusText = openSession
+    ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : checkedOut
+      ? "Checked out"
       : "Not checked in yet";
 
   return (
@@ -629,20 +630,20 @@ function DashboardPunchCard() {
       <button
         type="button"
         className="dash-punch-btn"
-        disabled={busy || checkedIn}
+        disabled={busy || openSession}
         onClick={() => void punch("check_in")}
       >
         <LogIn size={16} aria-hidden />
-        {busy && !checkedIn ? "Saving…" : "Check-In"}
+        {busy && !openSession ? "Saving…" : "Check-In"}
       </button>
       <button
         type="button"
         className="dash-punch-btn"
-        disabled={busy || !checkedIn || checkedOut}
+        disabled={busy || !openSession}
         onClick={() => void punch("check_out")}
       >
         <LogOut size={16} aria-hidden />
-        {busy && checkedIn && !checkedOut ? "Saving…" : "Check-Out"}
+        {busy && openSession ? "Saving…" : "Check-Out"}
       </button>
     </div>
   );

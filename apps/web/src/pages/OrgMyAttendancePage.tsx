@@ -198,12 +198,7 @@ export default function OrgMyAttendancePage({
       showError("Attendance punch is only available for employed members.");
       return;
     }
-    const resolved =
-      action ?? (checkedIn && !checkedOut ? "check_out" : !checkedIn ? "check_in" : undefined);
-    if (!resolved) {
-      showError("You have already checked in and out for today.");
-      return;
-    }
+    const resolved = action ?? (inProgress ? "check_out" : "check_in");
     setPunchBusy(true);
     try {
       const body = await api<{ success: true; data: AttendanceRecord }>(
@@ -343,24 +338,24 @@ export default function OrgMyAttendancePage({
                 <span
                   className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
                 >
-                  {inProgress ? "In progress" : checkedOut ? "Completed" : "Not checked in"}
+                  {inProgress ? "In progress" : checkedOut ? "Checked out" : "Not checked in"}
                 </span>
               </div>
               <div className="att-hero-actions">
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={punchBusy || !isEmployed || checkedIn}
+                  disabled={punchBusy || !isEmployed || inProgress}
                   onClick={() => void punch("check_in")}
                 >
-                  {punchBusy && !checkedIn ? "Saving…" : "Check In"}
+                  {punchBusy && !inProgress ? "Saving…" : "Check In"}
                 </Button>
                 <Button
                   type="button"
-                  disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+                  disabled={punchBusy || !isEmployed || !inProgress}
                   onClick={() => void punch("check_out")}
                 >
-                  {punchBusy && checkedIn && !checkedOut ? "Saving…" : "Check Out"}
+                  {punchBusy && inProgress ? "Saving…" : "Check Out"}
                 </Button>
               </div>
             </div>
@@ -599,7 +594,7 @@ export default function OrgMyAttendancePage({
                 <div className="la-empty-actions">
                   <Button
                     type="button"
-                    disabled={punchBusy || !isEmployed || checkedIn}
+                    disabled={punchBusy || !isEmployed || inProgress}
                     onClick={() => void punch("check_in")}
                   >
                     Check In
@@ -607,7 +602,7 @@ export default function OrgMyAttendancePage({
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={punchBusy || !isEmployed || !checkedIn || checkedOut}
+                    disabled={punchBusy || !isEmployed || !inProgress}
                     onClick={() => void punch("check_out")}
                   >
                     Check Out

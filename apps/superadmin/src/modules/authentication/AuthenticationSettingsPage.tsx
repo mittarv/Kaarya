@@ -140,7 +140,7 @@ export default function AuthenticationSettingsPage() {
       />
 
       <div className="admin-page-body">
-        <div className="admin-card admin-form-card" style={{ marginBottom: "1rem" }}>
+        <div className="admin-card auth-mode-card">
           <p>
             Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
             {!usingOwn && !google.relayConfigured

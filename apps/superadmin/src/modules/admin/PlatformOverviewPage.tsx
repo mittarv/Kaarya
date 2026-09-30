@@ -60,14 +60,14 @@ const RANGE_LABELS: Record<OverviewRange, string> = {
 const CHART = { w: 720, h: 240, top: 14, right: 18, bottom: 10, left: 6 };
 
 const ENTITY_LINE_COLORS = [
-  "var(--admin-primary, #287067)",
-  "#3d8b80",
-  "#5aa896",
-  "#6b7280",
-  "#8b5a6b",
-  "#4f6d9a",
-  "#9a7b4f",
-  "#7c5cbf",
+  "#0f766e",
+  "#2563eb",
+  "#d97706",
+  "#7c3aed",
+  "#db2777",
+  "#0891b2",
+  "#65a30d",
+  "#ea580c",
 ];
 
 const niceCeiling = (value: number) => {

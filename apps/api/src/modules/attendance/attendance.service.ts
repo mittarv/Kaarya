@@ -166,8 +166,10 @@ export const punchToday = async (args: {
     },
   });
 
-  if (args.action === "check_in" && existing?.checkIn) {
-    throw new HttpError(409, "You have already checked in for today.");
+  const openSession = Boolean(existing?.checkIn && !existing.checkOut);
+
+  if (args.action === "check_in" && openSession) {
+    throw new HttpError(409, "You are already checked in.");
   }
 
   if (args.action === "check_out") {
@@ -175,7 +177,7 @@ export const punchToday = async (args: {
       throw new HttpError(409, "You must check in first before checking out.");
     }
     if (existing.checkOut) {
-      throw new HttpError(409, "You have already checked out for today.");
+      throw new HttpError(409, "Check in before checking out again.");
     }
   }
 
@@ -241,7 +243,26 @@ export const punchToday = async (args: {
     });
   }
 
-  throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
+  if (args.action !== "check_in") {
+    throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
+  }
+
+  // A finished checkout closes this cycle. The next check-in opens another one
+  // and keeps the first arrival of the day.
+  await prisma.attendanceRecord.update({
+    where: { id: existing.id },
+    data: { checkOut: null, statusSource: ATTENDANCE_SOURCE_PUNCH },
+  });
+  await recomputeAttendanceRange(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: workDate,
+    endDate: workDate,
+  });
+  return prisma.attendanceRecord.findFirstOrThrow({
+    where: { id: existing.id },
+    include: recordInclude,
+  });
 };
 
 export const createRegularization = async (args: {

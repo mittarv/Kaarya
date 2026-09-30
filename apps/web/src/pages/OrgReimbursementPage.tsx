@@ -362,7 +362,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               </Button>
             </div>
           </div>
-          <div className="salary-toolbar">
+          <div className="salary-toolbar salary-threshold-bar">
             <div className="salary-toolbar-lead">
               <label className="salary-threshold">
                 <FieldLabel>Finance approval threshold</FieldLabel>

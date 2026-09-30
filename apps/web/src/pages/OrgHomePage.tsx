@@ -1214,7 +1214,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   setOffboardAction(false);
                 }}
               >
-                Employees
+                Onboarded
               </button>
               {canInvite ? (
                 <button
@@ -1230,7 +1230,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     setOffboardAction(false);
                   }}
                 >
-                  Pending invitations
+                  Onboarding in progress
                   {people?.onboardingTotal ? ` (${people.onboardingTotal})` : ""}
                 </button>
               ) : null}
@@ -1622,8 +1622,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {[inviteSuccess.firstName, inviteSuccess.lastName].filter(Boolean).join(" ")}
                 </p>
                 <p className="hint">
-                  They are on the employee roster. A welcome email was sent when mail is configured.
-                  They complete personal details in Profile.
+                  Employee onboarding is complete. The employee is now listed in your roster and can
+                  access their profile to update personal details.
                 </p>
               </div>
             </div>
