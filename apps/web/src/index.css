@@ -9474,14 +9474,20 @@ html[data-theme="dark"] .structure-icon-btn.is-danger:focus-visible {
   cursor: pointer;
 }
 
-.access-module-toggle svg {
+.access-module-toggle > svg:first-child {
   flex-shrink: 0;
   color: var(--muted);
   transition: transform 180ms ease;
 }
 
-.access-module-group:not(.is-open) .access-module-toggle svg {
+.access-module-group:not(.is-open) .access-module-toggle > svg:first-child {
   transform: rotate(-90deg);
+}
+
+.access-module-icon {
+  flex-shrink: 0;
+  color: var(--primary);
+  margin-right: 0.15rem;
 }
 
 .access-module-toggle span {

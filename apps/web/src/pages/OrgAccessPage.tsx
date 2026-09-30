@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Search,
+  Shield,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -30,22 +39,23 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const FEATURE_LABELS: Record<string, string> = {
-  people_directory: "Employee Directory & Profiles",
-  org_structure: "Organization Structure",
+  people_directory: "People Directory",
+  org_structure: "Entity Structure",
   cost_revenue_centers: "Cost & Revenue Centers",
-  leave_management: "Leave & Time Off",
-  knowledge_base: "Policies & Employee Handbook",
-  announcements: "Announcements & Broadcasts",
-  team_attendance: "Attendance & Shifts",
+  leave_management: "Leave Management",
+  team_attendance: "Attendance Tracking",
+  approvals: "Approvals",
+  knowledge_base: "Entity Policies",
+  announcements: "Announcements",
+  exit_management: "Exit & Resignation",
+  salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
   payroll_admin: "Payroll Processing",
-  salary_structure: "Salary & Compensation Structure",
-  reimbursement: "Expense Reimbursements",
-  exit_management: "Exit & Resignation Management",
-  company_profile: "Company & Entity Profile",
+  company_profile: "Entity Profile",
   access_permissions: "Access & Permissions (UAM)",
-  admin_overview: "Admin Dashboard",
-  audit_trail: "Activity & Audit Log",
-  org_settings: "Entity Security & Settings",
+  audit_trail: "Activity Log",
+  org_settings: "Settings",
+  admin_overview: "Overview",
 };
 
 const FEATURE_DESCRIPTIONS: Record<string, string> = {
@@ -53,19 +63,60 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   org_structure: "Configure organizational hierarchy, departments, and job titles.",
   cost_revenue_centers: "Track cost allocations and business revenue tracking centers.",
   leave_management: "Review leave applications, adjust balances, and configure leave policies.",
+  team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
+  approvals: "Review pending employee leave requests and attendance regularizations.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
   announcements: "Post entity-wide broadcast messages, team news, and updates.",
-  team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
-  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
+  exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
-  exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
   company_profile: "Manage legal company details, registration, and office locations.",
   access_permissions: "Control administrative roles and security permissions across job titles.",
-  admin_overview: "View overall entity health, headcount stats, and pending tasks.",
   audit_trail: "Search through system security audit logs and change histories.",
   org_settings: "Configure entity-wide data sensitivity and operational settings.",
+  admin_overview: "View overall entity health, headcount stats, and pending tasks.",
 };
+
+const SIDEBAR_SECTIONS = [
+  {
+    id: "management",
+    name: "Management",
+    description: "Workforce directory, leave, attendance, approvals, and entity policies.",
+    Icon: Users,
+    featureIds: [
+      "people_directory",
+      "org_structure",
+      "cost_revenue_centers",
+      "leave_management",
+      "team_attendance",
+      "approvals",
+      "knowledge_base",
+      "announcements",
+      "exit_management",
+    ],
+  },
+  {
+    id: "finance",
+    name: "Finance",
+    description: "Compensation structure, salary components, and expense reimbursements.",
+    Icon: Wallet,
+    featureIds: ["salary_structure", "reimbursement", "payroll_admin"],
+  },
+  {
+    id: "admin",
+    name: "Admin",
+    description: "Company profile, user access & permissions, activity logs, and settings.",
+    Icon: Shield,
+    featureIds: [
+      "company_profile",
+      "access_permissions",
+      "audit_trail",
+      "org_settings",
+      "admin_overview",
+    ],
+  },
+] as const;
 
 const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: string }> = {
   // People
@@ -780,7 +831,7 @@ export default function OrgAccessPage({
               (permission) => permission.featureId === featureId && permission.action === "view",
             ) || catalog.permissions.find((permission) => permission.featureId === featureId);
           if (view) {
-            grants = [...grants, grantFor(view.id, draft.grants, catalog)];
+            grants.push(grantFor(view.id, draft.grants, catalog));
           }
         }
       }
@@ -843,17 +894,43 @@ export default function OrgAccessPage({
       return [];
     }
     const configurableFeatures = uniqueById(catalog.features.filter((feature) => !feature.locked));
-    const byModule = new Map<string, typeof configurableFeatures>();
-    for (const feature of configurableFeatures) {
-      const rows = byModule.get(feature.moduleId) ?? [];
-      rows.push(feature);
-      byModule.set(feature.moduleId, rows);
-    }
-    return uniqueById(catalog.modules)
-      .filter((module) => !module.locked && byModule.has(module.id))
-      .map((module) => ({
-        module,
-        features: uniqueById(byModule.get(module.id) ?? []).map((feature) => ({
+    const featureMap = new Map(configurableFeatures.map((f) => [f.id, f]));
+
+    const fallbackSection = (feature: (typeof configurableFeatures)[0]) => {
+      if (feature.moduleId === "payroll") return "finance";
+      if (feature.moduleId === "administration") return "admin";
+      return "management";
+    };
+
+    return SIDEBAR_SECTIONS.map((section) => {
+      const sectionFeatures: typeof configurableFeatures = [];
+      const assignedIds = new Set<string>();
+
+      for (const fId of section.featureIds) {
+        const feat = featureMap.get(fId);
+        if (feat) {
+          sectionFeatures.push(feat);
+          assignedIds.add(fId);
+        }
+      }
+
+      for (const feat of configurableFeatures) {
+        if (!assignedIds.has(feat.id) && fallbackSection(feat) === section.id) {
+          sectionFeatures.push(feat);
+          assignedIds.add(feat.id);
+        }
+      }
+
+      return {
+        module: {
+          id: section.id,
+          name: section.name,
+          description: section.description,
+          locked: false,
+          productModuleId: section.id,
+        },
+        Icon: section.Icon,
+        features: sectionFeatures.map((feature) => ({
           feature,
           permissions: uniqueById(
             catalog.permissions.filter(
@@ -861,7 +938,8 @@ export default function OrgAccessPage({
             ),
           ),
         })),
-      }));
+      };
+    }).filter((group) => group.features.length > 0);
   }, [catalog]);
 
   useEffect(() => {
@@ -1174,7 +1252,7 @@ export default function OrgAccessPage({
                 <div className="access-config">
                   {capabilityGroups.length ? (
                     <div className="access-capability-groups">
-                      {capabilityGroups.map(({ module, features }) => {
+                      {capabilityGroups.map(({ module, features, Icon }) => {
                         const open = openModules.has(module.id);
                         const counts = moduleSelectedCount(module.id);
                         return (
@@ -1190,6 +1268,14 @@ export default function OrgAccessPage({
                                 onClick={() => toggleModule(module.id)}
                               >
                                 <ChevronDown size={16} aria-hidden />
+                                {Icon ? (
+                                  <Icon
+                                    size={16}
+                                    strokeWidth={2.1}
+                                    className="access-module-icon"
+                                    aria-hidden
+                                  />
+                                ) : null}
                                 <span>
                                   <strong>{module.name}</strong>
                                   <em>
