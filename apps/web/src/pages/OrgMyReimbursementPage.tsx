@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { activeMembership, readUser } from "../lib/auth";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
@@ -46,15 +47,39 @@ type Claim = {
   reviewerComment: string | null;
   /** categoryId is included in list serialization so resubmit can prefill it. */
   categoryId?: string | null;
-  category?: { name: string; receiptRequired: boolean };
+  category?: { id?: string; name: string; receiptRequired: boolean };
   events?: ClaimEvent[];
 };
 
-const money = (value: string | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined) return "—";
-  const n = Number(value);
+const getCurrencySymbol = (curr: string) => {
+  try {
+    return (
+      new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: curr,
+        currencyDisplay: "narrowSymbol",
+      })
+        .formatToParts(0)
+        .find((p) => p.type === "currency")?.value || curr
+    );
+  } catch {
+    return curr;
+  }
+};
+
+const money = (value: string | number | null | undefined, currency = "INR") => {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return `${currency} ${value}`;
-  return `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `${currency} ${n.toFixed(2)}`;
+  }
 };
 
 /** Build a local YYYY-MM-DD string without UTC offset shift. */
@@ -95,18 +120,23 @@ const badgeClass = (status: string) => {
     case "paid":
       return "is-paid";
     case "approved":
-    case "partially_approved":
       return "is-approved";
+    case "partially_approved":
+      return "is-partially-approved";
     case "ready_for_payout":
     case "queued_for_payroll":
       return "is-queued";
     case "rejected":
-    case "payment_failed":
       return "is-rejected";
+    case "payment_failed":
+      return "is-failed";
+    case "draft":
+      return "is-draft";
     case "withdrawn":
       return "is-withdrawn";
+    case "submitted":
+    case "under_review":
     default:
-      // draft, submitted, under_review
       return "is-pending";
   }
 };
@@ -143,6 +173,13 @@ export default function OrgMyReimbursementPage() {
   const [page, setPage] = useState(1);
 
   const today = localDateString();
+
+  const user = readUser();
+  const orgCurrency =
+    activeMembership(user)?.organization?.currency ||
+    claims.find((c) => c.currency)?.currency ||
+    "INR";
+  const currencySymbol = useMemo(() => getCurrencySymbol(orgCurrency), [orgCurrency]);
 
   const [form, setForm] = useState({
     categoryId: "",
@@ -200,6 +237,14 @@ export default function OrgMyReimbursementPage() {
       showError("Please select a category.");
       return;
     }
+    if (!form.expenseDate) {
+      showError("Please select an expense date.");
+      return;
+    }
+    if (form.expenseDate > today) {
+      showError("Expense date cannot be in the future.");
+      return;
+    }
     const amount = parseAmount(form.amountClaimed);
     if (amount === null) {
       showError(
@@ -207,8 +252,16 @@ export default function OrgMyReimbursementPage() {
       );
       return;
     }
+    if (!form.description.trim()) {
+      showError("Please enter a description.");
+      return;
+    }
     if (category.receiptRequired && !receiptFile) {
       showError("This category requires a receipt. Please attach a file.");
+      return;
+    }
+    if (receiptFile && receiptFile.size > MAX_FILE_BYTES) {
+      showError("File must be 10 MB or smaller.");
       return;
     }
 
@@ -224,8 +277,9 @@ export default function OrgMyReimbursementPage() {
             body: JSON.stringify({
               categoryId: form.categoryId,
               expenseDate: form.expenseDate,
-              description: form.description,
+              description: form.description.trim(),
               amountClaimed: amount,
+              currency: orgCurrency,
               resubmittedFromId: form.resubmittedFromId || null,
               submit: false,
             }),
@@ -233,6 +287,19 @@ export default function OrgMyReimbursementPage() {
         );
         draftId = created.data.id;
         pendingDraftId.current = draftId;
+      } else {
+        await api(`/api/org/me/reimbursement-claims/${draftId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            categoryId: form.categoryId,
+            expenseDate: form.expenseDate,
+            description: form.description.trim(),
+            amountClaimed: amount,
+            currency: orgCurrency,
+            resubmittedFromId: form.resubmittedFromId || null,
+            submit: false,
+          }),
+        });
       }
 
       if (receiptFile) {
@@ -426,7 +493,7 @@ export default function OrgMyReimbursementPage() {
                       <tr key={row.id}>
                         <td>{row.expenseDate}</td>
                         <td className="myreim-cell-bold">{row.category?.name ?? "—"}</td>
-                        <td>{money(row.amountClaimed, row.currency)}</td>
+                        <td>{money(row.amountClaimed, row.currency || orgCurrency)}</td>
                         <td>
                           <span className={`myreim-badge ${badgeClass(row.status)}`}>
                             {statusLabel(row.status)}
@@ -448,17 +515,12 @@ export default function OrgMyReimbursementPage() {
                                 onClick={() => {
                                   pendingDraftId.current = null;
                                   setForm({
-                                    // Prefill category from the original claim
-                                    categoryId:
-                                      (row.categoryId ?? row.category)
-                                        ? (row.categoryId ?? "")
-                                        : "",
+                                    categoryId: row.categoryId ?? row.category?.id ?? "",
                                     expenseDate: row.expenseDate,
                                     description: row.description,
                                     amountClaimed: row.amountClaimed,
                                     resubmittedFromId: row.id,
                                   });
-                                  // Always reset the file so a stale pick isn't uploaded
                                   setReceiptFile(null);
                                   setShowForm(true);
                                 }}
@@ -552,7 +614,7 @@ export default function OrgMyReimbursementPage() {
               {/* Category */}
               <div className="myreim-form-group">
                 <label className="myreim-form-label" htmlFor="myreim-category">
-                  Category{" "}
+                  <span>Category</span>
                   <span className="myreim-req" aria-hidden="true">
                     *
                   </span>
@@ -569,7 +631,7 @@ export default function OrgMyReimbursementPage() {
               {/* Expense Date */}
               <div className="myreim-form-group">
                 <label className="myreim-form-label" htmlFor="myreim-expense-date">
-                  Expense date{" "}
+                  <span>Expense date</span>
                   <span className="myreim-req" aria-hidden="true">
                     *
                   </span>
@@ -590,19 +652,22 @@ export default function OrgMyReimbursementPage() {
               {/* Amount */}
               <div className="myreim-form-group">
                 <label className="myreim-form-label" htmlFor="myreim-amount">
-                  Amount{" "}
+                  <span>Amount ({orgCurrency})</span>
                   <span className="myreim-req" aria-hidden="true">
                     *
                   </span>
                 </label>
                 <div className="myreim-input-wrap">
+                  <span className="myreim-field-currency" aria-hidden="true">
+                    {currencySymbol}
+                  </span>
                   <input
                     id="myreim-amount"
                     className="myreim-form-input"
                     inputMode="decimal"
                     value={form.amountClaimed}
                     onChange={(e) => setForm((f) => ({ ...f, amountClaimed: e.target.value }))}
-                    placeholder="e.g. 150.00"
+                    placeholder="0.00"
                     aria-invalid={form.amountClaimed !== "" && !amountValid}
                   />
                 </div>
@@ -614,7 +679,7 @@ export default function OrgMyReimbursementPage() {
               {/* Description */}
               <div className="myreim-form-group">
                 <label className="myreim-form-label" htmlFor="myreim-description">
-                  Description{" "}
+                  <span>Description</span>
                   <span className="myreim-req" aria-hidden="true">
                     *
                   </span>
@@ -635,11 +700,10 @@ export default function OrgMyReimbursementPage() {
 
               {/* Receipt — label and required marker shown only when required */}
               <div className="myreim-form-group">
-                <label className="myreim-form-label">
-                  Receipt (PDF / JPG / PNG)
+                <label className="myreim-form-label" htmlFor="myreim-receipt-file">
+                  <span>Receipt (PDF / JPG / PNG)</span>
                   {receiptRequired && (
                     <span className="myreim-req" aria-hidden="true">
-                      {" "}
                       *
                     </span>
                   )}
@@ -647,9 +711,10 @@ export default function OrgMyReimbursementPage() {
                 <div className="myreim-upload-box">
                   <div className="myreim-upload-left">
                     <Paperclip size={18} className="myreim-upload-clip" aria-hidden />
-                    <label className="myreim-choose-btn">
+                    <label className="myreim-choose-btn" htmlFor="myreim-receipt-file">
                       Choose file
                       <input
+                        id="myreim-receipt-file"
                         type="file"
                         hidden
                         accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
@@ -731,14 +796,14 @@ export default function OrgMyReimbursementPage() {
                   <div className="myreim-detail-row">
                     <span className="myreim-detail-label">Claimed</span>
                     <span className="myreim-detail-val">
-                      {money(detail.amountClaimed, detail.currency)}
+                      {money(detail.amountClaimed, detail.currency || orgCurrency)}
                     </span>
                   </div>
                   <div className="myreim-detail-row">
                     <span className="myreim-detail-label">Approved</span>
                     <span className="myreim-detail-val">
                       {detail.amountApproved
-                        ? money(detail.amountApproved, detail.currency)
+                        ? money(detail.amountApproved, detail.currency || orgCurrency)
                         : "Pending"}
                     </span>
                   </div>
@@ -787,6 +852,28 @@ export default function OrgMyReimbursementPage() {
             </div>
 
             <div className="myreim-modal-actions">
+              {detail.status === "rejected" && (
+                <button
+                  type="button"
+                  className="myreim-btn-save"
+                  onClick={() => {
+                    const d = detail;
+                    setDetail(null);
+                    pendingDraftId.current = null;
+                    setForm({
+                      categoryId: d.categoryId ?? d.category?.id ?? "",
+                      expenseDate: d.expenseDate,
+                      description: d.description,
+                      amountClaimed: d.amountClaimed,
+                      resubmittedFromId: d.id,
+                    });
+                    setReceiptFile(null);
+                    setShowForm(true);
+                  }}
+                >
+                  Resubmit
+                </button>
+              )}
               {(detail.status === "submitted" || detail.status === "under_review") && (
                 <button
                   type="button"

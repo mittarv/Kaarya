@@ -20679,6 +20679,17 @@ html[data-theme="dark"] .myreim-badge.is-approved,
   color: #34d399;
 }
 
+.myreim-badge.is-partially-approved {
+  background: color-mix(in srgb, #0ea5e9 12%, transparent);
+  color: #0284c7;
+}
+
+html[data-theme="dark"] .myreim-badge.is-partially-approved,
+[data-theme="dark"] .myreim-badge.is-partially-approved {
+  background: rgba(14, 165, 233, 0.18);
+  color: #38bdf8;
+}
+
 .myreim-badge.is-paid {
   background: #dcfce7;
   color: #16a34a;
@@ -20690,26 +20701,32 @@ html[data-theme="dark"] .myreim-badge.is-paid,
   color: #4ade80;
 }
 
-.myreim-badge.is-rejected {
+.myreim-badge.is-rejected,
+.myreim-badge.is-failed {
   background: #fee2e2;
   color: #ef4444;
 }
 
 html[data-theme="dark"] .myreim-badge.is-rejected,
-[data-theme="dark"] .myreim-badge.is-rejected {
+html[data-theme="dark"] .myreim-badge.is-failed,
+[data-theme="dark"] .myreim-badge.is-rejected,
+[data-theme="dark"] .myreim-badge.is-failed {
   background: rgba(239, 68, 68, 0.18);
   color: #f87171;
 }
 
 .myreim-badge.is-gray,
+.myreim-badge.is-draft,
 .myreim-badge.is-withdrawn {
   background: color-mix(in srgb, var(--muted) 12%, transparent);
   color: #64748b;
 }
 
 html[data-theme="dark"] .myreim-badge.is-gray,
+html[data-theme="dark"] .myreim-badge.is-draft,
 html[data-theme="dark"] .myreim-badge.is-withdrawn,
 [data-theme="dark"] .myreim-badge.is-gray,
+[data-theme="dark"] .myreim-badge.is-draft,
 [data-theme="dark"] .myreim-badge.is-withdrawn {
   background: rgba(148, 163, 184, 0.18);
   color: #94a3b8;
