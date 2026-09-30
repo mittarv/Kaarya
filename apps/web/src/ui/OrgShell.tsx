@@ -84,6 +84,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   people: Users,
   policies: BookOpen,
   pay_benefits: Wallet,
+  finance_self: Wallet,
   compensation: Banknote,
   my_reimbursement: Receipt,
   exit: LogOut,
@@ -160,7 +161,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
-  const payGroup = group("pay_benefits", "Pay & Benefits", payChildren);
+  const payGroup = group("finance_self", "Finance", payChildren);
   if (payGroup) mySpace.push(payGroup);
 
   const requestChildren: NavItem[] = [];
