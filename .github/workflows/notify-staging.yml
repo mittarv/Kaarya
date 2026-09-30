@@ -1,4 +1,4 @@
-# Ping private ops when a commit lands on dev or stage.
+# Ping private ops when a commit lands on dev, stage, or beta.
 # Cluster names and secrets stay in hrms-ops.
 # Set repository secret OPS_DISPATCH_TOKEN (PAT that can dispatch on mittarv/hrms-ops).
 # If the secret is missing, this job no-ops so open-source clones are unaffected.
@@ -7,7 +7,7 @@ name: Notify ops
 
 on:
   push:
-    branches: [dev, stage]
+    branches: [dev, stage, beta]
 
 jobs:
   ping:
@@ -25,6 +25,8 @@ jobs:
           fi
           if [ "$BRANCH" = "stage" ]; then
             EVENT=hrms-stage-merged
+          elif [ "$BRANCH" = "beta" ]; then
+            EVENT=hrms-beta-merged
           else
             EVENT=hrms-dev-merged
           fi
