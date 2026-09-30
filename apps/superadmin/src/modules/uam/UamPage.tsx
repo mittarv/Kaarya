@@ -25,12 +25,71 @@ type StaffRow = {
   };
 };
 
-const panelChoices = adminNav.map((item) => ({
-  id: item.id,
-  label: item.label,
-  description: item.description,
-  Icon: item.Icon,
-}));
+const PANEL_FRIENDLY_META: Record<string, { title: string; subtitle: string; category: string }> = {
+  overview: {
+    title: "System Dashboard",
+    subtitle: "View organization-wide metrics, system status, and live platform activity.",
+    category: "General & Overview",
+  },
+  organizations: {
+    title: "Entities & Subsidiaries",
+    subtitle: "Manage company entities, legal business units, and entity-specific configurations.",
+    category: "Organization Setup",
+  },
+  departments: {
+    title: "Entity Structure & Catalog",
+    subtitle: "Manage departments, job titles, seniority levels, employee types, and cost centers.",
+    category: "Organization Setup",
+  },
+  policies: {
+    title: "Company Policies & Handbooks",
+    subtitle: "Upload and publish company-wide policies, handbooks, and compliance documents.",
+    category: "Organization Setup",
+  },
+  calendars: {
+    title: "Holiday Calendars",
+    subtitle: "Set up company holiday schedules for different countries and operating years.",
+    category: "Organization Setup",
+  },
+  email: {
+    title: "Email & Notifications (SMTP)",
+    subtitle: "Configure outgoing email server for invite links, alerts, and system notices.",
+    category: "System Configuration & Security",
+  },
+  authentication: {
+    title: "Google Single Sign-On (SSO)",
+    subtitle: "Manage Google authentication for seamless, secure sign-in across all workspaces.",
+    category: "System Configuration & Security",
+  },
+  branding: {
+    title: "Brand & Theme Appearance",
+    subtitle: "Customize platform brand colors, logos, and UI theme across all workspaces.",
+    category: "System Configuration & Security",
+  },
+  uam: {
+    title: "Admin Access & Permissions (UAM)",
+    subtitle:
+      "Invite platform administrators and control who has access to which superadmin panels.",
+    category: "System Configuration & Security",
+  },
+};
+
+const PANEL_CATEGORIES = [
+  "General & Overview",
+  "Organization Setup",
+  "System Configuration & Security",
+] as const;
+
+const panelChoices = adminNav.map((item) => {
+  const meta = PANEL_FRIENDLY_META[item.id];
+  return {
+    id: item.id,
+    label: meta?.title || item.label,
+    description: meta?.subtitle || item.description,
+    category: meta?.category || "General & Overview",
+    Icon: item.Icon,
+  };
+});
 
 const displayName = (row: StaffRow) =>
   `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email;
@@ -44,11 +103,11 @@ const togglePanel = (currentPanels: string[], id: string) =>
     : [...currentPanels, id];
 
 const panelCountLabel = (count: number, all = false) => {
-  if (all) return `All ${panelChoices.length} panels`;
-  return `${count} of ${panelChoices.length} panels`;
+  if (all) return `All ${panelChoices.length} panels granted`;
+  return `${count} of ${panelChoices.length} panels granted`;
 };
 
-const firstMemberId = (list: StaffRow[]) => list.find((row) => !row.isOwner)?.id ?? null;
+const firstMemberId = (list: StaffRow[]) => list[0]?.id ?? null;
 
 export default function UamPage() {
   const { setNotice, setError } = usePlatform();
@@ -67,7 +126,17 @@ export default function UamPage() {
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const members = useMemo(() => rows.filter((row) => !row.isOwner), [rows]);
+  const sortedMembers = useMemo(() => {
+    return rows.toSorted((a, b) => {
+      if (a.isOwner) return -1;
+      if (b.isOwner) return 1;
+      const nameA = displayName(a).toLowerCase();
+      const nameB = displayName(b).toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [rows]);
+
+  const members = sortedMembers;
 
   const reload = useCallback(async () => {
     const body = await api<{ success: true; data: StaffRow[] }>("/api/platform/staff");
@@ -79,7 +148,7 @@ export default function UamPage() {
     void reload()
       .then((data) => {
         setSelectedId((currentId) => {
-          if (currentId && data.some((row) => row.id === currentId && !row.isOwner)) {
+          if (currentId && data.some((row) => row.id === currentId)) {
             return currentId;
           }
           return firstMemberId(data);
@@ -218,33 +287,54 @@ export default function UamPage() {
               {!loading && visible.length === 0 ? (
                 <p className="uam-empty">{needle ? "No matching members." : "No members yet."}</p>
               ) : null}
-              {visible.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected?.id === row.id}
-                  className={`uam-member${selected?.id === row.id ? " is-active" : ""}`}
-                  onClick={() => selectMember(row)}
-                >
-                  <span className="uam-avatar" aria-hidden="true">
-                    {initials(displayName(row))}
-                  </span>
-                  <span className="uam-member-copy">
-                    <strong>
-                      <span>{displayName(row)}</span>
-                    </strong>
-                    <small>{row.user.email}</small>
-                  </span>
-                  <span className="uam-member-meta">
-                    <span className="uam-member-panels">
-                      {row.user.instancePanels.length === 1
-                        ? "1 panel"
-                        : `${row.user.instancePanels.length} panels`}
+              {visible.map((row) => {
+                const hasName = Boolean(row.user.firstName?.trim() || row.user.lastName?.trim());
+                const name = hasName
+                  ? `${row.user.firstName} ${row.user.lastName}`.trim()
+                  : row.user.email;
+                const panelCount = row.isOwner
+                  ? panelChoices.length
+                  : row.user.instancePanels.length;
+
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected?.id === row.id}
+                    className={`uam-member${selected?.id === row.id ? " is-active" : ""}`}
+                    onClick={() => selectMember(row)}
+                  >
+                    <span className="uam-avatar" aria-hidden="true">
+                      {initials(displayName(row))}
                     </span>
-                  </span>
-                </button>
-              ))}
+                    <span className="uam-member-copy">
+                      <strong>
+                        <span>{name}</span>
+                        {row.isOwner ? <em>Owner</em> : null}
+                      </strong>
+                      <small>
+                        {hasName
+                          ? row.user.email
+                          : row.isOwner
+                            ? "Primary Superadmin"
+                            : "Administrator"}
+                      </small>
+                    </span>
+                    <span className="uam-member-meta">
+                      {row.isOwner ? (
+                        <span className="admin-badge is-success">Full Access</span>
+                      ) : (
+                        <span className="uam-member-panels">
+                          {panelCount === panelChoices.length
+                            ? "Full Access"
+                            : `${panelCount} panels`}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </aside>
 
@@ -259,18 +349,20 @@ export default function UamPage() {
                     <div className="uam-detail-title">
                       <h2>{displayName(selected)}</h2>
                       {selected.isOwner ? (
+                        <span className="admin-badge is-success">Superadmin Owner</span>
+                      ) : selected.user.isInstanceOwner ? (
                         <span className="admin-badge is-success">Superadmin</span>
                       ) : (
-                        <span className="admin-badge is-neutral">Member</span>
+                        <span className="admin-badge is-neutral">Administrator</span>
                       )}
                     </div>
                     <p className="uam-detail-email">{selected.user.email}</p>
                     <p className="uam-detail-lede">
                       {selected.isOwner
-                        ? "This account can open every panel in organization admin."
+                        ? "The primary superadmin owner has permanent access across all platform and organization panels."
                         : selectedIsSelf
-                          ? "Another admin with Access & Permissions can change your panels."
-                          : "Choose which panels this account can open."}
+                          ? "Another admin with Access & Permissions can modify your panel access."
+                          : "Choose which platform panels this administrator is authorized to access."}
                     </p>
                   </div>
                 </div>
@@ -418,33 +510,81 @@ function PanelPicker({
   onChange: (next: string[]) => void;
   disabled?: boolean;
 }) {
+  const toggleAll = (on: boolean) => {
+    if (disabled) return;
+    onChange(on ? panelChoices.map((p) => p.id) : []);
+  };
+
   return (
-    <div className="uam-panel-list">
-      {panelChoices.map((item) => {
-        const on = value.includes(item.id);
+    <div className="uam-panel-picker">
+      {!disabled ? (
+        <div className="uam-panel-picker-actions">
+          <button type="button" className="uam-picker-quick-btn" onClick={() => toggleAll(true)}>
+            Select all
+          </button>
+          <span className="uam-picker-divider">•</span>
+          <button type="button" className="uam-picker-quick-btn" onClick={() => toggleAll(false)}>
+            Clear all
+          </button>
+        </div>
+      ) : null}
+
+      {PANEL_CATEGORIES.map((category) => {
+        const items = panelChoices.filter((c) => c.category === category);
+        if (!items.length) return null;
         return (
-          <label
-            key={item.id}
-            className={`uam-panel-row${on ? " is-on" : ""}${disabled ? " is-locked" : ""}`}
-          >
-            <input
-              type="checkbox"
-              checked={on}
-              disabled={disabled}
-              onChange={() => onChange(togglePanel(value, item.id))}
-            />
-            <span className="uam-panel-icon">
-              <item.Icon width={16} height={16} />
-            </span>
-            <span className="uam-panel-copy">
-              <strong>{item.label}</strong>
-              <small>{item.description}</small>
-            </span>
-            <span className="uam-panel-controls">
-              {disabled ? <IconLock width={14} height={14} className="uam-panel-lock" /> : null}
-              <span className="uam-switch" aria-hidden="true" />
-            </span>
-          </label>
+          <div key={category} className="uam-panel-group">
+            <h4 className="uam-panel-group-title">{category}</h4>
+            <div className="uam-panel-list">
+              {items.map((item) => {
+                const on = value.includes(item.id);
+                return (
+                  <label
+                    key={item.id}
+                    className={`uam-panel-row${on ? " is-on" : ""}${disabled ? " is-locked" : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={disabled}
+                      onChange={() => onChange(togglePanel(value, item.id))}
+                    />
+                    <span className="uam-panel-checkbox-custom" aria-hidden="true">
+                      {on ? (
+                        <svg
+                          viewBox="0 0 16 16"
+                          width="12"
+                          height="12"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="3 8.5 6.5 12 13 4" />
+                        </svg>
+                      ) : null}
+                    </span>
+                    <span className="uam-panel-icon">
+                      <item.Icon width={16} height={16} />
+                    </span>
+                    <span className="uam-panel-copy">
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <span className="uam-panel-controls">
+                      {disabled ? (
+                        <IconLock width={13} height={13} className="uam-panel-lock" />
+                      ) : null}
+                      <span className={`admin-badge ${on ? "is-success" : "is-neutral"}`}>
+                        {on ? "Access Granted" : "No Access"}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         );
       })}
     </div>

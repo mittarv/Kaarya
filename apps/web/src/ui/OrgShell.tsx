@@ -82,6 +82,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   holidays: CalendarDays,
   people: Users,
   policies: BookOpen,
+  pay_benefits: Wallet,
   compensation: Banknote,
   my_reimbursement: Receipt,
   exit: LogOut,
@@ -149,13 +150,17 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
   if (entityGroup) mySpace.push(entityGroup);
 
-  const requestChildren: NavItem[] = [];
+  const payChildren: NavItem[] = [];
   if (allows(permissions, "compensation.self.view")) {
-    requestChildren.push(link("compensation", "My Compensation", path("compensation")));
+    payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
-    requestChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
+    payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
+  const payGroup = group("pay_benefits", "Pay & Benefits", payChildren);
+  if (payGroup) mySpace.push(payGroup);
+
+  const requestChildren: NavItem[] = [];
   if (isEmployed) {
     requestChildren.push(link("exit", "Voluntary Exit", path("exit")));
   }

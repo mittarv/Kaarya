@@ -30,8 +30,365 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const FEATURE_LABELS: Record<string, string> = {
-  access_permissions: "Access & Permissions",
-  admin_overview: "Dashboard",
+  people_directory: "Employee Directory & Profiles",
+  org_structure: "Organization Structure",
+  cost_revenue_centers: "Cost & Revenue Centers",
+  leave_management: "Leave & Time Off",
+  knowledge_base: "Policies & Employee Handbook",
+  announcements: "Announcements & Broadcasts",
+  team_attendance: "Attendance & Shifts",
+  payroll_admin: "Payroll Processing",
+  salary_structure: "Salary & Compensation Structure",
+  reimbursement: "Expense Reimbursements",
+  exit_management: "Exit & Resignation Management",
+  company_profile: "Company & Entity Profile",
+  access_permissions: "Access & Permissions (UAM)",
+  admin_overview: "Admin Dashboard",
+  audit_trail: "Activity & Audit Log",
+  org_settings: "Entity Security & Settings",
+};
+
+const FEATURE_DESCRIPTIONS: Record<string, string> = {
+  people_directory: "Manage employee profiles, onboarding invites, and official documents.",
+  org_structure: "Configure organizational hierarchy, departments, and job titles.",
+  cost_revenue_centers: "Track cost allocations and business revenue tracking centers.",
+  leave_management: "Review leave applications, adjust balances, and configure leave policies.",
+  knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
+  announcements: "Post entity-wide broadcast messages, team news, and updates.",
+  team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
+  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
+  salary_structure: "Configure salary grade templates, allowances, and CTC components.",
+  reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
+  exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  company_profile: "Manage legal company details, registration, and office locations.",
+  access_permissions: "Control administrative roles and security permissions across job titles.",
+  admin_overview: "View overall entity health, headcount stats, and pending tasks.",
+  audit_trail: "Search through system security audit logs and change histories.",
+  org_settings: "Configure entity-wide data sensitivity and operational settings.",
+};
+
+const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: string }> = {
+  // People
+  "people.read": {
+    label: "View Directory",
+    description: "Browse employee directory, team structures, and public profiles",
+  },
+  "people.invite": {
+    label: "Invite & Add Staff",
+    description: "Send onboarding invitations and register new employees into the entity",
+  },
+  "people.edit": {
+    label: "Edit Profiles",
+    description: "Update employment details, departments, designations, and personal data",
+  },
+  "people.reveal_sensitive": {
+    label: "View Sensitive Info",
+    description: "Access confidential profile data including compensation and IDs",
+  },
+  "documents.read": {
+    label: "View Documents",
+    description: "Read employee documents, agreements, and uploaded records",
+  },
+  "documents.upload": {
+    label: "Upload Documents",
+    description: "Attach official files and records to employee profiles",
+  },
+  "documents.delete": {
+    label: "Delete Documents",
+    description: "Remove uploaded documents from employee records",
+  },
+
+  // Organization Structure
+  "structure.view": {
+    label: "View Structure",
+    description: "View entity hierarchy, departments, and job titles",
+  },
+  "structure.manage": {
+    label: "Manage Structure",
+    description: "Create and update departments, designations, and reporting lines",
+  },
+
+  // Cost & Revenue Centers
+  "cost_center.manage": {
+    label: "Manage Cost Centers",
+    description: "Configure cost allocation centers and departmental budgets",
+  },
+  "revenue_center.manage": {
+    label: "Manage Revenue Centers",
+    description: "Configure business revenue divisions and tracking units",
+  },
+  "centers.assign": {
+    label: "Assign Centers",
+    description: "Allocate employees to cost and revenue centers",
+  },
+  "cost_center.reports": {
+    label: "Cost Center Reports",
+    description: "View financial reports by cost center",
+  },
+  "revenue_center.reports": {
+    label: "Revenue Reports",
+    description: "View financial reports by revenue center",
+  },
+
+  // Leave Management
+  "leave.view": {
+    label: "View Leave Records",
+    description: "View employee leave applications, balances, and team calendars",
+  },
+  "leave.create": {
+    label: "Apply for Team",
+    description: "Submit leave requests on behalf of team members",
+  },
+  "leave.edit": {
+    label: "Edit Leave Requests",
+    description: "Modify submitted leave dates and request details",
+  },
+  "leave.delete": {
+    label: "Cancel Leave",
+    description: "Cancel or revoke approved / pending leave requests",
+  },
+  "leave.approve": {
+    label: "Approve / Reject Leave",
+    description: "Take approval actions on employee leave applications",
+  },
+  "leave.adjust": {
+    label: "Adjust Leave Quota",
+    description: "Manually credit or deduct employee leave balances",
+  },
+  "leave.export": {
+    label: "Export Leave Data",
+    description: "Download leave utilization reports in CSV / Excel",
+  },
+  "leave.payroll_exception": {
+    label: "Override Payroll Lock",
+    description: "Make leave balance adjustments past payroll cutoff dates",
+  },
+  "policies.configure": {
+    label: "Configure Leave Policies",
+    description: "Define leave quotas, accrual cycles, carryover, and holiday lists",
+  },
+
+  // Knowledge & Policies
+  "knowledge.view": {
+    label: "View Policy Handbook",
+    description: "Read organizational handbooks and company policies",
+  },
+  "knowledge.upload": {
+    label: "Publish Policies",
+    description: "Upload and publish new policy documents and revision versions",
+  },
+  "knowledge.configure": {
+    label: "Configure Policy Rules",
+    description: "Set mandatory sign-off rules, categories, and target departments",
+  },
+  "knowledge.archive": {
+    label: "Archive Policies",
+    description: "Deactivate or retire superseded company policies",
+  },
+  "knowledge.compliance": {
+    label: "Track Compliance",
+    description: "Monitor employee policy acknowledgement status and completion rates",
+  },
+  "knowledge.remind": {
+    label: "Send Sign-off Reminders",
+    description: "Notify employees who have not yet signed mandatory policies",
+  },
+  "knowledge.export": {
+    label: "Export Compliance Logs",
+    description: "Download audit-ready policy acknowledgement records",
+  },
+
+  // Announcements
+  "announcements.view": {
+    label: "View Announcements",
+    description: "Read company broadcasts, notices, and entity announcements",
+  },
+  "announcements.create": {
+    label: "Create Announcements",
+    description: "Draft and post new broadcasts to the entity",
+  },
+  "announcements.target": {
+    label: "Target Audience",
+    description: "Filter announcements by department, location, or team",
+  },
+  "announcements.schedule": {
+    label: "Schedule Posts",
+    description: "Schedule broadcasts to automatically publish at future dates",
+  },
+  "announcements.edit": {
+    label: "Edit Announcements",
+    description: "Modify content of active or draft broadcasts",
+  },
+  "announcements.delete": {
+    label: "Recall / Delete",
+    description: "Remove or take down published announcements",
+  },
+  "announcements.stats": {
+    label: "View Reach Analytics",
+    description: "See views, read receipts, and engagement statistics",
+  },
+
+  // Attendance
+  "attendance.view": {
+    label: "View Team Attendance",
+    description: "View daily check-ins, work hours, and punch records",
+  },
+  "attendance.create": {
+    label: "Log Check-ins",
+    description: "Record attendance entries on behalf of team members",
+  },
+  "attendance.edit": {
+    label: "Edit Attendance Logs",
+    description: "Adjust check-in and check-out timestamps",
+  },
+  "attendance.delete": {
+    label: "Delete Logs",
+    description: "Remove incorrect attendance punches",
+  },
+  "attendance.approve": {
+    label: "Approve Regularization",
+    description: "Review and approve employee attendance correction requests",
+  },
+  "attendance.correct": {
+    label: "Direct Corrections",
+    description: "Directly fix missed punches and attendance statuses",
+  },
+  "attendance.export": {
+    label: "Export Timesheets",
+    description: "Download monthly attendance records and work hour summaries",
+  },
+  "attendance.configure": {
+    label: "Shift & Attendance Rules",
+    description: "Configure work shifts, late grace periods, and auto-punch rules",
+  },
+  "attendance.payroll_exception": {
+    label: "Payroll Cutoff Override",
+    description: "Correct attendance logs for past locked payroll periods",
+  },
+
+  // Payroll & Salary Structure
+  "payroll.view": {
+    label: "View Payroll Records",
+    description: "View monthly payroll runs, salary registers, and payouts",
+  },
+  "payroll.create": {
+    label: "Run Payroll",
+    description: "Initiate monthly payroll processing cycles",
+  },
+  "payroll.edit": {
+    label: "Edit Payroll Inputs",
+    description: "Adjust salary line items, bonuses, and deductions before lock",
+  },
+  "payroll.delete": {
+    label: "Cancel Payroll Run",
+    description: "Cancel an unfinalized payroll processing batch",
+  },
+  "payroll.export": {
+    label: "Export Bank Files",
+    description: "Download bank disbursement files and detailed pay registers",
+  },
+  "compensation.view": {
+    label: "View Salary Slabs",
+    description: "View compensation templates and salary component breakdowns",
+  },
+  "compensation.assign": {
+    label: "Assign Salary to Staff",
+    description: "Assign compensation structures and CTC revisions to employees",
+  },
+  "compensation.components.manage": {
+    label: "Manage Salary Components",
+    description: "Define allowances, deductions, PF, ESI, and tax formulas",
+  },
+  "compensation.templates.manage": {
+    label: "Manage Salary Templates",
+    description: "Create and edit salary grade templates across designations",
+  },
+
+  // Reimbursements
+  "reimbursement.categories.manage": {
+    label: "Manage Expense Policies",
+    description: "Define reimbursement categories, spending limits, and receipt rules",
+  },
+  "reimbursement.claims.review": {
+    label: "Review Claims (Level 1)",
+    description: "Perform initial manager review and verification on submitted claims",
+  },
+  "reimbursement.claims.finance_approve": {
+    label: "Finance Payout Approval",
+    description: "Grant final finance sign-off for expense disbursement",
+  },
+  "reimbursement.disbursement.manage": {
+    label: "Process Disbursements",
+    description: "Execute or record payouts for approved reimbursement claims",
+  },
+  "reimbursement.reports.view": {
+    label: "View Expense Reports",
+    description: "Access department and entity-wide reimbursement spending analytics",
+  },
+
+  // Exit & Resignation
+  "exit.view": {
+    label: "View Exit Pipeline",
+    description: "View employee resignation requests and active offboarding cases",
+  },
+  "exit.acknowledge": {
+    label: "Acknowledge Resignation",
+    description: "Accept, negotiate, or decline employee voluntary resignation requests",
+  },
+  "exit.create_offboarding": {
+    label: "Initiate Offboarding",
+    description: "Start offboarding and clearance workflows for an employee",
+  },
+  "exit.manage_pipeline": {
+    label: "Manage Clearance Tasks",
+    description: "Track departmental handovers, asset returns, and clearance approvals",
+  },
+  "exit.waive_clearance": {
+    label: "Waive Clearance Items",
+    description: "Waive pending clearance requirements when needed",
+  },
+  "exit.configure_fields": {
+    label: "Configure Exit Policies",
+    description: "Set notice period durations, exit checklists, and interview forms",
+  },
+
+  // Administration
+  "company.read": {
+    label: "View Entity Profile",
+    description: "View company profile, legal details, and registered offices",
+  },
+  "company.manage": {
+    label: "Edit Entity Profile",
+    description: "Update company details, branding assets, and office addresses",
+  },
+  "roles.manage": {
+    label: "Manage Permissions (UAM)",
+    description: "Grant and configure access permissions for job titles",
+  },
+  "audit.view": {
+    label: "View Activity Log",
+    description: "Browse detailed audit trail of changes made across the entity",
+  },
+  "audit.export": {
+    label: "Export Audit Log",
+    description: "Download activity logs for security and compliance audits",
+  },
+  "settings.manage": {
+    label: "Entity Settings",
+    description: "Manage global entity security rules and configuration options",
+  },
+};
+
+const permissionInfo = (permission: { id: string; name: string; action: string }) => {
+  const meta = PERMISSION_FRIENDLY_META[permission.id];
+  if (meta) {
+    return meta;
+  }
+  const actionLabel = ACTION_LABELS[permission.action] || permission.action;
+  return {
+    label: permission.name || actionLabel,
+    description: `Grant ability to ${actionLabel.toLowerCase()} records in this section.`,
+  };
 };
 
 const uniqueById = <T extends { id: string }>(rows: T[]) => {
@@ -43,18 +400,6 @@ const uniqueById = <T extends { id: string }>(rows: T[]) => {
     seen.add(row.id);
     return true;
   });
-};
-
-const permissionChipLabel = (
-  permission: { name: string; action: string },
-  siblings: Array<{ action: string }>,
-) => {
-  const actionLabel = ACTION_LABELS[permission.action] || permission.action;
-  const sameActionCount = siblings.filter((row) => row.action === permission.action).length;
-  if (sameActionCount <= 1) {
-    return actionLabel;
-  }
-  return permission.name || actionLabel;
 };
 
 const snapshot = (draft: Draft) =>
@@ -351,6 +696,34 @@ export default function OrgAccessPage({
     });
   };
 
+  const setFeatureSelection = (
+    featurePermissions: Array<{ id: string; locked: boolean }>,
+    selected: boolean,
+    role: AccessRole,
+  ) => {
+    if (!draft || !canManage || !catalog) {
+      return;
+    }
+    setDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      const next = new Set(current.permissions);
+      for (const permission of featurePermissions) {
+        const locked = permission.locked || (role.protected && permission.id === "roles.manage");
+        if (locked) {
+          continue;
+        }
+        if (selected) {
+          next.add(permission.id);
+        } else {
+          next.delete(permission.id);
+        }
+      }
+      return draftFromPermissionIds([...next], catalog, current.grants);
+    });
+  };
+
   const copyFromRole = async (key: string) => {
     if (!catalog || !draft || key === expandedId) {
       return;
@@ -464,13 +837,6 @@ export default function OrgAccessPage({
   };
 
   const needle = search.trim().toLowerCase();
-  const visibleRoles = useMemo(() => {
-    const list = uniqueById(roles || []);
-    if (!needle) {
-      return list;
-    }
-    return list.filter((role) => matches(needle, role.name, role.description, role.slug));
-  }, [roles, needle]);
 
   const capabilityGroups = useMemo(() => {
     if (!catalog) {
@@ -532,6 +898,16 @@ export default function OrgAccessPage({
     return flatJobRoles.filter((role) => matches(needle, role.name, role.departmentName));
   }, [flatJobRoles, needle]);
 
+  const rolesByDepartment = useMemo(() => {
+    const map = new Map<string, typeof flatJobRoles>();
+    for (const role of visibleJobRoles) {
+      const list = map.get(role.departmentName) || [];
+      list.push(role);
+      map.set(role.departmentName, list);
+    }
+    return Array.from(map.entries()).toSorted(([a], [b]) => a.localeCompare(b));
+  }, [visibleJobRoles]);
+
   const selectedPermissions = new Set(draft?.permissions || []);
   const expandedAdminRole = roles?.find((role) => role.id === expandedId) ?? null;
   const expandedJobRole =
@@ -574,19 +950,6 @@ export default function OrgAccessPage({
       showError(mapError(err, "Could not load job title access.")),
     );
   }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
-
-  const adminNames = useMemo(
-    () => new Set(visibleRoles.map((role) => role.name.trim().toLowerCase())),
-    [visibleRoles],
-  );
-
-  const jobTitleLabel = (role: { name: string; departmentName: string }) => {
-    const clashes =
-      adminNames.has(role.name.trim().toLowerCase()) ||
-      flatJobRoles.filter((row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase())
-        .length > 1;
-    return clashes ? `${role.name} · ${role.departmentName}` : role.name;
-  };
 
   const copyTargets = useMemo(() => {
     const q = copyQuery.trim().toLowerCase();
@@ -664,7 +1027,7 @@ export default function OrgAccessPage({
         <p className="access-breadcrumb">
           <span>Admin</span>
           <ChevronRight size={16} aria-hidden />
-          <span>User access Management</span>
+          <span>Access & Permissions</span>
         </p>
         <div className="access-page-title-row">
           <div>
@@ -716,28 +1079,29 @@ export default function OrgAccessPage({
                 role="tablist"
                 aria-label="Job titles"
               >
-                {visibleJobRoles.length ? (
-                  <p className="access-role-group-label">Job titles</p>
-                ) : null}
-                {visibleJobRoles.map((role) => {
-                  const key = `jr:${role.id}`;
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={expandedId === key}
-                      className={`access-role-item${expandedId === key ? " is-active" : ""}`}
-                      title={role.departmentName}
-                      onClick={() => openRole(key, "Could not load job title access.")}
-                    >
-                      <span className="access-role-item-copy">
-                        <span className="access-role-item-name">{jobTitleLabel(role)}</span>
-                        <span className="access-role-item-meta">{role.departmentName}</span>
-                      </span>
-                    </button>
-                  );
-                })}
+                {rolesByDepartment.map(([deptName, deptRoles]) => (
+                  <div key={deptName} className="access-dept-group">
+                    <div className="access-dept-header">
+                      <span>{deptName}</span>
+                      <span className="access-dept-count">{deptRoles.length}</span>
+                    </div>
+                    {deptRoles.map((role) => {
+                      const key = `jr:${role.id}`;
+                      return (
+                        <button
+                          key={role.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={expandedId === key}
+                          className={`access-role-item${expandedId === key ? " is-active" : ""}`}
+                          onClick={() => openRole(key, "Could not load job title access.")}
+                        >
+                          <span className="access-role-item-name">{role.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
 
                 {!visibleJobRoles.length ? (
                   <p className="hint access-role-empty">No job titles match your search.</p>
@@ -855,12 +1219,51 @@ export default function OrgAccessPage({
                                 <ul className="access-feature-list">
                                   {features.map(({ feature, permissions: featurePermissions }) => {
                                     const featureName = FEATURE_LABELS[feature.id] || feature.name;
+                                    const featureDesc =
+                                      FEATURE_DESCRIPTIONS[feature.id] || feature.description;
                                     return (
                                       <li key={feature.id} className="access-feature-card">
-                                        <strong>{featureName}</strong>
+                                        <div className="access-feature-card-head">
+                                          <div className="access-feature-card-info">
+                                            <strong>{featureName}</strong>
+                                            {featureDesc ? <p>{featureDesc}</p> : null}
+                                          </div>
+                                          {canManage && featurePermissions.length > 1 ? (
+                                            <div className="access-feature-actions">
+                                              <button
+                                                type="button"
+                                                className="access-feature-quick-btn"
+                                                onClick={() =>
+                                                  setFeatureSelection(
+                                                    featurePermissions,
+                                                    true,
+                                                    configRole,
+                                                  )
+                                                }
+                                              >
+                                                Select all
+                                              </button>
+                                              <span className="uam-picker-divider">•</span>
+                                              <button
+                                                type="button"
+                                                className="access-feature-quick-btn"
+                                                onClick={() =>
+                                                  setFeatureSelection(
+                                                    featurePermissions,
+                                                    false,
+                                                    configRole,
+                                                  )
+                                                }
+                                              >
+                                                Clear all
+                                              </button>
+                                            </div>
+                                          ) : null}
+                                        </div>
+
                                         {featurePermissions.length ? (
                                           <div
-                                            className="access-permission-row"
+                                            className="access-permission-grid"
                                             role="group"
                                             aria-label={`${featureName} permissions`}
                                           >
@@ -869,18 +1272,18 @@ export default function OrgAccessPage({
                                                 permission.locked ||
                                                 (configRole.protected &&
                                                   permission.id === "roles.manage");
-                                              const label = permissionChipLabel(
-                                                permission,
-                                                featurePermissions,
+                                              const isChecked = selectedPermissions.has(
+                                                permission.id,
                                               );
+                                              const info = permissionInfo(permission);
                                               return (
                                                 <label
                                                   key={permission.id}
-                                                  className={`access-permission-chip${locked ? " is-locked" : ""}`}
+                                                  className={`access-permission-box${isChecked ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
                                                 >
                                                   <input
                                                     type="checkbox"
-                                                    checked={selectedPermissions.has(permission.id)}
+                                                    checked={isChecked}
                                                     disabled={locked || !canManage}
                                                     onChange={() =>
                                                       togglePermission(
@@ -890,7 +1293,14 @@ export default function OrgAccessPage({
                                                       )
                                                     }
                                                   />
-                                                  <span>{label}</span>
+                                                  <div className="access-permission-box-copy">
+                                                    <span className="access-permission-box-title">
+                                                      <span>{info.label}</span>
+                                                    </span>
+                                                    <span className="access-permission-box-desc">
+                                                      {info.description}
+                                                    </span>
+                                                  </div>
                                                 </label>
                                               );
                                             })}
