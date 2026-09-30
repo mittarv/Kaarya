@@ -21461,6 +21461,245 @@ span.salary-form-label {
 }
 
 /* ==========================================================================
+   CTC Allocation Meter & UX (PR #133)
+   ========================================================================== */
+
+.ctc-allocation-panel {
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  background: var(--surface, #ffffff);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0.65rem 0 0.85rem;
+}
+
+.ctc-allocation-panel.is-compact {
+  gap: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  background: color-mix(in srgb, var(--line, #cbd5e1) 14%, var(--surface, #ffffff));
+}
+
+.ctc-allocation-panel.is-balanced {
+  border-color: color-mix(in srgb, #1a7f4b 45%, var(--line, #cbd5e1));
+}
+
+.ctc-allocation-panel.is-under,
+.ctc-allocation-panel.is-over,
+.ctc-allocation-panel.is-error {
+  border-color: color-mix(in srgb, #b45309 50%, var(--line, #cbd5e1));
+}
+
+.ctc-allocation-head {
+  display: grid;
+  gap: 0.65rem;
+}
+
+@media (min-width: 720px) {
+  .ctc-allocation-head {
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, 14.5rem);
+    align-items: end;
+  }
+
+  .ctc-allocation-panel.is-compact .ctc-allocation-head {
+    align-items: center;
+  }
+}
+
+.ctc-allocation-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+
+.ctc-allocation-help {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--muted, #64748b);
+}
+
+.ctc-allocation-panel.is-compact .ctc-allocation-help {
+  max-width: 34rem;
+}
+
+.ctc-allocation-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 750;
+  background: color-mix(in srgb, var(--text, #0f172a) 8%, transparent);
+  color: var(--text, #0f172a);
+}
+
+.ctc-allocation-chip.is-balanced {
+  background: color-mix(in srgb, #1a7f4b 18%, transparent);
+  color: color-mix(in srgb, #1a7f4b 72%, var(--text, #0f172a));
+}
+
+.ctc-allocation-chip.is-under,
+.ctc-allocation-chip.is-over,
+.ctc-allocation-chip.is-error {
+  background: color-mix(in srgb, #b45309 18%, transparent);
+  color: color-mix(in srgb, #b45309 78%, var(--text, #0f172a));
+}
+
+.ctc-sample-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ctc-sample-field > span {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text, #0f172a);
+}
+
+.ctc-sample-input {
+  display: flex;
+  align-items: stretch;
+  min-height: 36px;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 0.5rem;
+  background: var(--surface, #ffffff);
+  overflow: hidden;
+}
+
+.ctc-sample-input em {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 0 0.75rem;
+  border-right: 1px solid var(--line, #cbd5e1);
+  font-style: normal;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--muted, #64748b);
+  background: color-mix(in srgb, var(--line, #cbd5e1) 18%, var(--surface, #ffffff));
+}
+
+.ctc-sample-input input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.5rem 0.75rem;
+  color: var(--text, #0f172a);
+  font-size: 0.85rem;
+}
+
+.ctc-allocation-meter {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text, #0f172a) 10%, var(--surface, #ffffff));
+  overflow: hidden;
+}
+
+.ctc-allocation-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary, #012b3e);
+  transition: width 160ms ease;
+}
+
+.ctc-allocation-panel.is-balanced .ctc-allocation-meter-fill {
+  background: #1a7f4b;
+}
+
+.ctc-allocation-panel.is-under .ctc-allocation-meter-fill,
+.ctc-allocation-panel.is-over .ctc-allocation-meter-fill,
+.ctc-allocation-panel.is-error .ctc-allocation-meter-fill {
+  background: #b45309;
+}
+
+.ctc-allocation-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.ctc-allocation-status {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--text, #0f172a);
+}
+
+.ctc-allocation-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.ctc-allocation-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+  font-size: 0.9rem;
+  color: var(--text, #0f172a);
+}
+
+.ctc-allocation-lines em {
+  display: block;
+  font-style: normal;
+  font-size: 0.78rem;
+  color: var(--muted, #64748b);
+  font-weight: 500;
+}
+
+.ctc-line-annual {
+  margin: 0;
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  white-space: nowrap;
+}
+
+.ctc-line-annual strong {
+  color: var(--text, #0f172a);
+  font-weight: 700;
+}
+
+.ctc-line-annual em,
+.ctc-line-annual .hint {
+  font-style: normal;
+  color: var(--muted, #64748b);
+  font-size: 0.75rem;
+}
+
+.salary-active-note {
+  margin: 0.5rem 0;
+  font-size: 0.8rem;
+  color: var(--muted, #64748b);
+}
+
+.salary-item-remaining {
+  color: var(--muted, #64748b);
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ==========================================================================
    Dark Mode Overrides for Salary Structure Page
    ========================================================================== */
 
@@ -21612,3 +21851,32 @@ html[data-theme="dark"] .salary-line-trash-btn {
 html[data-theme="dark"] .salary-line-trash-btn:hover {
   background: rgba(239, 68, 68, 0.15);
 }
+
+html[data-theme="dark"] .ctc-allocation-panel {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .ctc-allocation-panel.is-compact {
+  background: color-mix(in srgb, var(--line) 20%, var(--surface));
+}
+
+html[data-theme="dark"] .ctc-sample-input {
+  background: #0b1220;
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .ctc-sample-input em {
+  background: color-mix(in srgb, var(--line) 25%, #0b1220);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .ctc-sample-input input {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .ctc-allocation-meter {
+  background: color-mix(in srgb, var(--text) 12%, var(--surface));
+}
+

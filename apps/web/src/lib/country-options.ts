@@ -1,3 +1,26 @@
+export const CURRENCY_NAMES: Record<string, string> = {
+  INR: "Indian Rupee",
+  USD: "US Dollar",
+  GBP: "British Pound",
+  AED: "UAE Dirham",
+  SGD: "Singapore Dollar",
+  EUR: "Euro",
+  AUD: "Australian Dollar",
+  CAD: "Canadian Dollar",
+  JPY: "Japanese Yen",
+  CNY: "Chinese Yuan",
+  SAR: "Saudi Riyal",
+  ZAR: "South African Rand",
+};
+
+export const currencySelectOptions = (codes: Iterable<string>) => {
+  const unique = Array.from(new Set(Array.from(codes).filter(Boolean))).toSorted();
+  return unique.map((code) => ({
+    value: code,
+    label: CURRENCY_NAMES[code] ?? code,
+  }));
+};
+
 export type CountryOption = {
   code: string;
   name: string;
@@ -227,19 +250,4 @@ export const withCountryDialCode = (
     }
   }
   return phone;
-};
-
-export const currencyCodesFromCatalog = (
-  countries: CountryOption[],
-  currentCurrency?: string | null,
-): string[] => {
-  const codes = new Set<string>();
-  for (const c of countries) {
-    if (c.currencyCode) {
-      codes.add(c.currencyCode.toUpperCase());
-    }
-  }
-  const current = currentCurrency?.trim().toUpperCase();
-  if (current) codes.add(current);
-  return Array.from(codes).sort();
 };
