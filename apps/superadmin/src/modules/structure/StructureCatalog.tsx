@@ -528,6 +528,16 @@ export default function StructureCatalog({
                 </select>
               </label>
             ) : null}
+            {fields.includes("department") && modal === "edit" ? (
+              <label className="admin-field">
+                <span>Department</span>
+                <input value={editing?.departmentName || "—"} disabled readOnly />
+                <small>
+                  Department is chosen when the job title is created. To place it in another
+                  department, delete this title and add it again.
+                </small>
+              </label>
+            ) : null}
             {fields.includes("sortOrder") ? (
               <label className="admin-field">
                 <span>Rank</span>

@@ -234,7 +234,7 @@ export default function HolidayCalendarMultiSelect({
             </select>
           </label>
           {createError ? (
-            <p className="org-edit-note" role="alert">
+            <p className="org-edit-note org-calendar-create-error" role="alert">
               {createError}
             </p>
           ) : null}

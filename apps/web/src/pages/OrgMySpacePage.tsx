@@ -309,6 +309,7 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
 function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: boolean }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [home, setHome] = useState<DashHome | null>(null);
+  const [homeError, setHomeError] = useState("");
   const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
   const [leaveDay, setLeaveDay] = useState("");
   const [anniversaryMonth, setAnniversaryMonth] = useState(new Date().getMonth() + 1);
@@ -335,11 +336,15 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
     )
       .then((body) => {
         if (cancelled) return;
+        setHomeError("");
         setHome(body.data);
         setLeaveDay((current) => current || body.data.week.days[0]?.date || "");
       })
       .catch(() => {
-        if (!cancelled) setHome(null);
+        if (!cancelled) {
+          setHome(null);
+          setHomeError("Could not load the dashboard.");
+        }
       });
     return () => {
       cancelled = true;
@@ -390,13 +395,17 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               Organizational updates
             </button>
           </div>
-          <ul className="dash-lines">
-            {updates.length ? (
-              updates.map((item) => <li key={item.id}>{item.text}</li>)
-            ) : (
-              <li className="dash-empty">Nothing new right now.</li>
-            )}
-          </ul>
+          {homeError ? (
+            <p className="dash-empty">{homeError}</p>
+          ) : (
+            <ul className="dash-lines">
+              {updates.length ? (
+                updates.map((item) => <li key={item.id}>{item.text}</li>)
+              ) : (
+                <li className="dash-empty">Nothing new right now.</li>
+              )}
+            </ul>
+          )}
         </section>
 
         <section className="dash-card dash-leave">

@@ -147,6 +147,12 @@ export default function AuthenticationSettingsPage() {
               ? " (relay URL not configured on this server — set GOOGLE_AUTH_RELAY_URL)"
               : null}
           </p>
+          <p className="admin-inline-note">
+            Shared relay: you do <strong>not</strong> add a redirect URI in Google Cloud for this
+            install — MittArv’s relay already has the only registered callback. Own OAuth: add the
+            organization-admin redirect URI below to <em>your</em> Google Cloud client once (not on
+            every login).
+          </p>
         </div>
 
         <form className="admin-card admin-form-card auth-oauth-card" onSubmit={onSave}>
@@ -297,7 +303,6 @@ export default function AuthenticationSettingsPage() {
                     </span>
                   ) : null}
                 </div>
-                {/* <small>Stored encrypted and only shown as a masked value.</small> */}
               </label>
             </div>
           </div>

@@ -4579,6 +4579,32 @@ body.is-instance-admin {
   font-size: 0.8125rem;
 }
 
+.handbook-policies-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.instance-admin-main:has(.handbook-policies-page) {
+  display: flex;
+  flex-direction: column;
+}
+
+.instance-admin-main:has(.handbook-policies-page) > .handbook-policies-page {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-loading-center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 12rem;
+  margin: 0;
+  text-align: center;
+}
+
 .admin-modal-form {
   display: grid;
   gap: 0.875rem;
@@ -4976,6 +5002,11 @@ body.is-instance-admin {
   min-height: 2.5rem;
   height: 2.5rem;
   box-sizing: border-box;
+}
+
+.org-calendar-create-error {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .org-calendar-create-actions {
@@ -6033,8 +6064,38 @@ body.is-instance-admin {
   border-radius: 0.5rem;
 }
 
-.instance-admin .app-snackbar {
-  z-index: 50;
+body > .app-snackbar {
+  z-index: 200;
+  background: #ffffff;
+  color: #18181b;
+  border: 1px solid #d4d4d8;
+  box-shadow: 0 16px 40px rgba(24, 24, 27, 0.28);
+}
+
+body > .app-snackbar.is-success {
+  background: #ecfdf5;
+  border-color: #059669;
+}
+
+body > .app-snackbar.is-success::before {
+  background: #059669;
+}
+
+body > .app-snackbar.is-success p {
+  color: #065f46;
+}
+
+body > .app-snackbar.is-error {
+  background: #fef2f2;
+  border-color: #dc2626;
+}
+
+body > .app-snackbar.is-error::before {
+  background: #dc2626;
+}
+
+body > .app-snackbar.is-error p {
+  color: #991b1b;
 }
 
 @media (max-width: 959px) {
@@ -6775,11 +6836,25 @@ body.is-instance-admin {
   background: #fafafa;
 }
 
+.calendar-table td.calendar-table-actions {
+  padding-top: 0.9rem;
+  padding-bottom: 1.1rem;
+  align-items: center;
+}
+
 .calendar-table-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
   white-space: nowrap;
+}
+
+.calendar-table-actions .text-btn {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.35;
+  padding: 0.2rem 0;
 }
 
 .calendar-confirm-row {
