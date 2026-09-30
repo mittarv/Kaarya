@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { COUNTRY_DIAL_CODES, FALLBACK_COUNTRIES, type CountryOption } from "./country-options";
+import { STATES_BY_COUNTRY } from "./country-states";
 
 const POSTAL_META: Record<
   string,
@@ -22,6 +23,7 @@ const enrich = (countries: CountryOption[]): CountryOption[] =>
     const meta = POSTAL_META[country.code];
     return {
       ...country,
+      states: country.states?.length ? country.states : (STATES_BY_COUNTRY[country.code] ?? []),
       dialCode: country.dialCode || COUNTRY_DIAL_CODES[country.code] || null,
       postalLabel: country.postalLabel || meta?.postalLabel || "Postal code",
       postalHint: country.postalHint ?? meta?.postalHint ?? null,

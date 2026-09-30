@@ -11,6 +11,7 @@ import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import Select from "../ui/Select";
 
 const formatHire = (iso: string | null | undefined) => {
   if (!iso) return "—";
@@ -45,15 +46,41 @@ type DashHome = {
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
-const CHART_COLORS = [
-  "var(--teal)",
-  "var(--primary)",
-  "var(--accent)",
-  "var(--teal-deep)",
-  "var(--navy-deep)",
-  "var(--heading-accent)",
-  "var(--magenta)",
-];
+const TYPE_TONES = ["navy", "teal", "magenta", "teal-deep", "blend"] as const;
+
+const toneFor = (name: string, index: number) => {
+  const known: Record<string, (typeof TYPE_TONES)[number]> = {
+    User: "navy",
+    Contract: "teal",
+    "Full-time": "magenta",
+    Intern: "teal-deep",
+    "Part-time": "blend",
+  };
+  return known[name] ?? TYPE_TONES[index % TYPE_TONES.length]!;
+};
+
+/** Integer ticks from the top of the scale down to zero, with no repeated labels. */
+const axisTicks = (max: number) => {
+  const top = Math.max(1, max);
+  if (top <= 5) {
+    return Array.from({ length: top + 1 }, (_, index) => top - index);
+  }
+  const rough = top / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const residual = rough / magnitude;
+  const step =
+    residual <= 1
+      ? magnitude
+      : residual <= 2
+        ? 2 * magnitude
+        : residual <= 5
+          ? 5 * magnitude
+          : 10 * magnitude;
+  const ceiling = Math.ceil(top / step) * step;
+  const ticks: number[] = [];
+  for (let value = ceiling; value >= 0; value -= step) ticks.push(value);
+  return ticks;
+};
 
 const MONTHS = [
   "January",
@@ -331,13 +358,9 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     (row) => row.month === anniversaryMonth,
   );
   const series = home?.employees.series ?? [];
-  const chartMax = Math.max(1, ...series.map((item) => item.count));
-  const ticks = useMemo(() => {
-    const steps = 4;
-    return Array.from({ length: steps + 1 }, (_, index) =>
-      Math.round((chartMax * (steps - index)) / steps),
-    );
-  }, [chartMax]);
+  const chartMax = Math.max(0, ...series.map((item) => item.count));
+  const ticks = useMemo(() => axisTicks(chartMax), [chartMax]);
+  const axisTop = ticks[0] ?? 1;
 
   const updates =
     updateTab === "mine" ? (home?.myUpdates ?? []) : (home?.organizationalUpdates ?? []);
@@ -384,17 +407,18 @@ function EmployeeDashboard({ slug }: { slug: string }) {
             On Leave – {home?.week.title ?? "This week"}
             {home?.week.range ? ` [${home.week.range}]` : ""}
           </h2>
-          <select
+          <Select
+            compact
+            className="dash-select"
             aria-label="Day of the week"
             value={leaveDay}
-            onChange={(event) => setLeaveDay(event.target.value)}
-          >
-            {(home?.week.days ?? []).map((day) => (
-              <option key={day.date} value={day.date}>
-                {day.name}
-              </option>
-            ))}
-          </select>
+            placeholder="Select a day"
+            onChange={setLeaveDay}
+            options={(home?.week.days ?? []).map((day) => ({
+              value: day.date,
+              label: day.name,
+            }))}
+          />
           {leaveNames.length ? (
             <ul className="dash-lines">
               {leaveNames.map((name, index) => (
@@ -467,8 +491,8 @@ function EmployeeDashboard({ slug }: { slug: string }) {
           </div>
           <div className="dash-chart-plot">
             <div className="dash-chart-axis">
-              {ticks.map((tick, index) => (
-                <span key={`${tick}-${index}`}>{tick}</span>
+              {ticks.map((tick) => (
+                <span key={tick}>{tick}</span>
               ))}
             </div>
             <div className="dash-bars">
@@ -476,22 +500,30 @@ function EmployeeDashboard({ slug }: { slug: string }) {
                 <div key={item.name} className="dash-bar-col">
                   <div className="dash-bar-track">
                     <span
-                      className="dash-bar-fill"
-                      style={{
-                        height: `${Math.max(item.count ? 8 : 0, (item.count / chartMax) * 100)}%`,
-                        background: CHART_COLORS[index % CHART_COLORS.length],
-                      }}
-                    />
+                      className={`dash-bar-fill is-${toneFor(item.name, index)}`}
+                      style={{ height: `${(item.count / axisTop) * 100}%` }}
+                      tabIndex={0}
+                      role="img"
+                      aria-label={`${item.name}: ${item.count}`}
+                    >
+                      <span className="dash-bar-tip">{item.count}</span>
+                    </span>
                   </div>
-                  <span className="dash-bar-label">{item.name}</span>
                 </div>
+              ))}
+            </div>
+            <div className="dash-bar-labels">
+              {series.map((item) => (
+                <span key={item.name} className="dash-bar-label">
+                  {item.name}
+                </span>
               ))}
             </div>
           </div>
           <ul className="dash-chart-legend">
             {series.map((item, index) => (
               <li key={item.name}>
-                <span style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
+                <span className={`is-${toneFor(item.name, index)}`} />
                 {item.name}
               </li>
             ))}
@@ -501,17 +533,17 @@ function EmployeeDashboard({ slug }: { slug: string }) {
         <section className="dash-card dash-anniversaries">
           <div className="dash-card-head">
             <h2>Work Anniversaries</h2>
-            <select
+            <Select
+              compact
+              className="dash-select"
               aria-label="Anniversary month"
-              value={anniversaryMonth}
-              onChange={(event) => setAnniversaryMonth(Number(event.target.value))}
-            >
-              {MONTHS.map((name, index) => (
-                <option key={name} value={index + 1}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              value={String(anniversaryMonth)}
+              onChange={(next) => setAnniversaryMonth(Number(next))}
+              options={MONTHS.map((name, index) => ({
+                value: String(index + 1),
+                label: name,
+              }))}
+            />
           </div>
           <ul className="dash-lines">
             {anniversaryRows.length ? (

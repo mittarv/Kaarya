@@ -156,9 +156,9 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     moduleId: "people_structure",
     name: "Entity structure",
     description:
-      "Define the structure and employment details used to manage and onboard employees.",
+      "Departments, job titles, levels, and employee types. Edited in the organization superadmin and applied to every entity.",
     locked: false,
-    route: "/app/structure",
+    route: "",
     productModuleId: "organization",
     defaultScope: "ORGANIZATION",
   },
@@ -166,9 +166,10 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     id: "cost_revenue_centers",
     moduleId: "people_structure",
     name: "Cost & revenue centers",
-    description: "Financial unit tags for payroll and reporting.",
+    description:
+      "Cost and revenue centers. Edited in the organization superadmin and applied to every entity.",
     locked: false,
-    route: "/app/structure",
+    route: "",
     productModuleId: "organization",
     defaultScope: "ORGANIZATION",
   },
@@ -1097,7 +1098,10 @@ export const buildNavigation = (
           feature.id !== "exit_management" &&
           feature.id !== "voluntary_exit" &&
           // Announcements live as a tab inside Entity Policies, not a second sidebar item.
-          feature.id !== "announcements",
+          feature.id !== "announcements" &&
+          // Catalogs are edited in the organization superadmin. There is no entity screen.
+          feature.id !== "org_structure" &&
+          feature.id !== "cost_revenue_centers",
       )
       .map((feature) => ({ id: feature.id, name: feature.name, to: feature.route }));
 

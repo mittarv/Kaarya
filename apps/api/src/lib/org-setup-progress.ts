@@ -186,13 +186,11 @@ export const buildOrgSetupProgress = (signals: {
     {
       id: "job_titles",
       order: 2,
-      title: signals.departmentCount === 0 ? "Add job titles" : "Create job titles",
+      title: "Organization structure",
       description:
-        signals.departmentCount === 0
-          ? "Departments are created in the instance superadmin panel. Once they appear here, add job titles under Structure."
-          : "Add at least one job title under Structure. Invites require a job title.",
+        "Departments, job titles, levels, employee types, and centers are added in the organization superadmin. They appear on this entity after that catalog is saved.",
       complete: signals.jobRoleCount > 0,
-      href: "/app/structure",
+      href: "/app/overview",
     },
     {
       id: "access_reviewed",

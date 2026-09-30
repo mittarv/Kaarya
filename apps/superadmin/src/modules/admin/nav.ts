@@ -84,7 +84,8 @@ export const adminNav: AdminNavItem[] = [
     id: "departments",
     path: "departments",
     label: "Entity structure",
-    description: "Departments, job titles, levels, employee types, and centers for every entity.",
+    description:
+      "Organization catalog for every entity: departments, job titles, levels, employee types, and centers.",
     Icon: IconDepartments,
   },
   {

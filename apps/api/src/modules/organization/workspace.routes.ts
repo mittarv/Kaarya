@@ -10,6 +10,7 @@ import {
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveUserAvatarBuffer } from "../../lib/uploads.js";
@@ -94,7 +95,11 @@ const rejectUnlessEmployed = async (
 
 const companyAdmin = [requireAuth, requirePermission("company.manage")] as const;
 const modulesAdmin = [requireAuth, requirePermission("company.manage")] as const;
-const structureAdmin = [requireAuth, requirePermission("structure.manage")] as const;
+const structureAdmin = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 const structureRead = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),

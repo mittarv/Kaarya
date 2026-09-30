@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Info, LockKeyhole, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
-import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
+import { dialCodeForCountry, findCountryOption, type CountryOption } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import { getToken, readUser, saveSession, userOrgPath } from "../lib/auth";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
@@ -32,21 +32,6 @@ type SelfProfile = {
 
 type SectionId = "about" | "address" | "emergency";
 
-const ABOUT_FIELDS = ["phone", "dateOfBirth", "gender", "personalEmail"] as const;
-const ADDRESS_FIELDS = [
-  "addressLine1",
-  "addressLine2",
-  "city",
-  "state",
-  "postalCode",
-  "country",
-] as const;
-const EMERGENCY_FIELDS = [
-  "emergencyContactName",
-  "emergencyContactPhone",
-  "emergencyContactRelation",
-] as const;
-
 const REQUIRED_FIELDS = [
   { key: "phone", label: "Contact number", section: "about" as const },
   { key: "dateOfBirth", label: "Date of birth", section: "about" as const },
@@ -65,6 +50,15 @@ const REQUIRED_FIELDS = [
 const DRAFT_KEY = "hrms_complete_profile_draft";
 
 const filled = (value?: string | null) => Boolean(value?.trim());
+
+const stateChoices = (countries: CountryOption[], countryValue: string) => {
+  const country = findCountryOption(countries, countryValue);
+  return (country?.states ?? []).map((state) =>
+    typeof state === "string"
+      ? { value: state, label: state }
+      : { value: state.name, label: state.name },
+  );
+};
 
 const countFilled = (form: Record<string, string>, keys: readonly string[]) =>
   keys.filter((key) => filled(form[key])).length;
@@ -91,7 +85,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
       .then((body) => {
         setMeta(body.data);
-        if (body.data.profileComplete) {
+        if (body.data.missingFields.length === 0) {
           navigate(home, { replace: true });
           return;
         }
@@ -148,13 +142,12 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   const percent = Math.round((requiredDone / requiredTotal) * 100);
   const canContinue = missingRequired.length === 0;
 
-  const aboutDone = countFilled(form, ABOUT_FIELDS) + (photoFile || meta?.avatarUrl ? 1 : 0);
-  const aboutTotal = ABOUT_FIELDS.length + 1;
-  const addressProgressFields = ADDRESS_FIELDS.filter((key) => key !== "addressLine2");
-  const addressDone = countFilled(form, addressProgressFields);
-  const addressTotal = addressProgressFields.length;
-  const emergencyDone = countFilled(form, EMERGENCY_FIELDS);
-  const emergencyTotal = EMERGENCY_FIELDS.length;
+  const aboutDone = countFilled(form, ["phone", "dateOfBirth", "gender"]);
+  const aboutTotal = 3;
+  const addressDone = countFilled(form, ["addressLine1", "city", "country"]);
+  const addressTotal = 3;
+  const emergencyDone = countFilled(form, ["emergencyContactName", "emergencyContactPhone"]);
+  const emergencyTotal = 2;
 
   const displayName = meta
     ? personDisplayName(meta.firstName, meta.lastName, orgName, meta.email)
@@ -164,8 +157,18 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
     ? [displayName, meta.email, meta.employeeNumber].filter(Boolean).join(" · ")
     : "";
 
-  const onCountryChange = (next: string) => {
-    set("country", next);
+  const onCountryChange = (key: "country" | "permanentCountry", next: string) => {
+    const stateKey = key === "country" ? "state" : "permanentState";
+    const choices = stateChoices(countries, next);
+    setForm((current) => {
+      const currentState = current[stateKey] || "";
+      const keep = choices.some((row) => row.value === currentState);
+      return {
+        ...current,
+        [key]: next,
+        [stateKey]: choices.length && !keep ? "" : currentState,
+      };
+    });
   };
 
   const jumpTo = (section: SectionId) => {
@@ -436,9 +439,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <span>
                       {Math.min(aboutDone, aboutTotal)} of {aboutTotal} complete
                     </span>
-                    <button type="button" onClick={() => jumpTo("about")}>
-                      Edit
-                    </button>
                   </div>
                 </div>
 
@@ -462,7 +462,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     }
                     onError={setPhotoError}
                   />
-                  <p className="hint">Optional · PNG, JPEG, WebP, SVG · max 1.5 MB</p>
+                  <p className="hint">PNG, JPEG, WebP, or SVG, up to 1.5 MB</p>
                 </div>
 
                 <div className="profile-setup-grid">
@@ -507,7 +507,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     ) : null}
                   </label>
                   <label>
-                    Personal email <span className="profile-setup-optional">optional</span>
+                    Personal email
                     <input
                       type="email"
                       value={form.personalEmail || ""}
@@ -533,9 +533,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <span>
                       {Math.min(addressDone, addressTotal)} of {addressTotal} complete
                     </span>
-                    <button type="button" onClick={() => jumpTo("address")}>
-                      Jump to section
-                    </button>
                   </div>
                 </div>
                 <div className="profile-setup-grid">
@@ -552,12 +549,47 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     ) : null}
                   </label>
                   <label className="profile-setup-span-2">
-                    Address line 2 <span className="profile-setup-optional">optional</span>
+                    Address line 2
                     <input
                       value={form.addressLine2 || ""}
                       onChange={(e) => set("addressLine2", e.target.value)}
                       onFocus={() => setActiveSection("address")}
                     />
+                  </label>
+                  <label>
+                    <FieldLabel required>Country</FieldLabel>
+                    <CountrySelect
+                      value={form.country || ""}
+                      onChange={(next) => {
+                        setActiveSection("address");
+                        onCountryChange("country", next);
+                      }}
+                      required
+                    />
+                    {fieldError("country") ? (
+                      <span className="field-error">{fieldError("country")}</span>
+                    ) : null}
+                  </label>
+                  <label>
+                    State
+                    {stateChoices(countries, form.country).length ? (
+                      <Select
+                        value={form.state || ""}
+                        onChange={(next) => {
+                          setActiveSection("address");
+                          set("state", next);
+                        }}
+                        placeholder="Select state"
+                        options={stateChoices(countries, form.country)}
+                      />
+                    ) : (
+                      <input
+                        value={form.state || ""}
+                        onChange={(e) => set("state", e.target.value)}
+                        onFocus={() => setActiveSection("address")}
+                        placeholder="State"
+                      />
+                    )}
                   </label>
                   <label>
                     <FieldLabel required>City</FieldLabel>
@@ -572,15 +604,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     ) : null}
                   </label>
                   <label>
-                    State <span className="profile-setup-optional">optional</span>
-                    <input
-                      value={form.state || ""}
-                      onChange={(e) => set("state", e.target.value)}
-                      onFocus={() => setActiveSection("address")}
-                    />
-                  </label>
-                  <label>
-                    {postalLabel} <span className="profile-setup-optional">optional</span>
+                    {postalLabel}
                     <input
                       value={form.postalCode || ""}
                       onChange={(e) => set("postalCode", e.target.value)}
@@ -588,42 +612,29 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                       placeholder={selectedCountry?.postalHint || postalLabel}
                       inputMode="text"
                       autoComplete="postal-code"
-                      pattern={selectedCountry?.postalPattern || undefined}
                     />
-                  </label>
-                  <label>
-                    <FieldLabel required>Country</FieldLabel>
-                    <CountrySelect
-                      value={form.country || ""}
-                      onChange={(next) => {
-                        setActiveSection("address");
-                        onCountryChange(next);
-                      }}
-                      required
-                    />
-                    {fieldError("country") ? (
-                      <span className="field-error">{fieldError("country")}</span>
-                    ) : null}
                   </label>
                 </div>
-                <label className="row-check">
-                  <input
-                    type="checkbox"
-                    onChange={(event) => {
-                      if (!event.target.checked) return;
-                      setForm((current) => ({
-                        ...current,
-                        permanentAddressLine1: current.addressLine1 || "",
-                        permanentAddressLine2: current.addressLine2 || "",
-                        permanentCity: current.city || "",
-                        permanentState: current.state || "",
-                        permanentPostalCode: current.postalCode || "",
-                        permanentCountry: current.country || "",
-                      }));
-                    }}
-                  />
-                  Same as above
-                </label>
+                <div className="profile-setup-same">
+                  <label>
+                    <input
+                      type="checkbox"
+                      onChange={(event) => {
+                        if (!event.target.checked) return;
+                        setForm((current) => ({
+                          ...current,
+                          permanentAddressLine1: current.addressLine1 || "",
+                          permanentAddressLine2: current.addressLine2 || "",
+                          permanentCity: current.city || "",
+                          permanentState: current.state || "",
+                          permanentPostalCode: current.postalCode || "",
+                          permanentCountry: current.country || "",
+                        }));
+                      }}
+                    />
+                    <span>Same as above</span>
+                  </label>
+                </div>
                 <div className="profile-setup-grid">
                   <label className="profile-setup-span-2">
                     Permanent address line 1
@@ -640,6 +651,30 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     />
                   </label>
                   <label>
+                    Country
+                    <CountrySelect
+                      value={form.permanentCountry || ""}
+                      onChange={(next) => onCountryChange("permanentCountry", next)}
+                    />
+                  </label>
+                  <label>
+                    State
+                    {stateChoices(countries, form.permanentCountry).length ? (
+                      <Select
+                        value={form.permanentState || ""}
+                        onChange={(next) => set("permanentState", next)}
+                        placeholder="Select state"
+                        options={stateChoices(countries, form.permanentCountry)}
+                      />
+                    ) : (
+                      <input
+                        value={form.permanentState || ""}
+                        onChange={(e) => set("permanentState", e.target.value)}
+                        placeholder="State"
+                      />
+                    )}
+                  </label>
+                  <label>
                     City
                     <input
                       value={form.permanentCity || ""}
@@ -647,24 +682,10 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     />
                   </label>
                   <label>
-                    State
-                    <input
-                      value={form.permanentState || ""}
-                      onChange={(e) => set("permanentState", e.target.value)}
-                    />
-                  </label>
-                  <label>
                     Postal code
                     <input
                       value={form.permanentPostalCode || ""}
                       onChange={(e) => set("permanentPostalCode", e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Country
-                    <CountrySelect
-                      value={form.permanentCountry || ""}
-                      onChange={(next) => set("permanentCountry", next)}
                     />
                   </label>
                 </div>
@@ -678,15 +699,11 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                 <div className="profile-setup-section-head">
                   <div>
                     <h2>Emergency contact</h2>
-                    <p>Someone we can reach in an emergency.</p>
                   </div>
                   <div className="profile-setup-section-meta">
                     <span>
                       {Math.min(emergencyDone, emergencyTotal)} of {emergencyTotal} complete
                     </span>
-                    <button type="button" onClick={() => jumpTo("emergency")}>
-                      Jump to section
-                    </button>
                   </div>
                 </div>
                 <div className="profile-setup-grid">
@@ -716,7 +733,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     ) : null}
                   </label>
                   <label className="profile-setup-span-2">
-                    Relationship <span className="profile-setup-optional">optional</span>
+                    Relationship
                     <input
                       value={form.emergencyContactRelation || ""}
                       onChange={(e) => set("emergencyContactRelation", e.target.value)}
@@ -725,10 +742,6 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     />
                   </label>
                 </div>
-                <p className="profile-setup-note">
-                  <Info size={16} strokeWidth={2} aria-hidden />
-                  We&apos;ll only use this contact in an emergency.
-                </p>
               </section>
 
               <footer className="profile-setup-actions">
