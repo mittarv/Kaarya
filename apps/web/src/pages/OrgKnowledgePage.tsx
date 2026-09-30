@@ -1,11 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  FileText,
+  History,
+  Info,
+  Paperclip,
+  Plus,
+  Search,
+  Shield,
+  UploadCloud,
+  User,
+  X,
+} from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions } from "../lib/types";
 import Button from "../ui/Button";
-import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import {
   PolicyAckCompleteView,
@@ -125,6 +142,50 @@ const policyNeedsAck = (policy: Policy, acks: Acknowledgement[], isEmployed: boo
     (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
   );
 
+const emptyVersionForm = () => ({
+  body: "",
+  externalUrl: "",
+  effectiveOn: "",
+  requiresAcknowledgement: true,
+  publish: true,
+  file: null as File | null,
+});
+
+const getPolicyIconData = (title: string, category: string) => {
+  const text = `${title} ${category}`.toLowerCase();
+  if (
+    text.includes("leave") ||
+    text.includes("holiday") ||
+    text.includes("vacation") ||
+    text.includes("time off")
+  ) {
+    return { icon: Calendar, boxClass: "is-green" };
+  }
+  if (
+    text.includes("posh") ||
+    text.includes("gender") ||
+    text.includes("conduct") ||
+    text.includes("security") ||
+    text.includes("safety") ||
+    text.includes("harassment") ||
+    text.includes("shield")
+  ) {
+    return { icon: Shield, boxClass: "is-orange" };
+  }
+  return { icon: FileText, boxClass: "is-blue" };
+};
+
+const formatPolicyDate = (val?: string | null) => {
+  if (!val) return "—";
+  try {
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+    return d.toISOString().slice(0, 10);
+  } catch {
+    return String(val).slice(0, 10);
+  }
+};
+
 type AckFlow =
   | { mode: "review"; policyId: string }
   | { mode: "complete"; policyId: string; acknowledgedAt: string };
@@ -187,6 +248,10 @@ export default function OrgKnowledgePage({
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [scopeFilter, setScopeFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const userClosedDetailRef = useRef(false);
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
@@ -201,14 +266,6 @@ export default function OrgKnowledgePage({
   const [policyForm, setPolicyForm] = useState({
     title: "",
     category: "",
-    body: "",
-    externalUrl: "",
-    effectiveOn: "",
-    requiresAcknowledgement: true,
-    publish: true,
-    file: null as File | null,
-  });
-  const emptyVersionForm = () => ({
     body: "",
     externalUrl: "",
     effectiveOn: "",
@@ -267,6 +324,9 @@ export default function OrgKnowledgePage({
     ]);
     setPolicies(list.data);
     setAcks(mine.data);
+    if (list.data.length > 0 && !userClosedDetailRef.current) {
+      setSelectedPolicy((curr) => curr ?? list.data[0]!);
+    }
   }, [canViewPolicies]);
 
   const loadAnnouncements = useCallback(async () => {
@@ -781,12 +841,26 @@ export default function OrgKnowledgePage({
   ).length;
   const categories = Array.from(
     new Set(policies.map((policy) => policy.category.trim()).filter(Boolean)),
-  ).sort();
-  const filteredPolicies = policies.filter((policy) => {
-    if (categoryFilter && policy.category !== categoryFilter) return false;
-    if (scopeFilter && (policy.inheritanceMode ?? "entity_local") !== scopeFilter) return false;
-    return true;
-  });
+  ).toSorted((a, b) => a.localeCompare(b));
+  const filteredPolicies = useMemo(() => {
+    return policies.filter((policy) => {
+      if (categoryFilter && policy.category !== categoryFilter) return false;
+      if (scopeFilter && (policy.inheritanceMode ?? "entity_local") !== scopeFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchTitle = policy.title.toLowerCase().includes(q);
+        const matchCategory = policy.category.toLowerCase().includes(q);
+        if (!matchTitle && !matchCategory) return false;
+      }
+      return true;
+    });
+  }, [policies, categoryFilter, scopeFilter, searchQuery]);
+
+  const totalPages = Math.ceil(filteredPolicies.length / pageSize) || 1;
+  const paginatedPolicies = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredPolicies.slice(start, start + pageSize);
+  }, [filteredPolicies, page, pageSize]);
 
   if (ackFlow && !loading) {
     const flowPolicy = policies.find((policy) => policy.id === ackFlow.policyId);
@@ -851,33 +925,39 @@ export default function OrgKnowledgePage({
   }
 
   return (
-    <div className="org-stack knowledge-page">
-      <header className="people-page-head">
+    <div className="org-stack knowledge-page ep-container">
+      <header className="ep-header">
         <div>
-          <h1>
+          <h1 className="ep-title">
             {surface === "announcements"
               ? "Announcements"
               : tab === "acknowledgements"
                 ? "Policy Acknowledgement"
                 : "Entity Policies"}
           </h1>
-          <p className="lede">
+          <p className="ep-subtitle">
             {surface === "announcements"
               ? "Share news and notices with people in this entity."
               : "Policies and notices that apply to people in this entity."}
           </p>
         </div>
+        {canUpload && tab === "policies" ? (
+          <button type="button" className="ep-btn-add" onClick={() => setShowCreatePolicy(true)}>
+            <Plus size={16} />
+            <span>Add entity policy</span>
+          </button>
+        ) : null}
       </header>
 
       {showTabs ? (
-        <div className="knowledge-tabs" role="tablist" aria-label="Entity Policies sections">
+        <div className="ep-pill-switch" role="tablist" aria-label="Entity Policies sections">
           {tabs.map((row) => (
             <button
               key={row.id}
               type="button"
               role="tab"
               aria-selected={tab === row.id}
-              className={`knowledge-tab${tab === row.id ? " is-active" : ""}`}
+              className={`ep-pill-tab${tab === row.id ? " is-active" : ""}`}
               onClick={() => selectTab(row.id)}
             >
               {row.label}
@@ -892,15 +972,7 @@ export default function OrgKnowledgePage({
           {loading ? <LoadingMark label="Loading" /> : null}
 
           {!loading && tab === "policies" ? (
-            <div className="entity-policies">
-              <div className="entity-policies-toolbar">
-                {canUpload ? (
-                  <Button type="button" onClick={() => setShowCreatePolicy(true)}>
-                    Add entity policy
-                  </Button>
-                ) : null}
-              </div>
-
+            <div className="ep-container">
               {pendingAcks.length ? (
                 <CalloutBanner
                   title={
@@ -916,57 +988,77 @@ export default function OrgKnowledgePage({
                 />
               ) : null}
 
-              <div className="entity-policies-board">
-                <div className="entity-policies-list panel">
-                  <div className="entity-policies-list-head">
-                    <div>
-                      <h2>Policies</h2>
-                      <p className="hint">
+              <div className="ep-board">
+                {/* Left Panel: Policies List */}
+                <div className="ep-panel">
+                  <div className="ep-list-head">
+                    <div className="ep-list-title-wrap">
+                      <h2 className="ep-list-title">Policies</h2>
+                      <span className="ep-list-count">
                         {filteredPolicies.length} shown
                         {policies.length !== filteredPolicies.length
                           ? ` of ${policies.length}`
                           : ""}
-                      </p>
+                      </span>
                     </div>
                     {policies.length ? (
-                      <div className="entity-policies-filters">
-                        <label>
-                          Category
-                          <Select
+                      <div className="ep-filters">
+                        <div className="ep-filter-group">
+                          <span className="ep-filter-label">Category</span>
+                          <select
+                            className="ep-select"
                             value={categoryFilter}
-                            onChange={setCategoryFilter}
-                            options={[
-                              { value: "", label: "All" },
-                              ...categories.map((category) => ({
-                                value: category,
-                                label: category,
-                              })),
-                            ]}
-                          />
-                        </label>
-                        <label>
-                          Scope
-                          <Select
+                            onChange={(e) => {
+                              setCategoryFilter(e.target.value);
+                              setPage(1);
+                            }}
+                          >
+                            <option value="">All</option>
+                            {categories.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="ep-filter-group">
+                          <span className="ep-filter-label">Scope</span>
+                          <select
+                            className="ep-select"
                             value={scopeFilter}
-                            onChange={setScopeFilter}
-                            options={[
-                              { value: "", label: "All" },
-                              { value: "org_default", label: "Organization" },
-                              { value: "entity_override", label: "Entity override" },
-                              { value: "entity_local", label: "Entity" },
-                            ]}
-                          />
-                        </label>
+                            onChange={(e) => {
+                              setScopeFilter(e.target.value);
+                              setPage(1);
+                            }}
+                          >
+                            <option value="">All</option>
+                            <option value="org_default">Organization</option>
+                            <option value="entity_override">Entity override</option>
+                            <option value="entity_local">Entity</option>
+                          </select>
+                        </div>
                       </div>
                     ) : null}
                   </div>
-                  <datalist id="policy-category-options">
-                    {categories.map((category) => (
-                      <option key={category} value={category} />
-                    ))}
-                  </datalist>
-                  {!filteredPolicies.length ? (
-                    <div className="entity-policies-empty">
+
+                  {policies.length ? (
+                    <div className="ep-search-wrap">
+                      <Search size={16} className="ep-search-icon" />
+                      <input
+                        type="text"
+                        className="ep-search-input"
+                        placeholder="Search policies by name..."
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setPage(1);
+                        }}
+                      />
+                    </div>
+                  ) : null}
+
+                  {!policies.length ? (
+                    <div className="ep-empty-state">
                       <h3>No policies yet</h3>
                       <p>
                         {canUpload
@@ -974,110 +1066,197 @@ export default function OrgKnowledgePage({
                           : "No policies are available for you yet."}
                       </p>
                     </div>
+                  ) : !filteredPolicies.length ? (
+                    <div className="ep-empty-state">
+                      <h3>No matching policies</h3>
+                      <p>Try adjusting your search or filters.</p>
+                    </div>
                   ) : (
-                    <ul className="entity-policy-cards">
-                      {filteredPolicies.map((policy) => {
+                    <ul className="ep-card-list">
+                      {paginatedPolicies.map((policy) => {
                         const version = policy.currentVersion;
                         const mode = policy.inheritanceMode ?? "entity_local";
                         const needsAck = policyNeedsAck(policy, acks, isEmployed);
                         const selected = selectedPolicy?.id === policy.id;
+                        const iconData = getPolicyIconData(policy.title, policy.category);
+                        const Icon = iconData.icon;
+
                         return (
                           <li key={policy.id}>
                             <button
                               type="button"
-                              className={`entity-policy-card${selected ? " is-selected" : ""}${needsAck ? " needs-ack" : ""}`}
+                              className={`ep-card${selected ? " is-selected" : ""}`}
                               onClick={() => {
                                 if (needsAck && !canUpload) {
                                   startPolicyReview(policy.id);
                                   return;
                                 }
+                                userClosedDetailRef.current = false;
                                 void openPolicy(policy);
                               }}
                             >
-                              <div className="entity-policy-card-top">
-                                <strong>{policy.title}</strong>
-                                <span
-                                  className={`policy-scope-pill${
-                                    mode === "org_default"
-                                      ? " is-org"
-                                      : mode === "entity_override"
-                                        ? " is-override"
-                                        : " is-entity"
-                                  }`}
-                                >
-                                  {policy.scopeLabel ?? "Entity"}
-                                </span>
+                              <div className={`ep-icon-box ${iconData.boxClass}`}>
+                                <Icon size={20} />
                               </div>
-                              <span className="entity-policy-card-meta">
-                                {policy.category.trim() || "—"}
-                                {version ? ` · v${version.versionLabel}` : ""}
-                                {version?.effectiveOn ? ` · ${version.effectiveOn}` : ""}
-                              </span>
-                              {needsAck ? (
-                                <span className="entity-policy-ack-flag">Acknowledgement due</span>
-                              ) : null}
+                              <div className="ep-card-body">
+                                <div className="ep-card-title-row">
+                                  <span className="ep-card-title">{policy.title}</span>
+                                  <span
+                                    className={`ep-scope-pill ${
+                                      mode === "org_default"
+                                        ? "is-org"
+                                        : mode === "entity_override"
+                                          ? "is-override"
+                                          : "is-entity"
+                                    }`}
+                                  >
+                                    {policy.scopeLabel ??
+                                      (mode === "org_default"
+                                        ? "Organization"
+                                        : mode === "entity_override"
+                                          ? "Entity override"
+                                          : "Entity")}
+                                  </span>
+                                </div>
+                                <div className="ep-card-meta">
+                                  <span>{policy.category.trim() || "Policies"}</span>
+                                  <span className="ep-dot">•</span>
+                                  <span>
+                                    Updated on{" "}
+                                    {formatPolicyDate(
+                                      version?.publishedAt ||
+                                        version?.effectiveOn ||
+                                        policy.versions[0]?.publishedAt ||
+                                        policy.versions[0]?.effectiveOn,
+                                    )}
+                                  </span>
+                                </div>
+                                {needsAck ? (
+                                  <span className="ep-ack-badge">Acknowledgement due</span>
+                                ) : null}
+                              </div>
                             </button>
                           </li>
                         );
                       })}
                     </ul>
                   )}
+
+                  <div className="ep-pagination">
+                    <span className="ep-pagination-text">
+                      {policies.length === 0
+                        ? "Showing 0–0 of 0 policies"
+                        : filteredPolicies.length === 0
+                          ? "Showing 0–0 of 0 policies"
+                          : `Showing ${(page - 1) * pageSize + 1}–${Math.min(
+                              page * pageSize,
+                              filteredPolicies.length,
+                            )} of ${filteredPolicies.length} policies`}
+                    </span>
+                    <div className="ep-pagination-controls">
+                      <button
+                        type="button"
+                        className="ep-page-btn"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        aria-label="Previous page"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <span className="ep-page-number">{page}</span>
+                      <button
+                        type="button"
+                        className="ep-page-btn"
+                        disabled={page >= totalPages || filteredPolicies.length === 0}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        aria-label="Next page"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                      <div className="ep-page-size-wrap">
+                        <select
+                          className="ep-page-size-select"
+                          value={pageSize}
+                          onChange={(e) => {
+                            setPageSize(Number(e.target.value));
+                            setPage(1);
+                          }}
+                        >
+                          <option value={10}>10 per page</option>
+                          <option value={20}>20 per page</option>
+                          <option value={50}>50 per page</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
+                {/* Right Panel: Selected Policy Detail */}
                 {selectedPolicy ? (
-                  <div className="entity-policy-detail panel">
-                    <div className="entity-policy-detail-head">
-                      <div>
-                        <h2>{selectedPolicy.title}</h2>
-                        <div className="entity-policy-detail-meta">
+                  <div className="ep-panel">
+                    <div className="ep-detail-head">
+                      <div className="ep-detail-title-wrap">
+                        <div className="ep-detail-title-row">
+                          <h2 className="ep-detail-title">{selectedPolicy.title}</h2>
                           <span
-                            className={`policy-scope-pill${
+                            className={`ep-scope-pill ${
                               selectedPolicy.inheritanceMode === "org_default"
-                                ? " is-org"
+                                ? "is-org"
                                 : selectedPolicy.inheritanceMode === "entity_override"
-                                  ? " is-override"
-                                  : " is-entity"
+                                  ? "is-override"
+                                  : "is-entity"
                             }`}
                           >
-                            {selectedPolicy.scopeLabel ?? "Entity"}
-                          </span>
-                          <span>
-                            {selectedPolicy.category.trim() || "—"}
-                            {selectedPolicy.currentVersion
-                              ? ` · v${selectedPolicy.currentVersion.versionLabel}`
-                              : ""}
-                            {selectedPolicy.status === "archived" ? " · archived" : ""}
+                            {selectedPolicy.scopeLabel ??
+                              (selectedPolicy.inheritanceMode === "org_default"
+                                ? "Organization"
+                                : "Entity")}
                           </span>
                         </div>
+                        <p className="ep-detail-subtitle">
+                          {selectedPolicy.category.trim() || "Policies"} • v
+                          {selectedPolicy.currentVersion?.versionLabel ?? "1.0"} • Updated on{" "}
+                          {formatPolicyDate(
+                            selectedPolicy.currentVersion?.publishedAt ||
+                              selectedPolicy.currentVersion?.effectiveOn,
+                          )}
+                        </p>
                       </div>
-                      <Button
+                      <button
                         type="button"
-                        variant="ghost"
+                        className="ep-btn-close"
                         onClick={() => {
+                          userClosedDetailRef.current = true;
                           resetVersionForm();
                           setSelectedPolicy(null);
                           setCompliance(null);
                         }}
                       >
-                        Close
-                      </Button>
+                        <X size={15} />
+                        <span>Close</span>
+                      </button>
                     </div>
 
-                    <section className="entity-policy-section">
-                      <h3>Document</h3>
-                      {selectedPolicy.currentVersion?.body ? (
-                        <pre className="knowledge-body">{selectedPolicy.currentVersion.body}</pre>
-                      ) : !selectedPolicy.currentVersion?.hasFile &&
-                        !selectedPolicy.currentVersion?.externalUrl ? (
-                        <p className="hint">No description for the current version.</p>
-                      ) : (
-                        <p className="hint">Open the file or link below to read this policy.</p>
-                      )}
-                      <div className="entity-policy-actions">
+                    {/* Document Card */}
+                    <div className="ep-detail-card">
+                      <div className="ep-detail-card-head">
+                        <div className="ep-icon-box is-blue">
+                          <FileText size={20} />
+                        </div>
+                        <div>
+                          <h3 className="ep-detail-card-title">Document</h3>
+                          <p className="ep-detail-card-desc">
+                            {selectedPolicy.currentVersion?.body
+                              ? selectedPolicy.currentVersion.body
+                              : "Open the file or link below to read this policy."}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="ep-detail-card-actions">
                         {selectedPolicy.currentVersion?.hasFile ? (
-                          <Button
+                          <button
                             type="button"
-                            variant="ghost"
+                            className="ep-btn-secondary"
                             onClick={() =>
                               void openVersionDocument(selectedPolicy.currentVersionId as string, {
                                 title: selectedPolicy.title,
@@ -1086,13 +1265,14 @@ export default function OrgKnowledgePage({
                               })
                             }
                           >
-                            Preview / download
-                          </Button>
+                            <Eye size={16} />
+                            <span>Preview / Download</span>
+                          </button>
                         ) : null}
                         {selectedPolicy.currentVersion?.externalUrl ? (
-                          <Button
+                          <button
                             type="button"
-                            variant="ghost"
+                            className="ep-btn-secondary"
                             onClick={() =>
                               window.open(
                                 selectedPolicy.currentVersion!.externalUrl!,
@@ -1101,70 +1281,91 @@ export default function OrgKnowledgePage({
                               )
                             }
                           >
-                            Open link
-                          </Button>
+                            <ExternalLink size={16} />
+                            <span>Open link</span>
+                          </button>
                         ) : null}
+                      </div>
+                    </div>
+
+                    {/* Acknowledgement Card */}
+                    <div className="ep-detail-card">
+                      <div className="ep-detail-card-head">
+                        <div className="ep-icon-box is-slate">
+                          <User size={20} />
+                        </div>
+                        <div>
+                          <h3 className="ep-detail-card-title">Acknowledgement</h3>
+                          <p className="ep-detail-card-desc">
+                            {!isEmployed &&
+                            selectedPolicy.currentVersion?.requiresAcknowledgement &&
+                            selectedPolicy.currentVersion.status === "published"
+                              ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
+                              : selectedPolicy.acknowledged
+                                ? "You have already acknowledged this policy."
+                                : "Acknowledgement is required for employed members."}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="ep-detail-card-actions">
                         {isEmployed &&
                         (selectedPolicy.canAcknowledge ?? true) &&
                         selectedPolicy.currentVersion?.requiresAcknowledgement &&
                         selectedPolicy.currentVersion.status === "published" &&
                         !selectedPolicy.acknowledged ? (
-                          <Button
+                          <button
                             type="button"
+                            className="ep-btn-primary"
                             onClick={() => startPolicyReview(selectedPolicy.id)}
                           >
                             Review policy
-                          </Button>
+                          </button>
                         ) : null}
-                        {!isEmployed &&
-                        selectedPolicy.currentVersion?.requiresAcknowledgement &&
-                        selectedPolicy.currentVersion.status === "published" ? (
-                          <p className="hint">
-                            Acknowledgement is for employed members. Your admin account is
-                            operator-only, so this action does not apply to you.
-                          </p>
-                        ) : null}
-                        {canUpload && selectedPolicy.inheritanceMode === "org_default" ? (
-                          <Button
+                        {(canUpload || canConfigure) &&
+                        selectedPolicy.inheritanceMode === "org_default" ? (
+                          <button
                             type="button"
-                            variant="ghost"
+                            className="ep-btn-secondary"
                             onClick={() => void overridePolicy(selectedPolicy.id)}
                           >
-                            Mark as entity override
-                          </Button>
+                            <Plus size={16} />
+                            <span>Mark as entity override</span>
+                          </button>
                         ) : null}
                         {canArchive &&
                         selectedPolicy.status !== "archived" &&
                         selectedPolicy.inheritanceMode !== "org_default" ? (
-                          <Button
+                          <button
                             type="button"
-                            variant="ghost"
+                            className="ep-btn-secondary"
                             onClick={() => void archivePolicy(selectedPolicy.id)}
                           >
                             Archive
-                          </Button>
+                          </button>
                         ) : null}
                       </div>
-                    </section>
+                    </div>
 
-                    {canUpload ? (
-                      <section className="entity-policy-section">
-                        <form
-                          className="knowledge-form entity-policy-version-form"
-                          onSubmit={addPolicyVersion}
-                        >
+                    {/* New Version Form Section */}
+                    {canUpload || canConfigure ? (
+                      <div className="ep-new-version-section">
+                        <div className="ep-section-heading">
+                          <UploadCloud size={18} className="ep-heading-icon" />
                           <h3>
                             {selectedPolicy.inheritanceMode === "org_default"
                               ? "New version (this entity only)"
                               : "New version"}
                           </h3>
-                          <fieldset className="knowledge-attach">
-                            <legend>Document</legend>
-                            <label>
-                              Upload file
+                        </div>
+                        <form className="ep-version-form" onSubmit={addPolicyVersion}>
+                          <div className="ep-form-field">
+                            <label className="ep-label">Upload file</label>
+                            <div className="ep-file-dropzone">
                               <input
+                                id={`ep-version-file-input-${selectedPolicy.id}`}
                                 key={`version-file-${selectedPolicy.id}-${versionFileKey}`}
                                 type="file"
+                                className="ep-hidden-file-input"
                                 accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf"
                                 onChange={(event) =>
                                   setVersionForm({
@@ -1173,18 +1374,31 @@ export default function OrgKnowledgePage({
                                   })
                                 }
                               />
-                              <small className="hint">Minimum 1 KB. Maximum 10 MB.</small>
-                              {versionForm.file ? (
-                                <small className="hint">Selected: {versionForm.file.name}</small>
-                              ) : null}
-                            </label>
-                            <label>
-                              Attach link
+                              <div className="ep-file-dropzone-inner">
+                                <label
+                                  htmlFor={`ep-version-file-input-${selectedPolicy.id}`}
+                                  className="ep-btn-choose-file"
+                                >
+                                  Choose File
+                                </label>
+                                <span className="ep-file-name">
+                                  {versionForm.file ? versionForm.file.name : "No file chosen"}
+                                </span>
+                              </div>
+                              <span className="ep-file-hint">Minimum 1 KB, Maximum 10 MB.</span>
+                            </div>
+                          </div>
+
+                          <div className="ep-form-field">
+                            <label className="ep-label">Attach link (optional)</label>
+                            <div className="ep-input-with-icon">
+                              <ExternalLink size={16} className="ep-input-icon" />
                               <input
                                 type="url"
                                 inputMode="url"
                                 name="versionExternalUrl"
                                 autoComplete="off"
+                                className="ep-input has-icon"
                                 value={versionForm.externalUrl}
                                 onChange={(event) =>
                                   setVersionForm({
@@ -1195,13 +1409,15 @@ export default function OrgKnowledgePage({
                                 placeholder="https://…"
                                 maxLength={2000}
                               />
-                            </label>
-                          </fieldset>
-                          <div className="entity-policy-form-grid">
-                            <label>
-                              Effective date
+                            </div>
+                          </div>
+
+                          <div className="ep-form-row">
+                            <div className="ep-form-field">
+                              <label className="ep-label">Effective date *</label>
                               <input
                                 type="date"
+                                className="ep-input"
                                 value={versionForm.effectiveOn}
                                 onChange={(event) =>
                                   setVersionForm({
@@ -1211,236 +1427,270 @@ export default function OrgKnowledgePage({
                                 }
                                 required
                               />
-                            </label>
-                          </div>
-                          <label>
-                            Description
-                            <textarea
-                              value={versionForm.body}
-                              onChange={(event) =>
-                                setVersionForm({ ...versionForm, body: event.target.value })
-                              }
-                              rows={4}
-                            />
-                          </label>
-                          <div className="entity-policy-checks">
-                            <label className="row-check">
+                            </div>
+                            <div className="ep-form-field">
+                              <label className="ep-label">Description</label>
                               <input
-                                type="checkbox"
-                                checked={versionForm.requiresAcknowledgement}
+                                type="text"
+                                className="ep-input"
+                                placeholder="Add a short description..."
+                                value={versionForm.body}
                                 onChange={(event) =>
-                                  setVersionForm({
-                                    ...versionForm,
-                                    requiresAcknowledgement: event.target.checked,
-                                  })
+                                  setVersionForm({ ...versionForm, body: event.target.value })
                                 }
                               />
-                              Requires acknowledgement
-                            </label>
+                            </div>
                           </div>
-                          <Button type="submit" disabled={busy}>
+
+                          <label className="ep-checkbox-label">
+                            <input
+                              type="checkbox"
+                              className="ep-checkbox"
+                              checked={versionForm.requiresAcknowledgement}
+                              onChange={(event) =>
+                                setVersionForm({
+                                  ...versionForm,
+                                  requiresAcknowledgement: event.target.checked,
+                                })
+                              }
+                            />
+                            <div>
+                              <strong>Requires acknowledgement</strong>
+                              <p className="ep-checkbox-hint">
+                                Employees must acknowledge this policy.
+                              </p>
+                            </div>
+                          </label>
+
+                          <button type="submit" className="ep-btn-submit" disabled={busy}>
                             {busy ? "Publishing…" : "Publish"}
-                          </Button>
+                          </button>
                         </form>
-                      </section>
+                      </div>
                     ) : null}
 
-                    {(canUpload || canConfigure) && selectedPolicy.versions.length ? (
-                      <section className="entity-policy-section">
-                        <h3>Version history</h3>
-                        <ul className="entity-policy-version-list">
-                          {selectedPolicy.versions.map((version) => (
-                            <li key={version.id}>
-                              v{version.versionLabel} · {version.status}
-                              {version.effectiveOn ? ` · ${version.effectiveOn}` : ""}
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ) : null}
-
-                    {compliance ? (
-                      <section className="entity-policy-section knowledge-compliance">
-                        <h3>Compliance · v{selectedPolicy.currentVersion?.versionLabel}</h3>
-                        <p className="entity-policy-compliance-summary">
-                          Applicable: {compliance.summary.applicable} · Acknowledged:{" "}
-                          {compliance.summary.acknowledged} · Pending: {compliance.summary.pending}{" "}
-                          · Compliance: {compliance.summary.percent}%
-                        </p>
-                        <div className="entity-policy-actions">
-                          {canRemind &&
-                          compliance.summary.pending > 0 &&
-                          compliance.version.status === "published" &&
-                          compliance.version.requiresAcknowledgement ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={reminding}
-                              onClick={() => void remindPending(compliance.version.id)}
-                            >
-                              {reminding
-                                ? "Sending…"
-                                : `Remind ${compliance.summary.pending} pending`}
-                            </Button>
-                          ) : null}
-                          {canExport ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              onClick={() => void exportCompliance(compliance.version.id)}
-                            >
-                              Export
-                            </Button>
-                          ) : null}
+                    {/* Footer: Version history & Compliance */}
+                    <div className="ep-detail-footer">
+                      <div className="ep-footer-col">
+                        <div className="ep-footer-title-row">
+                          <History size={16} className="ep-footer-icon" />
+                          <strong>Version history</strong>
                         </div>
-                        {compliance.rows.length ? (
-                          <div className="entity-policy-table-wrap">
-                            <table className="data-table">
-                              <thead>
-                                <tr>
-                                  <th>Employee</th>
-                                  <th>Email</th>
-                                  <th>Status</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {compliance.rows.map((row) => (
-                                  <tr key={row.membershipId}>
-                                    <td>{row.name}</td>
-                                    <td>{row.email}</td>
-                                    <td>{row.status}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
+                        <span className="ep-footer-sub">
+                          v{selectedPolicy.currentVersion?.versionLabel || "1.0"} •{" "}
+                          {selectedPolicy.currentVersion?.status || "published"} •{" "}
+                          {formatPolicyDate(
+                            selectedPolicy.currentVersion?.publishedAt ||
+                              selectedPolicy.currentVersion?.effectiveOn,
+                          )}
+                        </span>
+                      </div>
+                      <div className="ep-footer-col">
+                        <div className="ep-footer-title-row">
+                          <CheckCircle2 size={16} className="ep-footer-icon is-green" />
+                          <strong>
+                            Compliance • v{selectedPolicy.currentVersion?.versionLabel || "1.0"}
+                          </strong>
+                        </div>
+                        <span className="ep-footer-sub">
+                          Applicable: {compliance?.summary.applicable ?? (isEmployed ? 1 : 0)} |
+                          Acknowledged:{" "}
+                          {compliance?.summary.acknowledged ??
+                            (selectedPolicy.acknowledged ? 1 : 0)}{" "}
+                          | Pending:{" "}
+                          {compliance?.summary.pending ??
+                            (selectedPolicy.acknowledged ? 0 : isEmployed ? 1 : 0)}{" "}
+                          | Compliance:{" "}
+                          {compliance?.summary.percent ?? (selectedPolicy.acknowledged ? 100 : 0)}%
+                        </span>
+                        {compliance && (canRemind || canExport) ? (
+                          <div className="ep-detail-card-actions" style={{ marginTop: "0.4rem" }}>
+                            {canRemind &&
+                            compliance.summary.pending > 0 &&
+                            compliance.version.status === "published" &&
+                            compliance.version.requiresAcknowledgement ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary"
+                                disabled={reminding}
+                                onClick={() => void remindPending(compliance.version.id)}
+                              >
+                                {reminding
+                                  ? "Sending…"
+                                  : `Remind ${compliance.summary.pending} pending`}
+                              </button>
+                            ) : null}
+                            {canExport ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary"
+                                onClick={() => void exportCompliance(compliance.version.id)}
+                              >
+                                Export
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
-                      </section>
-                    ) : null}
-
-                    {acks.filter((ack) => ack.policyId === selectedPolicy.id).length ? (
-                      <section className="entity-policy-section">
-                        <h3>Your acknowledgement history</h3>
-                        <ul className="entity-policy-version-list">
-                          {acks
-                            .filter((ack) => ack.policyId === selectedPolicy.id)
-                            .map((ack) => (
-                              <li key={ack.id}>
-                                {ack.status}
-                                {ack.acknowledgedAt
-                                  ? ` · ${new Date(ack.acknowledgedAt).toLocaleString()}`
-                                  : ""}
-                              </li>
-                            ))}
-                        </ul>
-                      </section>
-                    ) : null}
+                      </div>
+                    </div>
                   </div>
                 ) : policies.length > 0 ? (
-                  <div className="entity-policy-detail panel entity-policy-detail-empty">
-                    <h2>Policy details</h2>
-                    <p className="hint">Select a policy to view its details.</p>
+                  <div className="ep-panel ep-empty-state">
+                    <h3>Policy details</h3>
+                    <p>Select a policy to view its details.</p>
                   </div>
                 ) : null}
               </div>
 
-              <FormModal
-                open={showCreatePolicy}
-                title="Add entity policy"
-                description="Create a policy for this entity."
-                busy={busy}
-                submitLabel={busy ? "Publishing…" : "Publish"}
-                onClose={() => setShowCreatePolicy(false)}
-                onSubmit={async () => {
-                  await createPolicy({ preventDefault() {} } as React.FormEvent);
-                }}
-              >
-                <label>
-                  Policy name
-                  <input
-                    value={policyForm.title}
-                    onChange={(event) =>
-                      setPolicyForm({ ...policyForm, title: event.target.value })
-                    }
-                    required
-                    maxLength={191}
-                  />
-                </label>
-                <label>
-                  Category
-                  <input
-                    list="policy-category-options"
-                    value={policyForm.category}
-                    onChange={(event) =>
-                      setPolicyForm({ ...policyForm, category: event.target.value })
-                    }
-                    maxLength={120}
-                    placeholder="Optional"
-                  />
-                </label>
-                <fieldset className="knowledge-attach">
-                  <legend>Document</legend>
-                  <label>
-                    Upload file
-                    <input
-                      type="file"
-                      accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf"
-                      onChange={(event) =>
-                        setPolicyForm({
-                          ...policyForm,
-                          file: event.target.files?.[0] ?? null,
-                        })
-                      }
-                    />
-                    <small className="hint">Minimum 1 KB. Maximum 10 MB.</small>
-                  </label>
-                  <label>
-                    Attach link
-                    <input
-                      type="url"
-                      inputMode="url"
-                      value={policyForm.externalUrl}
-                      onChange={(event) =>
-                        setPolicyForm({ ...policyForm, externalUrl: event.target.value })
-                      }
-                      placeholder="https://…"
-                      maxLength={2000}
-                    />
-                  </label>
-                </fieldset>
-                <label>
-                  Effective date
-                  <input
-                    type="date"
-                    value={policyForm.effectiveOn}
-                    onChange={(event) =>
-                      setPolicyForm({ ...policyForm, effectiveOn: event.target.value })
-                    }
-                    required
-                  />
-                </label>
-                <label>
-                  Description
-                  <textarea
-                    value={policyForm.body}
-                    onChange={(event) => setPolicyForm({ ...policyForm, body: event.target.value })}
-                    rows={5}
-                  />
-                </label>
-                <label className="row-check">
-                  <input
-                    type="checkbox"
-                    checked={policyForm.requiresAcknowledgement}
-                    onChange={(event) =>
-                      setPolicyForm({
-                        ...policyForm,
-                        requiresAcknowledgement: event.target.checked,
-                      })
-                    }
-                  />
-                  Requires acknowledgement
-                </label>
-              </FormModal>
+              {/* Add Entity Policy Modal (Screenshot 2) */}
+              {showCreatePolicy ? (
+                <div className="ep-modal-backdrop" onClick={() => setShowCreatePolicy(false)}>
+                  <div
+                    className="ep-modal-card"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="ep-modal-title"
+                  >
+                    <div className="ep-modal-head">
+                      <div>
+                        <h2 id="ep-modal-title" className="ep-modal-title">
+                          Add Entity Policy
+                        </h2>
+                        <p className="ep-modal-subtitle">Create a policy for this entity.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ep-modal-close"
+                        onClick={() => setShowCreatePolicy(false)}
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <form className="ep-modal-body" onSubmit={createPolicy}>
+                      <div className="ep-form-field">
+                        <label className="ep-label">Policy Name *</label>
+                        <input
+                          type="text"
+                          list="ep-modal-policy-names"
+                          className="ep-input"
+                          placeholder="e.g. Leave & Attendance Policy"
+                          value={policyForm.title}
+                          onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })}
+                          required
+                          maxLength={191}
+                        />
+                        <datalist id="ep-modal-policy-names">
+                          <option value="Leave & Attendance Policy" />
+                          <option value="Work From Home Policy" />
+                          <option value="POSH and Gender Policy" />
+                          <option value="Code of Conduct" />
+                          <option value="Information Security Policy" />
+                          <option value="Travel and Expense Policy" />
+                          <option value="Health and Safety Policy" />
+                          {categories.map((c) => (
+                            <option key={c} value={c} />
+                          ))}
+                        </datalist>
+                      </div>
+
+                      <div className="ep-form-field">
+                        <label className="ep-label">Effective Date *</label>
+                        <input
+                          type="date"
+                          className="ep-input"
+                          value={policyForm.effectiveOn}
+                          onChange={(e) =>
+                            setPolicyForm({ ...policyForm, effectiveOn: e.target.value })
+                          }
+                          required
+                        />
+                      </div>
+
+                      <div className="ep-form-field">
+                        <label className="ep-label">Description *</label>
+                        <div className="ep-textarea-wrap">
+                          <textarea
+                            className="ep-textarea"
+                            placeholder="Enter description"
+                            rows={4}
+                            maxLength={500}
+                            value={policyForm.body}
+                            onChange={(e) => setPolicyForm({ ...policyForm, body: e.target.value })}
+                          />
+                          <span className="ep-char-counter">{policyForm.body.length}/500</span>
+                        </div>
+                      </div>
+
+                      <div className="ep-form-field">
+                        <label className="ep-label">Document *</label>
+                        <div className="ep-doc-upload-box">
+                          <div className="ep-doc-upload-left">
+                            <Paperclip size={18} className="ep-paperclip-icon" />
+                            <input
+                              id="ep-modal-doc-file"
+                              type="file"
+                              className="ep-hidden-file-input"
+                              accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf"
+                              onChange={(e) =>
+                                setPolicyForm({
+                                  ...policyForm,
+                                  file: e.target.files?.[0] ?? null,
+                                })
+                              }
+                            />
+                            <label htmlFor="ep-modal-doc-file" className="ep-btn-choose-file">
+                              Choose file
+                            </label>
+                            <span className="ep-file-name">
+                              {policyForm.file ? policyForm.file.name : "No file chosen"}
+                            </span>
+                          </div>
+                          <div className="ep-doc-upload-right">
+                            <Info size={14} className="ep-info-icon" />
+                            <span>Supported formats: PDF, JPG, PNG</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <label className="ep-checkbox-label">
+                        <input
+                          type="checkbox"
+                          className="ep-checkbox"
+                          checked={policyForm.requiresAcknowledgement}
+                          onChange={(e) =>
+                            setPolicyForm({
+                              ...policyForm,
+                              requiresAcknowledgement: e.target.checked,
+                            })
+                          }
+                        />
+                        <div>
+                          <strong>Requires acknowledgement</strong>
+                          <p className="ep-checkbox-hint">
+                            Employees must acknowledge this policy.
+                          </p>
+                        </div>
+                      </label>
+
+                      <div className="ep-modal-actions">
+                        <button
+                          type="button"
+                          className="ep-btn-cancel"
+                          onClick={() => setShowCreatePolicy(false)}
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" className="ep-btn-modal-publish" disabled={busy}>
+                          {busy ? "Publishing…" : "Publish"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
