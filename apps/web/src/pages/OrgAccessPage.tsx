@@ -87,7 +87,6 @@ const SIDEBAR_SECTIONS = [
     featureIds: [
       "people_directory",
       "org_structure",
-      "cost_revenue_centers",
       "leave_management",
       "team_attendance",
       "approvals",
@@ -893,7 +892,11 @@ export default function OrgAccessPage({
     if (!catalog) {
       return [];
     }
-    const configurableFeatures = uniqueById(catalog.features.filter((feature) => !feature.locked));
+    const configurableFeatures = uniqueById(
+      catalog.features.filter(
+        (feature) => !feature.locked && feature.id !== "cost_revenue_centers",
+      ),
+    );
     const featureMap = new Map(configurableFeatures.map((f) => [f.id, f]));
 
     const fallbackSection = (feature: (typeof configurableFeatures)[0]) => {
