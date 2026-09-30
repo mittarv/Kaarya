@@ -192,7 +192,7 @@ export const buildOverviewAlerts = (input: {
       severity: "warning",
       title: "SMTP is not configured",
       message:
-        "Invites, sign-in codes, and other email will not send until organization SMTP is set up.",
+        "Configure your organization’s SMTP settings to enable email delivery for invitations, authentication, and notifications.",
       href: "/platform/email",
       hrefLabel: "Configure email",
     });

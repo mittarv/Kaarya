@@ -543,15 +543,15 @@ identityRouter.post("/otp/verify", otpVerifyLimiter, async (req, res) => {
 
 identityRouter.get("/google/start", async (req, res) => {
   if (req.query.audience === "instance") {
-    const url = await instanceGoogleStartUrl();
-    if (!url) {
-      res.status(400).json({
+    const started = await instanceGoogleStartUrl();
+    if (!started.ok) {
+      res.status(started.status).json({
         success: false,
-        message: "Google sign-in is not configured for this entity.",
+        message: started.message || "Google sign-in is not configured for this entity.",
       });
       return;
     }
-    res.json({ success: true, data: { url } });
+    res.json({ success: true, data: { url: started.url } });
     return;
   }
 

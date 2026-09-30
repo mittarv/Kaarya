@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../../lib/api";
-import { platformSettingsUrl } from "../../lib/paths";
+import { api, ApiError } from "../../lib/api";
 import Button from "../../ui/Button";
+import SearchableSelect from "../../ui/SearchableSelect";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -28,6 +28,15 @@ export default function HolidayCalendarMultiSelect({
   const [options, setOptions] = useState<HolidayCalendarOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [countries, setCountries] = useState<Array<{ code: string; name: string }>>([]);
+  const [draft, setDraft] = useState({
+    name: "",
+    country: "",
+    year: String(new Date().getFullYear()),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +60,58 @@ export default function HolidayCalendarMultiSelect({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: Array<{ code: string; name: string }> }>(
+      "/api/catalog/countries",
+    )
+      .then((body) => {
+        if (!cancelled) setCountries(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) setCountries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const yearOptions = useMemo(() => {
+    const start = new Date().getFullYear();
+    return Array.from({ length: 6 }, (_, index) => String(start + index));
+  }, []);
+
+  const createCalendar = async () => {
+    if (saving || !draft.name.trim() || !draft.country) return;
+    setSaving(true);
+    setCreateError("");
+    try {
+      const body = await api<{ success: true; data: HolidayCalendarOption }>(
+        "/api/platform/holiday-calendars",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: draft.name.trim(),
+            country: draft.country,
+            year: Number(draft.year),
+            status: "active",
+          }),
+        },
+      );
+      const created = body.data;
+      setOptions((current) =>
+        current.some((row) => row.id === created.id) ? current : [created, ...current],
+      );
+      if (!selectedIds.includes(created.id)) onChange([...selectedIds, created.id]);
+      setCreating(false);
+      setDraft({ name: "", country: "", year: String(new Date().getFullYear()) });
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "Could not create the calendar.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const mergedOptions = useMemo(() => {
     const byId = new Map<string, HolidayCalendarOption>();
@@ -76,13 +137,18 @@ export default function HolidayCalendarMultiSelect({
     onChange([id, ...selectedIds.filter((item) => item !== id)]);
   };
 
-  const hasCalendars = !loading && !loadError && mergedOptions.length > 0;
-  const calendarSettingsHref = platformSettingsUrl("calendars");
+  const availableToAdd = mergedOptions.filter(
+    (calendar) => calendar.status === "active" && !selectedIds.includes(calendar.id),
+  );
+  const selectedCalendars = selectedIds.flatMap((id) => {
+    const calendar = mergedOptions.find((row) => row.id === id);
+    return calendar ? [calendar] : [];
+  });
 
   return (
     <div className="org-calendar-picker">
       {hideLabel ? null : <p className="org-calendar-label">Holiday calendars</p>}
-      {hasCalendars ? (
+      {!loading && !loadError && mergedOptions.length > 0 ? (
         <p className="org-edit-section-hint">
           Optional. Attach calendars used for leave and public holidays. The first selected calendar
           is the default for this entity.
@@ -91,65 +157,119 @@ export default function HolidayCalendarMultiSelect({
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
       {loadError ? (
         <p className="org-edit-note" role="alert">
-          Could not load calendars.{" "}
-          <a
-            className="admin-text-link"
-            href={calendarSettingsHref}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open Holiday Calendars
-          </a>
+          Could not load calendars.
         </p>
       ) : null}
-      {!loading && !loadError && mergedOptions.length === 0 ? (
-        <p className="org-edit-empty">
-          No holiday calendars are available yet.{" "}
-          <a
-            className="admin-text-link"
-            href={calendarSettingsHref}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Create one in Holiday Calendars
-          </a>
-        </p>
-      ) : null}
-      {!loading ? (
-        <div className="org-calendar-add">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              window.open(calendarSettingsHref, "_blank", "noopener,noreferrer");
+      {!loading && !loadError ? (
+        <label className="admin-field org-calendar-add">
+          <span>Add calendar</span>
+          <select
+            value=""
+            onChange={(event) => {
+              const id = event.target.value;
+              if (!id) return;
+              if (id === "__create__") {
+                setCreating(true);
+                setCreateError("");
+                return;
+              }
+              setCreating(false);
+              onChange([...selectedIds, id]);
             }}
           >
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-              <path
-                d="M12 5v14M5 12h14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            Add new calendar
-          </Button>
+            <option value="">Choose a calendar</option>
+            {availableToAdd.map((calendar) => (
+              <option key={calendar.id} value={calendar.id}>
+                {calendar.name} · {calendar.country} · {calendar.year}
+              </option>
+            ))}
+            <option value="__create__">Add new calendar</option>
+          </select>
+        </label>
+      ) : null}
+      {creating ? (
+        <div
+          className="org-calendar-create"
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void createCalendar();
+          }}
+        >
+          <label className="admin-field">
+            <span>Holiday calendar name</span>
+            <input
+              value={draft.name}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, name: event.target.value }))
+              }
+              placeholder="India public holidays 2026"
+              maxLength={120}
+            />
+          </label>
+          <label className="admin-field">
+            <span>Country</span>
+            <SearchableSelect
+              value={draft.country}
+              onChange={(country) => setDraft((current) => ({ ...current, country }))}
+              options={countries.map((row) => ({ value: row.code, label: row.name }))}
+              placeholder="Choose a country"
+              searchPlaceholder="Type a country name"
+              emptyMessage="No countries match your search."
+            />
+          </label>
+          <label className="admin-field">
+            <span>Year</span>
+            <select
+              value={draft.year}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, year: event.target.value }))
+              }
+            >
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+          {createError ? (
+            <p className="org-edit-note org-calendar-create-error" role="alert">
+              {createError}
+            </p>
+          ) : null}
+          <div className="org-calendar-create-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => setCreating(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={saving || !draft.name.trim() || !draft.country}
+              onClick={() => void createCalendar()}
+            >
+              {saving ? "Creating…" : "Create calendar"}
+            </Button>
+          </div>
         </div>
       ) : null}
-      {!loading && mergedOptions.length > 0 ? (
+      {!loading && selectedCalendars.length > 0 ? (
         <div className="org-calendar-list">
-          {mergedOptions.map((calendar) => {
-            const checked = selectedIds.includes(calendar.id);
-            const isDefault = checked && selectedIds[0] === calendar.id;
+          {selectedCalendars.map((calendar) => {
+            const isDefault = selectedIds[0] === calendar.id;
             const inactive = calendar.status !== "active";
             return (
               <div
                 key={calendar.id}
-                className={`org-calendar-item${checked ? " is-on" : ""}${isDefault ? " is-default" : ""}`}
+                className={`org-calendar-item is-on${isDefault ? " is-default" : ""}`}
               >
                 <label>
-                  <input type="checkbox" checked={checked} onChange={() => toggle(calendar.id)} />
+                  <input type="checkbox" checked onChange={() => toggle(calendar.id)} />
                   <span className="org-calendar-copy">
                     <strong>
                       {calendar.name}
@@ -162,13 +282,11 @@ export default function HolidayCalendarMultiSelect({
                         ? " · Inactive (remove to detach)"
                         : isDefault
                           ? " · Default for this entity"
-                          : checked
-                            ? " · Attached"
-                            : ""}
+                          : " · Attached"}
                     </small>
                   </span>
                 </label>
-                {checked && !isDefault ? (
+                {!isDefault ? (
                   <button
                     type="button"
                     className="org-calendar-default-btn"

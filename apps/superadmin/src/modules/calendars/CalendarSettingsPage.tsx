@@ -79,13 +79,11 @@ export default function CalendarSettingsPage() {
 
   const [detail, setDetail] = useState<HolidayCalendar | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [holidayModal, setHolidayModal] = useState<"create" | "edit" | null>(null);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [holidayForm, setHolidayForm] = useState({
     name: "",
     date: "",
     holidayType: "public" as HolidayType,
-    description: "",
   });
   const [saving, setSaving] = useState(false);
   const [pendingDeleteCalendar, setPendingDeleteCalendar] = useState<HolidayCalendar | null>(null);
@@ -150,6 +148,9 @@ export default function CalendarSettingsPage() {
   }, [query]);
 
   const openCreateCalendar = () => {
+    setDetail(null);
+    setDetailLoading(false);
+    setEditingHoliday(null);
     setEditingCalendar(null);
     setCalendarForm({
       name: "",
@@ -160,13 +161,23 @@ export default function CalendarSettingsPage() {
     setCalendarModal("create");
   };
 
+  const blankHolidayForm = (year?: number) => ({
+    name: "",
+    date: year ? `${year}-01-01` : "",
+    holidayType: "public" as HolidayType,
+  });
+
   const openDetail = async (id: string) => {
+    setCalendarModal(null);
+    setEditingCalendar(null);
     setDetailLoading(true);
+    setEditingHoliday(null);
     try {
       const body = await api<{ success: true; data: HolidayCalendar }>(
         `/api/platform/holiday-calendars/${id}`,
       );
       setDetail(body.data);
+      setHolidayForm(blankHolidayForm(body.data.year));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open calendar.");
       setDetail(null);
@@ -207,17 +218,24 @@ export default function CalendarSettingsPage() {
           body: JSON.stringify(payload),
         });
         setNotice("Holiday calendar updated.");
+        setCalendarModal(null);
+        setEditingCalendar(null);
+        await load();
+        if (detail) await openDetail(detail.id);
       } else {
-        await api("/api/platform/holiday-calendars", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
+        const created = await api<{ success: true; data: HolidayCalendar }>(
+          "/api/platform/holiday-calendars",
+          {
+            method: "POST",
+            body: JSON.stringify(payload),
+          },
+        );
         setNotice("Holiday calendar created.");
+        setCalendarModal(null);
+        setEditingCalendar(null);
+        await load();
+        if (created.data?.id) await openDetail(created.data.id);
       }
-      setCalendarModal(null);
-      setEditingCalendar(null);
-      await load();
-      if (detail) await openDetail(detail.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save calendar.");
     } finally {
@@ -274,24 +292,40 @@ export default function CalendarSettingsPage() {
         name: holidayForm.name.trim(),
         date: holidayForm.date,
         holidayType: holidayForm.holidayType,
-        description: holidayForm.description.trim() || null,
+        description: null,
       };
-      if (holidayModal === "edit" && editingHoliday) {
-        await api(`/api/platform/holiday-calendars/holidays/${editingHoliday.id}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        setNotice("Holiday updated.");
-      } else {
-        await api(`/api/platform/holiday-calendars/${detail.id}/holidays`, {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setNotice("Holiday added.");
-      }
-      setHolidayModal(null);
+      const calendarId = detail.id;
+      const saved = editingHoliday
+        ? await api<{ success: true; data: Holiday }>(
+            `/api/platform/holiday-calendars/holidays/${editingHoliday.id}`,
+            { method: "PUT", body: JSON.stringify(payload) },
+          )
+        : await api<{ success: true; data: Holiday }>(
+            `/api/platform/holiday-calendars/${calendarId}/holidays`,
+            { method: "POST", body: JSON.stringify(payload) },
+          );
+      const holiday = saved.data;
+      setDetail((current) => {
+        if (!current || current.id !== calendarId || !holiday) return current;
+        const holidays = editingHoliday
+          ? (current.holidays ?? []).map((row) => (row.id === holiday.id ? holiday : row))
+          : [...(current.holidays ?? []), holiday];
+        holidays.sort((a, b) => a.date.localeCompare(b.date));
+        return { ...current, holidays, holidayCount: holidays.length };
+      });
+      setCalendars((rows) =>
+        rows.map((row) =>
+          row.id === calendarId
+            ? {
+                ...row,
+                holidayCount: editingHoliday ? row.holidayCount : row.holidayCount + 1,
+              }
+            : row,
+        ),
+      );
+      setNotice(editingHoliday ? "Holiday updated." : "Holiday added.");
       setEditingHoliday(null);
-      await openDetail(detail.id);
+      setHolidayForm(blankHolidayForm(detail.year));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save holiday.");
@@ -334,9 +368,11 @@ export default function CalendarSettingsPage() {
       <AdminPageHeader
         title="Holiday Calendars"
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-            Add holiday calendar
-          </Button>
+          !loading && (calendars.length > 0 || filtersActive) ? (
+            <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
+              Add holiday calendar
+            </Button>
+          ) : undefined
         }
       />
 
@@ -456,6 +492,9 @@ export default function CalendarSettingsPage() {
                         type="button"
                         className="text-btn"
                         onClick={() => {
+                          setDetail(null);
+                          setDetailLoading(false);
+                          setEditingHoliday(null);
                           setEditingCalendar(row);
                           setCalendarForm({
                             name: row.name,
@@ -498,97 +537,142 @@ export default function CalendarSettingsPage() {
           size="xl"
           onClose={() => {
             if (saving) return;
-            setHolidayModal(null);
             setEditingHoliday(null);
             setDetail(null);
             setDetailLoading(false);
           }}
           footer={
-            <>
-              {detail ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setEditingHoliday(null);
-                    setHolidayForm({
-                      name: "",
-                      date: `${detail.year}-01-01`,
-                      holidayType: "public",
-                      description: "",
-                    });
-                    setHolidayModal("create");
-                  }}
-                >
-                  Add holiday
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                className="admin-btn-primary"
-                onClick={() => {
-                  setHolidayModal(null);
-                  setEditingHoliday(null);
-                  setDetail(null);
-                  setDetailLoading(false);
-                }}
-              >
-                Close
-              </Button>
-            </>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => {
+                setEditingHoliday(null);
+                setDetail(null);
+                setDetailLoading(false);
+              }}
+            >
+              Close
+            </Button>
           }
         >
           {detailLoading || !detail ? (
             <p className="admin-loading">Loading calendar…</p>
-          ) : (detail.holidays ?? []).length === 0 ? (
-            <p className="admin-inline-note">No holidays in this calendar yet.</p>
           ) : (
-            <table className="calendar-table">
-              <thead>
-                <tr>
-                  <th>Holiday</th>
-                  <th>Date</th>
-                  <th>Type</th>
-                  <th>Description</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(detail.holidays ?? []).map((holiday) => (
-                  <tr key={holiday.id}>
-                    <td>{holiday.name}</td>
-                    <td>{holiday.date}</td>
-                    <td>{holiday.holidayTypeLabel || holiday.holidayType}</td>
-                    <td>{holiday.description || "—"}</td>
-                    <td className="calendar-table-actions">
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => {
-                          setEditingHoliday(holiday);
-                          setHolidayForm({
-                            name: holiday.name,
-                            date: holiday.date,
-                            holidayType: holiday.holidayType,
-                            description: holiday.description || "",
-                          });
-                          setHolidayModal("edit");
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => askRemoveHoliday(holiday)}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <>
+              <form
+                className="holiday-inline"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveHoliday();
+                }}
+              >
+                <label className="admin-field">
+                  <span>{editingHoliday ? "Edit holiday" : "Add holiday"}</span>
+                  <input
+                    value={holidayForm.name}
+                    onChange={(event) =>
+                      setHolidayForm((current) => ({ ...current, name: event.target.value }))
+                    }
+                    placeholder="Republic Day"
+                    maxLength={120}
+                    required
+                  />
+                </label>
+                <label className="admin-field holiday-form-date">
+                  <span>Date</span>
+                  <input
+                    type="date"
+                    value={holidayForm.date}
+                    onChange={(event) =>
+                      setHolidayForm((current) => ({ ...current, date: event.target.value }))
+                    }
+                    required
+                  />
+                </label>
+                <label className="admin-field holiday-form-type">
+                  <span>Type</span>
+                  <select
+                    value={holidayForm.holidayType}
+                    onChange={(event) =>
+                      setHolidayForm((current) => ({
+                        ...current,
+                        holidayType: event.target.value as HolidayType,
+                      }))
+                    }
+                  >
+                    {HOLIDAY_TYPE_OPTIONS.map((row) => (
+                      <option key={row.value} value={row.value}>
+                        {row.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="holiday-inline-actions">
+                  {editingHoliday ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingHoliday(null);
+                        setHolidayForm(blankHolidayForm(detail.year));
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  ) : null}
+                  <Button type="submit" className="admin-btn-primary" disabled={saving}>
+                    {saving ? "Saving…" : editingHoliday ? "Save" : "Add"}
+                  </Button>
+                </div>
+              </form>
+              {(detail.holidays ?? []).length === 0 ? (
+                <p className="admin-inline-note">No holidays in this calendar yet.</p>
+              ) : (
+                <table className="calendar-table">
+                  <thead>
+                    <tr>
+                      <th>Holiday</th>
+                      <th>Date</th>
+                      <th>Type</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(detail.holidays ?? []).map((holiday) => (
+                      <tr key={holiday.id}>
+                        <td>{holiday.name}</td>
+                        <td>{holiday.date}</td>
+                        <td>{holiday.holidayTypeLabel || holiday.holidayType}</td>
+                        <td className="calendar-table-actions">
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => {
+                              setEditingHoliday(holiday);
+                              setHolidayForm({
+                                name: holiday.name,
+                                date: holiday.date,
+                                holidayType: holiday.holidayType,
+                              });
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => askRemoveHoliday(holiday)}
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
           )}
         </AdminModal>
       ) : null}
@@ -667,86 +751,6 @@ export default function CalendarSettingsPage() {
                 </span>
               </label>
             ) : null}
-          </div>
-        </AdminModal>
-      ) : null}
-
-      {holidayModal && detail ? (
-        <AdminModal
-          title={holidayModal === "create" ? "Add holiday" : "Edit holiday"}
-          subtitle={calendarLabel(detail)}
-          onClose={() => !saving && setHolidayModal(null)}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={saving}
-                onClick={() => setHolidayModal(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveHoliday()}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </>
-          }
-        >
-          <div className="holiday-form">
-            <div className="holiday-form-meta">
-              <label className="admin-field">
-                <span>Holiday name</span>
-                <input
-                  value={holidayForm.name}
-                  onChange={(event) =>
-                    setHolidayForm((current) => ({ ...current, name: event.target.value }))
-                  }
-                  placeholder="Republic Day"
-                  maxLength={120}
-                  required
-                />
-              </label>
-              <label className="admin-field holiday-form-date">
-                <span>Date</span>
-                <input
-                  type="date"
-                  value={holidayForm.date}
-                  onChange={(event) =>
-                    setHolidayForm((current) => ({ ...current, date: event.target.value }))
-                  }
-                  required
-                />
-              </label>
-            </div>
-            <label className="admin-field holiday-form-type">
-              <span>Holiday type</span>
-              <select
-                value={holidayForm.holidayType}
-                onChange={(event) =>
-                  setHolidayForm((current) => ({
-                    ...current,
-                    holidayType: event.target.value as HolidayType,
-                  }))
-                }
-              >
-                {HOLIDAY_TYPE_OPTIONS.map((row) => (
-                  <option key={row.value} value={row.value}>
-                    {row.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="admin-field">
-              <span>Description</span>
-              <textarea
-                value={holidayForm.description}
-                onChange={(event) =>
-                  setHolidayForm((current) => ({ ...current, description: event.target.value }))
-                }
-                placeholder="Optional note for HR and employees"
-                rows={3}
-              />
-            </label>
           </div>
         </AdminModal>
       ) : null}
