@@ -9,6 +9,22 @@ import { orgAdminAuthCompleteUrl } from "./relay-token.js";
 
 export { placeholderNameFromEmail } from "./display-name.js";
 
+/**
+ * The hosted relay already locked this instance id to hrms-dev.mitarv.com.
+ * Local and ngrok callbacks need their own binding or that relay rejects them.
+ */
+const relayTenantId = (instanceId: string, tenantCallback: string) => {
+  const host = new URL(tenantCallback).hostname;
+  const local =
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host.endsWith(".ngrok-free.dev") ||
+    host.endsWith(".ngrok-free.app") ||
+    host.endsWith(".ngrok.app") ||
+    host.endsWith(".ngrok.io");
+  return local ? `${instanceId}:local` : instanceId;
+};
+
 export type InstanceGoogleStartInput = {
   organizationName?: string;
 };
@@ -45,9 +61,10 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     return { ok: false as const, status: 400 as const, message: null as string | null };
   }
   const instance = await ensureInstance();
+  const tenantCallback = orgAdminAuthCompleteUrl();
   const params = new URLSearchParams({
-    tenant_id: instance.id,
-    tenant_callback: orgAdminAuthCompleteUrl(),
+    tenant_id: relayTenantId(instance.id, tenantCallback),
+    tenant_callback: tenantCallback,
   });
   return {
     ok: true as const,

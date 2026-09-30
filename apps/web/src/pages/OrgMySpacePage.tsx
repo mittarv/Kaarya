@@ -155,10 +155,10 @@ export default function OrgMySpacePage({
 
   return (
     <div className="myspace">
-      {isEmployed ? null : (
+      {isEmployed || !setupInProgress ? null : (
         <header className="myspace-head">
           <div>
-            <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
+            <h1>Getting started</h1>
           </div>
         </header>
       )}
@@ -189,12 +189,8 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {isEmployed ? (
-        <>
-          <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
-          <EmployeeDashboard slug={slug} />
-        </>
-      ) : null}
+      {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
+      <EmployeeDashboard slug={slug} showProfile={isEmployed} />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
       {/* {isEmployed && !permissions.includes("exit.view") ? (
@@ -310,7 +306,7 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
   );
 }
 
-function EmployeeDashboard({ slug }: { slug: string }) {
+function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: boolean }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [home, setHome] = useState<DashHome | null>(null);
   const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
@@ -319,6 +315,7 @@ function EmployeeDashboard({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    if (!showProfile) return;
     void api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile")
       .then((body) => {
         if (!cancelled) setProfile(body.data);
@@ -329,7 +326,7 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showProfile]);
 
   useEffect(() => {
     let cancelled = false;
@@ -369,9 +366,9 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     <div className="dash-home">
       <header className="dash-top">
         <h1>Dashboard</h1>
-        <DashboardPunchCard />
+        {showProfile ? <DashboardPunchCard /> : null}
       </header>
-      <div className="dash-board">
+      <div className={`dash-board${showProfile ? "" : " is-org"}`}>
         <section className="dash-card dash-updates">
           <div className="dash-tabs" role="tablist" aria-label="Updates">
             <button
@@ -430,40 +427,42 @@ function EmployeeDashboard({ slug }: { slug: string }) {
           )}
         </section>
 
-        <section className="dash-card dash-profile-card">
-          <PersonAvatar
-            firstName={profile?.firstName || user?.firstName}
-            lastName={profile?.lastName || user?.lastName}
-            email={profile?.email || user?.email}
-            avatarUrl={profile?.avatarUrl}
-            size="lg"
-          />
-          <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
-            View Profile
-          </Link>
-          <dl className="dash-profile-meta">
-            <div>
-              <dt>Email:</dt>
-              <dd>{profile?.email || user?.email || "—"}</dd>
-            </div>
-            <div>
-              <dt>Level:</dt>
-              <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
-            </div>
-            <div>
-              <dt>Reporting Manager:</dt>
-              <dd>{profile?.reportsTo?.name || "—"}</dd>
-            </div>
-            <div>
-              <dt>Employee ID:</dt>
-              <dd>{profile?.employeeNumber || "—"}</dd>
-            </div>
-            <div>
-              <dt>Hire Date:</dt>
-              <dd>{formatHire(profile?.joinedOn)}</dd>
-            </div>
-          </dl>
-        </section>
+        {showProfile ? (
+          <section className="dash-card dash-profile-card">
+            <PersonAvatar
+              firstName={profile?.firstName || user?.firstName}
+              lastName={profile?.lastName || user?.lastName}
+              email={profile?.email || user?.email}
+              avatarUrl={profile?.avatarUrl}
+              size="lg"
+            />
+            <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+              View Profile
+            </Link>
+            <dl className="dash-profile-meta">
+              <div>
+                <dt>Email:</dt>
+                <dd>{profile?.email || user?.email || "—"}</dd>
+              </div>
+              <div>
+                <dt>Level:</dt>
+                <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
+              </div>
+              <div>
+                <dt>Reporting Manager:</dt>
+                <dd>{profile?.reportsTo?.name || "—"}</dd>
+              </div>
+              <div>
+                <dt>Employee ID:</dt>
+                <dd>{profile?.employeeNumber || "—"}</dd>
+              </div>
+              <div>
+                <dt>Hire Date:</dt>
+                <dd>{formatHire(profile?.joinedOn)}</dd>
+              </div>
+            </dl>
+          </section>
+        ) : null}
 
         <section className="dash-card dash-birthdays">
           <h2>{home?.birthdaysTitle ?? "Birthdays"}</h2>

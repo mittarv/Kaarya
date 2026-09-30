@@ -97,7 +97,7 @@ export const buildMeDashboard = async (
   });
 
   const leaveMembership: Prisma.MembershipWhereInput = await (async () => {
-    if (!viewer) return { userId };
+    if (!viewer) return options?.canReadPeople ? {} : { userId };
     if (options?.canReadPeople) {
       const scope = await resolvePermissionScope(
         organizationId,
@@ -203,10 +203,12 @@ export const buildMeDashboard = async (
   }
 
   return {
-    myUpdates: notifications.map((row) => ({
-      id: row.id,
-      text: row.body?.trim() || row.title,
-    })),
+    myUpdates: notifications
+      .filter((row) => !/complete your profile/i.test(`${row.title} ${row.body ?? ""}`))
+      .map((row) => ({
+        id: row.id,
+        text: row.body?.trim() || row.title,
+      })),
     organizationalUpdates: announcements
       .filter((row) => audienceApplies(row.targets, subject))
       .slice(0, 8)
