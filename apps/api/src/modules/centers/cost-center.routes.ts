@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -47,7 +48,11 @@ const listRead = [
   requireAnyPermission("cost_center.manage", "cost_center.reports", "structure.view"),
 ] as const;
 
-const manageWrite = [requireAuth, requirePermission("cost_center.manage")] as const;
+const manageWrite = [
+  requireAuth,
+  requirePermission("cost_center.manage"),
+  rejectEntityStructureWrite,
+] as const;
 
 const optionsRead = [
   requireAuth,
