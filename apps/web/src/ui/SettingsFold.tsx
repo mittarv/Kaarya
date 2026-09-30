@@ -3,6 +3,8 @@ import { ChevronDown } from "lucide-react";
 
 type Props = {
   title?: string;
+  subtitle?: string;
+  icon?: ReactNode;
   hint?: string;
   badge?: ReactNode;
   tone?: "default" | "accent" | "warning";
@@ -17,6 +19,8 @@ type Props = {
 
 export default function SettingsFold({
   title,
+  subtitle,
+  icon,
   hint,
   badge,
   tone = "default",
@@ -54,12 +58,17 @@ export default function SettingsFold({
             aria-expanded={open}
             onClick={toggle}
           >
+            {icon ? <span className="settings-fold-icon-box">{icon}</span> : null}
             <span className="settings-fold-copy">
               <span className="settings-fold-title">
                 <strong>{title}</strong>
                 {open ? badge : null}
               </span>
-              {hint && open ? <small className="hint">{hint}</small> : null}
+              {subtitle ? (
+                <span className="settings-fold-subtitle">{subtitle}</span>
+              ) : hint && open ? (
+                <small className="hint">{hint}</small>
+              ) : null}
             </span>
           </button>
           {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
@@ -67,14 +76,14 @@ export default function SettingsFold({
             type="button"
             className="settings-fold-toggle"
             aria-expanded={open}
-            aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
+            aria-label={open ? `Collapse ${title ?? "section"}` : `Expand ${title ?? "section"}`}
             onClick={toggle}
           >
             <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
           </button>
         </div>
       ) : null}
-      {open ? <div className="settings-fold-body">{children}</div> : null}
+      {!hasTitle || open ? <div className="settings-fold-body">{children}</div> : null}
     </section>
   );
 }

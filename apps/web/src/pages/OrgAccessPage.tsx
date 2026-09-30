@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, ChevronDown, ChevronRight, Copy, Search } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Search,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
@@ -469,13 +477,6 @@ export default function OrgAccessPage({
   };
 
   const needle = search.trim().toLowerCase();
-  const visibleRoles = useMemo(() => {
-    const list = uniqueById(roles || []);
-    if (!needle) {
-      return list;
-    }
-    return list.filter((role) => matches(needle, role.name, role.description, role.slug));
-  }, [roles, needle]);
 
   const capabilityGroups = useMemo(() => {
     if (!catalog) {
@@ -504,15 +505,7 @@ export default function OrgAccessPage({
   }, [catalog]);
 
   useEffect(() => {
-    if (!capabilityGroups.length) {
-      return;
-    }
-    setOpenModules((current) => {
-      if (current.size) {
-        return current;
-      }
-      return new Set(capabilityGroups.map((group) => group.module.id));
-    });
+    // Keep modules collapsed by default as in reference design
   }, [capabilityGroups]);
 
   const flatJobRoles = useMemo(() => {
@@ -580,19 +573,6 @@ export default function OrgAccessPage({
     );
   }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
-  const adminNames = useMemo(
-    () => new Set(visibleRoles.map((role) => role.name.trim().toLowerCase())),
-    [visibleRoles],
-  );
-
-  const jobTitleLabel = (role: { name: string; departmentName: string }) => {
-    const clashes =
-      adminNames.has(role.name.trim().toLowerCase()) ||
-      flatJobRoles.filter((row) => row.name.trim().toLowerCase() === role.name.trim().toLowerCase())
-        .length > 1;
-    return clashes ? `${role.name} · ${role.departmentName}` : role.name;
-  };
-
   const copyTargets = useMemo(() => {
     const q = copyQuery.trim().toLowerCase();
     const items = flatJobRoles
@@ -630,7 +610,6 @@ export default function OrgAccessPage({
     };
   }, [visibleJobRoles, search]);
 
-  const roleCount = flatJobRoles.length;
   const moduleSelectedCount = (moduleId: string) => {
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
     if (!group) {
@@ -666,21 +645,13 @@ export default function OrgAccessPage({
   return (
     <div className="org-stack access-page">
       <header className="access-page-head">
-        <p className="access-breadcrumb">
-          <span>Admin</span>
-          <ChevronRight size={16} aria-hidden />
-          <span>User access Management</span>
-        </p>
         <div className="access-page-title-row">
           <div>
             <h1>Access & Permissions</h1>
-            <p className="lede">Assign permissions to job titles across your entity</p>
-          </div>
-          {structureReady && hasJobTitles ? (
-            <p className="access-page-meta">
-              {roleCount} {roleCount === 1 ? "job title" : "job titles"}
+            <p className="access-page-subtitle">
+              Manage access to features and actions based on employee permissions.
             </p>
-          ) : null}
+          </div>
         </div>
       </header>
 
@@ -712,7 +683,7 @@ export default function OrgAccessPage({
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search job titles…"
+                  placeholder="Search job titles..."
                 />
               </label>
             </div>
@@ -725,7 +696,7 @@ export default function OrgAccessPage({
                 aria-label="Job titles"
               >
                 {visibleJobRoles.length ? (
-                  <p className="access-role-group-label">Job titles</p>
+                  <p className="access-role-group-label">JOB TITLES</p>
                 ) : null}
                 {visibleJobRoles.map((role) => {
                   const key = `jr:${role.id}`;
@@ -740,7 +711,7 @@ export default function OrgAccessPage({
                       onClick={() => openRole(key, "Could not load job title access.")}
                     >
                       <span className="access-role-item-copy">
-                        <span className="access-role-item-name">{jobTitleLabel(role)}</span>
+                        <span className="access-role-item-name">{role.name}</span>
                         <span className="access-role-item-meta">{role.departmentName}</span>
                       </span>
                     </button>
@@ -779,7 +750,7 @@ export default function OrgAccessPage({
                         aria-expanded={copyOpen}
                         onClick={() => setCopyOpen((open) => !open)}
                       >
-                        <Copy size={16} aria-hidden />
+                        <Copy size={15} aria-hidden />
                         Copy permissions from…
                       </button>
                       {copyOpen ? (
@@ -833,12 +804,16 @@ export default function OrgAccessPage({
                                 aria-expanded={open}
                                 onClick={() => toggleModule(module.id)}
                               >
-                                <ChevronDown size={16} aria-hidden />
-                                <span>
-                                  <strong>{module.name}</strong>
-                                  <em>
+                                {open ? (
+                                  <ChevronDown size={15} aria-hidden />
+                                ) : (
+                                  <ChevronRight size={15} aria-hidden />
+                                )}
+                                <span className="access-module-heading">
+                                  <strong className="access-module-name">{module.name}</strong>
+                                  <span className="access-module-count">
                                     {counts.on}/{counts.total} selected
-                                  </em>
+                                  </span>
                                 </span>
                               </button>
                               {canManage ? (
@@ -849,6 +824,7 @@ export default function OrgAccessPage({
                                   >
                                     Select all
                                   </button>
+                                  <span className="access-module-actions-sep">|</span>
                                   <button
                                     type="button"
                                     onClick={() => setModuleSelection(module.id, false, configRole)}
@@ -858,58 +834,78 @@ export default function OrgAccessPage({
                                 </div>
                               ) : null}
                             </div>
-                            <div className="access-module-body">
-                              <div className="access-module-body-inner">
-                                <ul className="access-feature-list">
-                                  {features.map(({ feature, permissions: featurePermissions }) => {
-                                    const featureName = FEATURE_LABELS[feature.id] || feature.name;
-                                    return (
-                                      <li key={feature.id} className="access-feature-card">
-                                        <strong>{featureName}</strong>
-                                        {featurePermissions.length ? (
-                                          <div
-                                            className="access-permission-row"
-                                            role="group"
-                                            aria-label={`${featureName} permissions`}
-                                          >
-                                            {featurePermissions.map((permission) => {
-                                              const locked =
-                                                permission.locked ||
-                                                (configRole.protected &&
-                                                  permission.id === "roles.manage");
-                                              const label = permissionChipLabel(
-                                                permission,
-                                                featurePermissions,
-                                              );
-                                              return (
-                                                <label
-                                                  key={permission.id}
-                                                  className={`access-permission-chip${locked ? " is-locked" : ""}`}
-                                                >
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={selectedPermissions.has(permission.id)}
-                                                    disabled={locked || !canManage}
-                                                    onChange={() =>
-                                                      togglePermission(
-                                                        permission.id,
-                                                        locked,
-                                                        configRole,
-                                                      )
-                                                    }
-                                                  />
-                                                  <span>{label}</span>
-                                                </label>
-                                              );
-                                            })}
+                            {open ? (
+                              <div className="access-module-body">
+                                <div className="access-module-body-inner">
+                                  <div className="access-feature-list">
+                                    {features.map(
+                                      ({ feature, permissions: featurePermissions }) => {
+                                        const featureName =
+                                          FEATURE_LABELS[feature.id] || feature.name;
+                                        return (
+                                          <div key={feature.id} className="access-feature-section">
+                                            <h4 className="access-feature-title">{featureName}</h4>
+                                            {featurePermissions.length ? (
+                                              <div
+                                                className="access-permission-grid"
+                                                role="group"
+                                                aria-label={`${featureName} permissions`}
+                                              >
+                                                {featurePermissions.map((permission) => {
+                                                  const locked =
+                                                    permission.locked ||
+                                                    (configRole.protected &&
+                                                      permission.id === "roles.manage");
+                                                  const label = permissionChipLabel(
+                                                    permission,
+                                                    featurePermissions,
+                                                  );
+                                                  const isChecked = selectedPermissions.has(
+                                                    permission.id,
+                                                  );
+                                                  return (
+                                                    <label
+                                                      key={permission.id}
+                                                      className={`access-permission-chip${isChecked ? " is-checked" : ""}${locked ? " is-locked" : ""}`}
+                                                      title={label}
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        className="access-permission-input"
+                                                        checked={isChecked}
+                                                        disabled={locked || !canManage}
+                                                        onChange={() =>
+                                                          togglePermission(
+                                                            permission.id,
+                                                            locked,
+                                                            configRole,
+                                                          )
+                                                        }
+                                                      />
+                                                      <span
+                                                        className="access-permission-box"
+                                                        aria-hidden
+                                                      >
+                                                        {isChecked ? (
+                                                          <Check size={12} strokeWidth={3} />
+                                                        ) : null}
+                                                      </span>
+                                                      <span className="access-permission-text">
+                                                        {label}
+                                                      </span>
+                                                    </label>
+                                                  );
+                                                })}
+                                              </div>
+                                            ) : null}
                                           </div>
-                                        ) : null}
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
+                            ) : null}
                           </section>
                         );
                       })}
@@ -927,20 +923,23 @@ export default function OrgAccessPage({
 
                 {canManage ? (
                   <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
-                    <p className="access-save-status">
+                    <div className="access-save-status">
                       {dirty ? (
                         <>
                           <span className="access-save-dot" aria-hidden />
-                          Unsaved changes
+                          <span>Unsaved changes</span>
                         </>
                       ) : (
-                        <span>All changes saved</span>
+                        <>
+                          <CheckCircle2 size={16} className="access-saved-icon" aria-hidden />
+                          <span>All changes saved</span>
+                        </>
                       )}
-                    </p>
+                    </div>
                     <div className="access-save-actions">
                       <button
                         type="button"
-                        className="access-btn-ghost"
+                        className="access-btn-discard"
                         disabled={!dirty || saving}
                         onClick={discardChanges}
                       >
@@ -948,11 +947,11 @@ export default function OrgAccessPage({
                       </button>
                       <button
                         type="button"
-                        className="access-btn-primary"
+                        className="access-btn-save"
                         disabled={!dirty || saving}
                         onClick={() => void onSave()}
                       >
-                        {saving ? "Saving…" : "Save changes"}
+                        {saving ? "Saving…" : "Save Changes"}
                       </button>
                     </div>
                   </div>

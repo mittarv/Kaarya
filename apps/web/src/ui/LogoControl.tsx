@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { X } from "lucide-react";
+import { Upload, X } from "lucide-react";
 import { validateLogoFile } from "../lib/org";
 
 type Props = {
@@ -122,8 +122,9 @@ export default function LogoControl({
           <img src={previewUrl!} alt="" />
         ) : (
           <span className="logo-picker-empty">
+            <Upload size={22} className="logo-picker-icon" aria-hidden />
             <span className="logo-picker-title">{addLabel}</span>
-            {!readOnly && hint ? <span className="logo-picker-hint">{hint}</span> : null}
+            {hint ? <span className="logo-picker-hint">{hint}</span> : null}
           </span>
         )}
       </button>
