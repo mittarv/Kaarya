@@ -46,6 +46,12 @@ export default function BrandingSettingsPage() {
     [savedName, savedScheme],
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
+  const previewColors = useMemo(() => {
+    if (!catalog.length) return colors;
+    return Object.fromEntries(
+      liveScheme(colors, catalog).tokens.map((token) => [token.key, token.value]),
+    );
+  }, [catalog, colors]);
 
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
@@ -151,7 +157,7 @@ export default function BrandingSettingsPage() {
                 </Button>
               )}
             </div>
-            <BrandPreview />
+            <BrandPreview colors={previewColors} />
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
             {!loading && !editingColors ? (
@@ -181,27 +187,80 @@ export default function BrandingSettingsPage() {
   );
 }
 
-function BrandPreview() {
+function inkOn(hex: string) {
+  const raw = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return "#111111";
+  const r = Number.parseInt(raw.slice(0, 2), 16);
+  const g = Number.parseInt(raw.slice(2, 4), 16);
+  const b = Number.parseInt(raw.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#111111" : "#ffffff";
+}
+
+function BrandPreview({ colors }: { colors: Record<string, string> }) {
+  const primary = colors.primary || "#111111";
+  const secondary = colors.secondary || "#ffffff";
+  const accent = colors.accent || "#111111";
+  const surface = colors.surface || "#f7f3ec";
+  const onPrimary = inkOn(primary);
+  const onAccent = inkOn(accent);
   return (
-    <div className="brand-live-preview" aria-label="Brand preview">
-      <div className="brand-live-sidebar">
-        <span className="brand-live-nav is-active">Overview</span>
-        <span className="brand-live-nav">Entities</span>
-      </div>
-      <div className="brand-live-main">
-        <h3>Organization</h3>
-        <p className="brand-live-muted">People, leave, and policies use these colors.</p>
-        <a href="#brand-preview" onClick={(event) => event.preventDefault()}>
-          View entity
-        </a>
-        <div className="brand-live-card">
-          <strong>Acme</strong>
-          <span>Active entity</span>
+    <div className="brand-preview-block">
+      <p className="brand-preview-label">Preview</p>
+      <div className="brand-live-preview" style={{ background: surface }} aria-label="Preview">
+        <div className="brand-live-sidebar" style={{ background: secondary }}>
+          <span
+            className="brand-live-nav is-active"
+            style={{ background: primary, color: onPrimary }}
+          >
+            Overview
+          </span>
+          <span className="brand-live-nav" style={{ color: primary }}>
+            Entities
+          </span>
         </div>
-        <button type="button" className="brand-live-btn">
-          Primary action
-        </button>
+        <div className="brand-live-main" style={{ background: surface }}>
+          <h3 style={{ color: primary }}>Organization</h3>
+          <p className="brand-live-muted">People, leave, and policies use these colors.</p>
+          <a
+            href="#brand-preview"
+            style={{ color: accent }}
+            onClick={(event) => event.preventDefault()}
+          >
+            View entity
+          </a>
+          <div className="brand-live-card" style={{ background: secondary }}>
+            <strong style={{ color: primary }}>Acme</strong>
+            <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
+              Accent
+            </span>
+          </div>
+          <button
+            type="button"
+            className="brand-live-btn"
+            style={{ background: primary, color: onPrimary }}
+          >
+            Primary action
+          </button>
+        </div>
       </div>
+      <ul className="brand-preview-legend">
+        <li>
+          <i style={{ background: primary }} />
+          Primary — navigation and buttons
+        </li>
+        <li>
+          <i style={{ background: secondary }} />
+          Secondary — sidebar and cards
+        </li>
+        <li>
+          <i style={{ background: accent }} />
+          Accent — links and badges
+        </li>
+        <li>
+          <i style={{ background: surface }} />
+          Surface — page background
+        </li>
+      </ul>
     </div>
   );
 }

@@ -73,7 +73,7 @@ type DatedPerson = {
 export const buildMeDashboard = async (
   organizationId: string,
   userId: string,
-  options?: { anniversaryMonth?: number; canReadPeople?: boolean },
+  options?: { anniversaryMonth?: number; permissions?: readonly string[] },
 ) => {
   const today = new Date();
   const todayUtc = utcDate(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
@@ -96,9 +96,10 @@ export const buildMeDashboard = async (
     },
   });
 
+  const canReadPeople = (options?.permissions ?? []).includes("people.read");
   const leaveMembership: Prisma.MembershipWhereInput = await (async () => {
-    if (!viewer) return { userId };
-    if (options?.canReadPeople) {
+    if (!viewer) return canReadPeople ? {} : { userId };
+    if (canReadPeople) {
       const scope = await resolvePermissionScope(
         organizationId,
         { roleSlug: viewer.roleSlug, designationId: viewer.designationId },

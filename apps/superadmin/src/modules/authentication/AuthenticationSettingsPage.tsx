@@ -303,7 +303,6 @@ export default function AuthenticationSettingsPage() {
                     </span>
                   ) : null}
                 </div>
-                <small>Stored encrypted and only shown as a masked value.</small>
               </label>
             </div>
           </div>
