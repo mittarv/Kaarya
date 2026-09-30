@@ -165,6 +165,9 @@ export default function OrgPoliciesPage({
   const [saving, setSaving] = useState(false);
   const [pendingDeleteLeave, setPendingDeleteLeave] = useState<LeaveType | null>(null);
   const [deletingLeave, setDeletingLeave] = useState(false);
+  const [pendingLeaveStatus, setPendingLeaveStatus] = useState<LeaveType | null>(null);
+  const [pendingShiftStatus, setPendingShiftStatus] = useState<ShiftType | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const load = async () => {
     if (employeeHolidaysOnly) {
@@ -297,6 +300,7 @@ export default function OrgPoliciesPage({
 
   const toggleLeaveStatus = async (row: LeaveType) => {
     const next = row.status === "active" ? "inactive" : "active";
+    setStatusBusy(true);
     try {
       const body = await api<{ success: true; data: LeaveType }>(
         `/api/org/policies/leave-types/${row.id}`,
@@ -304,8 +308,11 @@ export default function OrgPoliciesPage({
       );
       setLeaveTypes((rows) => rows.map((item) => (item.id === row.id ? body.data : item)));
       showSuccess(next === "inactive" ? "Leave type deactivated." : "Leave type reactivated.");
+      setPendingLeaveStatus(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update leave type.");
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -375,6 +382,7 @@ export default function OrgPoliciesPage({
 
   const toggleShiftStatus = async (row: ShiftType) => {
     const next = row.status === "active" ? "inactive" : "active";
+    setStatusBusy(true);
     try {
       const body = await api<{ success: true; data: ShiftType }>(
         `/api/org/policies/shift-types/${row.id}`,
@@ -382,8 +390,11 @@ export default function OrgPoliciesPage({
       );
       setShifts((rows) => rows.map((item) => (item.id === row.id ? body.data : item)));
       showSuccess(next === "inactive" ? "Shift deactivated." : "Shift reactivated.");
+      setPendingShiftStatus(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update shift.");
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -515,7 +526,7 @@ export default function OrgPoliciesPage({
                                   ? `Deactivate ${row.name}`
                                   : `Reactivate ${row.name}`
                               }
-                              onClick={() => void toggleLeaveStatus(row)}
+                              onClick={() => setPendingLeaveStatus(row)}
                             >
                               {row.status === "active" ? (
                                 <Ban size={16} strokeWidth={2} />
@@ -719,7 +730,7 @@ export default function OrgPoliciesPage({
                                   ? `Deactivate ${row.name}`
                                   : `Reactivate ${row.name}`
                               }
-                              onClick={() => void toggleShiftStatus(row)}
+                              onClick={() => setPendingShiftStatus(row)}
                             >
                               {row.status === "active" ? (
                                 <Ban size={16} strokeWidth={2} />
@@ -1019,6 +1030,46 @@ export default function OrgPoliciesPage({
         busy={deletingLeave}
         onClose={() => !deletingLeave && setPendingDeleteLeave(null)}
         onConfirm={() => void deleteLeaveType()}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingLeaveStatus)}
+        title={
+          pendingLeaveStatus?.status === "active"
+            ? "Deactivate leave type?"
+            : "Activate leave type?"
+        }
+        description={
+          pendingLeaveStatus
+            ? pendingLeaveStatus.status === "active"
+              ? `${pendingLeaveStatus.name} will be hidden from new leave requests.`
+              : `${pendingLeaveStatus.name} will be available for leave requests again.`
+            : undefined
+        }
+        confirmLabel={pendingLeaveStatus?.status === "active" ? "Deactivate" : "Activate"}
+        danger={pendingLeaveStatus?.status === "active"}
+        busy={statusBusy}
+        onClose={() => !statusBusy && setPendingLeaveStatus(null)}
+        onConfirm={() => {
+          if (pendingLeaveStatus) void toggleLeaveStatus(pendingLeaveStatus);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingShiftStatus)}
+        title={pendingShiftStatus?.status === "active" ? "Deactivate shift?" : "Activate shift?"}
+        description={
+          pendingShiftStatus
+            ? pendingShiftStatus.status === "active"
+              ? `${pendingShiftStatus.name} will be hidden from new assignments.`
+              : `${pendingShiftStatus.name} will be available again.`
+            : undefined
+        }
+        confirmLabel={pendingShiftStatus?.status === "active" ? "Deactivate" : "Activate"}
+        danger={pendingShiftStatus?.status === "active"}
+        busy={statusBusy}
+        onClose={() => !statusBusy && setPendingShiftStatus(null)}
+        onConfirm={() => {
+          if (pendingShiftStatus) void toggleShiftStatus(pendingShiftStatus);
+        }}
       />
     </div>
   );

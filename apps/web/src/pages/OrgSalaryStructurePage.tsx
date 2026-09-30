@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   Calculator,
+  Ban,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Layers,
-  MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -23,74 +25,11 @@ import {
 } from "../lib/salary-structure-preview";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import Select from "../ui/Select";
 import FieldLabel from "../ui/FieldLabel";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
-
-function SalaryRowMenu({
-  label,
-  open,
-  onToggle,
-  children,
-}: {
-  label: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setBox(null);
-      return;
-    }
-    const place = () => {
-      const node = buttonRef.current;
-      if (!node) return;
-      const rect = node.getBoundingClientRect();
-      const menuHeight = 92;
-      const menuWidth = 168;
-      const up = rect.bottom + menuHeight + 8 > window.innerHeight;
-      setBox({
-        top: up ? Math.max(8, rect.top - menuHeight - 4) : rect.bottom + 4,
-        left: Math.max(8, rect.right - menuWidth),
-      });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-
-  return (
-    <div className="salary-row-menu">
-      <button
-        ref={buttonRef}
-        type="button"
-        className="icon-btn"
-        aria-label={label}
-        aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggle();
-        }}
-      >
-        <MoreHorizontal size={16} />
-      </button>
-      {open && box ? (
-        <menu style={{ top: box.top, left: box.left }} onClick={(event) => event.stopPropagation()}>
-          {children}
-        </menu>
-      ) : null}
-    </div>
-  );
-}
 
 type ComponentType = "earning" | "deduction" | "employer_contribution";
 type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
@@ -447,6 +386,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     description: "",
   });
   const [componentBusy, setComponentBusy] = useState(false);
+  const [pendingComponent, setPendingComponent] = useState<SalaryComponent | null>(null);
+  const [pendingTemplate, setPendingTemplate] = useState<SalaryTemplate | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const [templateModal, setTemplateModal] = useState<"create" | SalaryTemplate | null>(null);
   const [templateForm, setTemplateForm] = useState({
@@ -475,7 +417,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [showGuide, setShowGuide] = useState(false);
-  const [menuId, setMenuId] = useState<string | null>(null);
   const [componentQuery, setComponentQuery] = useState("");
   const [componentStatus, setComponentStatus] = useState("all");
   const [componentPage, setComponentPage] = useState(1);
@@ -561,13 +502,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       }
     })();
   }, [canView]);
-
-  useEffect(() => {
-    if (!menuId) return;
-    const close = () => setMenuId(null);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [menuId]);
 
   if (!canView) {
     return <Callout message="You do not have permission to view salary structure." />;
@@ -674,14 +608,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   const toggleComponentStatus = async (row: SalaryComponent) => {
+    setStatusBusy(true);
     try {
       await api(`/api/org/payroll/salary-components/${row.id}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status: row.status === "active" ? "inactive" : "active" }),
       });
+      showSuccess(row.status === "active" ? "Component deactivated." : "Component activated.");
+      setPendingComponent(null);
       await loadComponents();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update status.");
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -868,15 +807,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   const deactivateTemplate = async (row: SalaryTemplate) => {
+    setStatusBusy(true);
     try {
       await api(`/api/org/payroll/salary-templates/${row.id}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status: "inactive" }),
       });
       showSuccess("Template deactivated.");
+      setPendingTemplate(null);
       await loadTemplates();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not deactivate template.");
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -1114,38 +1057,32 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           </td>
                           <td>
                             {canComponents ? (
-                              <SalaryRowMenu
-                                label={`More actions for ${row.name}`}
-                                open={menuId === row.id}
-                                onToggle={() =>
-                                  setMenuId((current) => (current === row.id ? null : row.id))
-                                }
-                              >
-                                <li>
-                                  <button
-                                    type="button"
-                                    className="menu-item"
-                                    onClick={() => {
-                                      setMenuId(null);
-                                      openEditComponent(row);
-                                    }}
-                                  >
-                                    Edit
-                                  </button>
-                                </li>
-                                <li>
-                                  <button
-                                    type="button"
-                                    className={`menu-item${row.status === "active" ? " is-danger" : ""}`}
-                                    onClick={() => {
-                                      setMenuId(null);
-                                      void toggleComponentStatus(row);
-                                    }}
-                                  >
-                                    {row.status === "active" ? "Deactivate" : "Activate"}
-                                  </button>
-                                </li>
-                              </SalaryRowMenu>
+                              <div className="salary-row-actions">
+                                <button
+                                  type="button"
+                                  className="salary-icon-btn"
+                                  aria-label={`Edit ${row.name}`}
+                                  onClick={() => openEditComponent(row)}
+                                >
+                                  <Pencil size={16} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`salary-icon-btn${row.status === "active" ? " is-danger" : " is-ok"}`}
+                                  aria-label={
+                                    row.status === "active"
+                                      ? `Deactivate ${row.name}`
+                                      : `Activate ${row.name}`
+                                  }
+                                  onClick={() => setPendingComponent(row)}
+                                >
+                                  {row.status === "active" ? (
+                                    <Ban size={16} />
+                                  ) : (
+                                    <CircleCheck size={16} />
+                                  )}
+                                </button>
+                              </div>
                             ) : null}
                           </td>
                         </tr>
@@ -1290,51 +1227,35 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           <td>{formatUpdated(row.updatedAt)}</td>
                           <td>
                             {canTemplates ? (
-                              <SalaryRowMenu
-                                label={`More actions for ${row.name}`}
-                                open={menuId === row.id}
-                                onToggle={() =>
-                                  setMenuId((current) => (current === row.id ? null : row.id))
-                                }
-                              >
-                                <li>
+                              <div className="salary-row-actions">
+                                <button
+                                  type="button"
+                                  className="salary-icon-btn"
+                                  aria-label={`Edit ${row.name}`}
+                                  onClick={() => void openEditTemplate(row)}
+                                >
+                                  <Pencil size={16} />
+                                </button>
+                                {row.status !== "active" ? (
                                   <button
                                     type="button"
-                                    className="menu-item"
-                                    onClick={() => {
-                                      setMenuId(null);
-                                      void openEditTemplate(row);
-                                    }}
+                                    className="salary-icon-btn is-ok"
+                                    aria-label={`Activate ${row.name}`}
+                                    onClick={() => openActivate(row)}
                                   >
-                                    Edit
+                                    <CircleCheck size={16} />
                                   </button>
-                                </li>
-                                <li>
-                                  {row.status !== "active" ? (
-                                    <button
-                                      type="button"
-                                      className="menu-item"
-                                      onClick={() => {
-                                        setMenuId(null);
-                                        openActivate(row);
-                                      }}
-                                    >
-                                      Activate
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="menu-item is-danger"
-                                      onClick={() => {
-                                        setMenuId(null);
-                                        void deactivateTemplate(row);
-                                      }}
-                                    >
-                                      Deactivate
-                                    </button>
-                                  )}
-                                </li>
-                              </SalaryRowMenu>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="salary-icon-btn is-danger"
+                                    aria-label={`Deactivate ${row.name}`}
+                                    onClick={() => setPendingTemplate(row)}
+                                  >
+                                    <Ban size={16} />
+                                  </button>
+                                )}
+                              </div>
                             ) : null}
                           </td>
                         </tr>
@@ -2151,6 +2072,43 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           </ol>
         </GuideModal>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingComponent)}
+        title={
+          pendingComponent?.status === "active" ? "Deactivate component?" : "Activate component?"
+        }
+        description={
+          pendingComponent
+            ? pendingComponent.status === "active"
+              ? `${pendingComponent.name} will be hidden from new templates.`
+              : `${pendingComponent.name} will be available for templates again.`
+            : undefined
+        }
+        confirmLabel={pendingComponent?.status === "active" ? "Deactivate" : "Activate"}
+        danger={pendingComponent?.status === "active"}
+        busy={statusBusy}
+        onClose={() => !statusBusy && setPendingComponent(null)}
+        onConfirm={() => {
+          if (pendingComponent) void toggleComponentStatus(pendingComponent);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingTemplate)}
+        title="Deactivate template?"
+        description={
+          pendingTemplate
+            ? `${pendingTemplate.name} will no longer be available for new CTC assignments.`
+            : undefined
+        }
+        confirmLabel="Deactivate"
+        danger
+        busy={statusBusy}
+        onClose={() => !statusBusy && setPendingTemplate(null)}
+        onConfirm={() => {
+          if (pendingTemplate) void deactivateTemplate(pendingTemplate);
+        }}
+      />
     </div>
   );
 }

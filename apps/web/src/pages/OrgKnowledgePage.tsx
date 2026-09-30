@@ -928,35 +928,37 @@ export default function OrgKnowledgePage({
                           : ""}
                       </p>
                     </div>
-                    <div className="entity-policies-filters">
-                      <label>
-                        Category
-                        <Select
-                          value={categoryFilter}
-                          onChange={setCategoryFilter}
-                          options={[
-                            { value: "", label: "All" },
-                            ...categories.map((category) => ({
-                              value: category,
-                              label: category,
-                            })),
-                          ]}
-                        />
-                      </label>
-                      <label>
-                        Scope
-                        <Select
-                          value={scopeFilter}
-                          onChange={setScopeFilter}
-                          options={[
-                            { value: "", label: "All" },
-                            { value: "org_default", label: "Organization" },
-                            { value: "entity_override", label: "Entity override" },
-                            { value: "entity_local", label: "Entity" },
-                          ]}
-                        />
-                      </label>
-                    </div>
+                    {policies.length ? (
+                      <div className="entity-policies-filters">
+                        <label>
+                          Category
+                          <Select
+                            value={categoryFilter}
+                            onChange={setCategoryFilter}
+                            options={[
+                              { value: "", label: "All" },
+                              ...categories.map((category) => ({
+                                value: category,
+                                label: category,
+                              })),
+                            ]}
+                          />
+                        </label>
+                        <label>
+                          Scope
+                          <Select
+                            value={scopeFilter}
+                            onChange={setScopeFilter}
+                            options={[
+                              { value: "", label: "All" },
+                              { value: "org_default", label: "Organization" },
+                              { value: "entity_override", label: "Entity override" },
+                              { value: "entity_local", label: "Entity" },
+                            ]}
+                          />
+                        </label>
+                      </div>
+                    ) : null}
                   </div>
                   <datalist id="policy-category-options">
                     {categories.map((category) => (

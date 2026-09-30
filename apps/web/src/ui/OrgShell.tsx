@@ -90,7 +90,6 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   management: Users,
   finance: Wallet,
   admin: Shield,
-  structure: ClipboardList,
   leave_ops: CalendarDays,
   approvals: ClipboardList,
   entity_policies: BookOpen,
@@ -171,9 +170,6 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   const workforceChildren: NavItem[] = [];
   if (allows(permissions, "people.invite", "people.edit")) {
     workforceChildren.push(link("people_ops", "People", path("people")));
-  }
-  if (allows(permissions, "structure.view", "structure.manage")) {
-    workforceChildren.push(link("structure", "Entity Structure", path("structure")));
   }
   if (
     allows(
@@ -353,7 +349,21 @@ export default function OrgShell({
     });
   };
 
-  const renderLink = (item: NavLinkItem, groupId: string | null) => {
+  const closeEmployeeGroups = () => {
+    const employee = navBlocks.find((block) => block.id === "employee");
+    if (!employee) return;
+    const ids = employee.items
+      .filter((item): item is NavGroupItem => item.kind === "group")
+      .map((item) => item.id);
+    setOpenGroups((current) => {
+      if (!ids.some((id) => current[id])) return current;
+      const next = { ...current };
+      for (const id of ids) next[id] = false;
+      return next;
+    });
+  };
+
+  const renderLink = (item: NavLinkItem, groupId: string | null, blockId: string) => {
     const Icon = iconFor(item.id);
     const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
     const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
@@ -365,6 +375,7 @@ export default function OrgShell({
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
+          if (blockId === "admin") closeEmployeeGroups();
           if (groupId) setNavFocus(groupId);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
@@ -411,8 +422,8 @@ export default function OrgShell({
     );
   }, [focusedGroupId, location.pathname, location.search]);
 
-  const renderItem = (item: NavItem, groupId: string | null = null): ReactNode => {
-    if (item.kind === "link") return renderLink(item, groupId);
+  const renderItem = (item: NavItem, groupId: string | null, blockId: string): ReactNode => {
+    if (item.kind === "link") return renderLink(item, groupId, blockId);
     const open = Boolean(openGroups[item.id]);
     const Icon = iconFor(item.id);
     return (
@@ -422,7 +433,10 @@ export default function OrgShell({
           className={`workspace-nav-link workspace-nav-toggle${open ? " is-open" : ""}`}
           aria-expanded={open}
           title={item.label}
-          onClick={() => setOpenGroups((current) => ({ ...current, [item.id]: !current[item.id] }))}
+          onClick={() => {
+            if (blockId === "admin") closeEmployeeGroups();
+            setOpenGroups((current) => ({ ...current, [item.id]: !current[item.id] }));
+          }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
           <span>{item.label}</span>
@@ -430,7 +444,7 @@ export default function OrgShell({
         </button>
         {open && item.children.length ? (
           <div className="workspace-nav-children">
-            {item.children.map((child) => renderItem(child, item.id))}
+            {item.children.map((child) => renderItem(child, item.id, blockId))}
           </div>
         ) : null}
       </div>
@@ -497,7 +511,7 @@ export default function OrgShell({
           {navBlocks.map((block, index) => (
             <div key={block.id} className="workspace-nav-group">
               {index > 0 ? <div className="workspace-nav-divider" role="separator" /> : null}
-              {block.items.map((item) => renderItem(item))}
+              {block.items.map((item) => renderItem(item, null, block.id))}
             </div>
           ))}
         </nav>
