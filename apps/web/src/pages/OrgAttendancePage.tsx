@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Clock3, LogIn, LogOut, Search, UserCheck, UserX } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  LogIn,
+  LogOut,
+  Search,
+  UserCheck,
+  UserX,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -553,22 +563,22 @@ export default function OrgAttendancePage({
                 Page {pagination.page} of {pagination.totalPages}
               </span>
               <div className="la-pager">
-                <Button
+                <button
                   type="button"
-                  variant="ghost"
+                  aria-label="Previous page"
                   disabled={pagination.page <= 1}
                   onClick={() => void loadTeam(pagination.page - 1)}
                 >
-                  Previous
-                </Button>
-                <Button
+                  <ChevronLeft size={16} aria-hidden />
+                </button>
+                <button
                   type="button"
-                  variant="ghost"
+                  aria-label="Next page"
                   disabled={pagination.page >= pagination.totalPages}
                   onClick={() => void loadTeam(pagination.page + 1)}
                 >
-                  Next
-                </Button>
+                  <ChevronRight size={16} aria-hidden />
+                </button>
               </div>
             </footer>
           </section>

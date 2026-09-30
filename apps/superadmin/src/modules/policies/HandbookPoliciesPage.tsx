@@ -350,9 +350,11 @@ export default function HandbookPoliciesPage() {
           </>
         }
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
-            Add policy
-          </Button>
+          !loading && rows.length > 0 ? (
+            <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
+              Add policy
+            </Button>
+          ) : undefined
         }
       />
 

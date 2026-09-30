@@ -41,10 +41,10 @@ export const mailTemplates = {
     ),
   }),
   adminInvite: (vars: MailVars) => ({
-    subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
+    subject: `You are invited to administer ${vars.orgName}`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">This link expires in 7 days. Use the newest email if you receive another invitation.</p>`,
     ),
   }),
   profileChangePending: (vars: MailVars) => ({
@@ -76,10 +76,10 @@ export const mailTemplates = {
     ),
   }),
   employeeInvite: (vars: MailVars) => ({
-    subject: `Join ${vars.orgName} on Karya [${vars.inviteCode}]`,
+    subject: `Join ${vars.orgName} on Karya`,
     html: wrap(
       `You're on the team`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. Use the newest email if you receive another invite.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Use the newest email if you receive another invite.</p>`,
     ),
   }),
   adminWelcome: (vars: MailVars) => ({

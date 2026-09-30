@@ -6,6 +6,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes } from "./employee-type.provision.js";
 import { EMPLOYEE_TYPE_MESSAGES, employeeTypeSchema } from "./employee-type.validation.js";
 import { serializeEmployeeType } from "./serialize-employee-type.js";
@@ -25,14 +26,19 @@ const runAsync =
 /**
  * Middleware chains for Employee Type routes.
  * - readGuards: requires authentication and either 'structure.view' or 'structure.manage' permission.
- * - writeGuards: requires authentication and 'structure.manage' permission.
+ * - writeGuards: authenticated structure.manage, then rejected. Catalog edits
+ *   belong to the organization superadmin.
  */
 const readGuards = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
 
-const writeGuards = [requireAuth, requirePermission("structure.manage")] as const;
+const writeGuards = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 
 /**
  * Standard not-found response helper.

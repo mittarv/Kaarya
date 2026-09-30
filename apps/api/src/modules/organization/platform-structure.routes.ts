@@ -207,6 +207,57 @@ router.post(
   }),
 );
 
+router.patch(
+  "/levels/:id",
+  ...guards,
+  runAsync(async (req, res) => {
+    const id = String(req.params.id);
+    const existing = await prisma.instanceLevel.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Level not found." });
+      return;
+    }
+    const name = text(req.body?.name) || existing.name;
+    const code = text(req.body?.code) || existing.code;
+    if (name.length < 2 || !code) {
+      res.status(400).json({ success: false, message: "Level name and code are required." });
+      return;
+    }
+    const sortOrder =
+      req.body?.sortOrder === undefined || req.body?.sortOrder === ""
+        ? existing.sortOrder
+        : Number(req.body.sortOrder) || 0;
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        const updated = await tx.instanceLevel.update({
+          where: { id },
+          data: {
+            name,
+            nameKey: normalizeNameKey(name),
+            code,
+            codeKey: normalizeNameKey(code),
+            sortOrder,
+            description:
+              req.body?.description === undefined
+                ? existing.description
+                : text(req.body.description) || null,
+            status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
+          },
+        });
+        await syncAllStructureReplicas(tx);
+        return updated;
+      });
+      res.json({ success: true, message: "Level updated on every entity.", data: row });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        duplicate(res, "A level with that name or code already exists.");
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
 router.delete(
   "/levels/:id",
   ...guards,
@@ -275,6 +326,49 @@ router.post(
   }),
 );
 
+router.patch(
+  "/employee-types/:id",
+  ...guards,
+  runAsync(async (req, res) => {
+    const id = String(req.params.id);
+    const existing = await prisma.instanceEmployeeType.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Employee type not found." });
+      return;
+    }
+    const name = text(req.body?.name) || existing.name;
+    if (name.length < 2) {
+      res.status(400).json({ success: false, message: "Employee type name is required." });
+      return;
+    }
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        const updated = await tx.instanceEmployeeType.update({
+          where: { id },
+          data: {
+            name,
+            nameKey: normalizeNameKey(name),
+            code: req.body?.code === undefined ? existing.code : text(req.body.code) || null,
+            description:
+              req.body?.description === undefined
+                ? existing.description
+                : text(req.body.description) || null,
+          },
+        });
+        await syncAllStructureReplicas(tx);
+        return updated;
+      });
+      res.json({ success: true, message: "Employee type updated on every entity.", data: row });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        duplicate(res, "That employee type already exists.");
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
 router.delete(
   "/employee-types/:id",
   ...guards,
@@ -333,6 +427,52 @@ const centerRoutes = (kind: "cost" | "revenue") => {
         res
           .status(201)
           .json({ success: true, message: `${label} added to every entity.`, data: row });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          duplicate(res, `A ${label.toLowerCase()} with that name or code already exists.`);
+          return;
+        }
+        throw error;
+      }
+    }),
+  );
+
+  router.patch(
+    `${path}/:id`,
+    ...guards,
+    runAsync(async (req, res) => {
+      const id = String(req.params.id);
+      const existing =
+        kind === "cost"
+          ? await prisma.instanceCostCenter.findUnique({ where: { id } })
+          : await prisma.instanceRevenueCenter.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: `${label} not found.` });
+        return;
+      }
+      const name = text(req.body?.name) || existing.name;
+      const code = text(req.body?.code) || existing.code;
+      if (name.length < 2 || !code) {
+        res.status(400).json({ success: false, message: `${label} name and code are required.` });
+        return;
+      }
+      try {
+        const row = await prisma.$transaction(async (tx) => {
+          const data = {
+            name,
+            nameKey: normalizeNameKey(name),
+            code,
+            codeKey: normalizeNameKey(code),
+            status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
+          };
+          const updated =
+            kind === "cost"
+              ? await tx.instanceCostCenter.update({ where: { id }, data })
+              : await tx.instanceRevenueCenter.update({ where: { id }, data });
+          await syncAllStructureReplicas(tx);
+          return updated;
+        });
+        res.json({ success: true, message: `${label} updated on every entity.`, data: row });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
           duplicate(res, `A ${label.toLowerCase()} with that name or code already exists.`);

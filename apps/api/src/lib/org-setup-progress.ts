@@ -190,7 +190,7 @@ export const buildOrgSetupProgress = (signals: {
       description:
         "Departments, job titles, levels, employee types, and centers are added in the organization superadmin. They appear on this entity after that catalog is saved.",
       complete: signals.jobRoleCount > 0,
-      href: "",
+      href: "/app/overview",
     },
     {
       id: "access_reviewed",
