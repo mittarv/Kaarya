@@ -127,19 +127,10 @@ export default function EditOrganizationModal({
         !currentAdminIds.has(adminPick.userId)));
   const addingAdmin =
     editingAdmin &&
-    Boolean(admin) &&
     adminAssignment === "add" &&
-    (adminPick.mode === "invite" ||
-      (adminPick.mode === "existing" &&
-        Boolean(adminPick.userId) &&
-        !currentAdminIds.has(adminPick.userId)));
-  const choosingOtherAdmin =
-    editingAdmin &&
-    Boolean(admin) &&
-    (adminPick.mode === "invite" ||
-      (adminPick.mode === "existing" &&
-        Boolean(adminPick.userId) &&
-        !currentAdminIds.has(adminPick.userId)));
+    (adminPick.mode === "invite"
+      ? Boolean(adminPick.email.trim())
+      : Boolean(adminPick.userId) && !currentAdminIds.has(adminPick.userId));
   const originalCalendarIds = calendarIdsFromOrg(org);
   const calendarsChanged =
     holidayCalendarIds.length !== originalCalendarIds.length ||
@@ -428,26 +419,42 @@ export default function EditOrganizationModal({
           </section>
 
           <section className="org-edit-section">
-            {!editingAdmin ? (
-              <div className="org-edit-section-head">
-                <h3 className="org-edit-section-title">Entity administrator</h3>
-                <Button type="button" variant="ghost" onClick={() => setEditingAdmin(true)}>
-                  Edit
-                </Button>
-              </div>
-            ) : null}
-            {!editingAdmin ? (
-              <div className="org-edit-admin-list">
-                {admins.length ? (
-                  admins.map((item) => (
-                    <div key={item.id || item.email} className="org-edit-admin-row">
-                      <p className="org-edit-admin-summary">{adminLine(item)}</p>
-                      {admins.length > 1 && item.id ? (
+            <div className="org-edit-section-head">
+              <h3 className="org-edit-section-title">Entity administrators</h3>
+            </div>
+            <div className="org-edit-admin-list">
+              {admins.length ? (
+                admins.map((item, index) => (
+                  <div key={item.id || item.email} className="org-edit-admin-row">
+                    <p className="org-edit-admin-summary">{adminLine(item)}</p>
+                    <div className="org-edit-admin-actions">
+                      {index === 0 && !editingAdmin ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={saving}
+                          onClick={() => {
+                            setEditingAdmin(true);
+                            setAdminAssignment("add");
+                            setConfirmReplaceAdmin(false);
+                            setAdminPick({ mode: "invite", email: "" });
+                            setAdminForm({ firstName: "", lastName: "", email: "" });
+                          }}
+                        >
+                          Add another admin
+                        </Button>
+                      ) : null}
+                      {item.id ? (
                         <Button
                           type="button"
                           variant="ghost"
                           className="admin-btn-danger"
-                          disabled={saving}
+                          disabled={saving || admins.length < 2}
+                          title={
+                            admins.length < 2
+                              ? "Add another administrator before revoking the last one."
+                              : undefined
+                          }
                           onClick={() =>
                             setRemovingAdmin({
                               id: item.id!,
@@ -457,137 +464,70 @@ export default function EditOrganizationModal({
                             })
                           }
                         >
-                          Remove
+                          Revoke access
                         </Button>
                       ) : null}
                     </div>
-                  ))
-                ) : pendingInvites.length ? null : (
+                  </div>
+                ))
+              ) : pendingInvites.length ? null : (
+                <div className="org-edit-admin-row">
                   <p className="org-edit-admin-summary">No administrator assigned</p>
-                )}
-                {pendingInvites.map((invite) => (
-                  <p key={invite.email} className="org-edit-note">
-                    Invitation pending · {invite.email}
-                  </p>
-                ))}
-              </div>
-            ) : (
+                  {!editingAdmin ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingAdmin(true);
+                        setAdminAssignment("add");
+                        setConfirmReplaceAdmin(false);
+                        setAdminPick({ mode: "invite", email: "" });
+                        setAdminForm({ firstName: "", lastName: "", email: "" });
+                      }}
+                    >
+                      Add administrator
+                    </Button>
+                  ) : null}
+                </div>
+              )}
+              {pendingInvites.map((invite) => (
+                <p key={invite.email} className="org-edit-note">
+                  Invitation pending · {invite.email}
+                </p>
+              ))}
+            </div>
+            {editingAdmin ? (
               <div className="org-edit-admin-form">
                 <EntityAdministratorPicker
-                  admins={allAdmins}
+                  admins={allAdmins.filter((item) => !currentAdminIds.has(item.id))}
                   value={adminPick}
                   onChange={(next) => {
                     setAdminPick(next);
                     setConfirmReplaceAdmin(false);
-                    setAdminAssignment("replace");
+                    if (admins.length > 0) setAdminAssignment("add");
                     syncAdminFormFromPick(next);
                   }}
+                  label="Add administrator"
                   hint={
                     admin
-                      ? "Search for someone who already manages another entity, or enter a work email to invite. You can replace the current administrator or add another one."
+                      ? "Search for someone who already manages another entity, or enter a work email to invite."
                       : null
                   }
                 />
 
-                {choosingOtherAdmin ? (
-                  <fieldset className="admin-choice-group">
-                    <legend className="sr-only">Administrator assignment</legend>
-                    <label className="admin-check">
-                      <input
-                        type="radio"
-                        name="admin-assignment"
-                        checked={adminAssignment === "replace"}
-                        onChange={() => {
-                          setAdminAssignment("replace");
-                          setConfirmReplaceAdmin(false);
-                        }}
-                      />
-                      <span>Replace the current administrator</span>
-                    </label>
-                    <label className="admin-check">
-                      <input
-                        type="radio"
-                        name="admin-assignment"
-                        checked={adminAssignment === "add"}
-                        onChange={() => {
-                          setAdminAssignment("add");
-                          setConfirmReplaceAdmin(false);
-                        }}
-                      />
-                      <span>Add as another administrator (keep the current one)</span>
-                    </label>
-                  </fieldset>
-                ) : null}
-
-                {editingCurrentAdmin ? (
-                  <>
-                    <div className="admin-field-grid">
-                      <label className="admin-field">
-                        <span>First name</span>
-                        <input
-                          value={adminForm.firstName}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, firstName: event.target.value })
-                          }
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Last name</span>
-                        <input
-                          value={adminForm.lastName}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, lastName: event.target.value })
-                          }
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Email</span>
-                        <input
-                          type="email"
-                          value={adminForm.email}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, email: event.target.value })
-                          }
-                          required
-                        />
-                      </label>
-                    </div>
-                    <p className="org-edit-note">
-                      Name and email belong to this person&apos;s account. Changes apply everywhere
-                      they sign in, including every entity they administer.
-                    </p>
-                  </>
-                ) : null}
-
-                {replacingAdmin ? (
-                  <div className="admin-danger">
-                    <p>
-                      {adminPick.mode === "invite"
-                        ? "The current administrator keeps access until the invitation is accepted. After they accept, the previous administrator loses organization-admin access for this entity."
-                        : "The selected administrator will replace the current one for this entity. The previous administrator keeps their employee record but loses organization-admin access here."}
-                    </p>
-                    <label className="admin-check">
-                      <input
-                        type="checkbox"
-                        checked={confirmReplaceAdmin}
-                        onChange={(event) => setConfirmReplaceAdmin(event.target.checked)}
-                      />
-                      <span>
-                        I understand the current administrator will lose organization-admin access
-                        after this change.
-                      </span>
-                    </label>
-                  </div>
-                ) : null}
-
                 {addingAdmin ? (
                   <p className="org-edit-note">
-                    The current administrator keeps organization-admin access. The selected person
-                    is added as an additional administrator for this entity only.
+                    Current administrators stay in place. This person is added for this entity only.
                   </p>
                 ) : null}
+                <div className="org-edit-admin-actions">
+                  <Button type="button" variant="ghost" disabled={saving} onClick={resetAdminForm}>
+                    Cancel
+                  </Button>
+                </div>
               </div>
-            )}
+            ) : null}
           </section>
 
           <section className="org-edit-section org-access-section">
@@ -626,7 +566,7 @@ export default function EditOrganizationModal({
       </AdminModal>
       {removingAdmin ? (
         <GuideModal
-          title={`Remove ${adminDisplayName(removingAdmin)}?`}
+          title={`Revoke access for ${adminDisplayName(removingAdmin)}?`}
           onClose={() => setRemovingAdmin(null)}
           confirmLabel={null}
         >
@@ -644,7 +584,7 @@ export default function EditOrganizationModal({
               disabled={saving}
               onClick={() => void onRemoveAdmin()}
             >
-              {saving ? "Removing…" : "Remove administrator"}
+              {saving ? "Revoking…" : "Revoke access"}
             </Button>
           </div>
         </GuideModal>

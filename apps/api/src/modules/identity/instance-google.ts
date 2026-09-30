@@ -16,8 +16,10 @@ export type InstanceGoogleStartInput = {
 /** Org Admin Google start URL — own OAuth when configured, else shared relay. */
 export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {}) => {
   const adminExists = await orgAdminExists();
-  if (!adminExists) {
-    const named = parseOrganizationName(input.organizationName ?? "");
+  const pendingName = input.organizationName?.trim() ?? "";
+  // First-run Google does not require a name. The owner sets it after sign-in.
+  if (!adminExists && pendingName) {
+    const named = parseOrganizationName(pendingName);
     if (!named.ok) {
       return { ok: false as const, status: 400 as const, message: named.message };
     }
