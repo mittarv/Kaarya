@@ -32,6 +32,7 @@ export default function SettingsFold({
 }: Props) {
   const [open, setOpen] = useState(defaultOpen || openWhen);
   const toggle = () => setOpen((current) => !current);
+  const hasTitle = Boolean(title && title.trim());
 
   useEffect(() => {
     if (openWhen) {
@@ -49,15 +50,15 @@ export default function SettingsFold({
 
   return (
     <section className={classes}>
-      <div className="settings-fold-head">
-        <button
-          type="button"
-          className="settings-fold-trigger"
-          aria-expanded={open}
-          onClick={toggle}
-        >
-          {icon ? <span className="settings-fold-icon-box">{icon}</span> : null}
-          {title ? (
+      {hasTitle ? (
+        <div className="settings-fold-head">
+          <button
+            type="button"
+            className="settings-fold-trigger"
+            aria-expanded={open}
+            onClick={toggle}
+          >
+            {icon ? <span className="settings-fold-icon-box">{icon}</span> : null}
             <span className="settings-fold-copy">
               <span className="settings-fold-title">
                 <strong>{title}</strong>
@@ -69,20 +70,20 @@ export default function SettingsFold({
                 <small className="hint">{hint}</small>
               ) : null}
             </span>
-          ) : null}
-        </button>
-        {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
-        <button
-          type="button"
-          className="settings-fold-toggle"
-          aria-expanded={open}
-          aria-label={open ? `Collapse ${title ?? "section"}` : `Expand ${title ?? "section"}`}
-          onClick={toggle}
-        >
-          <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
-        </button>
-      </div>
-      {open ? <div className="settings-fold-body">{children}</div> : null}
+          </button>
+          {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
+          <button
+            type="button"
+            className="settings-fold-toggle"
+            aria-expanded={open}
+            aria-label={open ? `Collapse ${title ?? "section"}` : `Expand ${title ?? "section"}`}
+            onClick={toggle}
+          >
+            <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
+      {!hasTitle || open ? <div className="settings-fold-body">{children}</div> : null}
     </section>
   );
 }

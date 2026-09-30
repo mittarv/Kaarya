@@ -117,43 +117,51 @@ const stateAllowed = (states: CountryOption["states"], value: string) => {
   );
 };
 
-const validateClient = (form: EntityForm, countries: CountryOption[]) => {
+const validateClient = (
+  form: EntityForm,
+  countries: CountryOption[],
+  section?: "details" | "location" | "addresses" | null,
+) => {
   const fields: Record<string, string> = {};
-  if (!form.name.trim()) {
-    fields.name = "Company name is required.";
+  if (!section || section === "details") {
+    if (!form.name.trim()) {
+      fields.name = "Company name is required.";
+    }
   }
-  const check = (prefix: string, value: AddressForm) => {
-    const payload = payloadAddress(value, countries);
-    if (!payload) {
-      return;
-    }
-    if (!payload.addressLine) {
-      fields[`${prefix}.addressLine`] = "Complete address is required.";
-    }
-    if (!payload.city) {
-      fields[`${prefix}.city`] = "City is required.";
-    }
-    const country = resolveCountry(countries, payload.country);
-    if (!country) {
-      fields[`${prefix}.country`] = "Country must be a supported country.";
-      return;
-    }
-    if ((country.states ?? []).length) {
-      if (!payload.state) {
-        fields[`${prefix}.state`] = "State is required for the selected country.";
-      } else if (!stateAllowed(country.states, payload.state)) {
-        fields[`${prefix}.state`] = "State should match the selected country.";
+  if (!section || section === "addresses") {
+    const check = (prefix: string, value: AddressForm) => {
+      const payload = payloadAddress(value, countries);
+      if (!payload) {
+        return;
       }
-    }
-    if (payload.postalCode && country.postalPattern) {
-      if (!new RegExp(country.postalPattern, "i").test(payload.postalCode)) {
-        fields[`${prefix}.postalCode`] = "ZIP/Postal code is not valid for the selected country.";
+      if (!payload.addressLine) {
+        fields[`${prefix}.addressLine`] = "Complete address is required.";
       }
-    }
-  };
-  check("registeredOffice", form.registeredOffice);
-  check("headquarters", form.headquarters);
-  check("corporate", form.corporate);
+      if (!payload.city) {
+        fields[`${prefix}.city`] = "City is required.";
+      }
+      const country = resolveCountry(countries, payload.country);
+      if (!country) {
+        fields[`${prefix}.country`] = "Country must be a supported country.";
+        return;
+      }
+      if ((country.states ?? []).length) {
+        if (!payload.state) {
+          fields[`${prefix}.state`] = "State is required for the selected country.";
+        } else if (!stateAllowed(country.states, payload.state)) {
+          fields[`${prefix}.state`] = "State should match the selected country.";
+        }
+      }
+      if (payload.postalCode && country.postalPattern) {
+        if (!new RegExp(country.postalPattern, "i").test(payload.postalCode)) {
+          fields[`${prefix}.postalCode`] = "ZIP/Postal code is not valid for the selected country.";
+        }
+      }
+    };
+    check("registeredOffice", form.registeredOffice);
+    check("headquarters", form.headquarters);
+    check("corporate", form.corporate);
+  }
   return fields;
 };
 
@@ -254,7 +262,11 @@ export default function OrgCompanyPage({
     });
   }, [showError]);
 
-  const openModal = async (company: CompanyEntity, mode: "edit" | "view") => {
+  const openModal = async (
+    company: CompanyEntity,
+    mode: "edit" | "view",
+    initialSection: "details" | "location" | "addresses" | null = null,
+  ) => {
     if (mode === "edit" && !canEdit) {
       return;
     }
@@ -275,6 +287,7 @@ export default function OrgCompanyPage({
       setForm(nextWithMirrors);
       setSameAsRegistered(sameAs);
       setReadOnly(mode === "view" || !canEdit);
+      setEditingSection(mode === "edit" ? initialSection : null);
       const nextOrg = companyFormFromOrg(organization);
       setOrgForm(nextOrg);
       setOrgBaseline(JSON.stringify(companyPayload(nextOrg)));
@@ -294,14 +307,16 @@ export default function OrgCompanyPage({
       return;
     }
     setupAutoOpenRef.current = true;
-    if (searchParams.get("setup") === "entity") {
+    const isSetupEntity = searchParams.get("setup") === "entity";
+    if (isSetupEntity) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("setup");
       setSearchParams(nextParams, { replace: true });
     }
     void openModal(
       companies[0]!,
-      searchParams.get("setup") === "entity" && canEdit ? "edit" : "view",
+      isSetupEntity && canEdit ? "edit" : "view",
+      isSetupEntity && canEdit ? "addresses" : null,
     );
   }, [canEdit, companies, searchParams, setSearchParams]);
 
@@ -348,17 +363,15 @@ export default function OrgCompanyPage({
     if (!editing) {
       return;
     }
-    // Check dirty before touching state — dirty depends on !readOnly so we must
-    // read it now, before any setState calls flip it.
-    const isDirty = dirty;
-    setEditingSection(null);
-    setReadOnly(true);
-    if (isDirty) {
+    // Check dirty before touching state — if dirty, do not exit edit mode until confirmed.
+    if (dirty) {
       setPendingCompanyId(null);
       setConfirmClose(true);
       return;
     }
-    // Not dirty — restore form to the saved baseline without a network fetch.
+    // Not dirty — restore form to the saved baseline and exit section edit mode.
+    setEditingSection(null);
+    setReadOnly(true);
     const savedForm = formFromCompany(editing);
     const savedSameAs = {
       headquarters: shouldMirrorRegisteredOffice(
@@ -383,6 +396,27 @@ export default function OrgCompanyPage({
     setPendingCompanyId(null);
     setEditingSection(null);
     setReadOnly(true);
+    if (editing) {
+      const savedForm = formFromCompany(editing);
+      const savedSameAs = {
+        headquarters: shouldMirrorRegisteredOffice(
+          savedForm.registeredOffice,
+          savedForm.headquarters,
+        ),
+        corporate: shouldMirrorRegisteredOffice(savedForm.registeredOffice, savedForm.corporate),
+      };
+      const mirrored = applyRegisteredOfficeMirrors(
+        savedForm.registeredOffice,
+        savedForm,
+        savedSameAs,
+      );
+      setForm({ ...savedForm, ...mirrored });
+      setSameAsRegistered(savedSameAs);
+      setFields({});
+      if (organization) {
+        setOrgForm(companyFormFromOrg(organization));
+      }
+    }
     if (nextId) {
       const next = companies?.find((row) => row.id === nextId);
       if (next) {
@@ -399,7 +433,7 @@ export default function OrgCompanyPage({
     if (!editing || !form || saving || readOnly) {
       return;
     }
-    if (!orgForm.legalName.trim()) {
+    if ((!editingSection || editingSection === "details") && !orgForm.legalName.trim()) {
       showError("Entity name is required.");
       return;
     }
@@ -412,6 +446,7 @@ export default function OrgCompanyPage({
         removeLogo: false,
       },
       countries,
+      editingSection,
     );
     if (Object.keys(nextFields).length) {
       setFields(nextFields);
