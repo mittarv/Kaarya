@@ -31,6 +31,7 @@ import {
   writeStoredOrganizationId,
 } from "@/lib/org-routes";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
+import { shouldRedirectFirstVisitToSuperadmin } from "@/lib/first-run";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
@@ -127,13 +128,6 @@ export default function App() {
     window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
-        const status = await fetch("/api/setup/status")
-          .then((res) => res.json())
-          .catch(() => null);
-        if (status?.data) {
-          setSetupDone(Boolean(status.data.completed));
-          await applyPublicBranding(status.data.colorScheme ?? null);
-        }
         const params = new URLSearchParams(window.location.search);
         if (params.get("signin") === "1") {
           const slug = window.location.pathname.split("/").filter(Boolean)[0];
@@ -147,13 +141,20 @@ export default function App() {
           logout();
           return;
         }
+        const statusPromise = fetch("/api/setup/status", { signal: AbortSignal.timeout(8_000) })
+          .then((res) => res.json())
+          .catch(() => null);
         const token = getToken();
-        if (token) {
-          const me = await loadMe();
-          if (me) {
-            saveSession(token, me);
-            applyColorScheme(workspaceScheme(me));
-          }
+        const mePromise = token ? loadMe() : Promise.resolve(null);
+        const status = await statusPromise;
+        if (status?.data) {
+          setSetupDone(Boolean(status.data.completed));
+          await applyPublicBranding(status.data.colorScheme ?? null);
+        }
+        const me = await mePromise;
+        if (token && me) {
+          saveSession(token, me);
+          applyColorScheme(workspaceScheme(me));
         }
       } finally {
         setReady(true);
@@ -175,13 +176,18 @@ export default function App() {
   }
 
   const sessionUser = readUser();
-  const firstRunPath = window.location.pathname === "/" || window.location.pathname === "/login";
-  if (!setupDone && !sessionUser && firstRunPath) {
+  if (
+    shouldRedirectFirstVisitToSuperadmin({
+      pathname: window.location.pathname,
+      setupCompleted: setupDone,
+      hasSession: Boolean(sessionUser),
+    })
+  ) {
     window.location.replace("/superadmin/");
     return (
       <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
         <TypingLoader decorative />
-        <p>Opening entity setup…</p>
+        <p>Opening Superadmin…</p>
       </div>
     );
   }

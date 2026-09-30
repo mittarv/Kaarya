@@ -168,7 +168,10 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   }
 
   const workforceChildren: NavItem[] = [];
-  if (allows(permissions, "people.invite", "people.edit")) {
+  const peopleAlreadyInSidebar = entityChildren.some(
+    (item) => item.kind === "link" && item.id === "people",
+  );
+  if (!peopleAlreadyInSidebar && allows(permissions, "people.invite", "people.edit")) {
     workforceChildren.push(link("people_ops", "People", path("people")));
   }
   if (
@@ -190,7 +193,13 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "leave.approve", "attendance.approve")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
-  if (allows(permissions, "knowledge.upload", "announcements.create")) {
+  const policiesAlreadyInSidebar = entityChildren.some(
+    (item) => item.kind === "link" && item.id === "policies",
+  );
+  if (
+    !policiesAlreadyInSidebar &&
+    allows(permissions, "knowledge.upload", "announcements.create")
+  ) {
     workforceChildren.push(link("entity_policies", "Entity Policies", path("knowledge")));
   }
   const workforce = group("management", "Management", workforceChildren);

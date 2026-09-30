@@ -676,13 +676,148 @@ select:focus-visible,
   gap: 0.75rem;
 }
 
+.brand-colors-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand-colors-head h2,
+.brand-colors-head .admin-help {
+  margin-top: 0;
+}
+
+.brand-live-preview {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--admin-border, var(--line, #e4e4e7));
+  border-radius: 0.75rem;
+  background: var(--admin-bg, var(--bg, #f4f4f5));
+  min-height: 11rem;
+}
+
+.brand-live-sidebar {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  background: var(--admin-surface, var(--surface, #fff));
+  border-right: 1px solid var(--admin-border, var(--line, #e4e4e7));
+}
+
+.brand-live-nav {
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.4rem;
+  color: var(--admin-muted, var(--muted, #71717a));
+  font-size: 0.8125rem;
+}
+
+.brand-live-nav.is-active {
+  background: var(
+    --admin-active,
+    color-mix(in srgb, var(--admin-primary, var(--primary)) 10%, #fff)
+  );
+  color: var(--admin-primary, var(--primary));
+  font-weight: 600;
+}
+
+.brand-live-main {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  padding: 0.9rem 1rem;
+}
+
+.brand-live-main h3 {
+  margin: 0;
+  color: var(--heading-accent, var(--admin-text, var(--text)));
+}
+
+.brand-live-muted {
+  margin: 0;
+  color: var(--admin-muted, var(--muted));
+  font-size: 0.8125rem;
+}
+
+.brand-live-main a {
+  color: var(--link, var(--accent));
+  font-size: 0.8125rem;
+  width: fit-content;
+}
+
+.brand-live-card {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--admin-border, var(--line));
+  border-radius: 0.5rem;
+  background: var(--admin-surface, var(--surface));
+  color: var(--admin-text, var(--text));
+}
+
+.brand-live-card span {
+  color: var(--admin-muted, var(--muted));
+  font-size: 0.75rem;
+}
+
+.brand-live-btn {
+  justify-self: start;
+  border: 0;
+  border-radius: 0.375rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--admin-primary, var(--primary));
+  color: var(--on-primary, #fff);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: default;
+}
+
+.brand-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.brand-swatch {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 6.5rem;
+}
+
+.brand-swatch i {
+  display: block;
+  height: 2.25rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--admin-border, var(--line, #e4e4e7));
+}
+
+.brand-swatch span {
+  font-size: 0.75rem;
+  color: var(--admin-muted, var(--muted));
+}
+
+@media (max-width: 640px) {
+  .brand-live-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .brand-live-sidebar {
+    grid-auto-flow: column;
+    border-right: 0;
+    border-bottom: 1px solid var(--admin-border, var(--line, #e4e4e7));
+  }
+}
+
 .palette {
   min-width: 0;
   overflow: visible;
   padding: 1rem;
   border: 1px solid var(--admin-border, #e4e4e7);
   border-radius: 0.75rem;
-  background: #fff;
+  background: var(--admin-surface, #fff);
 }
 
 .palette-controls {
@@ -4282,6 +4417,14 @@ body.is-instance-admin {
   color: var(--admin-text);
 }
 
+.org-edit-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
 .org-edit-admin-form {
   display: grid;
   gap: 0.875rem;
@@ -4741,8 +4884,9 @@ body.is-instance-admin {
 }
 
 .org-calendar-add {
-  display: flex;
-  justify-content: flex-start;
+  display: grid;
+  width: 100%;
+  margin-bottom: 0.75rem;
 }
 
 .org-calendar-add .btn {
@@ -6051,13 +6195,13 @@ body.is-instance-admin {
 
 .not-found-home {
   border: 0;
-  background: #033348;
-  color: #fff;
+  background: var(--admin-primary, var(--primary, #033348));
+  color: var(--on-primary, #fff);
 }
 
 .not-found-home:hover {
-  background: #024a68;
-  color: #fff;
+  background: var(--admin-primary-hover, var(--navy-deep, #024a68));
+  color: var(--on-primary, #fff);
 }
 
 .not-found-miss {
@@ -6168,7 +6312,7 @@ body.is-instance-admin {
   flex-wrap: wrap;
   gap: 0.85rem 1rem;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   padding: 1rem 1.15rem;
   border-bottom: 1px solid var(--admin-border);
   background: #fafafa;
@@ -6577,6 +6721,21 @@ body.is-instance-admin {
   min-width: 0;
 }
 
+.holiday-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(8rem, 0.8fr) minmax(8rem, 0.7fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+
+.holiday-inline-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-bottom: 0.15rem;
+}
+
 .holiday-form {
   display: grid;
   gap: 1rem;
@@ -6602,6 +6761,7 @@ body.is-instance-admin {
 }
 
 @media (max-width: 520px) {
+  .holiday-inline,
   .holiday-form-meta,
   .calendar-form-meta {
     grid-template-columns: 1fr;
