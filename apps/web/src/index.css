@@ -25654,3 +25654,1002 @@ html[data-theme="dark"] .ctc-sample-input input {
 html[data-theme="dark"] .ctc-allocation-meter {
   background: color-mix(in srgb, var(--text) 12%, var(--surface));
 }
+
+/* ==========================================================================
+   Employee & Admin Personal Reimbursement Module (.myreim-*)
+   ========================================================================== */
+
+.myreim-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.myreim-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.myreim-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.myreim-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  letter-spacing: -0.02em;
+}
+
+.myreim-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted, #64748b);
+}
+
+.myreim-btn-primary {
+  height: 2.5rem;
+  padding: 0 1.25rem;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 0.55rem;
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.myreim-btn-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+/* Card Container */
+.myreim-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 1rem;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+html[data-theme="dark"] .myreim-card,
+[data-theme="dark"] .myreim-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+/* Empty State Box matching Screenshot 1 */
+.myreim-empty-box {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.85rem;
+  padding: 4.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  background: color-mix(in srgb, var(--surface) 97%, var(--bg));
+}
+
+html[data-theme="dark"] .myreim-empty-box,
+[data-theme="dark"] .myreim-empty-box {
+  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  border-color: var(--line);
+}
+
+.myreim-empty-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  border: 1px solid var(--line, #e2e8f0);
+  margin-bottom: 0.25rem;
+}
+
+html[data-theme="dark"] .myreim-empty-icon-wrap,
+[data-theme="dark"] .myreim-empty-icon-wrap {
+  background: color-mix(in srgb, var(--surface) 60%, var(--bg));
+  border-color: var(--line);
+}
+
+.myreim-empty-icon {
+  color: var(--muted, #64748b);
+}
+
+.myreim-empty-badge {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--surface, #ffffff);
+}
+
+html[data-theme="dark"] .myreim-empty-badge,
+[data-theme="dark"] .myreim-empty-badge {
+  border-color: var(--surface);
+}
+
+.myreim-empty-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.myreim-empty-sub {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted, #64748b);
+  max-width: 420px;
+}
+
+/* Toolbar & Filters (When claims exist) */
+.myreim-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.myreim-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.myreim-search-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: var(--muted, #64748b);
+  pointer-events: none;
+}
+
+.myreim-search-input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 0.85rem 0 2.45rem !important;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.myreim-search-input:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+}
+
+html[data-theme="dark"] .myreim-search-input,
+[data-theme="dark"] .myreim-search-input {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+/* Table Wrap */
+.myreim-table-wrap {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  background: var(--surface, #ffffff);
+}
+
+html[data-theme="dark"] .myreim-table-wrap,
+[data-theme="dark"] .myreim-table-wrap {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.myreim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.myreim-table th {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--muted, #64748b);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.85rem 1.15rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] .myreim-table th,
+[data-theme="dark"] .myreim-table th {
+  background: color-mix(in srgb, var(--surface) 60%, var(--bg)) !important;
+  color: var(--text, #f8fafc) !important;
+  border-bottom: 1px solid var(--line, #475569) !important;
+}
+
+.myreim-table td {
+  padding: 1rem 1.15rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  color: var(--text, #0f172a);
+  vertical-align: middle;
+}
+
+html[data-theme="dark"] .myreim-table td,
+[data-theme="dark"] .myreim-table td {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.myreim-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.myreim-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+html[data-theme="dark"] .myreim-table tbody tr:hover td,
+[data-theme="dark"] .myreim-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.myreim-cell-bold {
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+/* Status Badges */
+.myreim-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.myreim-badge.is-pending {
+  background: color-mix(in srgb, #f59e0b 15%, transparent);
+  color: #b45309;
+}
+
+html[data-theme="dark"] .myreim-badge.is-pending,
+[data-theme="dark"] .myreim-badge.is-pending {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+/* ready_for_payout / queued_for_payroll */
+.myreim-badge.is-queued {
+  background: color-mix(in srgb, #6366f1 12%, transparent);
+  color: #4338ca;
+}
+
+html[data-theme="dark"] .myreim-badge.is-queued,
+[data-theme="dark"] .myreim-badge.is-queued {
+  background: rgba(99, 102, 241, 0.18);
+  color: #a5b4fc;
+}
+
+.myreim-badge.is-approved {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+html[data-theme="dark"] .myreim-badge.is-approved,
+[data-theme="dark"] .myreim-badge.is-approved {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.myreim-badge.is-partially-approved {
+  background: color-mix(in srgb, #0ea5e9 12%, transparent);
+  color: #0284c7;
+}
+
+html[data-theme="dark"] .myreim-badge.is-partially-approved,
+[data-theme="dark"] .myreim-badge.is-partially-approved {
+  background: rgba(14, 165, 233, 0.18);
+  color: #38bdf8;
+}
+
+.myreim-badge.is-paid {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+html[data-theme="dark"] .myreim-badge.is-paid,
+[data-theme="dark"] .myreim-badge.is-paid {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+
+.myreim-badge.is-rejected,
+.myreim-badge.is-failed {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
+html[data-theme="dark"] .myreim-badge.is-rejected,
+html[data-theme="dark"] .myreim-badge.is-failed,
+[data-theme="dark"] .myreim-badge.is-rejected,
+[data-theme="dark"] .myreim-badge.is-failed {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.myreim-badge.is-gray,
+.myreim-badge.is-draft,
+.myreim-badge.is-withdrawn {
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: #64748b;
+}
+
+html[data-theme="dark"] .myreim-badge.is-gray,
+html[data-theme="dark"] .myreim-badge.is-draft,
+html[data-theme="dark"] .myreim-badge.is-withdrawn,
+[data-theme="dark"] .myreim-badge.is-gray,
+[data-theme="dark"] .myreim-badge.is-draft,
+[data-theme="dark"] .myreim-badge.is-withdrawn {
+  background: rgba(148, 163, 184, 0.18);
+  color: #94a3b8;
+}
+
+/* .myreim-empty-box used inside the filter-results area (no full padding) */
+.myreim-empty-box-filter {
+  padding: 3rem 1.5rem;
+}
+
+/* Action Links */
+.myreim-actions-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.myreim-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #0284c7;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.myreim-link-action:hover {
+  color: #0369a1;
+  text-decoration: underline;
+}
+
+html[data-theme="dark"] .myreim-link-action,
+[data-theme="dark"] .myreim-link-action {
+  color: #38bdf8;
+}
+
+html[data-theme="dark"] .myreim-link-action:hover,
+[data-theme="dark"] .myreim-link-action:hover {
+  color: #7dd3fc;
+}
+
+/* Pagination Bar */
+.myreim-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8125rem;
+  color: var(--muted, #64748b);
+  flex-wrap: wrap;
+  padding-top: 0.5rem;
+}
+
+.myreim-pagination-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.myreim-page-btn {
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.45rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.myreim-page-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+html[data-theme="dark"] .myreim-page-btn,
+[data-theme="dark"] .myreim-page-btn {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .myreim-page-btn:hover:not(:disabled),
+[data-theme="dark"] .myreim-page-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.myreim-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.myreim-page-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .myreim-page-btn.is-active,
+[data-theme="dark"] .myreim-page-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Modals */
+.myreim-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.myreim-modal-card {
+  max-width: 520px;
+  width: 100%;
+  margin: auto;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: var(--surface, #ffffff);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.15),
+    0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  position: relative;
+  z-index: 101;
+  border: 1px solid var(--line, #e2e8f0);
+}
+
+html[data-theme="dark"] .myreim-modal-card,
+[data-theme="dark"] .myreim-modal-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.myreim-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+  gap: 1rem;
+}
+
+.myreim-modal-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.myreim-modal-sub {
+  margin: 0.3rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted, #64748b);
+}
+
+.myreim-modal-close {
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.myreim-modal-close:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
+}
+
+html[data-theme="dark"] .myreim-modal-close:hover,
+[data-theme="dark"] .myreim-modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.myreim-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.myreim-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.myreim-form-label {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 0.25rem !important;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text, #1e293b);
+  line-height: 1.2;
+}
+
+.myreim-req {
+  color: #ef4444;
+  font-weight: 700;
+  display: inline-block;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.myreim-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.myreim-field-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: var(--muted, #64748b);
+  pointer-events: none;
+}
+
+.myreim-field-icon.is-top {
+  top: 0.85rem;
+}
+
+.myreim-field-currency {
+  position: absolute;
+  left: 0.95rem;
+  color: var(--muted, #64748b);
+  font-weight: 600;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.myreim-form-input {
+  width: 100%;
+  height: 2.35rem;
+  padding: 0 0.85rem !important;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.875rem;
+  box-sizing: border-box;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.myreim-input-wrap .myreim-form-input {
+  padding-left: 2.45rem !important;
+}
+
+.myreim-form-input:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #0284c7) 15%, transparent);
+}
+
+html[data-theme="dark"] .myreim-form-input,
+[data-theme="dark"] .myreim-form-input {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.myreim-form-textarea {
+  width: 100%;
+  height: 2.8rem;
+  padding: 0.5rem 0.85rem 0.5rem 2.45rem !important;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.875rem;
+  box-sizing: border-box;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.myreim-form-textarea:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #0284c7) 15%, transparent);
+}
+
+html[data-theme="dark"] .myreim-form-textarea,
+[data-theme="dark"] .myreim-form-textarea {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.myreim-counter {
+  display: block;
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--muted, #94a3b8);
+  margin-top: 0.2rem;
+}
+
+/* File Upload Component matching Screenshot 2 */
+.myreim-upload-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  padding: 0.65rem 0.95rem;
+  background: var(--surface, #ffffff);
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+html[data-theme="dark"] .myreim-upload-box,
+[data-theme="dark"] .myreim-upload-box {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.myreim-upload-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.myreim-upload-clip {
+  color: var(--muted, #64748b);
+  flex-shrink: 0;
+}
+
+.myreim-choose-btn {
+  height: 2.1rem;
+  padding: 0 0.85rem;
+  background: transparent;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.45rem;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.myreim-choose-btn:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+html[data-theme="dark"] .myreim-choose-btn,
+[data-theme="dark"] .myreim-choose-btn {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .myreim-choose-btn:hover,
+[data-theme="dark"] .myreim-choose-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.myreim-filename {
+  font-size: 0.8125rem;
+  color: var(--muted, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+
+.myreim-upload-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+}
+
+/* Custom Select in My Reimbursement */
+.myreim-form-group .custom-select {
+  width: 100%;
+}
+
+.myreim-form-group .custom-select-trigger {
+  height: 2.65rem;
+  min-height: 2.65rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.myreim-form-group .custom-select-trigger:hover {
+  border-color: #94a3b8;
+}
+
+.myreim-form-group .custom-select.is-open .custom-select-trigger,
+.myreim-form-group .custom-select-trigger:focus,
+.myreim-form-group .custom-select-trigger:focus-visible {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+}
+
+html[data-theme="dark"] .myreim-form-group .custom-select-trigger,
+[data-theme="dark"] .myreim-form-group .custom-select-trigger {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+/* Unused tag rules removed (.myreim-select-inner, .myreim-select-tag) */
+
+/* Modal Action Footer */
+.myreim-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.85rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line, #e2e8f0);
+}
+
+html[data-theme="dark"] .myreim-modal-actions,
+[data-theme="dark"] .myreim-modal-actions {
+  border-color: var(--line);
+}
+
+.myreim-btn-cancel {
+  height: 2.5rem;
+  padding: 0 1.35rem;
+  background: transparent;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.myreim-btn-cancel:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+html[data-theme="dark"] .myreim-btn-cancel,
+[data-theme="dark"] .myreim-btn-cancel {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .myreim-btn-cancel:hover,
+[data-theme="dark"] .myreim-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.myreim-btn-save {
+  height: 2.5rem;
+  padding: 0 1.6rem;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 0.55rem;
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.myreim-btn-save:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.myreim-btn-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Detail Box in Claim Detail Modal */
+.myreim-detail-box {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--surface, #ffffff);
+}
+
+html[data-theme="dark"] .myreim-detail-box,
+[data-theme="dark"] .myreim-detail-box {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.myreim-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1.5rem;
+}
+
+.myreim-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.835rem;
+  line-height: 1.4;
+}
+
+.myreim-detail-label {
+  color: var(--muted, #64748b);
+  font-weight: 400;
+}
+
+.myreim-detail-val {
+  color: var(--text, #0f172a);
+  font-weight: 600;
+}
+
+.myreim-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.myreim-timeline-item {
+  border-left: 2px solid var(--line, #e2e8f0);
+  padding-left: 0.85rem;
+  font-size: 0.825rem;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] .myreim-timeline-item,
+[data-theme="dark"] .myreim-timeline-item {
+  border-color: var(--line);
+}
+
+.myreim-timeline-action {
+  color: var(--text, #0f172a);
+}
+
+.myreim-timeline-date {
+  color: var(--muted, #64748b);
+  margin-left: 0.5rem;
+}
+
+.myreim-timeline-comment {
+  color: var(--muted, #64748b);
+  margin-top: 0.15rem;
+}
+
+.myreim-detail-section {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line, #e2e8f0);
+}
+
+.myreim-detail-section-label {
+  font-size: 0.8rem;
+  color: var(--muted, #64748b);
+  margin-bottom: 0.25rem;
+}
+
+.myreim-detail-section-text {
+  font-size: 0.85rem;
+  color: var(--text, #0f172a);
+  line-height: 1.45;
+}
+
+.myreim-history {
+  margin-top: 0.5rem;
+}
+
+.myreim-history-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin-bottom: 0.5rem;
+}
+
+.myreim-btn-danger {
+  color: #dc2626 !important;
+}
+
+html[data-theme="dark"] .myreim-btn-danger,
+[data-theme="dark"] .myreim-btn-danger {
+  color: #f87171 !important;
+}
