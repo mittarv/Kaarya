@@ -347,7 +347,12 @@ function ThemeSelect({
         <span>{label}</span>
       </button>
       {open ? (
-        <ul className="brand-theme-menu" id={listId} role="listbox" aria-labelledby={`${listId}-label`}>
+        <ul
+          className="brand-theme-menu"
+          id={listId}
+          role="listbox"
+          aria-labelledby={`${listId}-label`}
+        >
           {presets.map((preset) => (
             <li key={preset.id}>
               <button
