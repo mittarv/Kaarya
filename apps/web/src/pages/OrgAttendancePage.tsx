@@ -11,6 +11,7 @@ import {
   UserX,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
   AttendanceRecord,
@@ -60,12 +61,11 @@ function formatClock(value: string | null) {
   return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 }
 
-function formatHours(checkIn: string | null, checkOut: string | null) {
-  if (!checkIn || !checkOut) return "—";
-  const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
-  if (!Number.isFinite(ms) || ms < 0) return "—";
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.round((ms % 3_600_000) / 60_000);
+function formatHours(row: AttendanceRecord) {
+  const mins = attendanceWorkedMinutes(row);
+  if (mins === null) return "—";
+  const hours = Math.floor(mins / 60);
+  const minutes = mins % 60;
   return `${hours}h ${String(minutes).padStart(2, "0")}m`;
 }
 
@@ -543,7 +543,7 @@ export default function OrgAttendancePage({
                         <td>{row.workDate}</td>
                         <td>{formatClock(row.checkIn)}</td>
                         <td>{formatClock(row.checkOut)}</td>
-                        <td>{formatHours(row.checkIn, row.checkOut)}</td>
+                        <td>{formatHours(row)}</td>
                         <td>
                           <span className={`la-status is-${row.status}`}>
                             {statusLabel(row.status)}
