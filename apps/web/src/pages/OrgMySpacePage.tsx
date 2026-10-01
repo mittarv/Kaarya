@@ -431,6 +431,12 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
         <DashboardPunchCard />
       </header>
 
+      {homeError ? (
+        <div className="error" role="alert">
+          {homeError}
+        </div>
+      ) : null}
+
       <div className="dash-board">
         {/* Column 1 - Card 1: Updates */}
         <section className="dash-card dash-updates">
@@ -773,6 +779,8 @@ function DashboardPunchCard() {
 
   const open = openAttendanceSegment(todayRecord);
   const openSession = Boolean(open);
+  const checkedIn = openSession;
+  const checkedOut = !openSession && Boolean(todayRecord?.checkOut);
   const statusText = open
     ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
