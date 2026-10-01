@@ -35,66 +35,74 @@ export const adminNav: AdminNavItem[] = [
     id: "overview",
     path: "overview",
     label: "Overview",
-    description: "Organization overview and key details.",
+    description: "Your organization at a glance.",
     Icon: IconOverview,
-  },
-  {
-    id: "email",
-    path: "email",
-    label: "Emails & Notifications",
-    description: "Configure organization SMTP settings.",
-    Icon: IconEmail,
-  },
-  {
-    id: "authentication",
-    path: "authentication",
-    label: "Google Sign-in",
-    description: "Google OAuth for organization admin and entity sign-in.",
-    Icon: IconAuthentication,
-  },
-  {
-    id: "branding",
-    path: "branding",
-    label: "Brand & Appearance",
-    description: "Platform palette for superadmin and all entity workspaces.",
-    Icon: IconBranding,
   },
   {
     id: "organizations",
     path: "organizations",
     label: "Entities",
-    description: "Manage entities on this organization.",
+    description:
+      "Each entity is a legal company with its own payroll, calendars and administrators.",
     Icon: IconOrganizations,
+  },
+  {
+    id: "branding",
+    path: "branding",
+    label: "Brand & appearance",
+    description: "Name and colors shown in Organization admin and every entity workspace.",
+    Icon: IconBranding,
+  },
+  {
+    id: "departments",
+    path: "departments",
+    label: "Organization structure",
+    description:
+      "Define these once. Every entity can use them, and each entity can turn items off.",
+    Icon: IconDepartments,
   },
   {
     id: "calendars",
     path: "calendars",
-    label: "Holiday Calendars",
-    description: "Holiday calendars by country and year.",
+    label: "Holiday calendars",
+    description:
+      "One calendar per country and year. Attach calendars to entities from each entity's settings.",
     Icon: IconCalendars,
   },
   {
     id: "policies",
     path: "policies",
     label: "Policies",
-    description: "Configure and manage policies across all entities.",
+    description: "Publish policies to entities and track who has acknowledged them.",
     Icon: IconPolicies,
   },
   {
-    id: "departments",
-    path: "departments",
-    label: "Entity structure",
-    description:
-      "Organization catalog for every entity: departments, job titles, levels, employee types, and centers.",
-    Icon: IconDepartments,
+    id: "authentication",
+    path: "authentication",
+    label: "Google Sign-in",
+    description: "Control how people sign in to Organization admin and every entity workspace.",
+    Icon: IconAuthentication,
+  },
+  {
+    id: "email",
+    path: "email",
+    label: "Emails & notifications",
+    description: "Set up the email server and choose which messages are sent.",
+    Icon: IconEmail,
   },
   {
     id: "uam",
     path: "uam",
-    label: "Access & Permissions",
-    description: "Invite organization admins and manage panel access.",
+    label: "Access & permissions",
+    description: "Choose what each organization admin can see and change.",
     Icon: IconUam,
   },
+];
+
+export const adminNavGroups: Array<{ label: string; ids: AdminSectionId[] }> = [
+  { label: "Organization", ids: ["overview", "organizations", "branding"] },
+  { label: "Workforce setup", ids: ["departments", "calendars", "policies"] },
+  { label: "Security and access", ids: ["authentication", "email", "uam"] },
 ];
 
 export const adminNavById = Object.fromEntries(adminNav.map((item) => [item.id, item])) as Record<

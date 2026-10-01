@@ -1,14 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { refreshSession } from "../../lib/auth";
-import {
-  applyColorScheme,
-  liveScheme,
-  type ColorScheme,
-  type ColorTokenDef,
-} from "../../lib/colors";
+import { applyColorScheme, liveScheme, type ColorScheme } from "../../lib/colors";
 import { submitHandler, useColorCatalog } from "../../lib/catalog";
 import Button from "../../ui/Button";
+import SaveBar from "../../ui/SaveBar";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 
@@ -117,10 +113,13 @@ export default function BrandingSettingsPage() {
     setEditingColors(false);
   };
 
-  const cancelColorEdit = () => {
-    restoreSavedColors();
-    setEditingColors(false);
+  const startEdit = () => {
+    const match = presetMatching(colors, presets);
+    setThemeChoice(match?.id ?? "custom");
+    setEditingColors(true);
   };
+
+  const currentThemeName = presetMatching(colors, presets)?.name ?? "Custom";
 
   const choosePreset = (preset: ThemePreset) => {
     setThemeChoice(preset.id);
@@ -131,65 +130,63 @@ export default function BrandingSettingsPage() {
     setThemeChoice("custom");
   };
 
-  const startColorEdit = () => {
-    const match = presetMatching(colors, presets);
-    setThemeChoice(match?.id ?? "custom");
-    setEditingColors(true);
-  };
-
   return (
     <div className="branding-settings">
-      <AdminPageHeader title="Brand & Appearance" />
+      <AdminPageHeader title="Brand & appearance" />
 
       <div className="admin-page-body">
         <form className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <h2>Organization</h2>
-            <p className="admin-help">This name appears in Organization admin, including login.</p>
-            <label className="admin-field">
-              <span>Organization name</span>
-              <input
-                value={organizationName}
-                onChange={(event) => setOrganizationName(event.target.value)}
-                required
-                minLength={2}
-                maxLength={100}
-                autoComplete="organization"
-                placeholder="Acme"
-              />
-            </label>
+            {editingColors ? (
+              <label className="admin-field">
+                <span>Organization name</span>
+                <input
+                  value={organizationName}
+                  onChange={(event) => setOrganizationName(event.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="organization"
+                  placeholder="Acme"
+                />
+              </label>
+            ) : (
+              <p className="brand-org-name">{organizationName || "—"}</p>
+            )}
           </div>
           <div className="admin-form-section">
             <div className="brand-colors-head">
               <div>
                 <h2>Brand colors</h2>
-                <p className="admin-help">
-                  Pick a ready-made theme, or customize primary, secondary, accent, and surface.
-                  Changes apply organization-wide, including all entity workspaces.
-                </p>
+                {!loading ? (
+                  <p className="brand-current-theme">
+                    Current theme — <strong>{currentThemeName}</strong>
+                  </p>
+                ) : null}
               </div>
+              {!loading && !editingColors ? (
+                <Button type="button" className="admin-btn-primary" onClick={startEdit}>
+                  Edit
+                </Button>
+              ) : null}
               {editingColors ? (
-                <Button type="button" variant="ghost" disabled={saving} onClick={cancelColorEdit}>
-                  Cancel
+                <Button type="button" variant="ghost" disabled={saving} onClick={onReset}>
+                  Back
                 </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={loading || saving}
-                  onClick={startColorEdit}
-                >
-                  Edit colors
-                </Button>
-              )}
+              ) : null}
             </div>
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
             {!loading && !editingColors ? (
-              <>
-                <BrandPreview colors={previewColors} />
-                <BrandSwatches catalog={catalog} colors={colors} />
-              </>
+              <div className="brand-swatches" aria-label="Current theme colors">
+                {THEME_KEYS.map((key) => (
+                  <div className="brand-swatch" key={key}>
+                    <i style={{ background: previewColors[key] || "#ffffff" }} />
+                    <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+                  </div>
+                ))}
+              </div>
             ) : null}
             {!loading && editingColors && catalog.length ? (
               <div className="brand-editor">
@@ -269,14 +266,15 @@ export default function BrandingSettingsPage() {
               </div>
             ) : null}
           </div>
-          <div className="admin-form-footer">
-            <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={onReset}>
-              Reset
-            </Button>
-            <Button type="submit" className="admin-btn-primary" disabled={!dirty || saving}>
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
+          {editingColors ? (
+            <SaveBar
+              dirty={dirty}
+              saving={saving}
+              onDiscard={onReset}
+              saveType="submit"
+              discardLabel="Cancel"
+            />
+          ) : null}
         </form>
       </div>
     </div>
@@ -405,25 +403,45 @@ function inkOn(hex: string) {
 
 function BrandPreview({ colors }: { colors: Record<string, string> }) {
   const [pane, setPane] = useState<"overview" | "entities">("overview");
+  const [appearance, setAppearance] = useState<"light" | "dark">("light");
   const primary = colors.primary || "#111111";
   const secondary = colors.secondary || "#ffffff";
   const accent = colors.accent || "#111111";
   const surface = colors.surface || "#f7f3ec";
+  const dark = appearance === "dark";
+  const pageBg = dark ? "#12161c" : surface;
+  const sideBg = dark ? "#1c2430" : secondary;
+  const cardBg = dark ? "#243040" : secondary;
+  const heading = dark ? "#f4f7fb" : primary;
+  const muted = dark ? "#b7c0cc" : undefined;
   const onPrimary = inkOn(primary);
   const onAccent = inkOn(accent);
   return (
     <aside className="brand-preview-block" aria-label="Theme preview">
       <div className="brand-preview-intro">
-        <p className="brand-preview-badge">Preview</p>
+        <div className="brand-preview-intro-row">
+          <p className="brand-preview-badge">Preview</p>
+          <div className="sa-seg" role="group" aria-label="Preview appearance">
+            <button
+              type="button"
+              aria-pressed={appearance === "light"}
+              onClick={() => setAppearance("light")}
+            >
+              Light
+            </button>
+            <button
+              type="button"
+              aria-pressed={appearance === "dark"}
+              onClick={() => setAppearance("dark")}
+            >
+              Dark
+            </button>
+          </div>
+        </div>
         <h3>How the app will look</h3>
-        <p>
-          This is a sample of Organization admin with the theme you selected. It is not your live
-          workspace. Navigation, buttons, cards, and the page background update when you pick a
-          theme or customize the colors.
-        </p>
       </div>
-      <div className="brand-live-preview" style={{ background: surface }}>
-        <div className="brand-live-sidebar" style={{ background: secondary }} role="tablist">
+      <div className="brand-live-preview" style={{ background: pageBg }}>
+        <div className="brand-live-sidebar" style={{ background: sideBg }} role="tablist">
           <button
             type="button"
             role="tab"
@@ -432,7 +450,7 @@ function BrandPreview({ colors }: { colors: Record<string, string> }) {
             style={
               pane === "overview"
                 ? { background: primary, color: onPrimary }
-                : { color: primary, background: "transparent" }
+                : { color: heading, background: "transparent" }
             }
             onClick={() => setPane("overview")}
           >
@@ -446,23 +464,25 @@ function BrandPreview({ colors }: { colors: Record<string, string> }) {
             style={
               pane === "entities"
                 ? { background: primary, color: onPrimary }
-                : { color: primary, background: "transparent" }
+                : { color: heading, background: "transparent" }
             }
             onClick={() => setPane("entities")}
           >
             Entities
           </button>
         </div>
-        <div className="brand-live-main" style={{ background: surface }}>
+        <div className="brand-live-main" style={{ background: pageBg }}>
           {pane === "overview" ? (
             <>
-              <h3 style={{ color: primary }}>Organization</h3>
-              <p className="brand-live-muted">People, leave, and policies use these colors.</p>
+              <h3 style={{ color: heading }}>Organization</h3>
+              <p className="brand-live-muted" style={muted ? { color: muted } : undefined}>
+                People, leave, and policies use these colors.
+              </p>
               <span className="brand-live-sample" style={{ color: accent }}>
                 View entity
               </span>
-              <div className="brand-live-card" style={{ background: secondary }}>
-                <strong style={{ color: primary }}>Acme</strong>
+              <div className="brand-live-card" style={{ background: cardBg }}>
+                <strong style={{ color: heading }}>Acme</strong>
                 <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
                   Accent
                 </span>
@@ -477,10 +497,12 @@ function BrandPreview({ colors }: { colors: Record<string, string> }) {
             </>
           ) : (
             <>
-              <h3 style={{ color: primary }}>Entities</h3>
-              <p className="brand-live-muted">Each entity workspace uses these colors.</p>
-              <div className="brand-live-card" style={{ background: secondary }}>
-                <strong style={{ color: primary }}>Acme</strong>
+              <h3 style={{ color: heading }}>Entities</h3>
+              <p className="brand-live-muted" style={muted ? { color: muted } : undefined}>
+                Each entity workspace uses these colors.
+              </p>
+              <div className="brand-live-card" style={{ background: cardBg }}>
+                <strong style={{ color: heading }}>Acme</strong>
                 <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
                   Active entity
                 </span>
@@ -508,35 +530,5 @@ function BrandPreview({ colors }: { colors: Record<string, string> }) {
         </li>
       </ul>
     </aside>
-  );
-}
-
-function BrandSwatches({
-  catalog,
-  colors,
-}: {
-  catalog: ColorTokenDef[];
-  colors: Record<string, string>;
-}) {
-  const tokens = catalog.length
-    ? catalog
-    : [
-        { key: "primary", label: "Primary" },
-        { key: "secondary", label: "Secondary" },
-        { key: "accent", label: "Accent" },
-        { key: "surface", label: "Surface" },
-      ];
-  const scheme = catalog.length ? liveScheme(colors, catalog) : null;
-  const colorFor = (key: string) =>
-    scheme?.tokens.find((token) => token.key === key)?.value || colors[key] || "transparent";
-  return (
-    <div className="brand-swatches">
-      {tokens.map((token) => (
-        <div key={token.key} className="brand-swatch">
-          <i style={{ background: colorFor(token.key) }} />
-          <span>{token.label}</span>
-        </div>
-      ))}
-    </div>
   );
 }

@@ -161,7 +161,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
-  const payGroup = group("finance_self", "Finance", payChildren);
+  const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (payGroup) mySpace.push(payGroup);
 
   const requestChildren: NavItem[] = [];
