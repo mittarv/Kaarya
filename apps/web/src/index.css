@@ -27535,24 +27535,110 @@ html[data-theme="dark"] .salary-tab-pill.is-active {
   color: #7dd3fc;
 }
 
-html[data-theme="dark"] .salary-tabs-bar {
-  background: rgba(0, 0, 0, 0.25);
+/* Employee Dashboard */
+.dash-home {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  font-family: var(--sans);
 }
 
 html[data-theme="dark"] .salary-filter-select-wrap {
   background: rgba(0, 0, 0, 0.25);
 }
 
-html[data-theme="dark"] .salary-btn-guide {
-  background: var(--surface);
-  border-color: var(--line);
+.dash-title {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
-html[data-theme="dark"] .salary-btn-guide:hover {
-  background: color-mix(in srgb, var(--text) 8%, var(--surface));
-  border-color: var(--line);
+.dash-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.dash-punch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dash-punch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.dash-punch-btn.is-checkin {
+  background: var(--navy);
+  color: #ffffff;
+  border: 1px solid var(--navy);
+}
+
+.dash-punch-btn.is-checkin:hover:not(:disabled) {
+  background: var(--navy-deep);
+  border-color: var(--navy-deep);
+}
+
+.dash-punch-btn.is-checkout {
+  background: var(--surface);
   color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.dash-punch-btn.is-checkout:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+.dash-punch-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+html[data-theme="dark"] .dash-punch-btn.is-checkin {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+html[data-theme="dark"] .dash-punch-btn.is-checkin:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 85%, #000000);
+  border-color: color-mix(in srgb, var(--primary) 85%, #000000);
+}
+
+html[data-theme="dark"] .dash-punch-btn.is-checkout {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* Dashboard 3-Column Grid */
+.dash-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) 290px;
+  grid-template-areas:
+    "updates leave profile"
+    "birthdays chart profile"
+    "anniversaries chart profile";
+  gap: 20px;
+  align-items: stretch;
 }
 
 html[data-theme="dark"] .salary-formula-chip {
@@ -27584,32 +27670,33 @@ html[data-theme="dark"] .salary-action-deactivate {
   color: #f87171;
 }
 
-html[data-theme="dark"] .salary-action-deactivate:hover {
-  color: #ef4444;
+/* Shared Card */
+.dash-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 22px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 
-html[data-theme="dark"] .salary-action-deactivate.is-activate {
-  color: #34d399;
+.dash-card h2 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
-html[data-theme="dark"] .salary-action-deactivate.is-activate:hover {
-  color: #10b981;
-}
-
-html[data-theme="dark"] .salary-modal-overlay {
-  background: rgba(0, 0, 0, 0.65);
-}
-
-html[data-theme="dark"] .salary-modal-dialog input:not([type="checkbox"]):not([type="radio"]),
-html[data-theme="dark"] .salary-modal-dialog select,
-html[data-theme="dark"] .salary-modal-dialog textarea,
-html[data-theme="dark"] .salary-guide-dialog input:not([type="checkbox"]):not([type="radio"]),
-html[data-theme="dark"] .salary-guide-dialog select,
-html[data-theme="dark"] .salary-search-box input,
-html[data-theme="dark"] .salary-filter-select {
-  background: #0b1220;
-  color: #f8fafc;
-  border-color: var(--line);
+.dash-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 html[data-theme="dark"] .salary-modal-dialog select option,
@@ -27619,336 +27706,366 @@ html[data-theme="dark"] .salary-filter-select option {
   color: #f8fafc;
 }
 
-html[data-theme="dark"] .salary-modal-dialog input:focus,
-html[data-theme="dark"] .salary-modal-dialog select:focus,
-html[data-theme="dark"] .salary-modal-dialog textarea:focus {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+.dash-empty {
+  font-size: 13.5px;
+  color: var(--muted);
+  padding: 12px 0;
 }
 
-html[data-theme="dark"] .salary-toggle-switch input:checked + .salary-toggle-slider {
-  background-color: #0284c7;
+/* Select / Dropdown */
+.dash-select {
+  width: min(100%, 10.5rem);
 }
 
-html[data-theme="dark"] .salary-dashed-box {
-  background: rgba(255, 255, 255, 0.02);
+.dash-select .custom-select-trigger {
+  width: 100%;
+  min-height: 2.15rem;
+  padding: 0.35rem 2rem 0.35rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
-html[data-theme="dark"] .salary-dashed-box:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: #38bdf8;
+.dash-select .custom-select-trigger:hover {
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
 }
 
-html[data-theme="dark"] .salary-template-line-card {
-  background: rgba(255, 255, 255, 0.02);
+.dash-select .custom-select-chevron {
+  color: var(--text);
 }
 
-html[data-theme="dark"] .salary-line-trash-btn {
-  color: #f87171;
+.dash-select .custom-select-trigger svg {
+  color: var(--text);
 }
 
-html[data-theme="dark"] .salary-line-trash-btn:hover {
-  background: rgba(239, 68, 68, 0.15);
+.dash-select .custom-select-menu {
+  min-width: 100%;
+  z-index: 40;
 }
 
-html[data-theme="dark"] .ctc-allocation-panel {
-  background: var(--surface);
-  border-color: var(--line);
+/* Card 1: Updates */
+.dash-updates {
+  min-height: 0;
 }
 
-html[data-theme="dark"] .ctc-allocation-panel.is-compact {
-  background: color-mix(in srgb, var(--line) 20%, var(--surface));
+.dash-updates .dash-tabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  margin: -4px 0 14px;
+  padding: 0;
 }
 
-html[data-theme="dark"] .ctc-sample-input {
-  background: #0b1220;
-  border-color: var(--line);
+.dash-tab {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1px;
+  padding: 6px 0 12px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-html[data-theme="dark"] .ctc-sample-input em {
-  background: color-mix(in srgb, var(--line) 25%, #0b1220);
-  border-color: var(--line);
+.dash-tab:hover {
+  color: var(--text);
+}
+
+.dash-tab.is-active {
+  color: var(--navy);
+  border-bottom-color: var(--navy);
+}
+
+html[data-theme="dark"] .dash-tab.is-active {
+  color: var(--teal-deep);
+  border-bottom-color: var(--teal-deep);
+}
+
+.dash-updates-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.dash-update-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.dash-update-item:last-child {
+  border-bottom: 0;
+}
+
+.dash-update-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dash-update-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 14%, var(--surface));
+  color: #059669;
+}
+
+.dash-update-icon-box.is-purple {
+  background: color-mix(in srgb, #8b5cf6 14%, var(--surface));
+  color: #7c3aed;
+}
+
+.dash-update-icon-box.is-blue {
+  background: color-mix(in srgb, #0284c7 14%, var(--surface));
+  color: #0284c7;
+}
+
+.dash-update-icon-box.is-orange {
+  background: color-mix(in srgb, #f97316 14%, var(--surface));
+  color: #ea580c;
+}
+
+.dash-update-icon-box.is-slate {
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface));
   color: var(--muted);
 }
 
-html[data-theme="dark"] .ctc-sample-input input {
-  color: #f8fafc;
+html[data-theme="dark"] .dash-update-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 22%, var(--surface));
+  color: #34d399;
 }
 
-html[data-theme="dark"] .ctc-allocation-meter {
-  background: color-mix(in srgb, var(--text) 12%, var(--surface));
+html[data-theme="dark"] .dash-update-icon-box.is-purple {
+  background: color-mix(in srgb, #8b5cf6 22%, var(--surface));
+  color: #a78bfa;
 }
 
-/* ==========================================================================
-   Employee & Admin Personal Reimbursement Module (.myreim-*)
-   ========================================================================== */
+html[data-theme="dark"] .dash-update-icon-box.is-blue {
+  background: color-mix(in srgb, #38bdf8 22%, var(--surface));
+  color: #38bdf8;
+}
 
-.myreim-page {
+html[data-theme="dark"] .dash-update-icon-box.is-orange {
+  background: color-mix(in srgb, #f97316 22%, var(--surface));
+  color: #fb923c;
+}
+
+html[data-theme="dark"] .dash-update-icon-box.is-slate {
+  background: color-mix(in srgb, var(--muted) 20%, var(--surface));
+  color: var(--muted);
+}
+
+.dash-update-content {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.myreim-header {
+.dash-update-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.dash-updates-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+  padding-top: 6px;
+}
+
+.dash-view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.dash-view-all-link:hover {
+  opacity: 0.8;
+}
+
+html[data-theme="dark"] .dash-view-all-link {
+  color: var(--teal-deep);
+}
+
+/* Card 4: On Leave */
+.dash-leave {
+  min-height: 0;
+}
+
+.dash-leave-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.myreim-header-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.myreim-title {
+.dash-leave-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 16px;
   font-weight: 700;
-  color: var(--text, #0f172a);
-  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
-.myreim-subtitle {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--muted, #64748b);
+.dash-leave-range {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
-.myreim-btn-primary {
-  height: 2.5rem;
-  padding: 0 1.25rem;
-  background: var(--primary);
-  border: 1px solid var(--primary);
-  border-radius: 0.55rem;
-  color: var(--on-primary);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.myreim-btn-primary:hover:not(:disabled) {
-  opacity: 0.88;
-}
-
-/* Card Container */
-.myreim-card {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 1rem;
-  padding: 1.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-html[data-theme="dark"] .myreim-card,
-[data-theme="dark"] .myreim-card {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
-/* Empty State Box matching Screenshot 1 */
-.myreim-empty-box {
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.85rem;
-  padding: 4.5rem 1.5rem;
+.dash-leave-empty-wrap {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 0.85rem;
-  background: color-mix(in srgb, var(--surface) 97%, var(--bg));
+  padding: 32px 16px 20px;
 }
 
-html[data-theme="dark"] .myreim-empty-box,
-[data-theme="dark"] .myreim-empty-box {
-  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
-  border-color: var(--line);
-}
-
-.myreim-empty-icon-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
-  border: 1px solid var(--line, #e2e8f0);
-  margin-bottom: 0.25rem;
-}
-
-html[data-theme="dark"] .myreim-empty-icon-wrap,
-[data-theme="dark"] .myreim-empty-icon-wrap {
-  background: color-mix(in srgb, var(--surface) 60%, var(--bg));
-  border-color: var(--line);
-}
-
-.myreim-empty-icon {
-  color: var(--muted, #64748b);
-}
-
-.myreim-empty-badge {
-  position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 20px;
-  height: 20px;
+.dash-leave-empty-icon-box {
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--on-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--surface, #ffffff);
+  background: color-mix(in srgb, var(--teal) 16%, var(--surface));
+  color: var(--teal-deep);
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
 }
 
-html[data-theme="dark"] .myreim-empty-badge,
-[data-theme="dark"] .myreim-empty-badge {
-  border-color: var(--surface);
+html[data-theme="dark"] .dash-leave-empty-icon-box {
+  background: color-mix(in srgb, var(--teal) 22%, var(--surface));
+  color: var(--teal);
 }
 
-.myreim-empty-title {
-  margin: 0;
-  font-size: 1.15rem;
+.dash-leave-empty-title {
+  font-size: 15px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text);
+  margin-bottom: 4px;
 }
 
-.myreim-empty-sub {
+.dash-leave-empty-sub {
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.dash-leave-list {
+  list-style: none;
   margin: 0;
-  font-size: 0.875rem;
-  color: var(--muted, #64748b);
-  max-width: 420px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-/* Toolbar & Filters (When claims exist) */
-.myreim-toolbar {
+.dash-leave-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem;
-  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 0;
 }
 
-.myreim-search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1 1 240px;
-  max-width: 360px;
-}
-
-.myreim-search-icon {
-  position: absolute;
-  left: 0.85rem;
-  color: var(--muted, #64748b);
-  pointer-events: none;
-}
-
-.myreim-search-input {
-  width: 100%;
-  height: 2.5rem;
-  padding: 0 0.85rem 0 2.45rem !important;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.55rem;
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
-  font: inherit;
-  font-size: 0.875rem;
-  outline: none;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-  box-sizing: border-box;
-}
-
-.myreim-search-input:focus {
-  border-color: #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
-}
-
-html[data-theme="dark"] .myreim-search-input,
-[data-theme="dark"] .myreim-search-input {
-  background: var(--surface);
-  border-color: var(--line);
+.dash-leave-avatar-placeholder {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--navy) 14%, var(--surface));
   color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
 }
 
-/* Table Wrap */
-.myreim-table-wrap {
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.75rem;
-  overflow-x: auto;
-  background: var(--surface, #ffffff);
-}
-
-html[data-theme="dark"] .myreim-table-wrap,
-[data-theme="dark"] .myreim-table-wrap {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
-.myreim-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-  text-align: left;
-}
-
-.myreim-table th {
-  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
-  color: var(--muted, #64748b);
+.dash-leave-name {
+  font-size: 14px;
   font-weight: 600;
-  font-size: 0.8125rem;
-  padding: 0.85rem 1.15rem;
-  border-bottom: 1px solid var(--line, #e2e8f0);
-  white-space: nowrap;
-}
-
-html[data-theme="dark"] .myreim-table th,
-[data-theme="dark"] .myreim-table th {
-  background: color-mix(in srgb, var(--surface) 60%, var(--bg)) !important;
-  color: var(--text, #f8fafc) !important;
-  border-bottom: 1px solid var(--line, #475569) !important;
-}
-
-.myreim-table td {
-  padding: 1rem 1.15rem;
-  border-bottom: 1px solid var(--line, #e2e8f0);
-  color: var(--text, #0f172a);
-  vertical-align: middle;
-}
-
-html[data-theme="dark"] .myreim-table td,
-[data-theme="dark"] .myreim-table td {
-  border-color: var(--line);
   color: var(--text);
 }
 
-.myreim-table tbody tr:last-child td {
-  border-bottom: 0;
+/* Card 6: My Profile */
+.dash-profile-card {
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
 }
 
-.myreim-table tbody tr:hover td {
-  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+.dash-profile-card-title {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  width: 100%;
 }
 
-html[data-theme="dark"] .myreim-table tbody tr:hover td,
-[data-theme="dark"] .myreim-table tbody tr:hover td {
-  background: rgba(255, 255, 255, 0.05);
+.dash-profile-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.dash-profile-card .person-avatar.is-lg {
+  width: 80px;
+  height: 80px;
+  font-size: 1.5rem;
+  background: var(--navy);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 50%;
+  margin-bottom: 12px;
+}
+
+html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
+  background: var(--navy-deep);
+  color: var(--on-surface);
+}
+
+.dash-profile-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 2px;
+  text-transform: lowercase;
+}
+
+.dash-profile-role {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 14px;
 }
 
 .myreim-cell-bold {
@@ -27960,73 +28077,335 @@ html[data-theme="dark"] .myreim-table tbody tr:hover td,
 .myreim-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.75rem;
+  justify-content: center;
+  height: 32px;
+  padding: 0 20px;
   border-radius: 9999px;
-  font-size: 0.75rem;
+  background: color-mix(in srgb, #0284c7 15%, var(--surface));
+  color: var(--navy);
+  font-family: var(--sans);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.2;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
 }
 
-.myreim-badge.is-pending {
-  background: color-mix(in srgb, #f59e0b 15%, transparent);
-  color: #b45309;
+.dash-profile-btn:hover {
+  opacity: 0.85;
 }
 
-html[data-theme="dark"] .myreim-badge.is-pending,
-[data-theme="dark"] .myreim-badge.is-pending {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
+html[data-theme="dark"] .dash-profile-btn {
+  background: color-mix(in srgb, var(--teal-deep) 22%, var(--surface));
+  color: var(--teal-deep);
 }
 
-/* ready_for_payout / queued_for_payroll */
-.myreim-badge.is-queued {
-  background: color-mix(in srgb, #6366f1 12%, transparent);
-  color: #4338ca;
+.dash-profile-meta {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-html[data-theme="dark"] .myreim-badge.is-queued,
-[data-theme="dark"] .myreim-badge.is-queued {
-  background: rgba(99, 102, 241, 0.18);
-  color: #a5b4fc;
+.dash-profile-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
 
-.myreim-badge.is-approved {
-  background: #ecfdf5;
-  color: #059669;
+.dash-profile-meta-row:last-child {
+  border-bottom: 0;
 }
 
-html[data-theme="dark"] .myreim-badge.is-approved,
-[data-theme="dark"] .myreim-badge.is-approved {
-  background: rgba(16, 185, 129, 0.18);
-  color: #34d399;
+.dash-meta-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
-.myreim-badge.is-partially-approved {
-  background: color-mix(in srgb, #0ea5e9 12%, transparent);
+.dash-profile-meta-row dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.dash-profile-meta-row dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-all;
+}
+
+/* Card 2: Birthdays */
+.dash-birthdays {
+  min-height: 0;
+}
+
+.dash-card-btn-view-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.dash-card-btn-view-all:hover {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+.dash-birthday-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dash-birthday-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dash-birthday-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dash-birthday-icon-box.is-peach {
+  background: color-mix(in srgb, #ef4444 14%, var(--surface));
+  color: #ef4444;
+}
+
+.dash-birthday-icon-box.is-blue {
+  background: color-mix(in srgb, #0ea5e9 14%, var(--surface));
   color: #0284c7;
 }
 
-html[data-theme="dark"] .myreim-badge.is-partially-approved,
-[data-theme="dark"] .myreim-badge.is-partially-approved {
-  background: rgba(14, 165, 233, 0.18);
+html[data-theme="dark"] .dash-birthday-icon-box.is-peach {
+  background: color-mix(in srgb, #ef4444 22%, var(--surface));
+  color: #f87171;
+}
+
+html[data-theme="dark"] .dash-birthday-icon-box.is-blue {
+  background: color-mix(in srgb, #0ea5e9 22%, var(--surface));
   color: #38bdf8;
 }
 
-.myreim-badge.is-paid {
-  background: #dcfce7;
-  color: #16a34a;
+.dash-birthday-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-html[data-theme="dark"] .myreim-badge.is-paid,
-[data-theme="dark"] .myreim-badge.is-paid {
-  background: rgba(34, 197, 94, 0.18);
-  color: #4ade80;
+.dash-birthday-date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.myreim-badge.is-rejected,
-.myreim-badge.is-failed {
-  background: #fee2e2;
-  color: #ef4444;
+.dash-birthday-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Card 5: Employees by Employment Type (Chart) */
+.dash-chart {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: visible;
+}
+
+.dash-chart-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text) 3%, var(--surface));
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.dash-chart-pill strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dash-chart-sep {
+  color: var(--line);
+}
+
+.dash-chart-plot {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  grid-template-rows: minmax(130px, 1fr) auto;
+  column-gap: 12px;
+  flex: 1;
+  min-height: 140px;
+  margin-top: 8px;
+}
+
+.dash-chart-axis {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: right;
+  padding-bottom: 2px;
+}
+
+.dash-bars {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: stretch;
+  gap: 12px;
+  height: 100%;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-bar-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.dash-bar-track {
+  width: 16px;
+  max-width: 22px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.dash-bar-fill {
+  width: 100%;
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.25s ease;
+}
+
+.dash-bar-fill.is-navy,
+.dash-chart-legend .is-navy {
+  background: var(--navy);
+}
+
+.dash-bar-fill.is-teal,
+.dash-chart-legend .is-teal {
+  background: var(--teal);
+}
+
+.dash-bar-fill.is-magenta,
+.dash-chart-legend .is-magenta {
+  background: var(--teal-deep);
+}
+
+.dash-bar-fill.is-teal-deep,
+.dash-chart-legend .is-teal-deep {
+  background: color-mix(in srgb, var(--teal) 75%, #ffffff);
+}
+
+.dash-bar-fill.is-blend,
+.dash-chart-legend .is-blend {
+  background: color-mix(in srgb, var(--teal) 60%, var(--surface));
+}
+
+html[data-theme="dark"] .dash-bar-fill.is-navy,
+html[data-theme="dark"] .dash-chart-legend .is-navy {
+  background: var(--primary);
+}
+
+html[data-theme="dark"] .dash-bar-fill.is-teal,
+html[data-theme="dark"] .dash-chart-legend .is-teal {
+  background: var(--teal);
+}
+
+html[data-theme="dark"] .dash-bar-fill.is-magenta,
+html[data-theme="dark"] .dash-chart-legend .is-magenta {
+  background: var(--teal-deep);
+}
+
+html[data-theme="dark"] .dash-bar-fill.is-teal-deep,
+html[data-theme="dark"] .dash-chart-legend .is-teal-deep {
+  background: color-mix(in srgb, var(--teal) 70%, #000000);
+}
+
+html[data-theme="dark"] .dash-bar-fill.is-blend,
+html[data-theme="dark"] .dash-chart-legend .is-blend {
+  background: color-mix(in srgb, var(--teal) 50%, var(--surface));
+}
+
+.dash-bar-tip.is-visible {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.dash-bar-labels {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 0 4px;
+}
+
+.dash-bar-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  text-align: center;
+  color: var(--muted);
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.dash-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 html[data-theme="dark"] .myreim-badge.is-rejected,
@@ -28037,75 +28416,116 @@ html[data-theme="dark"] .myreim-badge.is-failed,
   color: #f87171;
 }
 
-.myreim-badge.is-gray,
-.myreim-badge.is-draft,
-.myreim-badge.is-withdrawn {
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
-  color: #64748b;
+.dash-chart-legend span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
 }
 
-html[data-theme="dark"] .myreim-badge.is-gray,
-html[data-theme="dark"] .myreim-badge.is-draft,
-html[data-theme="dark"] .myreim-badge.is-withdrawn,
-[data-theme="dark"] .myreim-badge.is-gray,
-[data-theme="dark"] .myreim-badge.is-draft,
-[data-theme="dark"] .myreim-badge.is-withdrawn {
-  background: rgba(148, 163, 184, 0.18);
-  color: #94a3b8;
+/* Card 3: Work Anniversaries */
+.dash-anniversaries {
+  min-height: 0;
 }
 
-/* .myreim-empty-box used inside the filter-results area (no full padding) */
-.myreim-empty-box-filter {
-  padding: 3rem 1.5rem;
+.dash-anniversary-empty-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 0;
 }
 
-/* Action Links */
-.myreim-actions-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
+.dash-anniversary-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.myreim-link-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  background: transparent;
-  border: 0;
+.dash-anniversary-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 14%, var(--surface));
+  color: #059669;
+}
+
+html[data-theme="dark"] .dash-anniversary-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 22%, var(--surface));
+  color: #34d399;
+}
+
+.dash-anniversary-empty-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.dash-anniversary-empty-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.dash-anniversary-list {
+  list-style: none;
+  margin: 0;
   padding: 0;
-  color: #0284c7;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.myreim-link-action:hover {
-  color: #0369a1;
-  text-decoration: underline;
-}
-
-html[data-theme="dark"] .myreim-link-action,
-[data-theme="dark"] .myreim-link-action {
-  color: #38bdf8;
-}
-
-html[data-theme="dark"] .myreim-link-action:hover,
-[data-theme="dark"] .myreim-link-action:hover {
-  color: #7dd3fc;
-}
-
-/* Pagination Bar */
-.myreim-pagination-bar {
+.dash-anniversary-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.8125rem;
-  color: var(--muted, #64748b);
-  flex-wrap: wrap;
-  padding-top: 0.5rem;
+  gap: 14px;
+}
+
+.dash-anniversary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-anniversary-date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.dash-anniversary-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .dash-board {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "updates leave"
+      "birthdays chart"
+      "anniversaries chart"
+      "profile profile";
+  }
+}
+
+@media (max-width: 900px) {
+  .dash-board {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "updates"
+      "leave"
+      "birthdays"
+      "anniversaries"
+      "chart"
+      "profile";
+  }
 }
 
 .myreim-pagination-nav {
