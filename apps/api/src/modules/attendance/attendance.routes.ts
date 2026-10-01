@@ -353,6 +353,7 @@ router.get(
       "status",
       "checkIn",
       "checkOut",
+      "workedMinutes",
       "shiftCode",
     ];
     const lines = rows.map((row) => {
@@ -364,6 +365,7 @@ router.get(
         serialized.status,
         serialized.checkIn ?? "",
         serialized.checkOut ?? "",
+        serialized.workedMinutes ?? "",
         serialized.shiftType?.code ?? "",
       ]
         .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
