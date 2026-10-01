@@ -249,6 +249,7 @@ model Organization {
   leaveRequests                  LeaveRequest[]
   leaveBalanceLedger             LeaveBalanceLedger[]
   attendanceRecords              AttendanceRecord[]
+  attendanceSegments             AttendanceSegment[]
   attendanceRegularizations      AttendanceRegularizationRequest[]
   attendanceCorrections         AttendanceCorrectionHistory[]
   payrollPeriodLocks             PayrollPeriodLock[]
@@ -1362,12 +1363,31 @@ model AttendanceRecord {
   leaveRequest       LeaveRequest?                     @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
   regularizations    AttendanceRegularizationRequest[]
   correctionHistory  AttendanceCorrectionHistory[]
+  segments           AttendanceSegment[]
 
   @@unique([membershipId, workDate])
   @@index([organizationId, membershipId, workDate], map: "hrms_ce_attendance_org_mem_date_idx")
   @@index([organizationId, workDate, status])
   @@index([leaveRequestId])
   @@map("hrms_ce_attendance_records")
+}
+
+/// One check-in/check-out pair. A day can have several; gaps between them are breaks.
+model AttendanceSegment {
+  id                 String    @id @default(uuid())
+  organizationId     String
+  attendanceRecordId String
+  checkIn            DateTime
+  checkOut           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  record       AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+
+  @@index([attendanceRecordId, checkIn], map: "hrms_ce_attendance_segments_record_idx")
+  @@index([organizationId], map: "hrms_ce_attendance_segments_org_idx")
+  @@map("hrms_ce_attendance_segments")
 }
 
 model AttendanceRegularizationRequest {

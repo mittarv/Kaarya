@@ -16,6 +16,7 @@ import {
   parseStatusFilter,
   resolveOwnerMembership,
   toDateOnly,
+  todayIsoDate,
 } from "./centers.shared.js";
 import {
   COST_CENTER_MESSAGES,
@@ -32,7 +33,7 @@ import {
 
 const costCenterRouter = Router();
 
-const centerInclude = {
+const centerInclude = (today: Date) => ({
   owner: {
     select: {
       id: true,
@@ -41,7 +42,17 @@ const centerInclude = {
       user: { select: { firstName: true, lastName: true, email: true } },
     },
   },
-} as const;
+  _count: {
+    select: {
+      assignments: {
+        where: {
+          ...openAssignmentWhere(today),
+          membership: { employmentStatus: { not: "exited" as const } },
+        },
+      },
+    },
+  },
+});
 
 const listRead = [
   requireAuth,
@@ -61,17 +72,20 @@ const optionsRead = [
 
 const reportsRead = [requireAuth, requirePermission("cost_center.reports")] as const;
 
-const loadCostCenter = (organizationId: string, id: string) =>
-  prisma.costCenter.findFirst({
+const loadCostCenter = (organizationId: string, id: string) => {
+  const today = toDateOnly(todayIsoDate());
+  return prisma.costCenter.findFirst({
     where: { id, organizationId },
-    include: centerInclude,
+    include: centerInclude(today),
   });
+};
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
   res.status(404).json({ success: false, message: COST_CENTER_MESSAGES.notFound });
 };
 
 costCenterRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
+  const today = toDateOnly(todayIsoDate());
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
   const status = parseStatusFilter(req.query.status);
   const rows = await prisma.costCenter.findMany({
@@ -99,7 +113,7 @@ costCenterRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
           }
         : {}),
     },
-    include: centerInclude,
+    include: centerInclude(today),
     orderBy: { name: "asc" },
   });
   res.json({ success: true, data: rows.map((row) => serializeCostCenter(row)) });
@@ -212,6 +226,7 @@ costCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) => {
   };
 
   try {
+    const today = toDateOnly(todayIsoDate());
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.costCenter.create({
         data: {
@@ -224,7 +239,7 @@ costCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) => {
           budgetAmount: parsed.values!.budgetAmount,
           status: parsed.values!.status,
         },
-        include: centerInclude,
+        include: centerInclude(today),
       });
       const serialized = serializeCostCenter(row);
       await writeAuditLog(tx, {
@@ -324,6 +339,7 @@ costCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res) =
   };
 
   try {
+    const today = toDateOnly(todayIsoDate());
     const saved = await prisma.$transaction(async (tx) => {
       const row = await tx.costCenter.update({
         where: { id: existing.id },
@@ -342,7 +358,7 @@ costCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res) =
             : {}),
           ...(parsed.values!.status ? { status: parsed.values!.status } : {}),
         },
-        include: centerInclude,
+        include: centerInclude(today),
       });
       const before = costCenterSnapshot(serializeCostCenter(existing));
       const serialized = serializeCostCenter(row);
@@ -396,11 +412,12 @@ costCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedRequest,
     actorName: actorDisplayName(req.user),
   };
 
+  const today = toDateOnly(todayIsoDate());
   const saved = await prisma.$transaction(async (tx) => {
     const row = await tx.costCenter.update({
       where: { id: existing.id },
       data: { status: parsed.data.status },
-      include: centerInclude,
+      include: centerInclude(today),
     });
     const before = costCenterSnapshot(serializeCostCenter(existing));
     const serialized = serializeCostCenter(row);

@@ -29,6 +29,13 @@ const roleAccessAdmin = [requireAuth, requirePermission("roles.manage")] as cons
 
 const roleInclude = {
   department: { select: { id: true, name: true } },
+  _count: {
+    select: {
+      memberships: {
+        where: { employmentStatus: { not: "exited" } },
+      },
+    },
+  },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
