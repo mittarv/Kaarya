@@ -19,6 +19,7 @@ export type Organization = {
   timezone?: string | null;
   currency?: string | null;
   country?: string | null;
+  operatingCountry?: string | null;
   city?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
@@ -799,13 +800,15 @@ export type AdminOverview = {
       latest: { title: string; publishedAt: string } | null;
       href: string;
     };
-    pendingActions: {
-      available: true;
-      count: number;
-      breakdown: Array<{ label: string; count: number; href?: string }>;
-      href: string;
-      setupComplete?: boolean;
-    };
+    pendingActions:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          breakdown: Array<{ label: string; count: number; href?: string }>;
+          href: string;
+          setupComplete?: boolean;
+        };
     pendingAccessRequests: { available: false } | { available: true; count: number; href: string };
     integrations:
       | { available: false }

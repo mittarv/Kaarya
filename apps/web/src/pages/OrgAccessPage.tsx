@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   BriefcaseBusiness,
-  Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   Search,
+  Shield,
+  Users,
+  Wallet,
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { orgSlugFromUser, readUser } from "../lib/auth";
-import { orgPath } from "../lib/paths";
 import type {
   AccessCatalog,
   AccessConfig,
@@ -21,7 +20,6 @@ import type {
   AccessRoleConfig,
   AccessStructureContext,
 } from "../lib/types";
-import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 
 type Draft = {
@@ -41,8 +39,406 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const FEATURE_LABELS: Record<string, string> = {
-  access_permissions: "Access & Permissions",
-  admin_overview: "Dashboard",
+  people_directory: "People Directory",
+  org_structure: "Entity Structure",
+  cost_revenue_centers: "Cost & Revenue Centers",
+  leave_management: "Leave Management",
+  team_attendance: "Attendance Tracking",
+  approvals: "Approvals",
+  knowledge_base: "Entity Policies",
+  announcements: "Announcements",
+  exit_management: "Exit & Resignation",
+  salary_structure: "Salary Structure",
+  reimbursement: "Reimbursement",
+  payroll_admin: "Payroll Processing",
+  company_profile: "Entity Profile",
+  access_permissions: "Access & Permissions (UAM)",
+  audit_trail: "Activity Log",
+  org_settings: "Settings",
+  admin_overview: "Overview",
+};
+
+const FEATURE_DESCRIPTIONS: Record<string, string> = {
+  people_directory: "Manage employee profiles, onboarding invites, and official documents.",
+  org_structure: "Configure organizational hierarchy, departments, and job titles.",
+  cost_revenue_centers: "Track cost allocations and business revenue tracking centers.",
+  leave_management: "Review leave applications, adjust balances, and configure leave policies.",
+  team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
+  approvals: "Review pending employee leave requests and attendance regularizations.",
+  knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
+  announcements: "Post entity-wide broadcast messages, team news, and updates.",
+  exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  salary_structure: "Configure salary grade templates, allowances, and CTC components.",
+  reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
+  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
+  company_profile: "Manage legal company details, registration, and office locations.",
+  access_permissions: "Control administrative roles and security permissions across job titles.",
+  audit_trail: "Search through system security audit logs and change histories.",
+  org_settings: "Configure entity-wide data sensitivity and operational settings.",
+  admin_overview: "View overall entity health, headcount stats, and pending tasks.",
+};
+
+const SIDEBAR_SECTIONS = [
+  {
+    id: "management",
+    name: "Management",
+    description: "Workforce directory, leave, attendance, approvals, and entity policies.",
+    Icon: Users,
+    featureIds: [
+      "people_directory",
+      "org_structure",
+      "leave_management",
+      "team_attendance",
+      "approvals",
+      "knowledge_base",
+      "announcements",
+      "exit_management",
+    ],
+  },
+  {
+    id: "finance",
+    name: "Finance",
+    description: "Compensation structure, salary components, and expense reimbursements.",
+    Icon: Wallet,
+    featureIds: ["salary_structure", "reimbursement", "payroll_admin"],
+  },
+  {
+    id: "admin",
+    name: "Admin",
+    description: "Company profile, user access & permissions, activity logs, and settings.",
+    Icon: Shield,
+    featureIds: [
+      "company_profile",
+      "access_permissions",
+      "audit_trail",
+      "org_settings",
+      "admin_overview",
+    ],
+  },
+] as const;
+
+const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: string }> = {
+  // People
+  "people.read": {
+    label: "View Directory",
+    description: "Browse employee directory, team structures, and public profiles",
+  },
+  "people.invite": {
+    label: "Invite & Add Staff",
+    description: "Send onboarding invitations and register new employees into the entity",
+  },
+  "people.edit": {
+    label: "Edit Profiles",
+    description: "Update employment details, departments, designations, and personal data",
+  },
+  "people.reveal_sensitive": {
+    label: "View Sensitive Info",
+    description: "Access confidential profile data including compensation and IDs",
+  },
+  "documents.read": {
+    label: "View Documents",
+    description: "Read employee documents, agreements, and uploaded records",
+  },
+  "documents.upload": {
+    label: "Upload Documents",
+    description: "Attach official files and records to employee profiles",
+  },
+  "documents.delete": {
+    label: "Delete Documents",
+    description: "Remove uploaded documents from employee records",
+  },
+
+  // Organization Structure
+  "structure.view": {
+    label: "View Structure",
+    description: "View entity hierarchy, departments, and job titles",
+  },
+  "structure.manage": {
+    label: "Manage Structure",
+    description: "Create and update departments, designations, and reporting lines",
+  },
+
+  // Cost & Revenue Centers
+  "cost_center.manage": {
+    label: "Manage Cost Centers",
+    description: "Configure cost allocation centers and departmental budgets",
+  },
+  "revenue_center.manage": {
+    label: "Manage Revenue Centers",
+    description: "Configure business revenue divisions and tracking units",
+  },
+  "centers.assign": {
+    label: "Assign Centers",
+    description: "Allocate employees to cost and revenue centers",
+  },
+  "cost_center.reports": {
+    label: "Cost Center Reports",
+    description: "View financial reports by cost center",
+  },
+  "revenue_center.reports": {
+    label: "Revenue Reports",
+    description: "View financial reports by revenue center",
+  },
+
+  // Leave Management
+  "leave.view": {
+    label: "View Leave Records",
+    description: "View employee leave applications, balances, and team calendars",
+  },
+  "leave.create": {
+    label: "Apply for Team",
+    description: "Submit leave requests on behalf of team members",
+  },
+  "leave.edit": {
+    label: "Edit Leave Requests",
+    description: "Modify submitted leave dates and request details",
+  },
+  "leave.delete": {
+    label: "Cancel Leave",
+    description: "Cancel or revoke approved / pending leave requests",
+  },
+  "leave.approve": {
+    label: "Approve / Reject Leave",
+    description: "Take approval actions on employee leave applications",
+  },
+  "leave.adjust": {
+    label: "Adjust Leave Quota",
+    description: "Manually credit or deduct employee leave balances",
+  },
+  "leave.export": {
+    label: "Export Leave Data",
+    description: "Download leave utilization reports in CSV / Excel",
+  },
+  "leave.payroll_exception": {
+    label: "Override Payroll Lock",
+    description: "Make leave balance adjustments past payroll cutoff dates",
+  },
+  "policies.configure": {
+    label: "Configure Leave Policies",
+    description: "Define leave quotas, accrual cycles, carryover, and holiday lists",
+  },
+
+  // Knowledge & Policies
+  "knowledge.view": {
+    label: "View Policy Handbook",
+    description: "Read organizational handbooks and company policies",
+  },
+  "knowledge.upload": {
+    label: "Publish Policies",
+    description: "Upload and publish new policy documents and revision versions",
+  },
+  "knowledge.configure": {
+    label: "Configure Policy Rules",
+    description: "Set mandatory sign-off rules, categories, and target departments",
+  },
+  "knowledge.archive": {
+    label: "Archive Policies",
+    description: "Deactivate or retire superseded company policies",
+  },
+  "knowledge.compliance": {
+    label: "Track Compliance",
+    description: "Monitor employee policy acknowledgement status and completion rates",
+  },
+  "knowledge.remind": {
+    label: "Send Sign-off Reminders",
+    description: "Notify employees who have not yet signed mandatory policies",
+  },
+  "knowledge.export": {
+    label: "Export Compliance Logs",
+    description: "Download audit-ready policy acknowledgement records",
+  },
+
+  // Announcements
+  "announcements.view": {
+    label: "View Announcements",
+    description: "Read company broadcasts, notices, and entity announcements",
+  },
+  "announcements.create": {
+    label: "Create Announcements",
+    description: "Draft and post new broadcasts to the entity",
+  },
+  "announcements.target": {
+    label: "Target Audience",
+    description: "Filter announcements by department, location, or team",
+  },
+  "announcements.schedule": {
+    label: "Schedule Posts",
+    description: "Schedule broadcasts to automatically publish at future dates",
+  },
+  "announcements.edit": {
+    label: "Edit Announcements",
+    description: "Modify content of active or draft broadcasts",
+  },
+  "announcements.delete": {
+    label: "Recall / Delete",
+    description: "Remove or take down published announcements",
+  },
+  "announcements.stats": {
+    label: "View Reach Analytics",
+    description: "See views, read receipts, and engagement statistics",
+  },
+
+  // Attendance
+  "attendance.view": {
+    label: "View Team Attendance",
+    description: "View daily check-ins, work hours, and punch records",
+  },
+  "attendance.create": {
+    label: "Log Check-ins",
+    description: "Record attendance entries on behalf of team members",
+  },
+  "attendance.edit": {
+    label: "Edit Attendance Logs",
+    description: "Adjust check-in and check-out timestamps",
+  },
+  "attendance.delete": {
+    label: "Delete Logs",
+    description: "Remove incorrect attendance punches",
+  },
+  "attendance.approve": {
+    label: "Approve Regularization",
+    description: "Review and approve employee attendance correction requests",
+  },
+  "attendance.correct": {
+    label: "Direct Corrections",
+    description: "Directly fix missed punches and attendance statuses",
+  },
+  "attendance.export": {
+    label: "Export Timesheets",
+    description: "Download monthly attendance records and work hour summaries",
+  },
+  "attendance.configure": {
+    label: "Shift & Attendance Rules",
+    description: "Configure work shifts, late grace periods, and auto-punch rules",
+  },
+  "attendance.payroll_exception": {
+    label: "Payroll Cutoff Override",
+    description: "Correct attendance logs for past locked payroll periods",
+  },
+
+  // Payroll & Salary Structure
+  "payroll.view": {
+    label: "View Payroll Records",
+    description: "View monthly payroll runs, salary registers, and payouts",
+  },
+  "payroll.create": {
+    label: "Run Payroll",
+    description: "Initiate monthly payroll processing cycles",
+  },
+  "payroll.edit": {
+    label: "Edit Payroll Inputs",
+    description: "Adjust salary line items, bonuses, and deductions before lock",
+  },
+  "payroll.delete": {
+    label: "Cancel Payroll Run",
+    description: "Cancel an unfinalized payroll processing batch",
+  },
+  "payroll.export": {
+    label: "Export Bank Files",
+    description: "Download bank disbursement files and detailed pay registers",
+  },
+  "compensation.view": {
+    label: "View Salary Slabs",
+    description: "View compensation templates and salary component breakdowns",
+  },
+  "compensation.assign": {
+    label: "Assign Salary to Staff",
+    description: "Assign compensation structures and CTC revisions to employees",
+  },
+  "compensation.components.manage": {
+    label: "Manage Salary Components",
+    description: "Define allowances, deductions, PF, ESI, and tax formulas",
+  },
+  "compensation.templates.manage": {
+    label: "Manage Salary Templates",
+    description: "Create and edit salary grade templates across designations",
+  },
+
+  // Reimbursements
+  "reimbursement.categories.manage": {
+    label: "Manage Expense Policies",
+    description: "Define reimbursement categories, spending limits, and receipt rules",
+  },
+  "reimbursement.claims.review": {
+    label: "Review Claims (Level 1)",
+    description: "Perform initial manager review and verification on submitted claims",
+  },
+  "reimbursement.claims.finance_approve": {
+    label: "Finance Payout Approval",
+    description: "Grant final finance sign-off for expense disbursement",
+  },
+  "reimbursement.disbursement.manage": {
+    label: "Process Disbursements",
+    description: "Execute or record payouts for approved reimbursement claims",
+  },
+  "reimbursement.reports.view": {
+    label: "View Expense Reports",
+    description: "Access department and entity-wide reimbursement spending analytics",
+  },
+
+  // Exit & Resignation
+  "exit.view": {
+    label: "View Exit Pipeline",
+    description: "View employee resignation requests and active offboarding cases",
+  },
+  "exit.acknowledge": {
+    label: "Acknowledge Resignation",
+    description: "Accept, negotiate, or decline employee voluntary resignation requests",
+  },
+  "exit.create_offboarding": {
+    label: "Initiate Offboarding",
+    description: "Start offboarding and clearance workflows for an employee",
+  },
+  "exit.manage_pipeline": {
+    label: "Manage Clearance Tasks",
+    description: "Track departmental handovers, asset returns, and clearance approvals",
+  },
+  "exit.waive_clearance": {
+    label: "Waive Clearance Items",
+    description: "Waive pending clearance requirements when needed",
+  },
+  "exit.configure_fields": {
+    label: "Configure Exit Policies",
+    description: "Set notice period durations, exit checklists, and interview forms",
+  },
+
+  // Administration
+  "company.read": {
+    label: "View Entity Profile",
+    description: "View company profile, legal details, and registered offices",
+  },
+  "company.manage": {
+    label: "Edit Entity Profile",
+    description: "Update company details, branding assets, and office addresses",
+  },
+  "roles.manage": {
+    label: "Manage Permissions (UAM)",
+    description: "Grant and configure access permissions for job titles",
+  },
+  "audit.view": {
+    label: "View Activity Log",
+    description: "Browse detailed audit trail of changes made across the entity",
+  },
+  "audit.export": {
+    label: "Export Audit Log",
+    description: "Download activity logs for security and compliance audits",
+  },
+  "settings.manage": {
+    label: "Entity Settings",
+    description: "Manage global entity security rules and configuration options",
+  },
+};
+
+const permissionInfo = (permission: { id: string; name: string; action: string }) => {
+  const meta = PERMISSION_FRIENDLY_META[permission.id];
+  if (meta) {
+    return meta;
+  }
+  const actionLabel = ACTION_LABELS[permission.action] || permission.action;
+  return {
+    label: permission.name || actionLabel,
+    description: `Grant ability to ${actionLabel.toLowerCase()} records in this section.`,
+  };
 };
 
 const uniqueById = <T extends { id: string }>(rows: T[]) => {
@@ -54,18 +450,6 @@ const uniqueById = <T extends { id: string }>(rows: T[]) => {
     seen.add(row.id);
     return true;
   });
-};
-
-const permissionChipLabel = (
-  permission: { name: string; action: string },
-  siblings: Array<{ action: string }>,
-) => {
-  const actionLabel = ACTION_LABELS[permission.action] || permission.action;
-  const sameActionCount = siblings.filter((row) => row.action === permission.action).length;
-  if (sameActionCount <= 1) {
-    return actionLabel;
-  }
-  return permission.name || actionLabel;
 };
 
 const snapshot = (draft: Draft) =>
@@ -169,8 +553,6 @@ export default function OrgAccessPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams] = useSearchParams();
-  const orgSlug = orgSlugFromUser(readUser()) || "";
-  const structurePath = orgSlug ? orgPath(orgSlug, "structure") : "/app/structure";
   const canManage = permissions.includes("roles.manage");
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [catalog, setCatalog] = useState<AccessCatalog | null>(null);
@@ -364,6 +746,34 @@ export default function OrgAccessPage({
     });
   };
 
+  const setFeatureSelection = (
+    featurePermissions: Array<{ id: string; locked: boolean }>,
+    selected: boolean,
+    role: AccessRole,
+  ) => {
+    if (!draft || !canManage || !catalog) {
+      return;
+    }
+    setDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      const next = new Set(current.permissions);
+      for (const permission of featurePermissions) {
+        const locked = permission.locked || (role.protected && permission.id === "roles.manage");
+        if (locked) {
+          continue;
+        }
+        if (selected) {
+          next.add(permission.id);
+        } else {
+          next.delete(permission.id);
+        }
+      }
+      return draftFromPermissionIds([...next], catalog, current.grants);
+    });
+  };
+
   const copyFromRole = async (key: string) => {
     if (!catalog || !draft || key === expandedId) {
       return;
@@ -420,7 +830,7 @@ export default function OrgAccessPage({
               (permission) => permission.featureId === featureId && permission.action === "view",
             ) || catalog.permissions.find((permission) => permission.featureId === featureId);
           if (view) {
-            grants = [...grants, grantFor(view.id, draft.grants, catalog)];
+            grants.push(grantFor(view.id, draft.grants, catalog));
           }
         }
       }
@@ -482,18 +892,48 @@ export default function OrgAccessPage({
     if (!catalog) {
       return [];
     }
-    const configurableFeatures = uniqueById(catalog.features.filter((feature) => !feature.locked));
-    const byModule = new Map<string, typeof configurableFeatures>();
-    for (const feature of configurableFeatures) {
-      const rows = byModule.get(feature.moduleId) ?? [];
-      rows.push(feature);
-      byModule.set(feature.moduleId, rows);
-    }
-    return uniqueById(catalog.modules)
-      .filter((module) => !module.locked && byModule.has(module.id))
-      .map((module) => ({
-        module,
-        features: uniqueById(byModule.get(module.id) ?? []).map((feature) => ({
+    const configurableFeatures = uniqueById(
+      catalog.features.filter(
+        (feature) => !feature.locked && feature.id !== "cost_revenue_centers",
+      ),
+    );
+    const featureMap = new Map(configurableFeatures.map((f) => [f.id, f]));
+
+    const fallbackSection = (feature: (typeof configurableFeatures)[0]) => {
+      if (feature.moduleId === "payroll") return "finance";
+      if (feature.moduleId === "administration") return "admin";
+      return "management";
+    };
+
+    return SIDEBAR_SECTIONS.map((section) => {
+      const sectionFeatures: typeof configurableFeatures = [];
+      const assignedIds = new Set<string>();
+
+      for (const fId of section.featureIds) {
+        const feat = featureMap.get(fId);
+        if (feat) {
+          sectionFeatures.push(feat);
+          assignedIds.add(fId);
+        }
+      }
+
+      for (const feat of configurableFeatures) {
+        if (!assignedIds.has(feat.id) && fallbackSection(feat) === section.id) {
+          sectionFeatures.push(feat);
+          assignedIds.add(feat.id);
+        }
+      }
+
+      return {
+        module: {
+          id: section.id,
+          name: section.name,
+          description: section.description,
+          locked: false,
+          productModuleId: section.id,
+        },
+        Icon: section.Icon,
+        features: sectionFeatures.map((feature) => ({
           feature,
           permissions: uniqueById(
             catalog.permissions.filter(
@@ -501,11 +941,20 @@ export default function OrgAccessPage({
             ),
           ),
         })),
-      }));
+      };
+    }).filter((group) => group.features.length > 0);
   }, [catalog]);
 
   useEffect(() => {
-    // Keep modules collapsed by default as in reference design
+    if (!capabilityGroups.length) {
+      return;
+    }
+    setOpenModules((current) => {
+      if (current.size) {
+        return current;
+      }
+      return new Set(capabilityGroups.map((group) => group.module.id));
+    });
   }, [capabilityGroups]);
 
   const flatJobRoles = useMemo(() => {
@@ -529,6 +978,16 @@ export default function OrgAccessPage({
     }
     return flatJobRoles.filter((role) => matches(needle, role.name, role.departmentName));
   }, [flatJobRoles, needle]);
+
+  const rolesByDepartment = useMemo(() => {
+    const map = new Map<string, typeof flatJobRoles>();
+    for (const role of visibleJobRoles) {
+      const list = map.get(role.departmentName) || [];
+      list.push(role);
+      map.set(role.departmentName, list);
+    }
+    return Array.from(map.entries()).toSorted(([a], [b]) => a.localeCompare(b));
+  }, [visibleJobRoles]);
 
   const selectedPermissions = new Set(draft?.permissions || []);
   const expandedAdminRole = roles?.find((role) => role.id === expandedId) ?? null;
@@ -610,6 +1069,7 @@ export default function OrgAccessPage({
     };
   }, [visibleJobRoles, search]);
 
+  const roleCount = flatJobRoles.length;
   const moduleSelectedCount = (moduleId: string) => {
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
     if (!group) {
@@ -645,13 +1105,21 @@ export default function OrgAccessPage({
   return (
     <div className="org-stack access-page">
       <header className="access-page-head">
+        <p className="access-breadcrumb">
+          <span>Admin</span>
+          <ChevronRight size={16} aria-hidden />
+          <span>Access & Permissions</span>
+        </p>
         <div className="access-page-title-row">
           <div>
             <h1>Access & Permissions</h1>
-            <p className="access-page-subtitle">
-              Manage access to features and actions based on employee permissions.
-            </p>
+            <p className="lede">Assign permissions to job titles across your entity</p>
           </div>
+          {structureReady && hasJobTitles ? (
+            <p className="access-page-meta">
+              {roleCount} {roleCount === 1 ? "job title" : "job titles"}
+            </p>
+          ) : null}
         </div>
       </header>
 
@@ -665,12 +1133,9 @@ export default function OrgAccessPage({
             <BriefcaseBusiness size={28} strokeWidth={1.8} aria-hidden />
             <h3>Add a job title to continue</h3>
             <p>
-              Permissions are assigned to job titles. Create at least one under Entity structure,
-              then return here to set access for your team.
+              Permissions are assigned to job titles. A platform administrator creates job titles in
+              Superadmin under Entity structure. Return here to set access once a title exists.
             </p>
-            <Link to={structurePath}>
-              <Button type="button">Go to Entity structure</Button>
-            </Link>
           </div>
         </section>
       ) : (
@@ -683,7 +1148,7 @@ export default function OrgAccessPage({
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search job titles..."
+                  placeholder="Search job titles…"
                 />
               </label>
             </div>
@@ -695,28 +1160,29 @@ export default function OrgAccessPage({
                 role="tablist"
                 aria-label="Job titles"
               >
-                {visibleJobRoles.length ? (
-                  <p className="access-role-group-label">JOB TITLES</p>
-                ) : null}
-                {visibleJobRoles.map((role) => {
-                  const key = `jr:${role.id}`;
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={expandedId === key}
-                      className={`access-role-item${expandedId === key ? " is-active" : ""}`}
-                      title={role.departmentName}
-                      onClick={() => openRole(key, "Could not load job title access.")}
-                    >
-                      <span className="access-role-item-copy">
-                        <span className="access-role-item-name">{role.name}</span>
-                        <span className="access-role-item-meta">{role.departmentName}</span>
-                      </span>
-                    </button>
-                  );
-                })}
+                {rolesByDepartment.map(([deptName, deptRoles]) => (
+                  <div key={deptName} className="access-dept-group">
+                    <div className="access-dept-header">
+                      <span>{deptName}</span>
+                      <span className="access-dept-count">{deptRoles.length}</span>
+                    </div>
+                    {deptRoles.map((role) => {
+                      const key = `jr:${role.id}`;
+                      return (
+                        <button
+                          key={role.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={expandedId === key}
+                          className={`access-role-item${expandedId === key ? " is-active" : ""}`}
+                          onClick={() => openRole(key, "Could not load job title access.")}
+                        >
+                          <span className="access-role-item-name">{role.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
 
                 {!visibleJobRoles.length ? (
                   <p className="hint access-role-empty">No job titles match your search.</p>
@@ -750,7 +1216,7 @@ export default function OrgAccessPage({
                         aria-expanded={copyOpen}
                         onClick={() => setCopyOpen((open) => !open)}
                       >
-                        <Copy size={15} aria-hidden />
+                        <Copy size={16} aria-hidden />
                         Copy permissions from…
                       </button>
                       {copyOpen ? (
@@ -789,7 +1255,7 @@ export default function OrgAccessPage({
                 <div className="access-config">
                   {capabilityGroups.length ? (
                     <div className="access-capability-groups">
-                      {capabilityGroups.map(({ module, features }) => {
+                      {capabilityGroups.map(({ module, features, Icon }) => {
                         const open = openModules.has(module.id);
                         const counts = moduleSelectedCount(module.id);
                         return (
@@ -804,16 +1270,20 @@ export default function OrgAccessPage({
                                 aria-expanded={open}
                                 onClick={() => toggleModule(module.id)}
                               >
-                                {open ? (
-                                  <ChevronDown size={15} aria-hidden />
-                                ) : (
-                                  <ChevronRight size={15} aria-hidden />
-                                )}
-                                <span className="access-module-heading">
-                                  <strong className="access-module-name">{module.name}</strong>
-                                  <span className="access-module-count">
+                                <ChevronDown size={16} aria-hidden />
+                                {Icon ? (
+                                  <Icon
+                                    size={16}
+                                    strokeWidth={2.1}
+                                    className="access-module-icon"
+                                    aria-hidden
+                                  />
+                                ) : null}
+                                <span>
+                                  <strong>{module.name}</strong>
+                                  <em>
                                     {counts.on}/{counts.total} selected
-                                  </span>
+                                  </em>
                                 </span>
                               </button>
                               {canManage ? (
@@ -824,7 +1294,6 @@ export default function OrgAccessPage({
                                   >
                                     Select all
                                   </button>
-                                  <span className="access-module-actions-sep">|</span>
                                   <button
                                     type="button"
                                     onClick={() => setModuleSelection(module.id, false, configRole)}
@@ -834,78 +1303,104 @@ export default function OrgAccessPage({
                                 </div>
                               ) : null}
                             </div>
-                            {open ? (
-                              <div className="access-module-body">
-                                <div className="access-module-body-inner">
-                                  <div className="access-feature-list">
-                                    {features.map(
-                                      ({ feature, permissions: featurePermissions }) => {
-                                        const featureName =
-                                          FEATURE_LABELS[feature.id] || feature.name;
-                                        return (
-                                          <div key={feature.id} className="access-feature-section">
-                                            <h4 className="access-feature-title">{featureName}</h4>
-                                            {featurePermissions.length ? (
-                                              <div
-                                                className="access-permission-grid"
-                                                role="group"
-                                                aria-label={`${featureName} permissions`}
-                                              >
-                                                {featurePermissions.map((permission) => {
-                                                  const locked =
-                                                    permission.locked ||
-                                                    (configRole.protected &&
-                                                      permission.id === "roles.manage");
-                                                  const label = permissionChipLabel(
-                                                    permission,
-                                                    featurePermissions,
-                                                  );
-                                                  const isChecked = selectedPermissions.has(
-                                                    permission.id,
-                                                  );
-                                                  return (
-                                                    <label
-                                                      key={permission.id}
-                                                      className={`access-permission-chip${isChecked ? " is-checked" : ""}${locked ? " is-locked" : ""}`}
-                                                      title={label}
-                                                    >
-                                                      <input
-                                                        type="checkbox"
-                                                        className="access-permission-input"
-                                                        checked={isChecked}
-                                                        disabled={locked || !canManage}
-                                                        onChange={() =>
-                                                          togglePermission(
-                                                            permission.id,
-                                                            locked,
-                                                            configRole,
-                                                          )
-                                                        }
-                                                      />
-                                                      <span
-                                                        className="access-permission-box"
-                                                        aria-hidden
-                                                      >
-                                                        {isChecked ? (
-                                                          <Check size={12} strokeWidth={3} />
-                                                        ) : null}
-                                                      </span>
-                                                      <span className="access-permission-text">
-                                                        {label}
-                                                      </span>
-                                                    </label>
-                                                  );
-                                                })}
-                                              </div>
-                                            ) : null}
+                            <div className="access-module-body">
+                              <div className="access-module-body-inner">
+                                <ul className="access-feature-list">
+                                  {features.map(({ feature, permissions: featurePermissions }) => {
+                                    const featureName = FEATURE_LABELS[feature.id] || feature.name;
+                                    const featureDesc =
+                                      FEATURE_DESCRIPTIONS[feature.id] || feature.description;
+                                    return (
+                                      <li key={feature.id} className="access-feature-card">
+                                        <div className="access-feature-card-head">
+                                          <div className="access-feature-card-info">
+                                            <strong>{featureName}</strong>
+                                            {featureDesc ? <p>{featureDesc}</p> : null}
                                           </div>
-                                        );
-                                      },
-                                    )}
-                                  </div>
-                                </div>
+                                          {canManage && featurePermissions.length > 1 ? (
+                                            <div className="access-feature-actions">
+                                              <button
+                                                type="button"
+                                                className="access-feature-quick-btn"
+                                                onClick={() =>
+                                                  setFeatureSelection(
+                                                    featurePermissions,
+                                                    true,
+                                                    configRole,
+                                                  )
+                                                }
+                                              >
+                                                Select all
+                                              </button>
+                                              <span className="uam-picker-divider">•</span>
+                                              <button
+                                                type="button"
+                                                className="access-feature-quick-btn"
+                                                onClick={() =>
+                                                  setFeatureSelection(
+                                                    featurePermissions,
+                                                    false,
+                                                    configRole,
+                                                  )
+                                                }
+                                              >
+                                                Clear all
+                                              </button>
+                                            </div>
+                                          ) : null}
+                                        </div>
+
+                                        {featurePermissions.length ? (
+                                          <div
+                                            className="access-permission-grid"
+                                            role="group"
+                                            aria-label={`${featureName} permissions`}
+                                          >
+                                            {featurePermissions.map((permission) => {
+                                              const locked =
+                                                permission.locked ||
+                                                (configRole.protected &&
+                                                  permission.id === "roles.manage");
+                                              const isChecked = selectedPermissions.has(
+                                                permission.id,
+                                              );
+                                              const info = permissionInfo(permission);
+                                              return (
+                                                <label
+                                                  key={permission.id}
+                                                  className={`access-permission-box${isChecked ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
+                                                >
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    disabled={locked || !canManage}
+                                                    onChange={() =>
+                                                      togglePermission(
+                                                        permission.id,
+                                                        locked,
+                                                        configRole,
+                                                      )
+                                                    }
+                                                  />
+                                                  <div className="access-permission-box-copy">
+                                                    <span className="access-permission-box-title">
+                                                      <span>{info.label}</span>
+                                                    </span>
+                                                    <span className="access-permission-box-desc">
+                                                      {info.description}
+                                                    </span>
+                                                  </div>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        ) : null}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
                               </div>
-                            ) : null}
+                            </div>
                           </section>
                         );
                       })}
@@ -923,23 +1418,20 @@ export default function OrgAccessPage({
 
                 {canManage ? (
                   <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
-                    <div className="access-save-status">
+                    <p className="access-save-status">
                       {dirty ? (
                         <>
                           <span className="access-save-dot" aria-hidden />
-                          <span>Unsaved changes</span>
+                          Unsaved changes
                         </>
                       ) : (
-                        <>
-                          <CheckCircle2 size={16} className="access-saved-icon" aria-hidden />
-                          <span>All changes saved</span>
-                        </>
+                        <span>All changes saved</span>
                       )}
-                    </div>
+                    </p>
                     <div className="access-save-actions">
                       <button
                         type="button"
-                        className="access-btn-discard"
+                        className="access-btn-ghost"
                         disabled={!dirty || saving}
                         onClick={discardChanges}
                       >
@@ -947,11 +1439,11 @@ export default function OrgAccessPage({
                       </button>
                       <button
                         type="button"
-                        className="access-btn-save"
+                        className="access-btn-primary"
                         disabled={!dirty || saving}
                         onClick={() => void onSave()}
                       >
-                        {saving ? "Saving…" : "Save Changes"}
+                        {saving ? "Saving…" : "Save changes"}
                       </button>
                     </div>
                   </div>

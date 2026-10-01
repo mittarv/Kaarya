@@ -6,6 +6,7 @@ import {
   COUNTRY_DIAL_CODES,
   FALLBACK_COUNTRIES,
   dialCodeForCountry,
+  currencySelectOptions,
   findCountryOption,
   isIndiaCountry,
   withCountryDialCode,
@@ -93,11 +94,10 @@ export default function CompanyFields({
   }, [selectedCountry, value.timezone]);
 
   const currencyOptions = useMemo(() => {
-    const codes = new Set<string>();
-    if (selectedCountry?.currencyCode) codes.add(selectedCountry.currencyCode);
-    if (value.currency) codes.add(value.currency);
-    return Array.from(codes).toSorted();
-  }, [selectedCountry, value.currency]);
+    const codes = countries.map((country) => country.currencyCode);
+    if (value.currency) codes.push(value.currency);
+    return currencySelectOptions(codes);
+  }, [countries, value.currency]);
 
   const set = (patch: Partial<CompanyForm>) => onChange({ ...value, ...patch });
 
@@ -309,7 +309,14 @@ export default function CompanyFields({
           <legend className="sr-only">Location</legend>
           <div className="grid-3">
             <label>
-              <span className="field-label">Country</span>
+              <span className="field-label">
+                Country of Incorporation
+                {!locationReadOnly ? (
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                ) : null}
+              </span>
               <Select
                 value={countrySelectValue}
                 onChange={onCountryChange}
@@ -323,7 +330,27 @@ export default function CompanyFields({
               />
             </label>
             <label>
-              <span className="field-label">Timezone</span>
+              <span className="field-label">Country of Operation</span>
+              <Select
+                value={value.operatingCountry}
+                onChange={(next) => set({ operatingCountry: next })}
+                disabled={locationReadOnly}
+                placeholder="Select country"
+                options={[
+                  { value: "", label: "Select country" },
+                  ...countries.map((country) => ({ value: country.code, label: country.name })),
+                ]}
+              />
+            </label>
+            <label>
+              <span className="field-label">
+                Timezone
+                {!locationReadOnly && Boolean(value.country) ? (
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                ) : null}
+              </span>
               <Select
                 value={value.timezone}
                 onChange={(next) => set({ timezone: next })}
@@ -404,10 +431,7 @@ export default function CompanyFields({
                   onChange={(next) => set({ currency: next })}
                   disabled={readOnly}
                   placeholder="Select currency"
-                  options={[
-                    { value: "", label: "Select currency" },
-                    ...currencyOptions.map((code) => ({ value: code, label: code })),
-                  ]}
+                  options={[{ value: "", label: "Select currency" }, ...currencyOptions]}
                 />
               </label>
               <label>

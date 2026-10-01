@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconSearch } from "../modules/admin/icons";
 
 export type SearchableSelectOption = { value: string; label: string };
@@ -31,6 +31,9 @@ export default function SearchableSelect({
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [panelStyle, setPanelStyle] = useState<{ top: number; left: number; width: number } | null>(
+    null,
+  );
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
@@ -56,6 +59,26 @@ export default function SearchableSelect({
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelStyle(null);
+      return;
+    }
+    const place = () => {
+      const control = rootRef.current?.querySelector(".searchable-select-control");
+      if (!(control instanceof HTMLElement)) return;
+      const rect = control.getBoundingClientRect();
+      setPanelStyle({ top: rect.bottom + 6, left: rect.left, width: rect.width });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -131,6 +154,17 @@ export default function SearchableSelect({
           id={listId}
           role="listbox"
           aria-labelledby={fieldId}
+          style={
+            panelStyle
+              ? {
+                  position: "fixed",
+                  top: panelStyle.top,
+                  left: panelStyle.left,
+                  width: panelStyle.width,
+                  right: "auto",
+                }
+              : undefined
+          }
         >
           {query.trim() ? (
             <p className="searchable-select-meta">
@@ -139,7 +173,12 @@ export default function SearchableSelect({
                 : emptyMessage}
             </p>
           ) : (
-            <p className="searchable-select-meta">Type to filter · {options.length} countries</p>
+            <p className="searchable-select-meta">
+              <span>Type to filter</span>
+              <span>
+                {options.length} {options.length === 1 ? "country" : "countries"}
+              </span>
+            </p>
           )}
           <ul>
             {visible.length ? (

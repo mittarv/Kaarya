@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
+import { needsOrganizationName } from "@/lib/organization-name";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { orgPath } from "@/lib/paths";
@@ -10,12 +11,13 @@ import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationS
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
 import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
 import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
-import DepartmentsSettingsPage from "@/modules/departments/DepartmentsSettingsPage";
+import EntityStructurePage from "@/modules/structure/EntityStructurePage";
 import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
 import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
 import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
+import OrganizationNamePage from "@/pages/OrganizationNamePage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import AuthCompletePage from "@/pages/AuthCompletePage";
@@ -23,6 +25,7 @@ import TypingLoader from "@/ui/TypingLoader";
 
 const firstPanelPath = () => {
   const user = readUser();
+  if (needsOrganizationName(user)) return "/organization";
   const first = user?.instancePanels?.[0] || "overview";
   return `/platform/${first}`;
 };
@@ -34,16 +37,18 @@ export default function App() {
   useEffect(() => {
     const boot = async () => {
       try {
-        const status = await fetch("/api/setup/status").then((res) => res.json());
+        const statusPromise = fetch("/api/setup/status", {
+          signal: AbortSignal.timeout(8_000),
+        }).then((res) => res.json());
+        const token = getToken();
+        const mePromise = token ? loadMe() : Promise.resolve(null);
+        const status = await statusPromise;
         setSetupDone(Boolean(status.data?.completed));
         await applyPublicBranding(status.data?.colorScheme ?? null);
-        const token = getToken();
-        if (token) {
-          const me = await loadMe();
-          if (me) {
-            saveSession(token, me);
-            applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
-          }
+        const me = await mePromise;
+        if (token && me) {
+          saveSession(token, me);
+          applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
         }
       } catch {
         /* Keep the last known setup state. A failed status call is not first-run. */
@@ -108,6 +113,18 @@ export default function App() {
         <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
         <Route path="/auth/complete" element={<AuthCompletePage />} />
         <Route
+          path="/organization"
+          element={
+            !sessionUser ? (
+              <Navigate to={setupDone ? "/login" : "/"} replace />
+            ) : needsOrganizationName(sessionUser) ? (
+              <OrganizationNamePage />
+            ) : (
+              <Navigate to={firstPanelPath()} replace />
+            )
+          }
+        />
+        <Route
           path="/platform"
           element={
             <Guard setupDone={setupDone}>
@@ -163,7 +180,7 @@ function PanelRoute({
   if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;
   if (panel === "policies") return <HandbookPoliciesPage />;
-  if (panel === "departments") return <DepartmentsSettingsPage />;
+  if (panel === "departments") return <EntityStructurePage />;
   if (panel === "organizations") return <OrganizationsPage />;
   return <UamPage />;
 }
@@ -177,6 +194,9 @@ function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolea
     const slug = orgSlugFromUser(user);
     window.location.href = slug ? orgPath(slug) : "/";
     return <p className="hint">Entity workspaces live under your entity URL…</p>;
+  }
+  if (needsOrganizationName(user)) {
+    return <Navigate to="/organization" replace />;
   }
   return children;
 }

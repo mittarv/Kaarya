@@ -1683,7 +1683,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 <div className="employee-edit-grid">
                   <SensitiveField
                     fieldKey="profile.taxIdentifier"
-                    label="PAN / tax identifier"
+                    label="PAN"
                     value={form.taxIdentifier}
                     masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                     userId={person.id}
@@ -1702,7 +1702,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       <input
                         value={current}
                         onChange={(e) => set("taxIdentifier", e.target.value)}
-                        disabled={!editable}
+                        required
+                        minLength={5}
+                        disabled={!editable || locked}
                       />
                     )}
                   </SensitiveField>

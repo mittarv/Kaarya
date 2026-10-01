@@ -22,7 +22,7 @@ import { seedOrgRoles } from "../../lib/permissions.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
-  requireInstanceOwner,
+  requireEntityEnterAccess,
   requireInstancePanel,
   requireSuperadmin,
   type AuthedRequest,
@@ -30,6 +30,7 @@ import {
 import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { provisionInstanceDepartmentsForOrganization } from "../../lib/instance-departments.js";
+import { provisionInstanceStructureForOrganization } from "../../lib/instance-structure.js";
 import { purgeOrganization } from "../../lib/purge-organization.js";
 import { ensureDefaultCompany } from "./company.provision.js";
 import {
@@ -305,6 +306,7 @@ organizationRouter.post(
           createdByUserId: req.user!.id,
         });
         await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
+        await provisionInstanceStructureForOrganization(tx, organization.id, req.user!.id);
 
         if (holidayCalendarIds !== undefined) {
           const synced = await syncOrganizationHolidayCalendars(
@@ -972,7 +974,7 @@ organizationRouter.post(
   "/:id/enter",
   requireAuth,
   requireSuperadmin,
-  requireInstanceOwner,
+  requireEntityEnterAccess,
   requireInstancePanel("organizations"),
   async (req: AuthedRequest, res) => {
     const organization = await prisma.organization.findUnique({
@@ -1025,7 +1027,7 @@ organizationRouter.post(
       entityId: organization.id,
       module: "platform",
       feature: "organizations",
-      description: `Organization Superadmin opened ${organization.name} from the Entities panel.`,
+      description: `${actorDisplayName(req.user) ?? "Organization Superadmin"} opened ${organization.name} as Organization Superadmin from the Entities panel.`,
       metadata: {
         accessMode: "organization_superadmin",
         source: "platform_entities_enter",

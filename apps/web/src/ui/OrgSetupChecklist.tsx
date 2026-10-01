@@ -59,7 +59,7 @@ export default function OrgSetupChecklist({ orgSlug, visibleSteps, onDismissStep
                 ) : (
                   <p>{step.description}</p>
                 )}
-                {!entityMissing ? (
+                {!entityMissing && step.href ? (
                   <div className="setup-checklist-step-actions">
                     <Link className="text-btn" to={route(step.href)}>
                       Open

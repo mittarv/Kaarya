@@ -41,17 +41,45 @@ export const mailTemplates = {
     ),
   }),
   adminInvite: (vars: MailVars) => ({
-    subject: `You are invited to administer ${vars.orgName} [${vars.inviteCode}]`,
+    subject: `You are invited to administer ${vars.orgName}`,
     html: wrap(
       `Join ${vars.orgName}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invitation code: ${vars.inviteCode}. This link expires in 7 days; use the newest email if you receive another invitation.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} invited you as an entity administrator on Karya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Accept invitation")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">This link expires in 7 days. Use the newest email if you receive another invitation.</p>`,
+    ),
+  }),
+  profileChangePending: (vars: MailVars) => ({
+    subject: `Profile change waiting for approval · ${vars.orgName}`,
+    html: wrap(
+      "Profile change to review",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.employeeName} submitted a ${vars.section} update. It stays pending until an administrator approves it.</p>`,
+    ),
+  }),
+  profileChangeDecision: (vars: MailVars) => ({
+    subject: `Profile change ${vars.status} · ${vars.orgName}`,
+    html: wrap(
+      `Profile change ${vars.status}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your ${vars.section} update was <strong style="color:#f8fafc;">${vars.status}</strong>.</p>`,
+    ),
+  }),
+  policyPublished: (vars: MailVars) => ({
+    subject: `${vars.policyTitle} published · ${vars.orgName}`,
+    html: wrap(
+      "A policy was published",
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, <strong style="color:#f8fafc;">${vars.policyTitle}</strong> is now published for ${vars.orgName}.</p>${button(vars.appUrl, "Open Karya")}`,
+    ),
+  }),
+  employeeAdded: (vars: MailVars) => ({
+    subject: `You have been added to ${vars.orgName}`,
+    html: wrap(
+      `Hi ${vars.firstName}`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">You are now an employee of <strong style="color:#f8fafc;">${vars.orgName}</strong>. Sign in with this email address using Google or a one-time code, then complete your profile.</p>${button(vars.appUrl, "Open Karya")}`,
     ),
   }),
   employeeInvite: (vars: MailVars) => ({
-    subject: `Join ${vars.orgName} on Karya [${vars.inviteCode}]`,
+    subject: `Join ${vars.orgName} on Karya`,
     html: wrap(
       `You're on the team`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Invite code: ${vars.inviteCode}. Use the newest email if you receive another invite.</p>`,
+      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.inviterName} added you to <strong style="color:#f8fafc;">${vars.orgName}</strong>. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.</p>${button(vars.inviteUrl, "Complete signup")}<p style="margin:16px 0 0;color:#94a3b8;font-size:13px;">Use the newest email if you receive another invite.</p>`,
     ),
   }),
   adminWelcome: (vars: MailVars) => ({
@@ -68,32 +96,11 @@ export const mailTemplates = {
       `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Use this code to sign in to <strong style="color:#f8fafc;">${vars.orgName}</strong>. It expires in ${vars.expiresIn}.</p><p style="margin:24px 0;font-size:32px;letter-spacing:0.28em;font-weight:700;color:#f8fafc;">${vars.code}</p><p style="margin:0;color:#94a3b8;font-size:13px;">If you did not request this code, you can ignore this email.</p>`,
     ),
   }),
-  leaveSubmitted: (vars: MailVars) => ({
-    subject: `Leave request submitted · ${vars.orgName}`,
+  notification: (vars: MailVars) => ({
+    subject: vars.subject,
     html: wrap(
-      "Leave request received",
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your <strong style="color:#f8fafc;">${vars.leaveType}</strong> request (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)) was submitted and is pending approval.</p>`,
-    ),
-  }),
-  leavePendingApproval: (vars: MailVars) => ({
-    subject: `Leave to review · ${vars.orgName}`,
-    html: wrap(
-      "Leave pending your review",
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.employeeName} requested <strong style="color:#f8fafc;">${vars.leaveType}</strong> (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)). Review it in Leave & Attendance → Approvals.</p>`,
-    ),
-  }),
-  leaveDecision: (vars: MailVars) => ({
-    subject: `Leave ${vars.status} · ${vars.orgName}`,
-    html: wrap(
-      `Leave ${vars.status}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your <strong style="color:#f8fafc;">${vars.leaveType}</strong> request (${vars.startDate} → ${vars.endDate}, ${vars.dayCount} day(s)) was <strong style="color:#f8fafc;">${vars.status}</strong>${vars.decisionNote ? `. Note: ${vars.decisionNote}` : "."}</p>`,
-    ),
-  }),
-  regularizationDecision: (vars: MailVars) => ({
-    subject: `Attendance regularization ${vars.status} · ${vars.orgName}`,
-    html: wrap(
-      `Regularization ${vars.status}`,
-      `<p style="margin:0;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName}, your regularization for <strong style="color:#f8fafc;">${vars.workDate}</strong> was <strong style="color:#f8fafc;">${vars.status}</strong>${vars.decisionNote ? `. Note: ${vars.decisionNote}` : "."}</p>`,
+      vars.heading,
+      `<p style="margin:0 0 12px;line-height:1.6;color:#cbd5e1;">Hi ${vars.firstName},</p><p style="margin:0;line-height:1.6;color:#cbd5e1;">${vars.body}</p>${vars.ctaUrl ? button(vars.ctaUrl, vars.ctaLabel || "Open Karya") : ""}<p style="margin:24px 0 0;color:#94a3b8;font-size:13px;">${vars.footnote || `Sent by ${vars.orgName} on Karya.`}</p>`,
     ),
   }),
 };

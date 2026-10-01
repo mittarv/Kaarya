@@ -12,6 +12,7 @@ type Props = {
   required?: boolean;
   compact?: boolean;
   id?: string;
+  "aria-label"?: string;
   name?: string;
   className?: string;
 };
@@ -25,6 +26,7 @@ export default function Select({
   required = false,
   compact = false,
   id,
+  "aria-label": ariaLabel,
   name,
   className,
 }: Props) {
@@ -121,7 +123,8 @@ export default function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-labelledby={fieldId}
+        aria-labelledby={ariaLabel ? undefined : fieldId}
+        aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => {
           if (!disabled) setOpen((current) => !current);

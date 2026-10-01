@@ -1,5 +1,12 @@
 import type { ChangeEvent } from "react";
-import { CURRENCIES, MONTHS, TIMEZONES, type CompanyForm, readLogoFile } from "../lib/org";
+import {
+  CURRENCIES,
+  CURRENCY_LABELS,
+  MONTHS,
+  TIMEZONES,
+  type CompanyForm,
+  readLogoFile,
+} from "../lib/org";
 
 type Props = {
   value: CompanyForm;
@@ -74,7 +81,7 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       </div>
       <div className="grid-2">
         <label>
-          Country
+          Country of Incorporation
           <input
             value={value.country}
             onChange={(e) => set({ country: e.target.value })}
@@ -124,7 +131,7 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
           <select value={value.currency} onChange={(e) => set({ currency: e.target.value })}>
             {CURRENCIES.map((code) => (
               <option key={code} value={code}>
-                {code}
+                {CURRENCY_LABELS[code] ?? code}
               </option>
             ))}
           </select>

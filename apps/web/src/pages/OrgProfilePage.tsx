@@ -67,6 +67,7 @@ type SelfProfile = PersonRecord & {
   documents?: EmployeeDocument[];
   documentTypes?: EmployeeDocumentType[];
   permissions?: ProfilePermissions;
+  pendingProfileChange?: { id: string; section: string; createdAt: string } | null;
 };
 
 const MARITAL_OPTIONS = [
@@ -208,6 +209,12 @@ export default function OrgProfilePage({
       state: data.profile.state || "",
       postalCode: data.profile.postalCode || "",
       country: data.profile.country || "",
+      permanentAddressLine1: data.profile.permanentAddressLine1 || "",
+      permanentAddressLine2: data.profile.permanentAddressLine2 || "",
+      permanentCity: data.profile.permanentCity || "",
+      permanentState: data.profile.permanentState || "",
+      permanentPostalCode: data.profile.permanentPostalCode || "",
+      permanentCountry: data.profile.permanentCountry || "",
       identityDocumentType: data.profile.identityDocumentType || "",
       identityIssuingCountry: data.profile.identityIssuingCountry || "",
       identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
@@ -338,6 +345,12 @@ export default function OrgProfilePage({
                 emergencyContactPhone: form.emergencyContactPhone,
                 emergencyContactRelation: form.emergencyContactRelation || null,
                 addressLine1: form.addressLine1,
+                permanentAddressLine1: form.permanentAddressLine1 || null,
+                permanentAddressLine2: form.permanentAddressLine2 || null,
+                permanentCity: form.permanentCity || null,
+                permanentState: form.permanentState || null,
+                permanentPostalCode: form.permanentPostalCode || null,
+                permanentCountry: form.permanentCountry || null,
                 addressLine2: form.addressLine2 || null,
                 city: form.city,
                 state: form.state || null,
@@ -647,6 +660,13 @@ export default function OrgProfilePage({
               </button>
             ) : null}
           </header>
+
+          {meta.pendingProfileChange ? (
+            <p className="hint">
+              Your {meta.pendingProfileChange.section} update is pending approval. The current profile
+              stays unchanged until an administrator approves it.
+            </p>
+          ) : null}
 
           {meta.profileComplete === false && meta.missingFields?.length ? (
             <Callout title="Complete your profile" items={meta.missingFields}>

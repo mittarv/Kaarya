@@ -21,16 +21,18 @@ const versionFields = {
   publish: z.boolean().optional().default(true),
 };
 
+const optionalCategory = z.string().trim().max(120).optional().default("");
+
 export const createHandbookSchema = z.object({
   title: z.string().trim().min(2).max(191),
-  category: z.string().trim().min(1).max(120),
+  category: optionalCategory,
   status: z.enum(["active", "inactive"]).optional().default("active"),
   ...versionFields,
 });
 
 export const updateHandbookSchema = z.object({
   title: z.string().trim().min(2).max(191).optional(),
-  category: z.string().trim().min(1).max(120).optional(),
+  category: z.string().trim().max(120).optional(),
   status: z.enum(["active", "inactive"]).optional(),
 });
 

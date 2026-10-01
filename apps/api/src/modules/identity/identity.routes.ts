@@ -12,6 +12,11 @@ import {
   signGoogleState,
 } from "../../lib/crypto.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import {
+  ALL_INSTANCE_PANELS,
+  canEnterEntityAsSuperadmin,
+  panelsForStaff,
+} from "../../lib/instance-panels.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { serializeSyntheticPlatformMembership } from "../../lib/platform-entity-access.js";
@@ -538,15 +543,15 @@ identityRouter.post("/otp/verify", otpVerifyLimiter, async (req, res) => {
 
 identityRouter.get("/google/start", async (req, res) => {
   if (req.query.audience === "instance") {
-    const url = await instanceGoogleStartUrl();
-    if (!url) {
-      res.status(400).json({
+    const started = await instanceGoogleStartUrl();
+    if (!started.ok) {
+      res.status(started.status).json({
         success: false,
-        message: "Google sign-in is not configured for this entity.",
+        message: started.message || "Google sign-in is not configured for this entity.",
       });
       return;
     }
-    res.json({ success: true, data: { url } });
+    res.json({ success: true, data: { url: started.url } });
     return;
   }
 
@@ -844,7 +849,7 @@ identityRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
   }
   const sessionUser = await serializeSessionUser(user);
   const accessOrgId = req.platformEntityAccess?.organizationId;
-  if (accessOrgId && req.user?.isInstanceOwner) {
+  if (accessOrgId && canEnterEntityAsSuperadmin(req.user)) {
     const organization = await prisma.organization.findUnique({ where: { id: accessOrgId } });
     if (organization && !organizationStatusMessage(organization.status)) {
       const colorScheme = await getInstanceColorScheme();
@@ -904,11 +909,14 @@ identityRouter.post("/exchange-platform-enter", async (req, res) => {
   }
 
   const staff = user.instanceStaff;
-  const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
-  if (!isInstanceOwner) {
+  const access = {
+    isInstanceOwner: Boolean(staff?.isOwner) || !staff,
+    instancePanels: staff ? panelsForStaff(staff) : [...ALL_INSTANCE_PANELS],
+  };
+  if (!canEnterEntityAsSuperadmin(access)) {
     res.status(403).json({
       success: false,
-      message: "Only the organization superadmin can open an entity this way.",
+      message: "Opening an entity directly needs Access & Permissions.",
     });
     return;
   }

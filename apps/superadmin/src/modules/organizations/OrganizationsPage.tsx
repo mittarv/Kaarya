@@ -31,7 +31,9 @@ export default function OrganizationsPage() {
     setError,
   } = usePlatform();
   const sessionUser = readUser();
-  const canEnterAsOrganizationSuperadmin = Boolean(sessionUser?.isInstanceOwner);
+  const canEnterAsOrganizationSuperadmin = Boolean(
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam"),
+  );
   const [onboardOpen, setOnboardOpen] = useState(false);
   const [editing, setEditing] = useState<OrgRow | null>(null);
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
@@ -128,16 +130,17 @@ export default function OrganizationsPage() {
       <AdminPageHeader
         title="Entities"
         actions={
-          <Button
-            type="button"
-            className="admin-btn-primary"
-            disabled={!smtpReady}
-            title={!smtpReady ? smtpBlock : undefined}
-            onClick={() => setOnboardOpen(true)}
-          >
-            {/* Onboard organization */}
-            Onboard entity
-          </Button>
+          !loading && orgs.length > 0 ? (
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={!smtpReady}
+              title={!smtpReady ? smtpBlock : undefined}
+              onClick={() => setOnboardOpen(true)}
+            >
+              Onboard entity
+            </Button>
+          ) : undefined
         }
         showStats
       />

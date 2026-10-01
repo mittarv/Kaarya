@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { refreshSession } from "../../lib/auth";
-import { applyColorScheme, type ColorScheme } from "../../lib/colors";
+import {
+  applyColorScheme,
+  liveScheme,
+  type ColorScheme,
+  type ColorTokenDef,
+} from "../../lib/colors";
 import { submitHandler, useColorCatalog } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import ColorPalette from "../../ui/ColorPalette";
@@ -34,12 +39,19 @@ export default function BrandingSettingsPage() {
   const [colors, setColors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [editingColors, setEditingColors] = useState(false);
 
   const baseline = useMemo(
     () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
     [savedName, savedScheme],
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
+  const previewColors = useMemo(() => {
+    if (!catalog.length) return colors;
+    return Object.fromEntries(
+      liveScheme(colors, catalog).tokens.map((token) => [token.key, token.value]),
+    );
+  }, [catalog, colors]);
 
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
@@ -76,6 +88,7 @@ export default function BrandingSettingsPage() {
       setSavedScheme(body.data.colorScheme);
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
+      setEditingColors(false);
       await refreshSession();
       setNotice(body.message || "Branding saved.");
     } finally {
@@ -83,10 +96,20 @@ export default function BrandingSettingsPage() {
     }
   }, setError);
 
-  const onReset = () => {
-    setOrganizationName(savedName);
+  const restoreSavedColors = () => {
     setColors(schemeToPicked(savedScheme));
     applyColorScheme(savedScheme);
+  };
+
+  const onReset = () => {
+    setOrganizationName(savedName);
+    restoreSavedColors();
+    setEditingColors(false);
+  };
+
+  const cancelColorEdit = () => {
+    restoreSavedColors();
+    setEditingColors(false);
   };
 
   return (
@@ -112,13 +135,35 @@ export default function BrandingSettingsPage() {
             </label>
           </div>
           <div className="admin-form-section">
-            <h2>Brand colors</h2>
-            <p className="admin-help">
-              Changes apply organization-wide, including all entity workspaces.
-            </p>
+            <div className="brand-colors-head">
+              <div>
+                <h2>Brand colors</h2>
+                <p className="admin-help">
+                  Changes apply organization-wide, including all entity workspaces.
+                </p>
+              </div>
+              {editingColors ? (
+                <Button type="button" variant="ghost" disabled={saving} onClick={cancelColorEdit}>
+                  Cancel
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={loading || saving}
+                  onClick={() => setEditingColors(true)}
+                >
+                  Edit colors
+                </Button>
+              )}
+            </div>
+            <BrandPreview colors={previewColors} />
             {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
             {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
-            {!loading && catalog.length ? (
+            {!loading && !editingColors ? (
+              <BrandSwatches catalog={catalog} colors={colors} />
+            ) : null}
+            {!loading && editingColors && catalog.length ? (
               <ColorPalette
                 catalog={catalog}
                 presets={presets}
@@ -138,6 +183,114 @@ export default function BrandingSettingsPage() {
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+function inkOn(hex: string) {
+  const raw = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return "#111111";
+  const r = Number.parseInt(raw.slice(0, 2), 16);
+  const g = Number.parseInt(raw.slice(2, 4), 16);
+  const b = Number.parseInt(raw.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#111111" : "#ffffff";
+}
+
+function BrandPreview({ colors }: { colors: Record<string, string> }) {
+  const primary = colors.primary || "#111111";
+  const secondary = colors.secondary || "#ffffff";
+  const accent = colors.accent || "#111111";
+  const surface = colors.surface || "#f7f3ec";
+  const onPrimary = inkOn(primary);
+  const onAccent = inkOn(accent);
+  return (
+    <div className="brand-preview-block">
+      <p className="brand-preview-label">Preview</p>
+      <div className="brand-live-preview" style={{ background: surface }} aria-label="Preview">
+        <div className="brand-live-sidebar" style={{ background: secondary }}>
+          <span
+            className="brand-live-nav is-active"
+            style={{ background: primary, color: onPrimary }}
+          >
+            Overview
+          </span>
+          <span className="brand-live-nav" style={{ color: primary }}>
+            Entities
+          </span>
+        </div>
+        <div className="brand-live-main" style={{ background: surface }}>
+          <h3 style={{ color: primary }}>Organization</h3>
+          <p className="brand-live-muted">People, leave, and policies use these colors.</p>
+          <a
+            href="#brand-preview"
+            style={{ color: accent }}
+            onClick={(event) => event.preventDefault()}
+          >
+            View entity
+          </a>
+          <div className="brand-live-card" style={{ background: secondary }}>
+            <strong style={{ color: primary }}>Acme</strong>
+            <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
+              Accent
+            </span>
+          </div>
+          <button
+            type="button"
+            className="brand-live-btn"
+            style={{ background: primary, color: onPrimary }}
+          >
+            Primary action
+          </button>
+        </div>
+      </div>
+      <ul className="brand-preview-legend">
+        <li>
+          <i style={{ background: primary }} />
+          Primary — navigation and buttons
+        </li>
+        <li>
+          <i style={{ background: secondary }} />
+          Secondary — sidebar and cards
+        </li>
+        <li>
+          <i style={{ background: accent }} />
+          Accent — links and badges
+        </li>
+        <li>
+          <i style={{ background: surface }} />
+          Surface — page background
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function BrandSwatches({
+  catalog,
+  colors,
+}: {
+  catalog: ColorTokenDef[];
+  colors: Record<string, string>;
+}) {
+  const tokens = catalog.length
+    ? catalog
+    : [
+        { key: "primary", label: "Primary" },
+        { key: "secondary", label: "Secondary" },
+        { key: "accent", label: "Accent" },
+        { key: "surface", label: "Surface" },
+      ];
+  const scheme = catalog.length ? liveScheme(colors, catalog) : null;
+  const colorFor = (key: string) =>
+    scheme?.tokens.find((token) => token.key === key)?.value || colors[key] || "transparent";
+  return (
+    <div className="brand-swatches">
+      {tokens.map((token) => (
+        <div key={token.key} className="brand-swatch">
+          <i style={{ background: colorFor(token.key) }} />
+          <span>{token.label}</span>
+        </div>
+      ))}
     </div>
   );
 }

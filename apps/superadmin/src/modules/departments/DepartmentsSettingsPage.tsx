@@ -191,9 +191,11 @@ export default function DepartmentsSettingsPage() {
         title="Departments"
         description="Define departments once. They are provisioned on every entity automatically, including new ones you onboard."
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={openCreate}>
-            Add department
-          </Button>
+          !loading && rows.length > 0 ? (
+            <Button type="button" className="admin-btn-primary" onClick={openCreate}>
+              Add department
+            </Button>
+          ) : undefined
         }
       />
 
@@ -201,6 +203,13 @@ export default function DepartmentsSettingsPage() {
         <section className="admin-card departments-panel" aria-label="Department catalog">
           {!loading && rows.length > 0 ? (
             <div className="departments-panel-head">
+              <div className="departments-panel-title">
+                <h2>
+                  {filtered.length} department{filtered.length === 1 ? "" : "s"}
+                  {filtersActive ? " match" : ""}
+                </h2>
+                <p>Active departments are available when you onboard employees.</p>
+              </div>
               <div className="departments-toolbar">
                 <label className="departments-search">
                   <IconSearch width={16} height={16} aria-hidden />
@@ -257,8 +266,8 @@ export default function DepartmentsSettingsPage() {
               <h3>{rows.length === 0 ? "No departments yet" : "No matching departments"}</h3>
               <p>
                 {rows.length === 0
-                  ? "Add your first department. It will appear on every entity right away."
-                  : "Try a different name or status filter."}
+                  ? "Add a department once. It is created on every entity, including entities you onboard later."
+                  : "Try a different name or status, or clear the filters."}
               </p>
               {rows.length === 0 ? (
                 <Button type="button" className="admin-btn-primary" onClick={openCreate}>

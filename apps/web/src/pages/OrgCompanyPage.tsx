@@ -939,7 +939,7 @@ function AddressSection({
       <div className="grid-2">
         <label>
           <span className="field-label">
-            Country
+            {title === "Registered office" ? "Country of Incorporation" : "Country"}
             {prefix === "registeredOffice" ? (
               <span className="req" aria-hidden="true">
                 *

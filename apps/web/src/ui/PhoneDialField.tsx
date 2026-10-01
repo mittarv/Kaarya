@@ -1,26 +1,8 @@
 import { COUNTRY_DIAL_CODES, splitPhone } from "../lib/country-options";
 
-const DIAL_CHOICES = Object.entries(COUNTRY_DIAL_CODES)
-  .map(([code, dial]) => ({ code, dial }))
-  .toSorted((a, b) => a.dial.localeCompare(b.dial) || a.code.localeCompare(b.code));
-
-const COUNTRY_NAMES: Record<string, string> = {
-  IN: "India",
-  US: "United States",
-  GB: "United Kingdom",
-  AE: "UAE",
-  SG: "Singapore",
-  DE: "Germany",
-  FR: "France",
-  AU: "Australia",
-  CA: "Canada",
-  JP: "Japan",
-  CN: "China",
-  NL: "Netherlands",
-  IE: "Ireland",
-  SA: "Saudi Arabia",
-  ZA: "South Africa",
-};
+const DIAL_CHOICES = [...new Set(Object.values(COUNTRY_DIAL_CODES))].toSorted((a, b) =>
+  a.localeCompare(b, undefined, { numeric: true }),
+);
 
 export default function PhoneDialField({
   value,
@@ -55,9 +37,9 @@ export default function PhoneDialField({
         disabled={disabled}
         onChange={(event) => emit(event.target.value, parsed.national)}
       >
-        {DIAL_CHOICES.map((row) => (
-          <option key={`${row.code}-${row.dial}`} value={row.dial}>
-            {row.dial} {COUNTRY_NAMES[row.code] || row.code}
+        {DIAL_CHOICES.map((dial) => (
+          <option key={dial} value={dial}>
+            {dial}
           </option>
         ))}
       </select>

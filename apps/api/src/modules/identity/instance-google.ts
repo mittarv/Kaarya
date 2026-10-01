@@ -9,6 +9,24 @@ import { orgAdminAuthCompleteUrl } from "./relay-token.js";
 
 export { placeholderNameFromEmail } from "./display-name.js";
 
+const localRelayHost = (hostname: string) =>
+  hostname === "localhost" ||
+  hostname === "127.0.0.1" ||
+  hostname.endsWith(".ngrok-free.dev") ||
+  hostname.endsWith(".ngrok-free.app") ||
+  hostname.endsWith(".ngrok.app") ||
+  hostname.endsWith(".ngrok.io");
+
+/** Local callbacks need their own relay binding. Deployed hosts keep the instance id. */
+const relayTenantId = (instanceId: string, tenantCallback: string) => {
+  try {
+    const hostname = new URL(tenantCallback).hostname;
+    return localRelayHost(hostname) ? `${instanceId}:local` : instanceId;
+  } catch {
+    return null;
+  }
+};
+
 export type InstanceGoogleStartInput = {
   organizationName?: string;
 };
@@ -16,8 +34,10 @@ export type InstanceGoogleStartInput = {
 /** Org Admin Google start URL — own OAuth when configured, else shared relay. */
 export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {}) => {
   const adminExists = await orgAdminExists();
-  if (!adminExists) {
-    const named = parseOrganizationName(input.organizationName ?? "");
+  const pendingName = input.organizationName?.trim() ?? "";
+  // First-run Google does not require a name. The owner sets it after sign-in.
+  if (!adminExists && pendingName) {
+    const named = parseOrganizationName(pendingName);
     if (!named.ok) {
       return { ok: false as const, status: 400 as const, message: named.message };
     }
@@ -43,9 +63,18 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     return { ok: false as const, status: 400 as const, message: null as string | null };
   }
   const instance = await ensureInstance();
+  const tenantCallback = orgAdminAuthCompleteUrl();
+  const tenantId = relayTenantId(instance.id, tenantCallback);
+  if (!tenantId) {
+    return {
+      ok: false as const,
+      status: 400 as const,
+      message: "Organization admin callback URL is not a valid URL.",
+    };
+  }
   const params = new URLSearchParams({
-    tenant_id: instance.id,
-    tenant_callback: orgAdminAuthCompleteUrl(),
+    tenant_id: tenantId,
+    tenant_callback: tenantCallback,
   });
   return {
     ok: true as const,

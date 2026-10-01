@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
+  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   Home,
-  Landmark,
   Search,
   Shield,
   TrendingUp,
@@ -217,7 +217,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
-  const pending = cards?.pendingActions;
+  const pending = cards?.pendingActions.available ? cards.pendingActions : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
   const jobTitles = workspace.stats.designations;
   const departments = workspace.stats.departments;
@@ -414,12 +414,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             title="Job titles"
             value={jobTitles}
             loading={false}
-            href={orgPath(slug, "structure")}
             tone="purple"
-            badgeIcon={<Landmark size={15} />}
+            badgeIcon={<Briefcase size={15} />}
             support={
               jobTitles === 0
-                ? "None created yet"
+                ? "Added in the organization superadmin"
                 : `${departments.toLocaleString()} ${departments === 1 ? "department" : "departments"}`
             }
           />

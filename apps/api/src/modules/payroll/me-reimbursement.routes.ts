@@ -5,6 +5,10 @@ import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  notifyClaimSubmitted,
+  notifyClaimWithdrawn,
+} from "../notifications/events/reimbursement.js";
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   parseReceiptUpload,
@@ -307,6 +311,13 @@ const createOrUpdateClaim = async (
         : "Saved reimbursement claim draft.",
   });
 
+  if (wantSubmit) {
+    await notifyClaimSubmitted(row, {
+      membershipId,
+      name: actorDisplayName(req.user!),
+    });
+  }
+
   res.status(existing ? 200 : 201).json({
     success: true,
     data: serializeReimbursementClaim(row, { duplicateWarn }),
@@ -375,6 +386,8 @@ router.post("/:id/withdraw", ...submit, async (req: AuthedRequest, res) => {
     feature: "my_reimbursement",
     description: "Withdrew reimbursement claim.",
   });
+
+  await notifyClaimWithdrawn(updated, { membershipId, name: actorDisplayName(req.user!) });
 
   res.json({ success: true, data: serializeReimbursementClaim(updated) });
 });

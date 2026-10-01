@@ -9,6 +9,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { DEPARTMENT_MESSAGES, validateDepartment } from "./department.validation.js";
 import { departmentSnapshot, serializeDepartment } from "./serialize-department.js";
@@ -18,7 +19,11 @@ const departmentRead = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
-const departmentWrite = [requireAuth, requirePermission("structure.manage")] as const;
+const departmentWrite = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 
 const departmentInclude = {
   head: {

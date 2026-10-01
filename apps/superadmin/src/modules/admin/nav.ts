@@ -76,15 +76,16 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "policies",
     path: "policies",
-    label: "POLICIES",
+    label: "Policies",
     description: "Configure and manage policies across all entities.",
     Icon: IconPolicies,
   },
   {
     id: "departments",
     path: "departments",
-    label: "Departments",
-    description: "Departments for each entity.",
+    label: "Entity structure",
+    description:
+      "Organization catalog for every entity: departments, job titles, levels, employee types, and centers.",
     Icon: IconDepartments,
   },
   {
