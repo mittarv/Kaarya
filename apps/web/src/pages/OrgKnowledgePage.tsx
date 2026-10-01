@@ -14,7 +14,6 @@ import {
   Plus,
   Search,
   Shield,
-  UploadCloud,
   User,
   X,
 } from "lucide-react";
