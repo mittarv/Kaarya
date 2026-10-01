@@ -11,6 +11,7 @@ import {
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange } from "./attendance-day-engine.js";
+import { parentClocksFromSegments } from "./attendance-segments.js";
 import {
   ATTENDANCE_MESSAGES,
   ATTENDANCE_SOURCE_PUNCH,
@@ -26,6 +27,10 @@ const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 const todayKey = () => dateKey(new Date());
 
 const recordInclude = {
+  segments: {
+    select: { id: true, checkIn: true, checkOut: true },
+    orderBy: { checkIn: "asc" as const },
+  },
   shiftType: { select: { id: true, name: true, code: true } },
   membership: {
     select: {
@@ -60,6 +65,33 @@ const payrollCtx = (ctx?: PayrollWriteContext): PayrollWriteContext => ({
   ...ctx,
   feature: "attendance",
 });
+
+/** A manual in/out pair replaces the day's sessions so corrected hours match what was entered. */
+const replaceSegmentsFromPair = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    attendanceRecordId: string;
+    checkIn: Date | null;
+    checkOut: Date | null;
+  },
+) => {
+  await db.attendanceSegment.deleteMany({
+    where: {
+      organizationId: args.organizationId,
+      attendanceRecordId: args.attendanceRecordId,
+    },
+  });
+  if (!args.checkIn) return;
+  await db.attendanceSegment.create({
+    data: {
+      organizationId: args.organizationId,
+      attendanceRecordId: args.attendanceRecordId,
+      checkIn: args.checkIn,
+      checkOut: args.checkOut,
+    },
+  });
+};
 
 export const listRecords = async (args: {
   organizationId: string;
@@ -160,99 +192,99 @@ export const punchToday = async (args: {
   );
 
   const now = new Date();
-  const existing = await prisma.attendanceRecord.findUnique({
-    where: {
-      membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
-    },
-  });
-
-  const openSession = Boolean(existing?.checkIn && !existing.checkOut);
-
-  if (args.action === "check_in" && openSession) {
-    throw new HttpError(409, "You are already checked in.");
-  }
-
-  if (args.action === "check_out") {
-    if (!existing || !existing.checkIn) {
-      throw new HttpError(409, "You must check in first before checking out.");
-    }
-    if (existing.checkOut) {
-      throw new HttpError(409, "Check in before checking out again.");
-    }
-  }
-
-  if (!existing) {
-    const created = await prisma.attendanceRecord.create({
-      data: {
-        organizationId: args.organizationId,
-        membershipId: args.membershipId,
-        workDate: toDate(workDate),
-        checkIn: now,
-        status: "present",
-        statusSource: ATTENDANCE_SOURCE_PUNCH,
+  const recordId = await prisma.$transaction(async (tx) => {
+    const existing = await tx.attendanceRecord.findUnique({
+      where: {
+        membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
       },
-      include: recordInclude,
+      include: { segments: { orderBy: { checkIn: "asc" } } },
     });
-    await recomputeAttendanceRange(prisma, {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      startDate: workDate,
-      endDate: workDate,
-    });
-    return prisma.attendanceRecord.findFirstOrThrow({
-      where: { id: created.id },
-      include: recordInclude,
-    });
-  }
+    if (existing && existing.organizationId !== args.organizationId) {
+      throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+    }
 
-  if (existing.locked) {
-    throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
-  }
+    const storedOpen = existing?.segments.find((segment) => segment.checkOut === null) ?? null;
+    const legacyOpen =
+      !storedOpen &&
+      existing &&
+      existing.segments.length === 0 &&
+      existing.checkIn &&
+      !existing.checkOut
+        ? existing
+        : null;
+    const open = Boolean(storedOpen || legacyOpen);
 
-  if (!existing.checkIn) {
-    await prisma.attendanceRecord.update({
+    if (args.action === "check_in" && open) {
+      throw new HttpError(409, "You are already checked in.");
+    }
+    if (args.action === "check_out" && !open) {
+      throw new HttpError(
+        409,
+        existing?.checkIn
+          ? "Check in before checking out again."
+          : "You must check in first before checking out.",
+      );
+    }
+    if (!open && args.action !== "check_in" && (existing?.segments.length || existing?.checkIn)) {
+      throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
+    }
+    if (existing?.locked) {
+      throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+    }
+
+    if (!existing) {
+      const created = await tx.attendanceRecord.create({
+        data: {
+          organizationId: args.organizationId,
+          membershipId: args.membershipId,
+          workDate: toDate(workDate),
+          checkIn: now,
+          status: "present",
+          statusSource: ATTENDANCE_SOURCE_PUNCH,
+          segments: {
+            create: { organizationId: args.organizationId, checkIn: now },
+          },
+        },
+      });
+      return created.id;
+    }
+
+    if (open && storedOpen) {
+      await tx.attendanceSegment.update({
+        where: { id: storedOpen.id },
+        data: { checkOut: now },
+      });
+    } else if (open && legacyOpen?.checkIn) {
+      await tx.attendanceSegment.create({
+        data: {
+          organizationId: args.organizationId,
+          attendanceRecordId: existing.id,
+          checkIn: legacyOpen.checkIn,
+          checkOut: now,
+        },
+      });
+    } else {
+      await tx.attendanceSegment.create({
+        data: {
+          organizationId: args.organizationId,
+          attendanceRecordId: existing.id,
+          checkIn: now,
+        },
+      });
+    }
+
+    const segments = await tx.attendanceSegment.findMany({
+      where: { attendanceRecordId: existing.id, organizationId: args.organizationId },
+      orderBy: { checkIn: "asc" },
+    });
+    const clocks = parentClocksFromSegments(segments);
+    await tx.attendanceRecord.update({
       where: { id: existing.id },
-      data: { checkIn: now, statusSource: ATTENDANCE_SOURCE_PUNCH },
+      data: { ...clocks, statusSource: ATTENDANCE_SOURCE_PUNCH },
     });
-    await recomputeAttendanceRange(prisma, {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      startDate: workDate,
-      endDate: workDate,
-    });
-    return prisma.attendanceRecord.findFirstOrThrow({
-      where: { id: existing.id },
-      include: recordInclude,
-    });
-  }
-
-  if (!existing.checkOut) {
-    await prisma.attendanceRecord.update({
-      where: { id: existing.id },
-      data: { checkOut: now, statusSource: ATTENDANCE_SOURCE_PUNCH },
-    });
-    await recomputeAttendanceRange(prisma, {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      startDate: workDate,
-      endDate: workDate,
-    });
-    return prisma.attendanceRecord.findFirstOrThrow({
-      where: { id: existing.id },
-      include: recordInclude,
-    });
-  }
-
-  if (args.action !== "check_in") {
-    throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
-  }
-
-  // A finished checkout closes this cycle. The next check-in opens another one
-  // and keeps the first arrival of the day.
-  await prisma.attendanceRecord.update({
-    where: { id: existing.id },
-    data: { checkOut: null, statusSource: ATTENDANCE_SOURCE_PUNCH },
+    return existing.id;
   });
+
   await recomputeAttendanceRange(prisma, {
     organizationId: args.organizationId,
     membershipId: args.membershipId,
@@ -260,7 +292,7 @@ export const punchToday = async (args: {
     endDate: workDate,
   });
   return prisma.attendanceRecord.findFirstOrThrow({
-    where: { id: existing.id },
+    where: { id: recordId, organizationId: args.organizationId },
     include: recordInclude,
   });
 };
@@ -447,6 +479,14 @@ export const decideRegularization = async (args: {
         where: { id: reg.record.id },
         data: { ...data, statusSource: "regularization" },
       });
+      if (changed.includes("checkIn") || changed.includes("checkOut")) {
+        await replaceSegmentsFromPair(tx, {
+          organizationId: args.organizationId,
+          attendanceRecordId: updatedRecord.id,
+          checkIn: updatedRecord.checkIn,
+          checkOut: updatedRecord.checkOut,
+        });
+      }
 
       const after = {
         checkIn: updatedRecord.checkIn?.toISOString() ?? null,
@@ -576,6 +616,14 @@ export const bulkCorrect = async (args: {
           where: { id: record.id },
           data,
         });
+        if (changed.includes("checkIn") || changed.includes("checkOut")) {
+          await replaceSegmentsFromPair(tx, {
+            organizationId: args.organizationId,
+            attendanceRecordId: updatedRecord.id,
+            checkIn: updatedRecord.checkIn,
+            checkOut: updatedRecord.checkOut,
+          });
+        }
         updated.push(record.id);
 
         const after = {

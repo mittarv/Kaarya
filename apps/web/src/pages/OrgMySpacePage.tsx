@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LogIn, LogOut } from "lucide-react";
 import { api } from "../lib/api";
+import { openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
@@ -616,12 +617,11 @@ function DashboardPunchCard() {
     }
   };
 
-  const checkedIn = Boolean(todayRecord?.checkIn);
-  const checkedOut = Boolean(todayRecord?.checkOut);
-  const openSession = checkedIn && !checkedOut;
-  const statusText = openSession
-    ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    : checkedOut
+  const open = openAttendanceSegment(todayRecord);
+  const openSession = Boolean(open);
+  const statusText = open
+    ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : todayRecord?.checkOut
       ? "Checked out"
       : "Not checked in yet";
 

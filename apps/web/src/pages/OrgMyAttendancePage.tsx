@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { attendanceWorkedMinutes, openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
@@ -27,11 +28,9 @@ const formatTime = (iso: string | null | undefined) => {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 };
 
-const formatHours = (checkIn: string | null, checkOut: string | null) => {
-  if (!checkIn) return "—";
-  const start = new Date(checkIn).getTime();
-  const end = checkOut ? new Date(checkOut).getTime() : Date.now();
-  const mins = Math.max(0, Math.floor((end - start) / 60_000));
+const formatHours = (record: AttendanceRecord | null, nowMs: number) => {
+  const mins = attendanceWorkedMinutes(record, nowMs);
+  if (mins === null) return "—";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
@@ -178,9 +177,8 @@ export default function OrgMyAttendancePage({
   const todayKey = utcDateKey(now);
   const todayRecord = records.find((r) => r.workDate === todayKey) ?? null;
   const primaryShift = shifts[0];
-  const checkedIn = Boolean(todayRecord?.checkIn);
   const checkedOut = Boolean(todayRecord?.checkOut);
-  const inProgress = checkedIn && !checkedOut;
+  const inProgress = Boolean(openAttendanceSegment(todayRecord));
   const displayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || firstName;
 
@@ -370,9 +368,7 @@ export default function OrgMyAttendancePage({
               </div>
               <div>
                 <span className="muted">Total hours</span>
-                <strong>
-                  {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
-                </strong>
+                <strong>{formatHours(todayRecord, now.getTime())}</strong>
               </div>
               <div>
                 <span className="muted">Status</span>
@@ -398,9 +394,7 @@ export default function OrgMyAttendancePage({
               </article>
               <article className="card card-compact">
                 <span className="muted">Total hours</span>
-                <strong>
-                  {formatHours(todayRecord?.checkIn ?? null, todayRecord?.checkOut ?? null)}
-                </strong>
+                <strong>{formatHours(todayRecord, now.getTime())}</strong>
               </article>
             </div>
           </section>
@@ -577,7 +571,7 @@ export default function OrgMyAttendancePage({
                         </td>
                         <td className="muted">{formatTime(row.checkIn)}</td>
                         <td className="muted">{formatTime(row.checkOut)}</td>
-                        <td>{formatHours(row.checkIn, row.checkOut)}</td>
+                        <td>{formatHours(row, now.getTime())}</td>
                         <td>{row.shiftType?.code ?? "—"}</td>
                       </tr>
                     ))}

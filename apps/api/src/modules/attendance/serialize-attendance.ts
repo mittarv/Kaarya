@@ -1,3 +1,5 @@
+import { segmentWorkedMinutes } from "./attendance-segments.js";
+
 const isoDate = (value: Date | null | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
@@ -12,6 +14,7 @@ export const serializeAttendanceRecord = (row: {
   leaveRequestId: string | null;
   checkIn: Date | null;
   checkOut: Date | null;
+  segments?: Array<{ id: string; checkIn: Date; checkOut: Date | null }>;
   status: string;
   statusNote: string | null;
   statusSource: string | null;
@@ -34,6 +37,12 @@ export const serializeAttendanceRecord = (row: {
   leaveRequestId: row.leaveRequestId,
   checkIn: isoDateTime(row.checkIn),
   checkOut: isoDateTime(row.checkOut),
+  segments: (row.segments ?? []).map((segment) => ({
+    id: segment.id,
+    checkIn: segment.checkIn.toISOString(),
+    checkOut: isoDateTime(segment.checkOut),
+  })),
+  workedMinutes: row.segments?.length ? segmentWorkedMinutes(row.segments) : null,
   status: row.status,
   statusNote: row.statusNote,
   statusSource: row.statusSource,
