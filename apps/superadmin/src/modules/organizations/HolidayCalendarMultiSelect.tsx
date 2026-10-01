@@ -258,6 +258,11 @@ export default function HolidayCalendarMultiSelect({
           </div>
         </div>
       ) : null}
+      {!loading && !loadError && mergedOptions.length > 0 && availableToAdd.length === 0 ? (
+        <p className="org-calendar-attached-note" role="status">
+          All calendars are attached.
+        </p>
+      ) : null}
       {!loading && selectedCalendars.length > 0 ? (
         <div className="org-calendar-list">
           {selectedCalendars.map((calendar) => {

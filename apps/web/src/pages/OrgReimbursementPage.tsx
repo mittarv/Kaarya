@@ -815,7 +815,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               Manage expense categories for employee reimbursements.
             </p>
           </div>
-
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
             {categories.length > 0 ? (
