@@ -17829,12 +17829,9 @@ html[data-theme="dark"] .ep-pill-tab.is-active {
   box-shadow: inset 4px 0 0 var(--teal-deep);
 }
 
-/* 2-Column Master-Detail Board */
+/* Policies Container */
 .ep-board {
-  display: grid;
-  grid-template-columns: minmax(340px, 460px) minmax(420px, 1fr);
-  gap: 1.25rem;
-  align-items: start;
+  width: 100%;
 }
 
 .ep-panel {
@@ -18255,13 +18252,64 @@ html[data-theme="dark"] select.ep-page-size-select {
   font-size: 0.88rem;
 }
 
-/* Right Panel: Selected Policy Detail */
+/* Policy Detail Side Drawer */
+.ep-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(2px);
+  z-index: 1000;
+  animation: epFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ep-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(540px, 100vw);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  animation: epSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ep-drawer-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+@keyframes epSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes epFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .ep-detail-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.15rem;
+  margin-bottom: 0.25rem;
 }
 
 .ep-detail-title-wrap {
@@ -18294,20 +18342,23 @@ html[data-theme="dark"] select.ep-page-size-select {
 .ep-btn-close {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
   border-radius: 8px;
-  padding: 0.4rem 0.85rem;
+  padding: 0.35rem 0.75rem;
   font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
 .ep-btn-close:hover {
-  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+  border-color: color-mix(in srgb, var(--muted) 40%, var(--line));
 }
 
 /* Detail Cards */
@@ -18591,16 +18642,37 @@ html[data-theme="dark"] .ep-btn-submit {
   color: var(--on-primary);
 }
 
-/* Detail Footer (History & Compliance) */
+/* Drawer Footer (History & Compliance) */
 .ep-detail-footer {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  gap: 1.25rem;
+  padding: 1.15rem 1.5rem;
   border-top: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
   flex-wrap: wrap;
+}
+
+html[data-theme="dark"] .ep-drawer {
+  background: var(--surface);
+  border-left-color: var(--line);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] .ep-detail-footer {
+  background: var(--surface);
+  border-top-color: var(--line);
+}
+
+html[data-theme="dark"] .ep-btn-close {
+  background: color-mix(in srgb, var(--surface) 90%, white);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .ep-btn-close:hover {
+  background: color-mix(in srgb, var(--surface) 80%, white);
 }
 
 .ep-footer-col {
@@ -18837,8 +18909,11 @@ html[data-theme="dark"] .ep-input[type="date"]::-webkit-calendar-picker-indicato
   filter: invert(0.85);
 }
 
-@media (max-width: 900px) {
-  .ep-board {
+@media (max-width: 640px) {
+  .ep-drawer {
+    width: 100vw;
+  }
+  .ep-form-row {
     grid-template-columns: 1fr;
   }
 }
