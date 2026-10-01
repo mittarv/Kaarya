@@ -140,7 +140,7 @@ export default function AuthenticationSettingsPage() {
       />
 
       <div className="admin-page-body">
-        <div className="admin-card admin-form-card" style={{ marginBottom: "1rem" }}>
+        <div className="admin-card auth-mode-card">
           <p>
             Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
             {!usingOwn && !google.relayConfigured
@@ -303,7 +303,6 @@ export default function AuthenticationSettingsPage() {
                     </span>
                   ) : null}
                 </div>
-                <small>Stored encrypted and only shown as a masked value.</small>
               </label>
             </div>
           </div>

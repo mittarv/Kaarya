@@ -919,7 +919,11 @@ employeesRouter.post(
         roleSlug,
         draft,
       });
-      return { userId: account.id, membershipId: membership.id };
+      return {
+        userId: account.id,
+        membershipId: membership.id,
+        isEmployed: membership.isEmployed,
+      };
     });
 
     const smtpError = await missingSmtpMessage();
@@ -943,12 +947,14 @@ employeesRouter.post(
       description: `Added ${email} to the employee roster.`,
     });
 
-    await notifyUser({
-      organizationId: organization.id,
-      userId: created.userId,
-      title: `Welcome to ${organization.name}`,
-      body: "You have been added to the employee roster. Sign in to complete your profile.",
-    });
+    if (created.isEmployed) {
+      await notifyUser({
+        organizationId: organization.id,
+        userId: created.userId,
+        title: `Welcome to ${organization.name}`,
+        body: "You have been added to the employee roster. Sign in to complete your profile.",
+      });
+    }
 
     res.status(201).json({
       success: true,

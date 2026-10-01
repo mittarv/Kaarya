@@ -10,6 +10,7 @@ import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import {
   formatAuditChange,
+  formatAuditTimestamp,
   labelAuditAction,
   labelAuditEntity,
   labelAuditFeature,
@@ -164,7 +165,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         </section>
       ) : null}
 
-      <section className="card">
+      <section
+        className={`card audit-events${list?.items.length && list.total <= list.pageSize ? " is-bounded" : ""}`}
+      >
         <div className="section-head">
           <div className="section-head-copy">
             <h2>Events</h2>
@@ -251,7 +254,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         {list && !list.items.length ? <p className="hint">No recent activity.</p> : null}
         {list?.items.length ? (
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table audit-events-table">
               <thead>
                 <tr>
                   <th>Date & time</th>
@@ -267,7 +270,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                   <tr key={row.id}>
                     <td>
                       <button type="button" className="linkish" onClick={() => setSelected(row)}>
-                        {new Date(row.createdAt).toLocaleString()}
+                        {formatAuditTimestamp(row.createdAt)}
                       </button>
                     </td>
                     <td>{actorLabel(row.actorName)}</td>
@@ -339,7 +342,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             <dl className="audit-event-meta">
               <div>
                 <dt>When</dt>
-                <dd>{new Date(selected.createdAt).toLocaleString()}</dd>
+                <dd>{formatAuditTimestamp(selected.createdAt)}</dd>
               </div>
               <div>
                 <dt>Performed by</dt>

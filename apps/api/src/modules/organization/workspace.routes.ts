@@ -1742,7 +1742,7 @@ workspaceRouter.get("/me/dashboard", ...member, async (req: AuthedRequest, res) 
       Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
         ? requestedMonth
         : undefined,
-    canReadPeople: (req.permissions ?? []).includes("people.read"),
+    permissions: req.permissions ?? [],
   });
   res.json({ success: true, data });
 });
