@@ -43,6 +43,7 @@ type Props = {
   fields: Field[];
   codeRequired?: boolean;
   departments?: DepartmentOption[];
+  embedded?: boolean;
 };
 
 const emptyDraft = (): Draft => ({
@@ -76,13 +77,13 @@ const payloadFor = (draft: Draft, fields: Field[]) => {
 export default function StructureCatalog({
   title,
   singular,
-  description,
   path,
   searchPlaceholder,
   emptyHint,
   fields,
   codeRequired = false,
   departments = [],
+  embedded = false,
 }: Props) {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<StructureRow[]>([]);
@@ -244,19 +245,16 @@ export default function StructureCatalog({
 
   const columnCount = 1 + fields.filter((field) => field !== "description").length;
 
+  const addAction =
+    !loading && rows.length > 0 ? (
+      <Button type="button" className="admin-btn-primary" onClick={openCreate}>
+        Add {noun}
+      </Button>
+    ) : null;
+
   return (
     <>
-      <AdminPageHeader
-        title={title}
-        description={description}
-        actions={
-          !loading && rows.length > 0 ? (
-            <Button type="button" className="admin-btn-primary" onClick={openCreate}>
-              Add {noun}
-            </Button>
-          ) : undefined
-        }
-      />
+      {embedded ? null : <AdminPageHeader title={title} actions={addAction ?? undefined} />}
 
       <div className="admin-page-body">
         <section className="admin-card departments-panel" aria-label={title}>
@@ -264,22 +262,23 @@ export default function StructureCatalog({
             <div className="departments-panel-head">
               <div className="departments-panel-title">
                 <h2>
-                  {filtered.length} {filtered.length === 1 ? noun : title.toLowerCase()}
+                  {filtered.length === 1 ? noun : title} - {filtered.length}
                   {filtersActive ? " match" : ""}
                 </h2>
-                <p>Changes are copied onto every entity.</p>
               </div>
               <div className="departments-toolbar">
-                <label className="departments-search">
+                <div className="departments-search">
                   <IconSearch width={16} height={16} aria-hidden />
-                  <span className="sr-only">Search {title.toLowerCase()}</span>
                   <input
-                    type="search"
+                    type="text"
+                    role="searchbox"
+                    aria-label={`Search ${title.toLowerCase()}`}
                     value={search}
+                    autoComplete="off"
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder={searchPlaceholder}
                   />
-                </label>
+                </div>
                 {hasStatus ? (
                   <label className="departments-filter">
                     <span className="sr-only">Filter by status</span>
@@ -305,6 +304,7 @@ export default function StructureCatalog({
                     Clear
                   </button>
                 ) : null}
+                {addAction}
               </div>
             </div>
           ) : null}

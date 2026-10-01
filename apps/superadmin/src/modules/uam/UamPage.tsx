@@ -38,7 +38,7 @@ const PANEL_FRIENDLY_META: Record<string, { title: string; subtitle: string; cat
   },
   departments: {
     title: "Entity Structure & Catalog",
-    subtitle: "Manage departments, job titles, seniority levels, employee types, and cost centers.",
+    subtitle: "Manage departments, job titles, seniority levels, and employee types.",
     category: "Organization Setup",
   },
   policies: {
@@ -123,6 +123,7 @@ export default function UamPage() {
   const [lastName, setLastName] = useState("");
   const [panels, setPanels] = useState<string[]>(["overview"]);
   const [editPanels, setEditPanels] = useState<string[]>([]);
+  const [editingAccess, setEditingAccess] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -178,6 +179,7 @@ export default function UamPage() {
   useEffect(() => {
     if (!selected) return;
     setEditPanels(selected.user.instancePanels);
+    setEditingAccess(false);
   }, [selected]);
 
   const dirty = selected
@@ -188,6 +190,7 @@ export default function UamPage() {
     if (dirty && selected && row.id !== selected.id) {
       setEditPanels(selected.user.instancePanels);
     }
+    setEditingAccess(false);
     setSelectedId(row.id);
   };
 
@@ -226,6 +229,7 @@ export default function UamPage() {
         body: JSON.stringify({ panels: editPanels }),
       });
       setNotice("Panel access updated.");
+      setEditingAccess(false);
       await reload();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not save panels.");
@@ -251,12 +255,12 @@ export default function UamPage() {
   return (
     <div className="uam-page">
       <AdminPageHeader
-        title="Access & Permissions"
+        title="Access & permissions"
         actions={
           canManage ? (
             <Button type="button" className="admin-btn-primary" onClick={() => setAdding(true)}>
               <IconUserPlus width={15} height={15} />
-              Add member
+              Add admin
             </Button>
           ) : null
         }
@@ -271,16 +275,18 @@ export default function UamPage() {
                   ? "Members"
                   : `${members.length} ${members.length === 1 ? "member" : "members"}`}
               </p>
-              <label className="uam-search">
-                <IconSearch width={16} height={16} />
-                <span className="sr-only">Search members</span>
+              <div className="uam-search">
+                <IconSearch width={16} height={16} aria-hidden />
                 <input
-                  type="search"
+                  type="text"
+                  role="searchbox"
+                  aria-label="Search members"
                   value={search}
+                  autoComplete="off"
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search members…"
                 />
-              </label>
+              </div>
             </div>
             <div className="uam-member-list" role="tablist" aria-label="Organization admins">
               {loading ? <p className="admin-loading">Loading members…</p> : null}
@@ -369,18 +375,50 @@ export default function UamPage() {
 
                 <div className="uam-section">
                   <div className="uam-section-head">
-                    <h3>Panel access</h3>
-                    <p>
-                      {selected.isOwner
-                        ? panelCountLabel(panelChoices.length, true)
-                        : panelCountLabel(editPanels.length)}
-                    </p>
+                    <div className="uam-section-head-copy">
+                      <h3>Panel access</h3>
+                      <p>
+                        {selected.isOwner
+                          ? panelCountLabel(panelChoices.length, true)
+                          : panelCountLabel(editPanels.length)}
+                      </p>
+                    </div>
+                    {editingAccess ? (
+                      <div className="uam-bulk-actions">
+                        <button
+                          type="button"
+                          className="btn sa-btn-sm"
+                          onClick={() => setEditPanels(panelChoices.map((item) => item.id))}
+                        >
+                          Select all
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sa-btn-sm"
+                          onClick={() => setEditPanels([])}
+                        >
+                          Clear all
+                        </button>
+                      </div>
+                    ) : !selectedLocked ? (
+                      <div className="uam-bulk-actions">
+                        <Button
+                          type="button"
+                          className="admin-btn-primary"
+                          onClick={() => setEditingAccess(true)}
+                        >
+                          Edit
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
-                  <PanelPicker
-                    value={selected.isOwner ? panelChoices.map((item) => item.id) : editPanels}
-                    onChange={setEditPanels}
-                    disabled={selectedLocked}
-                  />
+                  {editingAccess ? (
+                    <PanelPicker value={editPanels} onChange={setEditPanels} />
+                  ) : (
+                    <AccessSummary
+                      panels={selected.isOwner ? panelChoices.map((item) => item.id) : editPanels}
+                    />
+                  )}
                 </div>
 
                 {selectedLocked ? null : (
@@ -395,19 +433,22 @@ export default function UamPage() {
                       Remove access
                     </Button>
                     <span className="uam-detail-spacer" />
-                    {dirty ? (
+                    {editingAccess ? (
                       <>
                         <Button
                           type="button"
                           variant="ghost"
-                          onClick={() => setEditPanels(selected.user.instancePanels)}
+                          onClick={() => {
+                            setEditPanels(selected.user.instancePanels);
+                            setEditingAccess(false);
+                          }}
                         >
                           Cancel
                         </Button>
                         <Button
                           type="button"
                           className="admin-btn-primary"
-                          disabled={saving || editPanels.length === 0}
+                          disabled={saving || !dirty || editPanels.length === 0}
                           onClick={() => void savePanels()}
                         >
                           {saving ? "Saving…" : "Save panels"}
@@ -428,7 +469,7 @@ export default function UamPage() {
 
       {adding ? (
         <AdminModal
-          title="Add organization admin"
+          title="Add Organization admin"
           subtitle="They sign in at /superadmin with Google using this email."
           size="lg"
           onClose={() => setAdding(false)}
@@ -471,8 +512,22 @@ export default function UamPage() {
             </div>
             <div className="uam-section">
               <div className="uam-section-head">
-                <h3>Panel access</h3>
-                <p>{panelCountLabel(panels.length)}</p>
+                <div className="uam-section-head-copy">
+                  <h3>Panel access</h3>
+                  <p>{panelCountLabel(panels.length)}</p>
+                </div>
+                <div className="uam-bulk-actions">
+                  <button
+                    type="button"
+                    className="btn sa-btn-sm"
+                    onClick={() => setPanels(panelChoices.map((item) => item.id))}
+                  >
+                    Select all
+                  </button>
+                  <button type="button" className="btn sa-btn-sm" onClick={() => setPanels([])}>
+                    Clear all
+                  </button>
+                </div>
               </div>
               <PanelPicker value={panels} onChange={setPanels} />
             </div>
@@ -501,6 +556,23 @@ export default function UamPage() {
   );
 }
 
+function AccessSummary({ panels }: { panels: string[] }) {
+  const granted = panelChoices.filter((item) => panels.includes(item.id));
+  if (!granted.length) {
+    return <p className="uam-access-empty">No panels granted.</p>;
+  }
+  return (
+    <ul className="uam-access-list">
+      {granted.map((item) => (
+        <li key={item.id}>
+          <item.Icon width={16} height={16} aria-hidden />
+          <span>{item.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PanelPicker({
   value,
   onChange,
@@ -510,25 +582,8 @@ function PanelPicker({
   onChange: (next: string[]) => void;
   disabled?: boolean;
 }) {
-  const toggleAll = (on: boolean) => {
-    if (disabled) return;
-    onChange(on ? panelChoices.map((p) => p.id) : []);
-  };
-
   return (
     <div className="uam-panel-picker">
-      {!disabled ? (
-        <div className="uam-panel-picker-actions">
-          <button type="button" className="uam-picker-quick-btn" onClick={() => toggleAll(true)}>
-            Select all
-          </button>
-          <span className="uam-picker-divider">•</span>
-          <button type="button" className="uam-picker-quick-btn" onClick={() => toggleAll(false)}>
-            Clear all
-          </button>
-        </div>
-      ) : null}
-
       {PANEL_CATEGORIES.map((category) => {
         const items = panelChoices.filter((c) => c.category === category);
         if (!items.length) return null;

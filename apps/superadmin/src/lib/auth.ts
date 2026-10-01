@@ -109,8 +109,7 @@ export const orgSlugFromUser = (user: User | null | undefined) =>
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
     if (needsOrganizationName(user)) return "/organization";
-    const first = user.instancePanels?.[0] || "overview";
-    return first === "uam" ? "/platform/uam" : `/platform/${first}`;
+    return "/platform/overview";
   }
   const slug = orgSlugFromUser(user);
   return orgPath(slug);

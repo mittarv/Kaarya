@@ -50,6 +50,7 @@ export type User = {
   firstName: string;
   lastName: string;
   phone?: string | null;
+  avatarUrl?: string | null;
   isPlatformSuperadmin: boolean;
   isInstanceOwner?: boolean;
   instancePanels?: string[];

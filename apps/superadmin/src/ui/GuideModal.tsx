@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Button from "./Button";
 
 type Props = {
@@ -42,7 +43,7 @@ export default function GuideModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="guide-overlay" role="presentation" onClick={onClose}>
       <div
         className={`guide-modal${size === "xl" ? " guide-modal-xl" : ""}`}
@@ -62,7 +63,8 @@ export default function GuideModal({
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

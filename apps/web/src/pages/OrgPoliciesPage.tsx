@@ -1,15 +1,18 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
+  Calendar,
   CalendarClock,
   CalendarDays,
   CalendarOff,
+  ChevronDown,
   CircleCheck,
   ClipboardList,
   Clock3,
   Pencil,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -168,6 +171,42 @@ export default function OrgPoliciesPage({
   const [pendingLeaveStatus, setPendingLeaveStatus] = useState<LeaveType | null>(null);
   const [pendingShiftStatus, setPendingShiftStatus] = useState<ShiftType | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+
+  const [holidaySearch, setHolidaySearch] = useState("");
+  const [holidayYear, setHolidayYear] = useState(() => String(new Date().getFullYear()));
+
+  const availableHolidayYears = useMemo(() => {
+    const years = new Set<string>();
+    years.add(String(new Date().getFullYear()));
+    for (const cal of holidayCalendars) {
+      if (cal.year) years.add(String(cal.year));
+      for (const h of cal.holidays ?? []) {
+        if (h.date) years.add(h.date.slice(0, 4));
+      }
+    }
+    return Array.from(years).toSorted().toReversed();
+  }, [holidayCalendars]);
+
+  const flatEmployeeHolidaysAll = useMemo(() => {
+    return holidayCalendars.flatMap((calendar) =>
+      (calendar.holidays ?? []).map((holiday) =>
+        Object.assign({}, holiday, { calendarName: calendar.name }),
+      ),
+    );
+  }, [holidayCalendars]);
+
+  const flatEmployeeHolidays = useMemo(() => {
+    return flatEmployeeHolidaysAll
+      .filter((h) => {
+        const matchesYear = !holidayYear || h.date.startsWith(holidayYear);
+        const matchesQuery =
+          !holidaySearch.trim() ||
+          h.name.toLowerCase().includes(holidaySearch.trim().toLowerCase()) ||
+          (h.holidayType || "").toLowerCase().includes(holidaySearch.trim().toLowerCase());
+        return matchesYear && matchesQuery;
+      })
+      .toSorted((a, b) => a.date.localeCompare(b.date));
+  }, [flatEmployeeHolidaysAll, holidayYear, holidaySearch]);
 
   const load = async () => {
     if (employeeHolidaysOnly) {
@@ -572,52 +611,102 @@ export default function OrgPoliciesPage({
           <div className="policies-card-head">
             <div className="policies-card-title">
               <h2>{employeeHolidaysOnly ? "Upcoming holidays" : "Holiday calendars"}</h2>
-              <span>
-                {configuredLabel(
-                  employeeHolidaysOnly
-                    ? holidayCalendars.reduce((sum, row) => sum + (row.holidays?.length ?? 0), 0)
-                    : holidayCalendars.length,
-                )}
-              </span>
+              {!employeeHolidaysOnly ? (
+                <span>{configuredLabel(holidayCalendars.length)}</span>
+              ) : null}
             </div>
+
+            {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
+              <div className="la-holiday-filters">
+                <div className="la-holiday-search-wrap">
+                  <Search size={15} className="la-holiday-search-icon" aria-hidden />
+                  <input
+                    type="text"
+                    placeholder="Search holidays"
+                    value={holidaySearch}
+                    onChange={(e) => setHolidaySearch(e.target.value)}
+                    className="la-holiday-search-input"
+                  />
+                </div>
+                <div className="la-holiday-year-select">
+                  <Calendar size={15} className="la-holiday-year-icon" aria-hidden />
+                  <select
+                    value={holidayYear}
+                    onChange={(e) => setHolidayYear(e.target.value)}
+                    aria-label="Filter by Year"
+                  >
+                    {availableHolidayYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="la-holiday-year-chevron" aria-hidden />
+                </div>
+              </div>
+            ) : null}
           </div>
-          <p className="hint" style={{ marginTop: 0 }}>
-            {employeeHolidaysOnly
-              ? "Public and company holidays published for your entity."
-              : "Organization-level calendars attached from superadmin."}
-          </p>
+
+          {!employeeHolidaysOnly ? (
+            <p className="hint" style={{ marginTop: 0 }}>
+              Organization-level calendars attached from superadmin.
+            </p>
+          ) : null}
+
           {loading ? (
             <PoliciesSkeleton
-              columns={employeeHolidaysOnly ? 3 : 5}
+              columns={5}
               label={employeeHolidaysOnly ? "Loading holidays" : "Loading holiday calendars"}
             />
           ) : employeeHolidaysOnly ? (
-            holidayCalendars.some((row) => (row.holidays?.length ?? 0) > 0) ? (
+            flatEmployeeHolidays.length ? (
               <div className="data-table-wrap">
                 <table className="data-table policies-table">
                   <thead>
                     <tr>
-                      <th>Holiday</th>
                       <th>Date</th>
-                      <th>Calendar</th>
+                      <th>Day</th>
+                      <th>Holiday name</th>
+                      <th>Type</th>
+                      <th>Description</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {holidayCalendars
-                      .flatMap((calendar) =>
-                        (calendar.holidays ?? []).map((holiday) => ({
-                          ...holiday,
-                          calendarName: calendar.name,
-                        })),
-                      )
-                      .toSorted((a, b) => a.date.localeCompare(b.date))
-                      .map((row) => (
+                    {flatEmployeeHolidays.map((row) => {
+                      const d = new Date(`${row.date}T00:00:00`);
+                      const dayNum = Number.isNaN(d.getTime()) ? "" : d.getDate();
+                      const monthStr = Number.isNaN(d.getTime())
+                        ? ""
+                        : d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+                      const dowStr = Number.isNaN(d.getTime())
+                        ? ""
+                        : d.toLocaleDateString("en-US", { weekday: "short" });
+                      const isPublic = (row.holidayType || "").toLowerCase().includes("public");
+
+                      return (
                         <tr key={row.id}>
+                          <td className="la-holiday-date-col">
+                            <div className="la-holiday-badge">
+                              <span className="la-holiday-badge-num">{dayNum}</span>
+                              <span className="la-holiday-badge-month">{monthStr}</span>
+                            </div>
+                          </td>
+                          <td className="is-muted-cell">{dowStr}</td>
                           <td className="is-strong">{row.name}</td>
-                          <td className="is-muted-cell">{row.date}</td>
-                          <td className="is-muted-cell">{row.calendarName}</td>
+                          <td>
+                            <span
+                              className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
+                            >
+                              {isPublic ? "🌐 Public" : "🏢 Company"}
+                            </span>
+                          </td>
+                          <td className="is-muted-cell">
+                            {row.calendarName ||
+                              (isPublic ? "National holiday" : "Company holiday")}
+                          </td>
                         </tr>
-                      ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -626,7 +715,11 @@ export default function OrgPoliciesPage({
                 <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
                 <div>
                   <h3>No holidays listed</h3>
-                  <p>Your entity has not published holiday dates yet.</p>
+                  <p>
+                    {holidaySearch || holidayYear
+                      ? "No holidays found matching the selected filters."
+                      : "Your entity has not published holiday dates yet."}
+                  </p>
                 </div>
               </div>
             )
@@ -819,7 +912,7 @@ export default function OrgPoliciesPage({
         </label>
         <div className="grid-2">
           <label>
-            Annual allowance (days)
+            Number of days
             <input
               type="number"
               min={0}
