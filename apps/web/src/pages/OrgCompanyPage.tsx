@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MapPin, SquarePen } from "lucide-react";
+import { MapPin, SquarePen, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -185,6 +185,7 @@ export default function OrgCompanyPage({
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
   const [countries, setCountries] = useState<CountryOption[]>(catalogFallback);
   const [entitySetupGap, setEntitySetupGap] = useState<string[] | null>(null);
+  const [dismissSetupGap, setDismissSetupGap] = useState(false);
   const [editing, setEditing] = useState<CompanyEntity | null>(null);
   const [form, setForm] = useState<EntityForm | null>(null);
   const [readOnly, setReadOnly] = useState(false);
@@ -633,10 +634,24 @@ export default function OrgCompanyPage({
           </p>
         </div>
       </div>
-      {canEdit && entitySetupGap ? (
-        <div className="myspace-admin-note company-setup-gap">
-          Address details incomplete — Complete the remaining address details to finish your Entity
-          setup.
+      {canEdit && entitySetupGap && !dismissSetupGap ? (
+        <div
+          className="myspace-admin-note company-setup-gap"
+          role="status"
+          style={{ marginBottom: "1.25rem" }}
+        >
+          <span>
+            Address details incomplete — Complete the remaining address details to finish your
+            Entity setup.
+          </span>
+          <button
+            type="button"
+            className="myspace-admin-note-close"
+            aria-label="Dismiss notice"
+            onClick={() => setDismissSetupGap(true)}
+          >
+            <X size={16} />
+          </button>
         </div>
       ) : null}
       {loadFailed ? (
