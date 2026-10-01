@@ -29,6 +29,7 @@ type CostCenterRecord = {
   createdAt: Date;
   updatedAt: Date;
   owner?: OwnerRecord | null;
+  _count?: { assignments: number };
 };
 
 type RevenueCenterRecord = {
@@ -41,6 +42,7 @@ type RevenueCenterRecord = {
   createdAt: Date;
   updatedAt: Date;
   owner?: OwnerRecord | null;
+  _count?: { assignments: number };
 };
 
 export const serializeCostCenter = (row: CostCenterRecord) => ({
@@ -52,6 +54,7 @@ export const serializeCostCenter = (row: CostCenterRecord) => ({
   owner: serializeCenterOwner(row.owner),
   budgetAmount: row.budgetAmount,
   status: row.status,
+  employeesCount: row._count?.assignments ?? 0,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
@@ -64,6 +67,7 @@ export const serializeRevenueCenter = (row: RevenueCenterRecord) => ({
   ownerMembershipId: row.ownerMembershipId,
   owner: serializeCenterOwner(row.owner),
   status: row.status,
+  employeesCount: row._count?.assignments ?? 0,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });

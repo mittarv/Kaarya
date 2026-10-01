@@ -18,6 +18,19 @@ describe("validateJobRole", () => {
       JOB_ROLE_MESSAGES.nameRequired,
     );
   });
+
+  it("rejects names exceeding 191 characters", () => {
+    const tooLong = "x".repeat(192);
+    expect(validateJobRole({ name: tooLong, departmentId: "dept-1" }).fields.name).toBe(
+      JOB_ROLE_MESSAGES.nameInvalid,
+    );
+  });
+
+  it("exposes the deactivateDependency message", () => {
+    expect(JOB_ROLE_MESSAGES.deactivateDependency).toBe(
+      "Reassign the employees holding this job title before marking it inactive.",
+    );
+  });
 });
 
 describe("jobRoleParentKey", () => {

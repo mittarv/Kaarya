@@ -9,6 +9,7 @@ type Props = {
   disabled?: boolean;
   readOnly?: boolean;
   placeholder?: string;
+  id?: string;
 };
 
 export default function CountrySelect({
@@ -18,6 +19,7 @@ export default function CountrySelect({
   disabled = false,
   readOnly = false,
   placeholder = "Select country",
+  id,
 }: Props) {
   const countries = useCountryCatalog();
   const selected = findCountryOption(countries, value);
@@ -26,6 +28,7 @@ export default function CountrySelect({
 
   return (
     <Select
+      id={id}
       value={selectValue}
       onChange={onChange}
       required={required}
