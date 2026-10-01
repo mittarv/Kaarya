@@ -569,12 +569,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 />
               </label>
               <label>
-                <FieldLabel required>Last name</FieldLabel>
+                <FieldLabel>Last name</FieldLabel>
                 <input
                   value={form.lastName}
                   onChange={(e) => set("lastName", e.target.value)}
                   disabled={locked}
-                  required
                 />
               </label>
               <label>

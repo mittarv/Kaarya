@@ -26,8 +26,7 @@ import TypingLoader from "@/ui/TypingLoader";
 const firstPanelPath = () => {
   const user = readUser();
   if (needsOrganizationName(user)) return "/organization";
-  const first = user?.instancePanels?.[0] || "overview";
-  return `/platform/${first}`;
+  return "/platform/overview";
 };
 
 export default function App() {

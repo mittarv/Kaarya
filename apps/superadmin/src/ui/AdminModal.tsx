@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 type Props = {
   onClose: () => void;
@@ -31,7 +32,7 @@ export default function AdminModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="guide-overlay admin-modal-overlay" role="presentation" onClick={onClose}>
       <div
         className={`admin-modal admin-modal-${size}`}
@@ -68,6 +69,7 @@ export default function AdminModal({
 
         {footer ? <footer className="admin-modal-footer">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

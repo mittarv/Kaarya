@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
 import StructureCatalog from "./StructureCatalog";
@@ -9,8 +10,6 @@ const TABS = [
   { id: "titles", label: "Job titles" },
   { id: "levels", label: "Levels" },
   { id: "employeeTypes", label: "Employee types" },
-  { id: "costCenters", label: "Cost centers" },
-  { id: "revenueCenters", label: "Revenue centers" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -20,7 +19,8 @@ export default function EntityStructurePage() {
 
   return (
     <div className="entity-structure">
-      <div className="entity-structure-tabs" role="tablist" aria-label="Entity structure">
+      <AdminPageHeader title="Organization structure" />
+      <div className="entity-structure-tabs" role="tablist" aria-label="Organization structure">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -34,10 +34,11 @@ export default function EntityStructurePage() {
           </button>
         ))}
       </div>
-      {tab === "departments" ? <DepartmentsSettingsPage /> : null}
+      {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
       {tab === "titles" ? <JobTitleCatalog /> : null}
       {tab === "levels" ? (
         <StructureCatalog
+          embedded
           title="Levels"
           singular="Level"
           description="Define levels once. They are copied onto every entity, including entities you onboard later."
@@ -50,6 +51,7 @@ export default function EntityStructurePage() {
       ) : null}
       {tab === "employeeTypes" ? (
         <StructureCatalog
+          embedded
           title="Employee types"
           singular="Employee type"
           description="Define employee types once. They are copied onto every entity, including entities you onboard later."
@@ -57,30 +59,6 @@ export default function EntityStructurePage() {
           searchPlaceholder="Search employee types"
           emptyHint="Add an employee type once. It is created on every entity."
           fields={["code", "description"]}
-        />
-      ) : null}
-      {tab === "costCenters" ? (
-        <StructureCatalog
-          title="Cost centers"
-          singular="Cost center"
-          description="Define cost centers once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/cost-centers"
-          searchPlaceholder="Search cost centers"
-          emptyHint="Add a cost center with a name and code. It is created on every entity."
-          fields={["code", "status"]}
-          codeRequired
-        />
-      ) : null}
-      {tab === "revenueCenters" ? (
-        <StructureCatalog
-          title="Revenue centers"
-          singular="Revenue center"
-          description="Define revenue centers once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/revenue-centers"
-          searchPlaceholder="Search revenue centers"
-          emptyHint="Add a revenue center with a name and code. It is created on every entity."
-          fields={["code", "status"]}
-          codeRequired
         />
       ) : null}
     </div>
@@ -101,6 +79,7 @@ function JobTitleCatalog() {
 
   return (
     <StructureCatalog
+      embedded
       title="Job titles"
       singular="Job title"
       description="Job titles belong to a department and are copied onto every entity. Access for each title is still set in the entity."

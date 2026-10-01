@@ -164,6 +164,7 @@ export default function HolidayCalendarMultiSelect({
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
           <select
+            className="sa-select"
             value=""
             onChange={(event) => {
               const id = event.target.value;
@@ -221,6 +222,7 @@ export default function HolidayCalendarMultiSelect({
           <label className="admin-field">
             <span>Year</span>
             <select
+              className="sa-select"
               value={draft.year}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, year: event.target.value }))

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
+import SaveBar from "../../ui/SaveBar";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
@@ -29,11 +30,11 @@ export default function EmailSettingsPage() {
     }
   }, [smtp, editing]);
 
-  const dirty = useMemo(
-    () => editing && snapshot(draft) !== snapshot(smtp),
-    [draft, editing, smtp],
-  );
   const canEdit = smtp.isEditable;
+  const dirty = useMemo(
+    () => canEdit && snapshot(draft) !== snapshot(smtp),
+    [canEdit, draft, smtp],
+  );
 
   const onSave = submitHandler(async () => {
     if (!canEdit || !dirty) {
@@ -84,40 +85,35 @@ export default function EmailSettingsPage() {
 
   const fieldsLocked = !canEdit || !editing;
   const value = editing ? draft : smtp;
-  const setField = (patch: Partial<SmtpForm>) => setDraft((current) => ({ ...current, ...patch }));
-
-  const intro = smtp.isEditable ? (
-    <div className="admin-email-intro">
-      <p>
-        Karya can send emails to you and your users directly from your instance without relying on
-        external internet services.
-      </p>
-    </div>
-  ) : (
-    <p className="admin-email-intro-single">
-      Configured from environment variables. Those values take precedence and cannot be edited here.
-    </p>
-  );
+  const setField = (patch: Partial<SmtpForm>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+  };
 
   return (
     <div className="email-settings">
-      <AdminPageHeader title="Emails & Notifications" description={intro} />
+      <AdminPageHeader title="Emails & notifications" />
 
       <div className="admin-page-body">
         <form id="smtp-settings-form" className="admin-card admin-form-card" onSubmit={onSave}>
           <div className="admin-form-section">
             <div className="admin-form-section-head">
-              <h2>SMTP server</h2>
+              <h2>Email server (SMTP)</h2>
               {canEdit && !editing ? (
-                <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-              ) : !canEdit ? (
-                <Button type="button" variant="ghost" disabled>
+                <Button
+                  type="button"
+                  className="admin-btn-primary"
+                  onClick={() => setEditing(true)}
+                >
                   Edit
                 </Button>
               ) : null}
             </div>
+            {!canEdit ? (
+              <p className="admin-inline-note">
+                Configured from environment variables. Those values take precedence and cannot be
+                edited here.
+              </p>
+            ) : null}
             <div className="admin-field-grid">
               <label className="admin-field">
                 <span>Host</span>
@@ -194,16 +190,7 @@ export default function EmailSettingsPage() {
           </div>
 
           {canEdit && editing ? (
-            <div className="admin-form-footer">
-              <Button type="button" variant="ghost" onClick={onCancel}>
-                Cancel
-              </Button>
-              {dirty ? (
-                <Button type="submit" className="admin-btn-primary">
-                  Save changes
-                </Button>
-              ) : null}
-            </div>
+            <SaveBar dirty={dirty} onDiscard={onCancel} saveType="submit" discardLabel="Discard" />
           ) : null}
         </form>
 

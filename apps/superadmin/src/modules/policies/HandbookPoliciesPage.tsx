@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
+import ConfirmModal from "../../ui/ConfirmModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconInfo } from "../admin/icons";
+import { IconPolicies } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
 
@@ -83,15 +85,26 @@ const appendPolicyFields = (
 
 export default function HandbookPoliciesPage() {
   const { setNotice, setError } = usePlatform();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<HandbookPolicy[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(searchParams.get("create") === "1");
   const [detail, setDetail] = useState<HandbookPolicy | null>(null);
   const [showVersion, setShowVersion] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [versionForm, setVersionForm] = useState(emptyVersionForm);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<HandbookPolicy | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<HandbookPolicy | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("create") !== "1") return;
+    setShowCreate(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const load = async () => {
     setLoading(true);
@@ -201,6 +214,7 @@ export default function HandbookPoliciesPage() {
         },
       );
       setNotice(body.message);
+      setPendingStatus(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update status.");
@@ -210,13 +224,11 @@ export default function HandbookPoliciesPage() {
   };
 
   const remove = async (row: HandbookPolicy) => {
-    if (!window.confirm(`Delete “${row.title}”? This cannot be undone.`)) {
-      return;
-    }
     setBusy(true);
     try {
       await api(`/api/platform/handbook-policies/${row.id}`, { method: "DELETE" });
       setNotice("Policy deleted.");
+      setPendingDelete(null);
       if (detail?.id === row.id) setDetail(null);
       await load();
     } catch (err) {
@@ -365,24 +377,6 @@ export default function HandbookPoliciesPage() {
     <div className="admin-panel handbook-policies-page">
       <AdminPageHeader
         title="Policies"
-        description={
-          <>
-            Configure and manage policies across all entities.
-            <span className="admin-info-tip">
-              <button
-                type="button"
-                className="admin-info-tip-btn"
-                aria-label="How policies apply to entities"
-              >
-                <IconInfo width={14} height={14} />
-              </button>
-              <span className="admin-info-tip-bubble admin-info-tip-bubble--below" role="tooltip">
-                Policies configured here apply to all entities by default. Entity administrators can
-                add or override policies at the entity level based on their specific requirements.
-              </span>
-            </span>
-          </>
-        }
         actions={
           !loading && rows.length > 0 ? (
             <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
@@ -396,12 +390,20 @@ export default function HandbookPoliciesPage() {
         {loading ? <p className="admin-loading admin-loading-center">Loading policies…</p> : null}
 
         {!loading && rows.length === 0 ? (
-          <div className="admin-empty">
-            <h3>No policies yet</h3>
-            <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
-              Add first policy
-            </Button>
-          </div>
+          <section className="admin-card departments-panel" aria-label="Policies">
+            <div className="departments-empty">
+              <IconPolicies width={28} height={28} aria-hidden />
+              <h3>No policies yet</h3>
+              <p>Add a policy once. It can be published to every entity.</p>
+              <Button
+                type="button"
+                className="admin-btn-primary"
+                onClick={() => setShowCreate(true)}
+              >
+                Add first policy
+              </Button>
+            </div>
+          </section>
         ) : null}
 
         {!loading && rows.length > 0 ? (
@@ -477,7 +479,7 @@ export default function HandbookPoliciesPage() {
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => void toggleStatus(row)}
+                              onClick={() => setPendingStatus(row)}
                             >
                               {row.status === "active" ? "Deactivate" : "Activate"}
                             </button>
@@ -485,7 +487,7 @@ export default function HandbookPoliciesPage() {
                               type="button"
                               className="is-danger"
                               disabled={busy}
-                              onClick={() => void remove(row)}
+                              onClick={() => setPendingDelete(row)}
                             >
                               Delete
                             </button>
@@ -671,16 +673,17 @@ export default function HandbookPoliciesPage() {
               <p className="hint">
                 Upload a file, paste a link, add a description, or combine them.
               </p>
-              <label className="admin-field">
+              <div className="admin-field">
                 <span>Upload file</span>
                 <input
+                  className="policy-file-input"
                   type="file"
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
                 />
                 <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {form.file ? <small>{form.file.name}</small> : null}
-              </label>
+              </div>
               <label className="admin-field">
                 <span>Description</span>
                 <textarea
@@ -789,9 +792,10 @@ export default function HandbookPoliciesPage() {
               <p className="hint">
                 Upload a file, paste a link, add a description, or combine them.
               </p>
-              <label className="admin-field">
+              <div className="admin-field">
                 <span>Upload file</span>
                 <input
+                  className="policy-file-input"
                   type="file"
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) =>
@@ -803,7 +807,7 @@ export default function HandbookPoliciesPage() {
                 />
                 <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {versionForm.file ? <small>{versionForm.file.name}</small> : null}
-              </label>
+              </div>
               <label className="admin-field">
                 <span>Description</span>
                 <textarea
@@ -850,6 +854,38 @@ export default function HandbookPoliciesPage() {
             </div>
           </form>
         </AdminModal>
+      ) : null}
+
+      {pendingStatus ? (
+        <ConfirmModal
+          title={
+            pendingStatus.status === "active"
+              ? `Deactivate ${pendingStatus.title}?`
+              : `Activate ${pendingStatus.title}?`
+          }
+          description={
+            pendingStatus.status === "active"
+              ? "Employees will no longer see this policy as active."
+              : "This policy will be active for entities again."
+          }
+          confirmLabel={pendingStatus.status === "active" ? "Deactivate" : "Activate"}
+          danger={pendingStatus.status === "active"}
+          busy={busy}
+          onClose={() => !busy && setPendingStatus(null)}
+          onConfirm={() => void toggleStatus(pendingStatus)}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmModal
+          title={`Delete ${pendingDelete.title}?`}
+          description="This cannot be undone."
+          confirmLabel="Delete policy"
+          danger
+          busy={busy}
+          onClose={() => !busy && setPendingDelete(null)}
+          onConfirm={() => void remove(pendingDelete)}
+        />
       ) : null}
 
       {documentPreview ? (

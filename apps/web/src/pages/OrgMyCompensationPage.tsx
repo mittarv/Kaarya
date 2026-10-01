@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import LoadingMark from "../ui/LoadingMark";
@@ -90,13 +91,16 @@ export default function OrgMyCompensationPage() {
         <header className="page-header">
           <div>
             <h1>Compensation</h1>
-            <p className="muted">Your current CTC and salary breakdown.</p>
           </div>
         </header>
-        <p className="muted">
-          No compensation has been assigned yet. When Operations assigns your CTC, it will appear
-          here.
-        </p>
+        <div className="structure-empty">
+          <Wallet size={28} />
+          <h3>Your current CTC and salary breakdown.</h3>
+          <p>
+            No compensation has been assigned yet. When Operations assigns your CTC, it will appear
+            here.
+          </p>
+        </div>
       </div>
     );
   }

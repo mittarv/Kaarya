@@ -730,20 +730,20 @@ employeesRouter.post(
       .object({
         email: z.string().email(),
         firstName: z.string().trim().min(1).max(191),
-        lastName: z.string().trim().min(1).max(191),
+        lastName: z.string().trim().max(191).optional().default(""),
         employeeNumber: z.string().trim().min(1).max(64),
         departmentId: z.string().trim().min(1),
         designationId: z.string().trim().min(1),
         employmentType: z.string().trim().optional().nullable(),
         salaryGradeId: z.string().trim().optional().nullable(),
+        reportsToMembershipId: z.string().trim().optional().nullable(),
       })
       .safeParse(req.body);
 
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message:
-          "Email, first name, last name, employee ID, department, and job title are required.",
+        message: "Email, first name, employee ID, department, and job title are required.",
       });
       return;
     }
@@ -808,6 +808,28 @@ employeesRouter.post(
       return;
     }
 
+    const reportsToMembershipId = parsed.data.reportsToMembershipId?.trim() || null;
+    if (reportsToMembershipId) {
+      if (existingMember && reportsToMembershipId === existingMember.id) {
+        res
+          .status(400)
+          .json({ success: false, message: "An employee cannot report to themselves." });
+        return;
+      }
+      const manager = await prisma.membership.findFirst({
+        where: {
+          id: reportsToMembershipId,
+          organizationId: req.organizationId,
+          isEmployed: true,
+        },
+        select: { id: true },
+      });
+      if (!manager) {
+        res.status(400).json({ success: false, message: "Reporting manager not found." });
+        return;
+      }
+    }
+
     if (existingMember) {
       const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
         departmentId,
@@ -842,6 +864,7 @@ employeesRouter.post(
             salaryGradeId: structure.salaryGradeId ?? null,
             employmentType,
             employeeNumber,
+            reportsToMembershipId,
           });
         });
         await writeAuditLog(prisma, {
@@ -907,6 +930,7 @@ employeesRouter.post(
       designationId,
       employmentType: parsed.data.employmentType?.trim() || "User",
       salaryGradeId: structure.salaryGradeId ?? null,
+      reportsToMembershipId,
     };
 
     const colorScheme = await getInstanceColorScheme();
