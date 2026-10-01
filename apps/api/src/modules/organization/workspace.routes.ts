@@ -1419,6 +1419,15 @@ const getLevels = async (req: AuthedRequest, res: import("express").Response) =>
           }
         : {}),
     },
+    include: {
+      _count: {
+        select: {
+          memberships: {
+            where: { employmentStatus: { not: "exited" } },
+          },
+        },
+      },
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
   res.json({ success: true, data: rows.map(serializeSalaryGrade) });
@@ -1742,7 +1751,7 @@ workspaceRouter.get("/me/dashboard", ...member, async (req: AuthedRequest, res) 
       Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
         ? requestedMonth
         : undefined,
-    canReadPeople: (req.permissions ?? []).includes("people.read"),
+    permissions: req.permissions ?? [],
   });
   res.json({ success: true, data });
 });

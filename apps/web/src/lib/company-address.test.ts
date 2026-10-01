@@ -56,6 +56,7 @@ describe("company address mirrors", () => {
 
   it("detects an already-copied registered office", () => {
     assert.equal(shouldMirrorRegisteredOffice(hyd, copyAddress(hyd)), true);
+    assert.equal(shouldMirrorRegisteredOffice(hyd, emptyAddress()), false);
     assert.equal(shouldMirrorRegisteredOffice(emptyAddress(), emptyAddress()), false);
     assert.equal(addressesEqual(hyd, { ...hyd, city: "Vizag" }), false);
     assert.equal(addressHasContent(hyd), true);

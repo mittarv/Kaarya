@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { SnackbarState } from "../lib/useSnackbar";
 
 type Props = {
@@ -6,9 +7,10 @@ type Props = {
 
 export default function Snackbar({ message }: Props) {
   if (!message?.text?.trim()) return null;
-  return (
+  return createPortal(
     <div className={`app-snackbar is-${message.kind}`} role="status" aria-live="polite">
       <p>{message.text}</p>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
+import Button from "../../ui/Button";
+import SearchableSelect from "../../ui/SearchableSelect";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -26,6 +28,15 @@ export default function HolidayCalendarMultiSelect({
   const [options, setOptions] = useState<HolidayCalendarOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [countries, setCountries] = useState<Array<{ code: string; name: string }>>([]);
+  const [draft, setDraft] = useState({
+    name: "",
+    country: "",
+    year: String(new Date().getFullYear()),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +60,58 @@ export default function HolidayCalendarMultiSelect({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: Array<{ code: string; name: string }> }>(
+      "/api/catalog/countries",
+    )
+      .then((body) => {
+        if (!cancelled) setCountries(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) setCountries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const yearOptions = useMemo(() => {
+    const start = new Date().getFullYear();
+    return Array.from({ length: 6 }, (_, index) => String(start + index));
+  }, []);
+
+  const createCalendar = async () => {
+    if (saving || !draft.name.trim() || !draft.country) return;
+    setSaving(true);
+    setCreateError("");
+    try {
+      const body = await api<{ success: true; data: HolidayCalendarOption }>(
+        "/api/platform/holiday-calendars",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: draft.name.trim(),
+            country: draft.country,
+            year: Number(draft.year),
+            status: "active",
+          }),
+        },
+      );
+      const created = body.data;
+      setOptions((current) =>
+        current.some((row) => row.id === created.id) ? current : [created, ...current],
+      );
+      if (!selectedIds.includes(created.id)) onChange([...selectedIds, created.id]);
+      setCreating(false);
+      setDraft({ name: "", country: "", year: String(new Date().getFullYear()) });
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "Could not create the calendar.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const mergedOptions = useMemo(() => {
     const byId = new Map<string, HolidayCalendarOption>();
@@ -97,13 +160,7 @@ export default function HolidayCalendarMultiSelect({
           Could not load calendars.
         </p>
       ) : null}
-      {!loading && !loadError && mergedOptions.length === 0 ? (
-        <p className="org-edit-empty">
-          No holiday calendars yet. Create them in Holiday Calendars, then return here to attach
-          one.
-        </p>
-      ) : null}
-      {!loading && !loadError && mergedOptions.length > 0 ? (
+      {!loading && !loadError ? (
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
           <select
@@ -111,24 +168,100 @@ export default function HolidayCalendarMultiSelect({
             onChange={(event) => {
               const id = event.target.value;
               if (!id) return;
+              if (id === "__create__") {
+                setCreating(true);
+                setCreateError("");
+                return;
+              }
+              setCreating(false);
               onChange([...selectedIds, id]);
             }}
-            disabled={availableToAdd.length === 0}
           >
-            <option value="">
-              {availableToAdd.length === 0
-                ? selectedIds.length > 0
-                  ? "All calendars are attached"
-                  : "No active calendars"
-                : "Choose a calendar"}
-            </option>
+            <option value="">Choose a calendar</option>
             {availableToAdd.map((calendar) => (
               <option key={calendar.id} value={calendar.id}>
                 {calendar.name} · {calendar.country} · {calendar.year}
               </option>
             ))}
+            <option value="__create__">Add new calendar</option>
           </select>
         </label>
+      ) : null}
+      {creating ? (
+        <div
+          className="org-calendar-create"
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void createCalendar();
+          }}
+        >
+          <label className="admin-field">
+            <span>Holiday calendar name</span>
+            <input
+              value={draft.name}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, name: event.target.value }))
+              }
+              placeholder="India public holidays 2026"
+              maxLength={120}
+            />
+          </label>
+          <label className="admin-field">
+            <span>Country</span>
+            <SearchableSelect
+              value={draft.country}
+              onChange={(country) => setDraft((current) => ({ ...current, country }))}
+              options={countries.map((row) => ({ value: row.code, label: row.name }))}
+              placeholder="Choose a country"
+              searchPlaceholder="Type a country name"
+              emptyMessage="No countries match your search."
+            />
+          </label>
+          <label className="admin-field">
+            <span>Year</span>
+            <select
+              value={draft.year}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, year: event.target.value }))
+              }
+            >
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+          {createError ? (
+            <p className="org-edit-note org-calendar-create-error" role="alert">
+              {createError}
+            </p>
+          ) : null}
+          <div className="org-calendar-create-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => setCreating(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              disabled={saving || !draft.name.trim() || !draft.country}
+              onClick={() => void createCalendar()}
+            >
+              {saving ? "Creating…" : "Create calendar"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {!loading && !loadError && mergedOptions.length > 0 && availableToAdd.length === 0 ? (
+        <p className="org-calendar-attached-note" role="status">
+          All calendars are attached.
+        </p>
       ) : null}
       {!loading && selectedCalendars.length > 0 ? (
         <div className="org-calendar-list">

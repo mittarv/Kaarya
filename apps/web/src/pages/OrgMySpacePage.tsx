@@ -17,6 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
@@ -99,15 +100,15 @@ type DashHome = {
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
-const TYPE_TONES = ["navy", "teal", "magenta", "teal-deep", "blend"] as const;
+const TYPE_TONES = ["navy", "teal", "magenta", "amber", "violet"] as const;
 
 const toneFor = (name: string, index: number) => {
   const known: Record<string, (typeof TYPE_TONES)[number]> = {
     User: "navy",
     Contract: "teal",
     "Full-time": "magenta",
-    Intern: "teal-deep",
-    "Part-time": "blend",
+    Intern: "amber",
+    "Part-time": "violet",
   };
   return known[name] ?? TYPE_TONES[index % TYPE_TONES.length]!;
 };
@@ -208,10 +209,10 @@ export default function OrgMySpacePage({
 
   return (
     <div className="myspace">
-      {isEmployed ? null : (
+      {isEmployed || !setupInProgress ? null : (
         <header className="myspace-head">
           <div>
-            <h1>{setupInProgress ? "Getting started" : "Welcome back"}</h1>
+            <h1>Getting started</h1>
           </div>
         </header>
       )}
@@ -242,12 +243,8 @@ export default function OrgMySpacePage({
         </Callout>
       ) : null}
 
-      {isEmployed ? (
-        <>
-          <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
-          <EmployeeDashboard slug={slug} />
-        </>
-      ) : null}
+      {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
+      <EmployeeDashboard slug={slug} showProfile={isEmployed} />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
       {/* {isEmployed && !permissions.includes("exit.view") ? (
@@ -363,15 +360,17 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
   );
 }
 
-function EmployeeDashboard({ slug }: { slug: string }) {
+function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: boolean }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [home, setHome] = useState<DashHome | null>(null);
+  const [homeError, setHomeError] = useState("");
   const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
   const [leaveDay, setLeaveDay] = useState("");
   const [anniversaryMonth, setAnniversaryMonth] = useState(new Date().getMonth() + 1);
 
   useEffect(() => {
     let cancelled = false;
+    if (!showProfile) return;
     void api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile")
       .then((body) => {
         if (!cancelled) setProfile(body.data);
@@ -382,7 +381,7 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showProfile]);
 
   useEffect(() => {
     let cancelled = false;
@@ -391,11 +390,15 @@ function EmployeeDashboard({ slug }: { slug: string }) {
     )
       .then((body) => {
         if (cancelled) return;
+        setHomeError("");
         setHome(body.data);
         setLeaveDay((current) => current || body.data.week.days[0]?.date || "");
       })
       .catch(() => {
-        if (!cancelled) setHome(null);
+        if (!cancelled) {
+          setHome(null);
+          setHomeError("Could not load the dashboard.");
+        }
       });
     return () => {
       cancelled = true;
@@ -768,12 +771,12 @@ function DashboardPunchCard() {
     }
   };
 
-  const checkedIn = Boolean(todayRecord?.checkIn);
-  const checkedOut = Boolean(todayRecord?.checkOut);
-  const statusText = checkedOut
-    ? "Completed for today"
-    : checkedIn
-      ? `In since ${new Date(todayRecord!.checkIn!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+  const open = openAttendanceSegment(todayRecord);
+  const openSession = Boolean(open);
+  const statusText = open
+    ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : todayRecord?.checkOut
+      ? "Checked out"
       : "Not checked in yet";
 
   return (

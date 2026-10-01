@@ -621,7 +621,7 @@ export default function CalendarSettingsPage() {
                       Cancel
                     </Button>
                   ) : null}
-                  <Button type="submit" disabled={saving}>
+                  <Button type="submit" className="admin-btn-primary" disabled={saving}>
                     {saving ? "Saving…" : editingHoliday ? "Save" : "Add"}
                   </Button>
                 </div>

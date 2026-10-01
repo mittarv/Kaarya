@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Building2, ChevronLeft, ChevronRight, Info, Pencil, Plus, Search, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
-import Button from "../ui/Button";
-import FieldLabel from "../ui/FieldLabel";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
+import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 
@@ -45,6 +45,8 @@ const emptyEntity: EntityForm = {
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
+const statusLabel = (str: string) => str.replace(/_/g, " ");
+
 const emptyScheme = (): SchemeForm => ({
   legalEntityId: "",
   name: "",
@@ -71,8 +73,11 @@ const SCHEME_TYPE_OPTIONS = [
   { value: "filing_only", label: "Filing only" },
 ];
 
+const ITEMS_PER_PAGE = 10;
+
 export default function OrgCompliancePage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const countries = useCountryCatalog();
   const canEntities = permissions.includes("legal_entity.manage");
   const canSchemes = permissions.includes("statutory_scheme.manage");
   const canRates = permissions.includes("statutory_rate.manage");
@@ -82,7 +87,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const panes: Array<{ id: Pane; label: string; visible: boolean }> = [
     { id: "entities", label: "Legal entities", visible: canEntities || canSchemes },
     { id: "schemes", label: "Schemes", visible: canSchemes || canRates || canFilingReq },
-    { id: "filings", label: "Filing status", visible: canFilingTrack || canFilingReq },
+    { id: "filings", label: "Filing Status", visible: canFilingTrack || canFilingReq },
   ];
   const visiblePanes = panes.filter((row) => row.visible);
   const [pane, setPane] = useState<Pane>(visiblePanes[0]?.id ?? "entities");
@@ -91,10 +96,19 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const [schemes, setSchemes] = useState<StatutoryScheme[] | null>(null);
   const [records, setRecords] = useState<FilingRecord[] | null>(null);
   const [requirements, setRequirements] = useState<FilingRequirement[] | null>(null);
+
+  // Search & Filter state
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
+  const [schemeTypeFilter, setSchemeTypeFilter] = useState("all");
   const [filingStatus, setFilingStatus] = useState("all");
 
+  // Pagination state
+  const [entityPage, setEntityPage] = useState(1);
+  const [schemePage, setSchemePage] = useState(1);
+  const [filingPage, setFilingPage] = useState(1);
+
+  // Modals state
   const [entityModal, setEntityModal] = useState<"create" | LegalEntity | null>(null);
   const [entityForm, setEntityForm] = useState<EntityForm>(emptyEntity);
   const [schemeModal, setSchemeModal] = useState(false);
@@ -110,7 +124,19 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const [filingModal, setFilingModal] = useState(false);
   const [filingForm, setFilingForm] = useState<FilingForm>(emptyFiling);
   const [saving, setSaving] = useState(false);
+  const [entityOptions, setEntityOptions] = useState<LegalEntity[]>([]);
   const loadRequestId = useRef(0);
+
+  const loadEntityOptions = async () => {
+    try {
+      const res = await api<{ success: true; data: LegalEntity[] }>(
+        "/api/org/legal-entities/options",
+      );
+      setEntityOptions(res.data);
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not load legal entity options.");
+    }
+  };
 
   const loadEntities = async () => {
     const params = new URLSearchParams({ status: statusFilter });
@@ -165,6 +191,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     }
   };
 
+  // Re-fetch active pane when filter or tab changes
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,6 +204,85 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
+
+  // Filtered and paginated lists
+  const filteredEntities = useMemo(() => {
+    if (!entities) return [];
+    if (!search.trim()) return entities;
+    const q = search.trim().toLowerCase();
+    return entities.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.country.toLowerCase().includes(q) ||
+        e.currency.toLowerCase().includes(q),
+    );
+  }, [entities, search]);
+
+  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / ITEMS_PER_PAGE));
+  const paginatedEntities = useMemo(() => {
+    const start = (entityPage - 1) * ITEMS_PER_PAGE;
+    return filteredEntities.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredEntities, entityPage]);
+
+  const filteredSchemes = useMemo(() => {
+    if (!schemes) return [];
+    let list = schemes;
+    if (schemeTypeFilter !== "all") {
+      list = list.filter((s) => s.schemeType === schemeTypeFilter);
+    }
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.legalEntity?.name && s.legalEntity.name.toLowerCase().includes(q)) ||
+          s.schemeType.toLowerCase().includes(q),
+      );
+    }
+    return list;
+  }, [schemes, schemeTypeFilter, search]);
+
+  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / ITEMS_PER_PAGE));
+  const paginatedSchemes = useMemo(() => {
+    const start = (schemePage - 1) * ITEMS_PER_PAGE;
+    return filteredSchemes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredSchemes, schemePage]);
+
+  const filteredRecords = useMemo(() => {
+    return records || [];
+  }, [records]);
+
+  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const paginatedRecords = useMemo(() => {
+    const start = (filingPage - 1) * ITEMS_PER_PAGE;
+    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredRecords, filingPage]);
+
+  // Reset pagination on search / filter / pane changes
+  useEffect(() => {
+    setEntityPage(1);
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    setSchemePage(1);
+  }, [search, statusFilter, schemeTypeFilter]);
+
+  useEffect(() => {
+    setFilingPage(1);
+  }, [filingStatus]);
+
+  // Page clamping when filtering or data shrinks
+  useEffect(() => {
+    if (entityPage > totalEntityPages) setEntityPage(totalEntityPages);
+  }, [entityPage, totalEntityPages]);
+
+  useEffect(() => {
+    if (schemePage > totalSchemePages) setSchemePage(totalSchemePages);
+  }, [schemePage, totalSchemePages]);
+
+  useEffect(() => {
+    if (filingPage > totalFilingPages) setFilingPage(totalFilingPages);
+  }, [filingPage, totalFilingPages]);
 
   const saveEntity = async () => {
     setSaving(true);
@@ -306,23 +412,22 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   }
 
   return (
-    <div className="stack-lg">
-      <div className="page-header-row">
-        <div>
-          <h1>Compliance &amp; Statutory</h1>
-          <p className="muted">
-            Configure legal entities, statutory schemes, rates, and filing status.
-          </p>
-        </div>
-      </div>
+    <div className="compl-page">
+      <header className="compl-header">
+        <h1 className="compl-title">Compliance &amp; Statutory</h1>
+        <p className="compl-subtitle">
+          Configure legal entities, statutory schemes, rates, and filing status.
+        </p>
+      </header>
 
-      <div className="structure-tabs" role="tablist">
+      {/* Segmented Navigation Tabs */}
+      <div className="compl-tabs" role="tablist">
         {visiblePanes.map((row) => (
           <button
             key={row.id}
             type="button"
             role="tab"
-            className={pane === row.id ? "is-active" : undefined}
+            className={`compl-tab${pane === row.id ? " is-active" : ""}`}
             aria-selected={pane === row.id}
             onClick={() => setPane(row.id)}
           >
@@ -331,524 +436,1084 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
         ))}
       </div>
 
-      {pane !== "filings" ? (
-        <div className="toolbar-row">
-          <label className="search-field">
-            <Search size={16} aria-hidden />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search…"
-            />
-          </label>
-          <Select
-            value={statusFilter}
-            onChange={(next) => setStatusFilter(next as typeof statusFilter)}
-            options={[
-              { value: "active", label: "Active" },
-              { value: "inactive", label: "Inactive" },
-              { value: "all", label: "All" },
-            ]}
-          />
-          {pane === "entities" && canEntities ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setEntityForm(emptyEntity);
-                setEntityModal("create");
-              }}
-            >
-              <Plus size={16} /> Add legal entity
-            </Button>
-          ) : null}
-          {pane === "schemes" && canSchemes ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setSchemeForm(emptyScheme());
-                setSchemeModal(true);
-                void loadEntities().catch(() => undefined);
-              }}
-            >
-              <Plus size={16} /> Add scheme
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="toolbar-row">
-          <Select
-            value={filingStatus}
-            onChange={setFilingStatus}
-            options={[
-              { value: "all", label: "All statuses" },
-              { value: "pending", label: "Pending" },
-              { value: "overdue", label: "Overdue" },
-              { value: "filed", label: "Filed" },
-              { value: "revised", label: "Revised" },
-            ]}
-          />
-          {canFilingReq ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setFilingForm(emptyFiling);
-                setFilingModal(true);
-                void loadSchemes().catch(() => undefined);
-              }}
-            >
-              <Plus size={16} /> Add filing requirement
-            </Button>
-          ) : null}
-        </div>
+      {/* Tab 1: Legal Entities */}
+      {pane === "entities" && (
+        <section className="compl-card">
+          <div className="compl-card-head">
+            <div className="compl-card-title-group">
+              <h2 className="compl-card-title">Legal Entities</h2>
+              <p className="compl-card-subtitle">
+                Manage legal entities where your organization operates.
+              </p>
+            </div>
+            {canEntities && (
+              <button
+                type="button"
+                className="compl-btn-primary"
+                onClick={() => {
+                  setEntityForm(emptyEntity);
+                  setEntityModal("create");
+                }}
+              >
+                <Plus size={16} /> Add Legal Entity
+              </button>
+            )}
+          </div>
+
+          <div className="compl-toolbar">
+            <div className="compl-search-box">
+              <Search className="compl-search-icon" size={16} />
+              <input
+                type="text"
+                className="compl-search-input"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Legal Entities..."
+                aria-label="Search Legal Entities"
+              />
+            </div>
+
+            <div className="compl-filter-unit">
+              <span className="compl-filter-label">Status</span>
+              <Select
+                value={statusFilter}
+                onChange={(next) => setStatusFilter(next as typeof statusFilter)}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                  { value: "all", label: "All" },
+                ]}
+              />
+            </div>
+          </div>
+
+          {entities === null ? (
+            <LoadingMark label="Loading legal entities…" />
+          ) : filteredEntities.length === 0 ? (
+            <div className="compl-empty-state">
+              <h3>No legal entities found</h3>
+              {search.trim() ? (
+                <>
+                  <p>No legal entities match your search query &ldquo;{search}&rdquo;.</p>
+                  <button
+                    type="button"
+                    className="compl-btn-outline compl-mt-sm"
+                    onClick={() => setSearch("")}
+                  >
+                    Clear search
+                  </button>
+                </>
+              ) : statusFilter !== "all" ? (
+                <>
+                  <p>No legal entities with status &ldquo;{statusFilter}&rdquo;.</p>
+                  <button
+                    type="button"
+                    className="compl-btn-outline compl-mt-sm"
+                    onClick={() => setStatusFilter("all")}
+                  >
+                    Show all statuses
+                  </button>
+                </>
+              ) : (
+                <p>Add a legal entity to begin configuring statutory compliance rules.</p>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="compl-table-wrap">
+                <table className="compl-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Country</th>
+                      <th>Currency</th>
+                      <th>Status</th>
+                      <th>Schemes</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedEntities.map((row) => (
+                      <tr key={row.id}>
+                        <td className="compl-cell-bold">{row.name}</td>
+                        <td>{row.country}</td>
+                        <td>{row.currency}</td>
+                        <td>
+                          <span
+                            className={`compl-badge ${
+                              row.status === "active" ? "is-active" : "is-inactive"
+                            }`}
+                          >
+                            {row.status === "active" ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>{row.schemeCount ?? "—"}</td>
+                        <td>
+                          {canEntities ? (
+                            <button
+                              type="button"
+                              className="compl-action-edit"
+                              onClick={() => {
+                                setEntityForm({
+                                  name: row.name,
+                                  country: row.country,
+                                  currency: row.currency,
+                                  status: row.status as "active" | "inactive",
+                                });
+                                setEntityModal(row);
+                              }}
+                            >
+                              <Pencil size={15} /> Edit
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Bar */}
+              <div className="compl-pagination-bar">
+                <span>
+                  Showing{" "}
+                  {filteredEntities.length === 0 ? 0 : (entityPage - 1) * ITEMS_PER_PAGE + 1}
+                  {" - "}
+                  {Math.min(entityPage * ITEMS_PER_PAGE, filteredEntities.length)} of{" "}
+                  {filteredEntities.length} legal entities
+                </span>
+                <div className="compl-pagination-nav">
+                  <button
+                    type="button"
+                    className="compl-page-btn"
+                    disabled={entityPage <= 1}
+                    onClick={() => setEntityPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  {Array.from({ length: totalEntityPages }, (_, i) => i + 1).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`compl-page-btn${entityPage === p ? " is-active" : ""}`}
+                      onClick={() => setEntityPage(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="compl-page-btn"
+                    disabled={entityPage >= totalEntityPages}
+                    onClick={() => setEntityPage((p) => Math.min(totalEntityPages, p + 1))}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
       )}
 
-      {pane === "entities" ? (
-        entities === null ? (
-          <LoadingMark label="Loading legal entities…" />
-        ) : entities.length === 0 ? (
-          <p className="muted">No legal entities yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Country</th>
-                  <th>Currency</th>
-                  <th>Status</th>
-                  <th>Schemes</th>
-                  {canEntities ? <th /> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {entities.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.name}</td>
-                    <td>{row.country}</td>
-                    <td>{row.currency}</td>
-                    <td>{row.status}</td>
-                    <td>{row.schemeCount ?? "—"}</td>
-                    {canEntities ? (
-                      <td>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => {
-                            setEntityForm({
-                              name: row.name,
-                              country: row.country,
-                              currency: row.currency,
-                              status: row.status as "active" | "inactive",
-                            });
-                            setEntityModal(row);
-                          }}
-                        >
-                          Edit
-                        </Button>
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* Tab 2: Schemes */}
+      {pane === "schemes" && (
+        <section className="compl-card">
+          <div className="compl-card-head">
+            <div className="compl-card-title-group">
+              <h2 className="compl-card-title">Schemes</h2>
+              <p className="compl-card-subtitle">
+                Manage statutory schemes and their versions for each legal entity.
+              </p>
+            </div>
+            {canSchemes && (
+              <button
+                type="button"
+                className="compl-btn-primary"
+                onClick={() => {
+                  setSchemeForm(emptyScheme());
+                  setSchemeModal(true);
+                  void loadEntityOptions().catch(() => undefined);
+                }}
+              >
+                <Plus size={16} /> Add Scheme
+              </button>
+            )}
           </div>
-        )
-      ) : null}
 
-      {pane === "schemes" ? (
-        schemes === null ? (
-          <LoadingMark label="Loading schemes…" />
-        ) : schemes.length === 0 ? (
-          <p className="muted">No statutory schemes yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Legal entity</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Versions</th>
-                  {canRates ? <th /> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {schemes.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.name}</td>
-                    <td>{row.legalEntity?.name ?? "—"}</td>
-                    <td>{row.schemeType}</td>
-                    <td>{row.status}</td>
-                    <td>{row.versions?.length ?? 0}</td>
-                    {canRates ? (
-                      <td>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => {
-                            const latest = row.versions?.[0];
-                            const cfg = latest?.calculationConfig ?? row.calculationRule;
-                            setVersionScheme(row);
-                            setVersionForm({
-                              versionLabel: "",
-                              effectiveFrom: todayIso(),
-                              employeeRate: String(cfg?.employeeRate ?? ""),
-                              employerRate: String(cfg?.employerRate ?? ""),
-                              wageCeiling: String(cfg?.wageCeiling ?? ""),
-                            });
-                          }}
-                        >
-                          Add version
-                        </Button>
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="compl-toolbar">
+            <div className="compl-search-box">
+              <Search className="compl-search-icon" size={16} />
+              <input
+                type="text"
+                className="compl-search-input"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Schemes, legal entity, or type.."
+                aria-label="Search Schemes, legal entity, or type"
+              />
+            </div>
+
+            <div className="compl-filter-unit">
+              <span className="compl-filter-label">Status</span>
+              <Select
+                value={statusFilter}
+                onChange={(next) => setStatusFilter(next as typeof statusFilter)}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                  { value: "all", label: "All" },
+                ]}
+              />
+            </div>
+
+            {/* Type dropdown with generous width so 'Threshold contribution' fits comfortably */}
+            <div className="compl-filter-unit is-wide">
+              <span className="compl-filter-label">Type</span>
+              <Select
+                value={schemeTypeFilter}
+                onChange={setSchemeTypeFilter}
+                options={[{ value: "all", label: "All" }, ...SCHEME_TYPE_OPTIONS]}
+              />
+            </div>
           </div>
-        )
-      ) : null}
 
-      {pane === "filings" ? (
-        <>
-          {canFilingReq && requirements && requirements.length > 0 ? (
-            <div className="stack">
-              <h2>Filing requirements</h2>
-              <div className="table-wrap">
-                <table className="data-table">
+          {schemes === null ? (
+            <LoadingMark label="Loading schemes…" />
+          ) : filteredSchemes.length === 0 ? (
+            <div className="compl-empty-state">
+              <h3>No statutory schemes found</h3>
+              {schemeTypeFilter !== "all" ? (
+                <>
+                  <p>
+                    No schemes found matching type &ldquo;
+                    {SCHEME_TYPE_OPTIONS.find((o) => o.value === schemeTypeFilter)?.label ||
+                      schemeTypeFilter}
+                    &rdquo;.
+                  </p>
+                  <button
+                    type="button"
+                    className="compl-btn-outline compl-mt-sm"
+                    onClick={() => setSchemeTypeFilter("all")}
+                  >
+                    Show all scheme types
+                  </button>
+                </>
+              ) : search.trim() ? (
+                <>
+                  <p>No schemes match your search query &ldquo;{search}&rdquo;.</p>
+                  <button
+                    type="button"
+                    className="compl-btn-outline compl-mt-sm"
+                    onClick={() => setSearch("")}
+                  >
+                    Clear search
+                  </button>
+                </>
+              ) : (
+                <p>Add a scheme to specify employee and employer contribution rules.</p>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="compl-table-wrap">
+                <table className="compl-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Legal Entity</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Versions</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedSchemes.map((row) => (
+                      <tr key={row.id}>
+                        <td className="compl-cell-bold">{row.name}</td>
+                        <td>{row.legalEntity?.name ?? "—"}</td>
+                        <td>
+                          {SCHEME_TYPE_OPTIONS.find((o) => o.value === row.schemeType)?.label ??
+                            statusLabel(row.schemeType)}
+                        </td>
+                        <td>
+                          <span
+                            className={`compl-badge ${
+                              row.status === "active" ? "is-active" : "is-inactive"
+                            }`}
+                          >
+                            {row.status === "active" ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>{row.versions?.length ?? "—"}</td>
+                        <td>
+                          {canRates ? (
+                            <button
+                              type="button"
+                              className="compl-btn-outline"
+                              onClick={() => {
+                                const latest = row.versions?.[0];
+                                const cfg = latest?.calculationConfig ?? row.calculationRule;
+                                setVersionScheme(row);
+                                setVersionForm({
+                                  versionLabel: "",
+                                  effectiveFrom: todayIso(),
+                                  employeeRate: String(cfg?.employeeRate ?? ""),
+                                  employerRate: String(cfg?.employerRate ?? ""),
+                                  wageCeiling: String(cfg?.wageCeiling ?? ""),
+                                });
+                              }}
+                            >
+                              Add Version
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Bar */}
+              <div className="compl-pagination-bar">
+                <span>
+                  Showing {filteredSchemes.length === 0 ? 0 : (schemePage - 1) * ITEMS_PER_PAGE + 1}
+                  {" - "}
+                  {Math.min(schemePage * ITEMS_PER_PAGE, filteredSchemes.length)} of{" "}
+                  {filteredSchemes.length} schemes
+                </span>
+                <div className="compl-pagination-nav">
+                  <button
+                    type="button"
+                    className="compl-page-btn"
+                    disabled={schemePage <= 1}
+                    onClick={() => setSchemePage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  {Array.from({ length: totalSchemePages }, (_, i) => i + 1).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`compl-page-btn${schemePage === p ? " is-active" : ""}`}
+                      onClick={() => setSchemePage(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="compl-page-btn"
+                    disabled={schemePage >= totalSchemePages}
+                    onClick={() => setSchemePage((p) => Math.min(totalSchemePages, p + 1))}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Tab 3: Filing Status */}
+      {pane === "filings" && (
+        <section className="compl-card">
+          <div className="compl-card-head">
+            <div className="compl-card-title-group">
+              <h2 className="compl-card-title">Filing Status &amp; Requirements</h2>
+              <p className="compl-card-subtitle">
+                Track recurring statutory filing status, deadlines, and requirements.
+              </p>
+            </div>
+            {canFilingReq && (
+              <button
+                type="button"
+                className="compl-btn-primary"
+                onClick={() => {
+                  setFilingForm(emptyFiling);
+                  setFilingModal(true);
+                  void loadSchemes().catch(() => undefined);
+                }}
+              >
+                <Plus size={16} /> Add filing requirement
+              </button>
+            )}
+          </div>
+
+          <div className="compl-toolbar">
+            <div className="compl-filter-unit">
+              <span className="compl-filter-label">Status</span>
+              <Select
+                value={filingStatus}
+                onChange={setFilingStatus}
+                options={[
+                  { value: "all", label: "All statuses" },
+                  { value: "pending", label: "Pending" },
+                  { value: "overdue", label: "Overdue" },
+                  { value: "filed", label: "Filed" },
+                  { value: "revised", label: "Revised" },
+                ]}
+              />
+            </div>
+          </div>
+
+          {canFilingReq && requirements && requirements.length > 0 && (
+            <div className="compl-requirements-section">
+              <h3 className="compl-requirements-title">Filing Requirements</h3>
+              <div className="compl-table-wrap">
+                <table className="compl-table">
                   <thead>
                     <tr>
                       <th>Scheme</th>
                       <th>Frequency</th>
-                      <th>Due day</th>
+                      <th>Due Day</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {requirements.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.scheme?.name ?? row.schemeId}</td>
-                        <td>{row.frequency}</td>
-                        <td>{row.dueDay}</td>
-                        <td>{row.status}</td>
+                        <td className="compl-cell-bold">{row.scheme?.name ?? row.schemeId}</td>
+                        <td className="compl-cell-cap">{row.frequency}</td>
+                        <td>Day {row.dueDay}</td>
+                        <td>
+                          <span
+                            className={`compl-badge ${
+                              row.status === "active" ? "is-active" : "is-inactive"
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             </div>
-          ) : null}
-          {canFilingTrack ? (
-            records === null ? (
-              <LoadingMark label="Loading filings…" />
-            ) : records.length === 0 ? (
-              <p className="muted">
-                No filing records yet. Add a filing requirement to generate periods.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Entity</th>
-                      <th>Scheme</th>
-                      <th>Period</th>
-                      <th>Due</th>
-                      <th>Status</th>
-                      <th>Filed by</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {records.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.legalEntityName ?? "—"}</td>
-                        <td>{row.schemeName ?? "—"}</td>
-                        <td>
-                          {row.periodStart} → {row.periodEnd}
-                        </td>
-                        <td>{row.dueDate}</td>
-                        <td>{row.status}</td>
-                        <td>{row.filedBy?.name ?? "—"}</td>
-                        <td>
-                          {row.status === "pending" || row.status === "overdue" ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              onClick={() => void markFiled(row)}
-                            >
-                              Mark filed
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          ) : null}
-        </>
-      ) : null}
+          )}
 
-      {entityModal ? (
-        <div className="modal-backdrop" role="presentation">
-          <div className="modal-panel" role="dialog" aria-modal>
-            <div className="modal-header">
-              <h2>{entityModal === "create" ? "Add legal entity" : "Edit legal entity"}</h2>
-              <button type="button" className="icon-btn" onClick={() => setEntityModal(null)}>
+          {canFilingTrack && (
+            <>
+              {records === null ? (
+                <LoadingMark label="Loading filings…" />
+              ) : filteredRecords.length === 0 ? (
+                <div className="compl-empty-state">
+                  <h3>No filing records yet</h3>
+                  <p>Add a filing requirement to generate monthly or quarterly filing periods.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="compl-table-wrap">
+                    <table className="compl-table">
+                      <thead>
+                        <tr>
+                          <th>Entity</th>
+                          <th>Scheme</th>
+                          <th>Period</th>
+                          <th>Due Date</th>
+                          <th>Status</th>
+                          <th>Filed by</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedRecords.map((row) => (
+                          <tr key={row.id}>
+                            <td className="compl-cell-bold">{row.legalEntityName ?? "—"}</td>
+                            <td>{row.schemeName ?? "—"}</td>
+                            <td>
+                              {row.periodStart} → {row.periodEnd}
+                            </td>
+                            <td>{row.dueDate}</td>
+                            <td>
+                              <span
+                                className={`compl-badge ${
+                                  row.status === "filed"
+                                    ? "is-active"
+                                    : row.status === "overdue"
+                                      ? "is-inactive"
+                                      : "is-pending"
+                                }`}
+                              >
+                                {row.status}
+                              </span>
+                            </td>
+                            <td>{row.filedBy?.name ?? "—"}</td>
+                            <td>
+                              {row.status === "pending" || row.status === "overdue" ? (
+                                <button
+                                  type="button"
+                                  className="compl-btn-outline"
+                                  onClick={() => void markFiled(row)}
+                                >
+                                  Mark filed
+                                </button>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Bar for Filing Status table (no endless scrolling!) */}
+                  <div className="compl-pagination-bar">
+                    <span>
+                      Showing{" "}
+                      {filteredRecords.length === 0 ? 0 : (filingPage - 1) * ITEMS_PER_PAGE + 1}
+                      {" - "}
+                      {Math.min(filingPage * ITEMS_PER_PAGE, filteredRecords.length)} of{" "}
+                      {filteredRecords.length} filing records
+                    </span>
+                    <div className="compl-pagination-nav">
+                      <button
+                        type="button"
+                        className="compl-page-btn"
+                        disabled={filingPage <= 1}
+                        onClick={() => setFilingPage((p) => Math.max(1, p - 1))}
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      {Array.from({ length: totalFilingPages }, (_, i) => i + 1).map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          className={`compl-page-btn${filingPage === p ? " is-active" : ""}`}
+                          onClick={() => setFilingPage(p)}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="compl-page-btn"
+                        disabled={filingPage >= totalFilingPages}
+                        onClick={() => setFilingPage((p) => Math.min(totalFilingPages, p + 1))}
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Modal: Add / Edit Legal Entity */}
+      {entityModal && (
+        <div className="compl-modal-overlay" role="presentation">
+          <div className="compl-modal-card" role="dialog" aria-modal>
+            <div className="compl-modal-head">
+              <div>
+                <h2 className="compl-modal-title">
+                  {entityModal === "create" ? "Add legal entity" : "Edit legal entity"}
+                </h2>
+                <p className="compl-modal-sub">
+                  {entityModal === "create"
+                    ? "Create a legal entity for statutory compliance and filings."
+                    : "Update the legal entity details for statutory compliance and filings."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="compl-modal-close"
+                onClick={() => setEntityModal(null)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="stack form-stack">
-              <label>
-                <FieldLabel>Name</FieldLabel>
-                <input
-                  value={entityForm.name}
-                  onChange={(e) => setEntityForm((f) => ({ ...f, name: e.target.value }))}
-                />
-              </label>
-              <div className="grid-2">
-                <label>
-                  <FieldLabel>Country (ISO)</FieldLabel>
-                  <input
-                    value={entityForm.country}
-                    maxLength={2}
-                    onChange={(e) =>
-                      setEntityForm((f) => ({ ...f, country: e.target.value.toUpperCase() }))
-                    }
-                  />
+
+            <div className="compl-modal-body">
+              <div className="compl-form-group">
+                <label htmlFor="entity-name" className="compl-form-label">
+                  Name <span className="compl-req">*</span>
                 </label>
-                <label>
-                  <FieldLabel>Currency (ISO)</FieldLabel>
+                {entityModal === "create" ? (
                   <input
+                    id="entity-name"
+                    className="compl-form-input"
+                    value={entityForm.name}
+                    onChange={(e) => setEntityForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="Enter legal entity name"
+                  />
+                ) : (
+                  <div className="compl-input-icon-wrap">
+                    <Building2 className="compl-field-icon" size={16} />
+                    <input
+                      id="entity-name"
+                      className="compl-form-input"
+                      value={entityForm.name}
+                      onChange={(e) => setEntityForm((f) => ({ ...f, name: e.target.value }))}
+                      placeholder="Enter legal entity name"
+                    />
+                  </div>
+                )}
+                <span className="compl-form-help">
+                  {entityModal === "create"
+                    ? "E.g. Karya Technologies Pvt. Ltd."
+                    : "Enter the legal entity name."}
+                </span>
+              </div>
+
+              <div className="compl-grid-2">
+                <div className="compl-form-group">
+                  <label htmlFor="entity-country" className="compl-form-label">
+                    Country (ISO) <span className="compl-req">*</span>
+                  </label>
+                  <CountrySelect
+                    id="entity-country"
+                    value={entityForm.country}
+                    onChange={(val) => {
+                      const matched = countries.find((c) => c.code === val);
+                      setEntityForm((f) => ({
+                        ...f,
+                        country: val,
+                        currency: matched?.currencyCode || f.currency,
+                      }));
+                    }}
+                  />
+                  <span className="compl-form-help">
+                    Select the country where this entity is registered.
+                  </span>
+                </div>
+
+                <div className="compl-form-group">
+                  <label htmlFor="entity-currency" className="compl-form-label">
+                    Currency (ISO) <span className="compl-req">*</span>
+                  </label>
+                  <input
+                    id="entity-currency"
+                    className="compl-form-input"
                     value={entityForm.currency}
-                    maxLength={3}
                     onChange={(e) =>
                       setEntityForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))
                     }
+                    maxLength={3}
+                    placeholder="INR"
                   />
-                </label>
+                  <span className="compl-form-help">
+                    Enter 3-letter currency code (e.g. INR, USD, EUR).
+                  </span>
+                </div>
               </div>
-              <label>
-                <FieldLabel>Status</FieldLabel>
+
+              <div className="compl-form-group">
+                <label htmlFor="entity-status" className="compl-form-label">
+                  Status <span className="compl-req">*</span>
+                </label>
                 <Select
+                  id="entity-status"
                   value={entityForm.status}
-                  onChange={(next) =>
-                    setEntityForm((f) => ({ ...f, status: next as "active" | "inactive" }))
+                  onChange={(val) =>
+                    setEntityForm((f) => ({ ...f, status: val as "active" | "inactive" }))
                   }
                   options={[
                     { value: "active", label: "Active" },
                     { value: "inactive", label: "Inactive" },
                   ]}
                 />
-              </label>
+                <span className="compl-form-help">
+                  Inactive entities will not be available for new filings.
+                </span>
+              </div>
             </div>
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => setEntityModal(null)}>
+
+            <div className="compl-modal-actions">
+              <button
+                type="button"
+                className="compl-btn-cancel"
+                onClick={() => setEntityModal(null)}
+              >
                 Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveEntity()}>
+              </button>
+              <button
+                type="button"
+                className="compl-btn-save"
+                disabled={saving || !entityForm.name.trim()}
+                onClick={() => void saveEntity()}
+              >
                 {saving ? "Saving…" : "Save"}
-              </Button>
+              </button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {schemeModal ? (
-        <div className="modal-backdrop" role="presentation">
-          <div className="modal-panel" role="dialog" aria-modal>
-            <div className="modal-header">
-              <h2>Add statutory scheme</h2>
-              <button type="button" className="icon-btn" onClick={() => setSchemeModal(false)}>
+      {/* Modal: Add Statutory Scheme */}
+      {schemeModal && (
+        <div className="compl-modal-overlay" role="presentation">
+          <div className="compl-modal-card is-wide" role="dialog" aria-modal>
+            <div className="compl-modal-head">
+              <div>
+                <h2 className="compl-modal-title">Add statutory scheme</h2>
+                <p className="compl-modal-sub">
+                  Configure the scheme details and contribution rates for the selected legal entity.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="compl-modal-close"
+                onClick={() => setSchemeModal(false)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="stack form-stack">
-              <label>
-                <FieldLabel>Legal entity</FieldLabel>
+
+            <div className="compl-modal-body">
+              <div className="compl-form-group">
+                <label htmlFor="scheme-entity-id" className="compl-form-label">
+                  Legal entity <span className="compl-req">*</span>
+                </label>
                 <Select
+                  id="scheme-entity-id"
                   value={schemeForm.legalEntityId}
                   onChange={(next) => setSchemeForm((f) => ({ ...f, legalEntityId: next }))}
-                  placeholder="Select entity"
-                  options={(entities || []).map((row) => ({ value: row.id, label: row.name }))}
+                  placeholder="Select legal entity"
+                  options={entityOptions.map((row) => ({
+                    value: row.id,
+                    label: row.name,
+                  }))}
                 />
-              </label>
-              <label>
-                <FieldLabel>Name</FieldLabel>
-                <input
-                  value={schemeForm.name}
-                  onChange={(e) => setSchemeForm((f) => ({ ...f, name: e.target.value }))}
-                />
-              </label>
-              <label>
-                <FieldLabel>Scheme type</FieldLabel>
-                <Select
-                  value={schemeForm.schemeType}
-                  onChange={(next) => setSchemeForm((f) => ({ ...f, schemeType: next }))}
-                  options={SCHEME_TYPE_OPTIONS}
-                />
-              </label>
-              {schemeForm.schemeType !== "filing_only" ? (
+              </div>
+
+              <div className="compl-grid-2">
+                <div className="compl-form-group">
+                  <label htmlFor="scheme-name" className="compl-form-label">
+                    Name <span className="compl-req">*</span>
+                  </label>
+                  <input
+                    id="scheme-name"
+                    className="compl-form-input"
+                    value={schemeForm.name}
+                    onChange={(e) => setSchemeForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="Enter scheme name"
+                  />
+                  <span className="compl-form-help">E.g. EPF, ESI, Professional Tax, etc.</span>
+                </div>
+
+                <div className="compl-form-group">
+                  <label htmlFor="scheme-type" className="compl-form-label">
+                    Scheme type <span className="compl-req">*</span>
+                  </label>
+                  <Select
+                    id="scheme-type"
+                    value={schemeForm.schemeType}
+                    onChange={(next) => setSchemeForm((f) => ({ ...f, schemeType: next }))}
+                    options={SCHEME_TYPE_OPTIONS}
+                  />
+                </div>
+              </div>
+
+              {schemeForm.schemeType !== "filing_only" && (
                 <>
-                  <div className="grid-2">
-                    <label>
-                      <FieldLabel>Employee rate %</FieldLabel>
+                  <div className="compl-grid-2">
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-employee-rate" className="compl-form-label">
+                        Employee rate % <span className="compl-req">*</span>
+                      </label>
                       <input
+                        id="scheme-employee-rate"
+                        className="compl-form-input"
                         value={schemeForm.employeeRate}
                         onChange={(e) =>
                           setSchemeForm((f) => ({ ...f, employeeRate: e.target.value }))
                         }
+                        placeholder="Enter employee rate"
                       />
-                    </label>
-                    <label>
-                      <FieldLabel>Employer rate %</FieldLabel>
+                      <span className="compl-form-help">
+                        Contribution percentage paid by employee.
+                      </span>
+                    </div>
+
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-employer-rate" className="compl-form-label">
+                        Employer rate % <span className="compl-req">*</span>
+                      </label>
                       <input
+                        id="scheme-employer-rate"
+                        className="compl-form-input"
                         value={schemeForm.employerRate}
                         onChange={(e) =>
                           setSchemeForm((f) => ({ ...f, employerRate: e.target.value }))
                         }
+                        placeholder="Enter employer rate"
                       />
-                    </label>
+                      <span className="compl-form-help">
+                        Contribution percentage paid by employer.
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid-2">
-                    <label>
-                      <FieldLabel>Wage ceiling</FieldLabel>
+
+                  <div className="compl-grid-2">
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-wage-ceiling" className="compl-form-label">
+                        Wage ceiling <Info className="compl-info-icon" size={14} />
+                      </label>
                       <input
+                        id="scheme-wage-ceiling"
+                        className="compl-form-input"
                         value={schemeForm.wageCeiling}
                         onChange={(e) =>
                           setSchemeForm((f) => ({ ...f, wageCeiling: e.target.value }))
                         }
+                        placeholder="Enter wage ceiling"
                       />
-                    </label>
-                    <label>
-                      <FieldLabel>Min wage (eligibility)</FieldLabel>
+                      <span className="compl-form-help">
+                        Maximum wage considered for contribution (per month).
+                      </span>
+                    </div>
+
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-min-wage" className="compl-form-label">
+                        Min wage (eligibility) <Info className="compl-info-icon" size={14} />
+                      </label>
                       <input
+                        id="scheme-min-wage"
+                        className="compl-form-input"
                         value={schemeForm.minWage}
                         onChange={(e) => setSchemeForm((f) => ({ ...f, minWage: e.target.value }))}
+                        placeholder="Enter minimum wage"
                       />
-                    </label>
+                      <span className="compl-form-help">
+                        Minimum wage for employee eligibility (per month).
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid-2">
-                    <label>
-                      <FieldLabel>Version label</FieldLabel>
+
+                  <div className="compl-grid-2">
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-version-label" className="compl-form-label">
+                        Version label <span className="compl-req">*</span>
+                      </label>
                       <input
+                        id="scheme-version-label"
+                        className="compl-form-input"
                         value={schemeForm.versionLabel}
                         onChange={(e) =>
                           setSchemeForm((f) => ({ ...f, versionLabel: e.target.value }))
                         }
+                        placeholder="1.0"
                       />
-                    </label>
-                    <label>
-                      <FieldLabel>Effective from</FieldLabel>
+                      <span className="compl-form-help">
+                        Use a version label to track changes (e.g. 1.0, 1.1).
+                      </span>
+                    </div>
+
+                    <div className="compl-form-group">
+                      <label htmlFor="scheme-effective-from" className="compl-form-label">
+                        Effective from <span className="compl-req">*</span>
+                      </label>
                       <input
+                        id="scheme-effective-from"
                         type="date"
+                        className="compl-form-input"
                         value={schemeForm.effectiveFrom}
                         onChange={(e) =>
                           setSchemeForm((f) => ({ ...f, effectiveFrom: e.target.value }))
                         }
                       />
-                    </label>
+                      <span className="compl-form-help">
+                        Select the date from which this scheme will be effective.
+                      </span>
+                    </div>
                   </div>
                 </>
-              ) : null}
+              )}
             </div>
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => setSchemeModal(false)}>
+
+            <div className="compl-modal-actions">
+              <button
+                type="button"
+                className="compl-btn-cancel"
+                onClick={() => setSchemeModal(false)}
+              >
                 Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveScheme()}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
+              </button>
+              <button
+                type="button"
+                className="compl-btn-save"
+                disabled={saving || !schemeForm.legalEntityId || !schemeForm.name.trim()}
+                onClick={() => void saveScheme()}
+              >
+                {saving ? "Saving…" : "Add"}
+              </button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {versionScheme ? (
-        <div className="modal-backdrop" role="presentation">
-          <div className="modal-panel" role="dialog" aria-modal>
-            <div className="modal-header">
-              <h2>New rate version — {versionScheme.name}</h2>
-              <button type="button" className="icon-btn" onClick={() => setVersionScheme(null)}>
+      {/* Modal: New Rate Version */}
+      {versionScheme && (
+        <div className="compl-modal-overlay" role="presentation">
+          <div className="compl-modal-card is-wide" role="dialog" aria-modal>
+            <div className="compl-modal-head">
+              <div>
+                <h2 className="compl-modal-title">New rate version — {versionScheme.name}</h2>
+                <p className="compl-modal-sub">
+                  Update contribution rules effective from a specified date.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="compl-modal-close"
+                onClick={() => setVersionScheme(null)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="stack form-stack">
-              <label>
-                <FieldLabel>Version label</FieldLabel>
-                <input
-                  value={versionForm.versionLabel}
-                  onChange={(e) => setVersionForm((f) => ({ ...f, versionLabel: e.target.value }))}
-                />
-              </label>
-              <label>
-                <FieldLabel>Effective from</FieldLabel>
-                <input
-                  type="date"
-                  value={versionForm.effectiveFrom}
-                  onChange={(e) => setVersionForm((f) => ({ ...f, effectiveFrom: e.target.value }))}
-                />
-              </label>
-              <div className="grid-2">
-                <label>
-                  <FieldLabel>Employee rate %</FieldLabel>
+
+            <div className="compl-modal-body">
+              <div className="compl-grid-2">
+                <div className="compl-form-group">
+                  <label htmlFor="version-label" className="compl-form-label">
+                    Version label <span className="compl-req">*</span>
+                  </label>
                   <input
+                    id="version-label"
+                    className="compl-form-input"
+                    value={versionForm.versionLabel}
+                    onChange={(e) =>
+                      setVersionForm((f) => ({ ...f, versionLabel: e.target.value }))
+                    }
+                    placeholder="E.g. 1.1"
+                  />
+                </div>
+
+                <div className="compl-form-group">
+                  <label htmlFor="version-effective-from" className="compl-form-label">
+                    Effective from <span className="compl-req">*</span>
+                  </label>
+                  <input
+                    id="version-effective-from"
+                    type="date"
+                    className="compl-form-input"
+                    value={versionForm.effectiveFrom}
+                    onChange={(e) =>
+                      setVersionForm((f) => ({ ...f, effectiveFrom: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="compl-grid-2">
+                <div className="compl-form-group">
+                  <label htmlFor="version-employee-rate" className="compl-form-label">
+                    Employee rate % <span className="compl-req">*</span>
+                  </label>
+                  <input
+                    id="version-employee-rate"
+                    className="compl-form-input"
                     value={versionForm.employeeRate}
                     onChange={(e) =>
                       setVersionForm((f) => ({ ...f, employeeRate: e.target.value }))
                     }
+                    placeholder="Enter employee rate"
                   />
-                </label>
-                <label>
-                  <FieldLabel>Employer rate %</FieldLabel>
+                </div>
+
+                <div className="compl-form-group">
+                  <label htmlFor="version-employer-rate" className="compl-form-label">
+                    Employer rate % <span className="compl-req">*</span>
+                  </label>
                   <input
+                    id="version-employer-rate"
+                    className="compl-form-input"
                     value={versionForm.employerRate}
                     onChange={(e) =>
                       setVersionForm((f) => ({ ...f, employerRate: e.target.value }))
                     }
+                    placeholder="Enter employer rate"
                   />
+                </div>
+              </div>
+
+              <div className="compl-form-group">
+                <label htmlFor="version-wage-ceiling" className="compl-form-label">
+                  Wage ceiling <Info className="compl-info-icon" size={14} />
                 </label>
+                <input
+                  id="version-wage-ceiling"
+                  className="compl-form-input"
+                  value={versionForm.wageCeiling}
+                  onChange={(e) => setVersionForm((f) => ({ ...f, wageCeiling: e.target.value }))}
+                  placeholder="Enter wage ceiling"
+                />
               </div>
             </div>
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => setVersionScheme(null)}>
+
+            <div className="compl-modal-actions">
+              <button
+                type="button"
+                className="compl-btn-cancel"
+                onClick={() => setVersionScheme(null)}
+              >
                 Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveVersion()}>
+              </button>
+              <button
+                type="button"
+                className="compl-btn-save"
+                disabled={saving || !versionForm.versionLabel.trim()}
+                onClick={() => void saveVersion()}
+              >
                 {saving ? "Saving…" : "Create version"}
-              </Button>
+              </button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {filingModal ? (
-        <div className="modal-backdrop" role="presentation">
-          <div className="modal-panel" role="dialog" aria-modal>
-            <div className="modal-header">
-              <h2>Add filing requirement</h2>
-              <button type="button" className="icon-btn" onClick={() => setFilingModal(false)}>
+      {/* Modal: Add Filing Requirement */}
+      {filingModal && (
+        <div className="compl-modal-overlay" role="presentation">
+          <div className="compl-modal-card" role="dialog" aria-modal>
+            <div className="compl-modal-head">
+              <div>
+                <h2 className="compl-modal-title">Add filing requirement</h2>
+                <p className="compl-modal-sub">
+                  Define periodic reporting and compliance filing rules.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="compl-modal-close"
+                onClick={() => setFilingModal(false)}
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="stack form-stack">
-              <label>
-                <FieldLabel>Scheme</FieldLabel>
+
+            <div className="compl-modal-body">
+              <div className="compl-form-group">
+                <label htmlFor="filing-scheme-id" className="compl-form-label">
+                  Scheme <span className="compl-req">*</span>
+                </label>
                 <Select
+                  id="filing-scheme-id"
                   value={filingForm.schemeId}
                   onChange={(next) => setFilingForm((f) => ({ ...f, schemeId: next }))}
                   placeholder="Select scheme"
                   options={(schemes || []).map((row) => ({ value: row.id, label: row.name }))}
                 />
-              </label>
-              <div className="grid-2">
-                <label>
-                  <FieldLabel>Frequency</FieldLabel>
+              </div>
+
+              <div className="compl-grid-2">
+                <div className="compl-form-group">
+                  <label htmlFor="filing-frequency" className="compl-form-label">
+                    Frequency <span className="compl-req">*</span>
+                  </label>
                   <Select
+                    id="filing-frequency"
                     value={filingForm.frequency}
                     onChange={(next) => setFilingForm((f) => ({ ...f, frequency: next }))}
                     options={[
@@ -857,27 +1522,43 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                       { value: "annual", label: "Annual" },
                     ]}
                   />
-                </label>
-                <label>
-                  <FieldLabel>Due day (1–28 or last)</FieldLabel>
+                </div>
+
+                <div className="compl-form-group">
+                  <label htmlFor="filing-due-day" className="compl-form-label">
+                    Due day (1–28 or last) <span className="compl-req">*</span>
+                  </label>
                   <input
+                    id="filing-due-day"
+                    className="compl-form-input"
                     value={filingForm.dueDay}
                     onChange={(e) => setFilingForm((f) => ({ ...f, dueDay: e.target.value }))}
+                    placeholder="E.g. 7 or last"
                   />
-                </label>
+                </div>
               </div>
             </div>
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => setFilingModal(false)}>
+
+            <div className="compl-modal-actions">
+              <button
+                type="button"
+                className="compl-btn-cancel"
+                onClick={() => setFilingModal(false)}
+              >
                 Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveFilingReq()}>
+              </button>
+              <button
+                type="button"
+                className="compl-btn-save"
+                disabled={saving || !filingForm.schemeId}
+                onClick={() => void saveFilingReq()}
+              >
                 {saving ? "Saving…" : "Save"}
-              </Button>
+              </button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
