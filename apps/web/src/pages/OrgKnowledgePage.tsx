@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  Archive,
   Calendar,
   CheckCircle2,
   ChevronLeft,
@@ -15,6 +16,7 @@ import {
   Search,
   Shield,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
@@ -176,10 +178,16 @@ const getPolicyIconData = (title: string, category: string) => {
 
 const formatPolicyDate = (val?: string | null) => {
   if (!val) return "—";
+  if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) {
+    return val.slice(0, 10);
+  }
   try {
     const d = new Date(val);
     if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
-    return d.toISOString().slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
   } catch {
     return String(val).slice(0, 10);
   }
@@ -251,6 +259,12 @@ export default function OrgKnowledgePage({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
+  const [modalFileKey, setModalFileKey] = useState(0);
+  const [showComplianceModal, setShowComplianceModal] = useState(false);
+  const [complianceSearch, setComplianceSearch] = useState("");
+  const [complianceStatusFilter, setComplianceStatusFilter] = useState<
+    "all" | "acknowledged" | "pending"
+  >("all");
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
   const [ackBusy, setAckBusy] = useState(false);
@@ -304,7 +318,23 @@ export default function OrgKnowledgePage({
     resetVersionForm();
     setSelectedPolicy(null);
     setCompliance(null);
+    setShowComplianceModal(false);
   }, [resetVersionForm]);
+
+  const closeCreatePolicyModal = useCallback(() => {
+    setShowCreatePolicy(false);
+    setModalFileKey((k) => k + 1);
+    setPolicyForm({
+      title: "",
+      category: "",
+      body: "",
+      externalUrl: "",
+      effectiveOn: "",
+      requiresAcknowledgement: true,
+      publish: true,
+      file: null,
+    });
+  }, []);
 
   useEffect(() => {
     if (requestedTab && tabs.some((row) => row.id === requestedTab) && requestedTab !== tab) {
@@ -400,6 +430,38 @@ export default function OrgKnowledgePage({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [selectedPolicy, closeDetail]);
+
+  useEffect(() => {
+    if (!showCreatePolicy) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeCreatePolicyModal();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showCreatePolicy, closeCreatePolicyModal]);
+
+  useEffect(() => {
+    if (!showComplianceModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowComplianceModal(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showComplianceModal]);
 
   const closeDocumentPreview = () => {
     setDocumentPreview((current) => {
@@ -566,17 +628,7 @@ export default function OrgKnowledgePage({
       form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
       if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
       await api("/api/org/company-policies", { method: "POST", body: form });
-      setPolicyForm({
-        title: "",
-        category: "",
-        body: "",
-        externalUrl: "",
-        effectiveOn: "",
-        requiresAcknowledgement: true,
-        publish: true,
-        file: null,
-      });
-      setShowCreatePolicy(false);
+      closeCreatePolicyModal();
       showSuccess("Entity policy created. It applies to this entity only.");
       await loadPolicies();
     } finally {
@@ -863,7 +915,7 @@ export default function OrgKnowledgePage({
   ).length;
   const categories = Array.from(
     new Set(policies.map((policy) => policy.category.trim()).filter(Boolean)),
-  ).toSorted((a, b) => a.localeCompare(b));
+  ).sort((a, b) => a.localeCompare(b));
   const filteredPolicies = useMemo(() => {
     return policies.filter((policy) => {
       if (categoryFilter && policy.category !== categoryFilter) return false;
@@ -1240,7 +1292,9 @@ export default function OrgKnowledgePage({
                               {selectedPolicy.scopeLabel ??
                                 (selectedPolicy.inheritanceMode === "org_default"
                                   ? "Organization"
-                                  : "Entity")}
+                                  : selectedPolicy.inheritanceMode === "entity_override"
+                                    ? "Entity override"
+                                    : "Entity")}
                             </span>
                           </div>
                           <p className="ep-detail-subtitle">
@@ -1327,16 +1381,18 @@ export default function OrgKnowledgePage({
                                 ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
                                 : selectedPolicy.acknowledged
                                   ? "You have already acknowledged this policy."
-                                  : "Acknowledgement is required for employed members."}
+                                  : selectedPolicy.currentVersion?.requiresAcknowledgement
+                                    ? "Acknowledgement is required for employed members."
+                                    : "Acknowledgement is not required for this policy."}
                             </p>
                           </div>
                         </div>
-                        <div className="ep-detail-card-actions">
-                          {isEmployed &&
-                          (selectedPolicy.canAcknowledge ?? true) &&
-                          selectedPolicy.currentVersion?.requiresAcknowledgement &&
-                          selectedPolicy.currentVersion.status === "published" &&
-                          !selectedPolicy.acknowledged ? (
+                        {isEmployed &&
+                        (selectedPolicy.canAcknowledge ?? true) &&
+                        selectedPolicy.currentVersion?.requiresAcknowledgement &&
+                        selectedPolicy.currentVersion.status === "published" &&
+                        !selectedPolicy.acknowledged ? (
+                          <div className="ep-detail-card-actions">
                             <button
                               type="button"
                               className="ep-btn-primary"
@@ -1344,31 +1400,89 @@ export default function OrgKnowledgePage({
                             >
                               Review policy
                             </button>
-                          ) : null}
-                          {(canUpload || canConfigure) &&
-                          selectedPolicy.inheritanceMode === "org_default" ? (
-                            <button
-                              type="button"
-                              className="ep-btn-secondary"
-                              onClick={() => void overridePolicy(selectedPolicy.id)}
-                            >
-                              <Plus size={16} />
-                              <span>Mark as entity override</span>
-                            </button>
-                          ) : null}
-                          {canArchive &&
-                          selectedPolicy.status !== "archived" &&
-                          selectedPolicy.inheritanceMode !== "org_default" ? (
-                            <button
-                              type="button"
-                              className="ep-btn-secondary"
-                              onClick={() => void archivePolicy(selectedPolicy.id)}
-                            >
-                              Archive
-                            </button>
-                          ) : null}
-                        </div>
+                          </div>
+                        ) : null}
+
+                        {/* Personal acknowledgement history logs */}
+                        {acks.filter((ack) => ack.policyId === selectedPolicy.id).length > 0 ? (
+                          <div className="ep-ack-history-block">
+                            <h4 className="ep-ack-history-title">Your acknowledgement history</h4>
+                            <ul className="ep-ack-history-list">
+                              {acks
+                                .filter((ack) => ack.policyId === selectedPolicy.id)
+                                .map((ack) => {
+                                  const matchingVer = selectedPolicy.versions.find(
+                                    (v) => v.id === ack.policyVersionId,
+                                  );
+                                  return (
+                                    <li key={ack.id} className="ep-ack-history-item">
+                                      <span
+                                        className={`ep-status-pill is-${
+                                          ack.status === "acknowledged" ? "published" : "draft"
+                                        }`}
+                                      >
+                                        {ack.status}
+                                      </span>
+                                      <span className="ep-ack-history-meta">
+                                        {matchingVer ? `v${matchingVer.versionLabel} • ` : ""}
+                                        {ack.acknowledgedAt
+                                          ? formatPolicyDate(ack.acknowledgedAt)
+                                          : "Pending"}
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                            </ul>
+                          </div>
+                        ) : null}
                       </div>
+
+                      {/* Admin Controls Card */}
+                      {(canUpload || canConfigure || canArchive) &&
+                      ((selectedPolicy.inheritanceMode === "org_default" &&
+                        (canUpload || canConfigure)) ||
+                        (canArchive &&
+                          selectedPolicy.status !== "archived" &&
+                          selectedPolicy.inheritanceMode !== "org_default")) ? (
+                        <div className="ep-detail-card ep-admin-controls-card">
+                          <div className="ep-detail-card-head">
+                            <div className="ep-icon-box is-slate">
+                              <Shield size={20} />
+                            </div>
+                            <div>
+                              <h3 className="ep-detail-card-title">Admin controls</h3>
+                              <p className="ep-detail-card-desc">
+                                Manage policy inheritance scope and lifecycle for this entity.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="ep-detail-card-actions">
+                            {(canUpload || canConfigure) &&
+                            selectedPolicy.inheritanceMode === "org_default" ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary"
+                                onClick={() => void overridePolicy(selectedPolicy.id)}
+                              >
+                                <Plus size={16} />
+                                <span>Mark as entity override</span>
+                              </button>
+                            ) : null}
+                            {canArchive &&
+                            selectedPolicy.status !== "archived" &&
+                            selectedPolicy.inheritanceMode !== "org_default" ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary ep-btn-danger"
+                                onClick={() => void archivePolicy(selectedPolicy.id)}
+                              >
+                                <Archive size={16} />
+                                <span>Archive policy</span>
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
 
                       {/* New Version Form Section */}
                       {canUpload || canConfigure ? (
@@ -1491,6 +1605,62 @@ export default function OrgKnowledgePage({
                           </form>
                         </div>
                       ) : null}
+
+                      {/* Version History List */}
+                      {selectedPolicy.versions && selectedPolicy.versions.length > 0 ? (
+                        <div className="ep-version-history-section">
+                          <div className="ep-section-heading">
+                            <h3>Version history ({selectedPolicy.versions.length})</h3>
+                          </div>
+                          <ul className="ep-version-list">
+                            {selectedPolicy.versions.map((ver) => (
+                              <li key={ver.id} className="ep-version-item">
+                                <div className="ep-version-item-header">
+                                  <div className="ep-version-item-title">
+                                    <strong>v{ver.versionLabel}</strong>
+                                    <span className={`ep-status-pill is-${ver.status}`}>
+                                      {ver.status}
+                                    </span>
+                                  </div>
+                                  <span className="ep-version-date">
+                                    {formatPolicyDate(ver.publishedAt || ver.effectiveOn)}
+                                  </span>
+                                </div>
+                                {ver.body ? <p className="ep-version-desc">{ver.body}</p> : null}
+                                <div className="ep-version-actions">
+                                  {ver.hasFile ? (
+                                    <button
+                                      type="button"
+                                      className="ep-btn-subtle"
+                                      onClick={() =>
+                                        void openVersionDocument(ver.id, {
+                                          title: selectedPolicy.title,
+                                          fileName: ver.fileName,
+                                          mimeType: ver.mimeType,
+                                        })
+                                      }
+                                    >
+                                      <Eye size={13} />
+                                      <span>Preview</span>
+                                    </button>
+                                  ) : null}
+                                  {ver.externalUrl ? (
+                                    <a
+                                      href={ver.externalUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="ep-btn-subtle"
+                                    >
+                                      <ExternalLink size={13} />
+                                      <span>Open link</span>
+                                    </a>
+                                  ) : null}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                     </div>
 
                     {/* Footer: Version history & Compliance */}
@@ -1509,26 +1679,30 @@ export default function OrgKnowledgePage({
                           )}
                         </span>
                       </div>
-                      <div className="ep-footer-col">
-                        <div className="ep-footer-title-row">
-                          <CheckCircle2 size={16} className="ep-footer-icon is-green" />
-                          <strong>
-                            Compliance • v{selectedPolicy.currentVersion?.versionLabel || "1.0"}
-                          </strong>
-                        </div>
-                        <span className="ep-footer-sub">
-                          Applicable: {compliance?.summary.applicable ?? (isEmployed ? 1 : 0)} |
-                          Acknowledged:{" "}
-                          {compliance?.summary.acknowledged ??
-                            (selectedPolicy.acknowledged ? 1 : 0)}{" "}
-                          | Pending:{" "}
-                          {compliance?.summary.pending ??
-                            (selectedPolicy.acknowledged ? 0 : isEmployed ? 1 : 0)}{" "}
-                          | Compliance:{" "}
-                          {compliance?.summary.percent ?? (selectedPolicy.acknowledged ? 100 : 0)}%
-                        </span>
-                        {compliance && (canRemind || canExport) ? (
+                      {(canCompliance || canConfigure || canUpload) && compliance ? (
+                        <div className="ep-footer-col">
+                          <div className="ep-footer-title-row">
+                            <CheckCircle2 size={16} className="ep-footer-icon is-green" />
+                            <strong>
+                              Compliance • v{compliance.version.versionLabel || "1.0"}
+                            </strong>
+                          </div>
+                          <span className="ep-footer-sub">
+                            Applicable: {compliance.summary.applicable} | Acknowledged:{" "}
+                            {compliance.summary.acknowledged} | Pending:{" "}
+                            {compliance.summary.pending} | Compliance: {compliance.summary.percent}%
+                          </span>
                           <div className="ep-detail-card-actions" style={{ marginTop: "0.4rem" }}>
+                            {compliance.rows && compliance.rows.length > 0 ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary"
+                                onClick={() => setShowComplianceModal(true)}
+                              >
+                                <Users size={14} />
+                                <span>View breakdown</span>
+                              </button>
+                            ) : null}
                             {canRemind &&
                             compliance.summary.pending > 0 &&
                             compliance.version.status === "published" &&
@@ -1554,8 +1728,8 @@ export default function OrgKnowledgePage({
                               </button>
                             ) : null}
                           </div>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : null}
                     </div>
                   </aside>
                 </>
@@ -1563,7 +1737,7 @@ export default function OrgKnowledgePage({
 
               {/* Add Entity Policy Modal (Screenshot 2) */}
               {showCreatePolicy ? (
-                <div className="ep-modal-backdrop" onClick={() => setShowCreatePolicy(false)}>
+                <div className="ep-modal-backdrop" onClick={closeCreatePolicyModal}>
                   <div
                     className="ep-modal-card"
                     onClick={(e) => e.stopPropagation()}
@@ -1581,7 +1755,7 @@ export default function OrgKnowledgePage({
                       <button
                         type="button"
                         className="ep-modal-close"
-                        onClick={() => setShowCreatePolicy(false)}
+                        onClick={closeCreatePolicyModal}
                         aria-label="Close"
                       >
                         <X size={18} />
@@ -1609,32 +1783,50 @@ export default function OrgKnowledgePage({
                           <option value="Information Security Policy" />
                           <option value="Travel and Expense Policy" />
                           <option value="Health and Safety Policy" />
-                          {categories.map((c) => (
-                            <option key={c} value={c} />
-                          ))}
                         </datalist>
                       </div>
 
-                      <div className="ep-form-field">
-                        <label className="ep-label">Effective Date *</label>
-                        <input
-                          type="date"
-                          className="ep-input"
-                          value={policyForm.effectiveOn}
-                          onChange={(e) =>
-                            setPolicyForm({ ...policyForm, effectiveOn: e.target.value })
-                          }
-                          required
-                        />
+                      <div className="ep-form-row">
+                        <div className="ep-form-field">
+                          <label className="ep-label">Category</label>
+                          <input
+                            type="text"
+                            list="ep-modal-policy-categories"
+                            className="ep-input"
+                            placeholder="e.g. HR, IT, Compliance"
+                            value={policyForm.category}
+                            onChange={(e) =>
+                              setPolicyForm({ ...policyForm, category: e.target.value })
+                            }
+                            maxLength={120}
+                          />
+                          <datalist id="ep-modal-policy-categories">
+                            {categories.map((c) => (
+                              <option key={c} value={c} />
+                            ))}
+                          </datalist>
+                        </div>
+                        <div className="ep-form-field">
+                          <label className="ep-label">Effective Date *</label>
+                          <input
+                            type="date"
+                            className="ep-input"
+                            value={policyForm.effectiveOn}
+                            onChange={(e) =>
+                              setPolicyForm({ ...policyForm, effectiveOn: e.target.value })
+                            }
+                            required
+                          />
+                        </div>
                       </div>
 
                       <div className="ep-form-field">
-                        <label className="ep-label">Description *</label>
+                        <label className="ep-label">Description</label>
                         <div className="ep-textarea-wrap">
                           <textarea
                             className="ep-textarea"
-                            placeholder="Enter description"
-                            rows={4}
+                            placeholder="Enter description (optional if file or link is provided)"
+                            rows={3}
                             maxLength={500}
                             value={policyForm.body}
                             onChange={(e) => setPolicyForm({ ...policyForm, body: e.target.value })}
@@ -1644,12 +1836,13 @@ export default function OrgKnowledgePage({
                       </div>
 
                       <div className="ep-form-field">
-                        <label className="ep-label">Document *</label>
+                        <label className="ep-label">Upload file</label>
                         <div className="ep-doc-upload-box">
                           <div className="ep-doc-upload-left">
                             <Paperclip size={18} className="ep-paperclip-icon" />
                             <input
                               id="ep-modal-doc-file"
+                              key={`ep-modal-doc-file-${modalFileKey}`}
                               type="file"
                               className="ep-hidden-file-input"
                               accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf"
@@ -1671,6 +1864,24 @@ export default function OrgKnowledgePage({
                             <Info size={14} className="ep-info-icon" />
                             <span>Supported formats: PDF, JPG, PNG</span>
                           </div>
+                        </div>
+                      </div>
+
+                      <div className="ep-form-field">
+                        <label className="ep-label">Attach link</label>
+                        <div className="ep-input-with-icon">
+                          <ExternalLink size={16} className="ep-input-icon" />
+                          <input
+                            type="url"
+                            inputMode="url"
+                            className="ep-input has-icon"
+                            placeholder="https://docs.google.com/… or Notion link (optional)"
+                            value={policyForm.externalUrl}
+                            onChange={(e) =>
+                              setPolicyForm({ ...policyForm, externalUrl: e.target.value })
+                            }
+                            maxLength={2000}
+                          />
                         </div>
                       </div>
 
@@ -1698,7 +1909,7 @@ export default function OrgKnowledgePage({
                         <button
                           type="button"
                           className="ep-btn-cancel"
-                          onClick={() => setShowCreatePolicy(false)}
+                          onClick={closeCreatePolicyModal}
                         >
                           Cancel
                         </button>
@@ -1707,6 +1918,179 @@ export default function OrgKnowledgePage({
                         </button>
                       </div>
                     </form>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Employee Compliance Breakdown Modal */}
+              {showComplianceModal && compliance && selectedPolicy ? (
+                <div className="ep-modal-backdrop" onClick={() => setShowComplianceModal(false)}>
+                  <div
+                    className="ep-modal-card ep-compliance-modal-card"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="ep-compliance-modal-title"
+                  >
+                    <div className="ep-modal-head">
+                      <div>
+                        <h2 id="ep-compliance-modal-title" className="ep-modal-title">
+                          Employee Compliance Breakdown
+                        </h2>
+                        <p className="ep-modal-subtitle">
+                          {selectedPolicy.title} • v{compliance.version.versionLabel} •{" "}
+                          {compliance.summary.percent}% compliance (
+                          {compliance.summary.acknowledged} of {compliance.summary.applicable})
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ep-modal-close"
+                        onClick={() => setShowComplianceModal(false)}
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className="ep-compliance-modal-toolbar">
+                      <div className="ep-compliance-filter-pills">
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "all" ? "is-active" : ""}`}
+                          onClick={() => setComplianceStatusFilter("all")}
+                        >
+                          All ({compliance.rows.length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "acknowledged" ? "is-active" : ""}`}
+                          onClick={() => setComplianceStatusFilter("acknowledged")}
+                        >
+                          Acknowledged ({compliance.summary.acknowledged})
+                        </button>
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "pending" ? "is-active" : ""}`}
+                          onClick={() => setComplianceStatusFilter("pending")}
+                        >
+                          Pending ({compliance.summary.pending})
+                        </button>
+                      </div>
+                      <div className="ep-compliance-search-wrap">
+                        <Search size={14} className="ep-search-icon" />
+                        <input
+                          type="search"
+                          className="ep-search-input"
+                          placeholder="Search employees…"
+                          value={complianceSearch}
+                          onChange={(e) => setComplianceSearch(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="ep-compliance-table-container">
+                      {(() => {
+                        const q = complianceSearch.toLowerCase().trim();
+                        const rows = compliance.rows.filter((row) => {
+                          if (
+                            complianceStatusFilter === "acknowledged" &&
+                            row.status !== "acknowledged"
+                          ) {
+                            return false;
+                          }
+                          if (
+                            complianceStatusFilter === "pending" &&
+                            row.status === "acknowledged"
+                          ) {
+                            return false;
+                          }
+                          if (q) {
+                            const matchName = row.name.toLowerCase().includes(q);
+                            const matchEmail = row.email.toLowerCase().includes(q);
+                            if (!matchName && !matchEmail) return false;
+                          }
+                          return true;
+                        });
+
+                        if (rows.length === 0) {
+                          return (
+                            <div className="ep-empty-state" style={{ padding: "2rem" }}>
+                              <p>No employees match your search or filter.</p>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <table className="ep-compliance-table">
+                            <thead>
+                              <tr>
+                                <th>Employee</th>
+                                <th>Email</th>
+                                <th>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rows.map((row) => (
+                                <tr key={row.membershipId}>
+                                  <td>
+                                    <strong>{row.name}</strong>
+                                  </td>
+                                  <td>{row.email}</td>
+                                  <td>
+                                    <span
+                                      className={`ep-status-pill ${
+                                        row.status === "acknowledged"
+                                          ? "is-published"
+                                          : "is-pending"
+                                      }`}
+                                    >
+                                      {row.status === "acknowledged" ? "Acknowledged" : "Pending"}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="ep-modal-actions ep-compliance-modal-actions">
+                      <div className="ep-compliance-modal-left-actions">
+                        {canRemind &&
+                        compliance.summary.pending > 0 &&
+                        compliance.version.status === "published" &&
+                        compliance.version.requiresAcknowledgement ? (
+                          <button
+                            type="button"
+                            className="ep-btn-secondary"
+                            disabled={reminding}
+                            onClick={() => void remindPending(compliance.version.id)}
+                          >
+                            {reminding
+                              ? "Sending…"
+                              : `Remind ${compliance.summary.pending} pending`}
+                          </button>
+                        ) : null}
+                        {canExport ? (
+                          <button
+                            type="button"
+                            className="ep-btn-secondary"
+                            onClick={() => void exportCompliance(compliance.version.id)}
+                          >
+                            Export CSV
+                          </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="ep-btn-primary"
+                        onClick={() => setShowComplianceModal(false)}
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : null}
