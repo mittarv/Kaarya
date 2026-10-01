@@ -2,7 +2,9 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 type Props = {
-  title: string;
+  title?: string;
+  subtitle?: string;
+  icon?: ReactNode;
   hint?: string;
   badge?: ReactNode;
   tone?: "default" | "accent" | "warning";
@@ -17,6 +19,8 @@ type Props = {
 
 export default function SettingsFold({
   title,
+  subtitle,
+  icon,
   hint,
   badge,
   tone = "default",
@@ -28,6 +32,7 @@ export default function SettingsFold({
 }: Props) {
   const [open, setOpen] = useState(defaultOpen || openWhen);
   const toggle = () => setOpen((current) => !current);
+  const hasTitle = Boolean(title && title.trim());
 
   useEffect(() => {
     if (openWhen) {
@@ -45,33 +50,40 @@ export default function SettingsFold({
 
   return (
     <section className={classes}>
-      <div className="settings-fold-head">
-        <button
-          type="button"
-          className="settings-fold-trigger"
-          aria-expanded={open}
-          onClick={toggle}
-        >
-          <span className="settings-fold-copy">
-            <span className="settings-fold-title">
-              <strong>{title}</strong>
-              {open ? badge : null}
+      {hasTitle ? (
+        <div className="settings-fold-head">
+          <button
+            type="button"
+            className="settings-fold-trigger"
+            aria-expanded={open}
+            onClick={toggle}
+          >
+            {icon ? <span className="settings-fold-icon-box">{icon}</span> : null}
+            <span className="settings-fold-copy">
+              <span className="settings-fold-title">
+                <strong>{title}</strong>
+                {open ? badge : null}
+              </span>
+              {subtitle ? (
+                <span className="settings-fold-subtitle">{subtitle}</span>
+              ) : hint && open ? (
+                <small className="hint">{hint}</small>
+              ) : null}
             </span>
-            {hint && open ? <small className="hint">{hint}</small> : null}
-          </span>
-        </button>
-        {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
-        <button
-          type="button"
-          className="settings-fold-toggle"
-          aria-expanded={open}
-          aria-label={open ? `Collapse ${title}` : `Expand ${title}`}
-          onClick={toggle}
-        >
-          <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
-        </button>
-      </div>
-      {open ? <div className="settings-fold-body">{children}</div> : null}
+          </button>
+          {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
+          <button
+            type="button"
+            className="settings-fold-toggle"
+            aria-expanded={open}
+            aria-label={open ? `Collapse ${title ?? "section"}` : `Expand ${title ?? "section"}`}
+            onClick={toggle}
+          >
+            <ChevronDown size={18} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
+      {!hasTitle || open ? <div className="settings-fold-body">{children}</div> : null}
     </section>
   );
 }

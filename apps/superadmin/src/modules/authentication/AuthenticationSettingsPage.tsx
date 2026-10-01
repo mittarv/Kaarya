@@ -127,8 +127,7 @@ export default function AuthenticationSettingsPage() {
   return (
     <div className="auth-settings">
       <AdminPageHeader
-        title="Google OAuth"
-        description="Organization admin sign-in uses the shared auth relay by default (no Google Console redirect on this install). Save your own Client ID/secret here to override; clear them to fall back to the relay. Entity employee Google stays separate."
+        title="Google Sign-in"
         actions={
           <LearnMoreButton
             onClick={() => setGuideOpen(true)}
@@ -140,7 +139,7 @@ export default function AuthenticationSettingsPage() {
       />
 
       <div className="admin-page-body">
-        <div className="admin-card admin-form-card" style={{ marginBottom: "1rem" }}>
+        <div className="admin-card auth-mode-card">
           <p>
             Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
             {!usingOwn && !google.relayConfigured
@@ -303,13 +302,12 @@ export default function AuthenticationSettingsPage() {
                     </span>
                   ) : null}
                 </div>
-                <small>Stored encrypted and only shown as a masked value.</small>
               </label>
             </div>
           </div>
 
           {canEdit && editing ? (
-            <div className="admin-form-footer auth-oauth-footer">
+            <div className="admin-form-footer auth-oauth-footer sa-savebar">
               <Button type="button" variant="ghost" onClick={onCancel}>
                 Cancel
               </Button>

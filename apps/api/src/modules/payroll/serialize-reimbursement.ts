@@ -56,6 +56,7 @@ type ClaimMembership = {
   id: string;
   employeeNumber: string | null;
   user: { firstName: string; lastName: string; email: string };
+  department?: { name: string } | null;
 };
 
 type ClaimCategory = {
@@ -129,6 +130,7 @@ export const serializeReimbursementClaim = (
           .filter(Boolean)
           .join(" "),
         email: row.membership.user.email,
+        department: row.membership.department?.name ?? null,
       }
     : undefined,
   category: row.category

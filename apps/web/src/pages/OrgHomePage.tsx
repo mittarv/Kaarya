@@ -278,13 +278,6 @@ export default function OrgHomePage() {
   }
   const needsPersonalProfile =
     workspace.isEmployed !== false && workspace.personalProfileComplete === false;
-  // Org admins keep operating the entity; they still complete personal details in Profile.
-  // Everyone else is gated the same way as a newly joined employee.
-  if (needsPersonalProfile && workspace.role !== "org_admin") {
-    if (section !== "complete-profile" && section !== "profile") {
-      return <Navigate to={navTo("complete-profile")} replace />;
-    }
-  }
   if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -725,6 +718,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("User");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -980,12 +974,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         if (!departmentId && optionsBody.data.departments[0]) {
           setDepartmentId(optionsBody.data.departments[0].id);
         }
-        const rolesInDept = optionsBody.data.designations.find(
-          (row) => row.departmentId === (departmentId || optionsBody.data.departments[0]?.id),
-        );
-        if (!designationId && rolesInDept) {
-          setDesignationId(rolesInDept.id);
-        }
         if (optionsBody.data.employeeTypes?.length) {
           const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
           if (def) {
@@ -1034,12 +1022,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         body: JSON.stringify({
           email,
           firstName,
-          lastName,
+          lastName: lastName.trim(),
           employeeNumber,
           departmentId,
           designationId,
           employmentType: employmentType || "User",
           salaryGradeId: salaryGradeId || null,
+          reportsToMembershipId: reportsToMembershipId || null,
         }),
       });
       const successRow = {
@@ -1055,12 +1044,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setRoster("onboarded");
       setPage(1);
       setInviteSuccess(successRow);
-      showSuccess(body.message);
       setEmail("");
       setFirstName("");
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setReportsToMembershipId("");
       void load().catch(() => undefined);
     } finally {
       setInviting(false);
@@ -1206,30 +1195,52 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </section>
       ) : (
         <section className="card people-module-panel">
-          {canOpenExit ? (
-            <div className="people-module-tabs" role="tablist" aria-label="Employee management">
+          {canInvite || canOpenExit ? (
+            <div className="people-module-tabs" role="tablist" aria-label="People">
               <button
                 type="button"
                 role="tab"
-                aria-selected={moduleTab === "employees"}
-                className={`people-module-tab${moduleTab === "employees" ? " is-active" : ""}`}
+                aria-selected={moduleTab === "employees" && roster !== "onboarding"}
+                className={`people-module-tab${moduleTab === "employees" && roster !== "onboarding" ? " is-active" : ""}`}
                 onClick={() => {
                   setModuleTab("employees");
+                  setPage(1);
+                  setRoster("onboarded");
                   setExitCaseId("");
                   setOffboardAction(false);
                 }}
               >
-                Employees
+                Onboarded
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={moduleTab === "exit"}
-                className={`people-module-tab${moduleTab === "exit" ? " is-active" : ""}`}
-                onClick={() => openExitTab()}
-              >
-                Exit &amp; Offboarding
-              </button>
+              {canInvite ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moduleTab === "employees" && roster === "onboarding"}
+                  className={`people-module-tab${moduleTab === "employees" && roster === "onboarding" ? " is-active" : ""}`}
+                  onClick={() => {
+                    setModuleTab("employees");
+                    setPage(1);
+                    setRoster("onboarding");
+                    setExitCaseId("");
+                    setOffboardAction(false);
+                  }}
+                >
+                  Onboarding in progress
+                  {people?.onboardingTotal ? ` (${people.onboardingTotal})` : ""}
+                </button>
+              ) : null}
+              {canOpenExit ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moduleTab === "exit"}
+                  className={`people-module-tab${moduleTab === "exit" ? " is-active" : ""}`}
+                  onClick={() => openExitTab()}
+                >
+                  Exit &amp; Offboarding
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -1251,35 +1262,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             </div>
           ) : (
             <div className="people-module-body people-directory">
-              {canInvite ? (
-                <div className="people-module-tabs" role="tablist" aria-label="People roster">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={roster !== "onboarding"}
-                    className={`people-module-tab${roster !== "onboarding" ? " is-active" : ""}`}
-                    onClick={() => {
-                      setPage(1);
-                      setRoster("onboarded");
-                    }}
-                  >
-                    Employees
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={roster === "onboarding"}
-                    className={`people-module-tab${roster === "onboarding" ? " is-active" : ""}`}
-                    onClick={() => {
-                      setPage(1);
-                      setRoster("onboarding");
-                    }}
-                  >
-                    Pending invitations
-                    {people?.onboardingTotal ? ` (${people.onboardingTotal})` : ""}
-                  </button>
-                </div>
-              ) : null}
               <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
                 <label className="people-search-pill">
                   <Search size={16} strokeWidth={2} aria-hidden />
@@ -1411,12 +1393,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                 <>
                   {roster === "onboarding" && people?.pendingInvites.length ? (
                     <div className="people-group">
-                      <div className="people-group-head">
-                        <h2>Pending invitations</h2>
-                        <span className="people-group-count">
-                          {people.pagination?.total ?? people.pendingInvites.length}
-                        </span>
-                      </div>
                       <div className="data-table-wrap">
                         <table className="data-table people-directory-table">
                           <thead>
@@ -1503,18 +1479,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
                   {roster !== "onboarding" && membersOnPage ? (
                     <div className="people-group">
-                      <div className="people-group-head">
-                        <h2>
-                          {roster === "offboarding"
-                            ? "Offboarding in progress"
-                            : roster === "offboarded"
-                              ? "Offboarded"
-                              : "Employees"}
-                        </h2>
-                        <span className="people-group-count">
-                          {people?.pagination?.total ?? membersOnPage}
-                        </span>
-                      </div>
+                      {roster === "offboarding" || roster === "offboarded" ? (
+                        <div className="people-group-head">
+                          <h2>
+                            {roster === "offboarding" ? "Offboarding in progress" : "Offboarded"}
+                          </h2>
+                          <span className="people-group-count">
+                            {people?.pagination?.total ?? membersOnPage}
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="data-table-wrap">
                         <table className="data-table people-directory-table">
                           <thead>
@@ -1644,15 +1618,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   {[inviteSuccess.firstName, inviteSuccess.lastName].filter(Boolean).join(" ")}
                 </p>
                 <p className="hint">
-                  They are now on the employee roster as <strong>{inviteSuccess.roleName}</strong>
-                  {inviteSuccess.department ? (
-                    <>
-                      {" "}
-                      in <strong>{inviteSuccess.department}</strong>
-                    </>
-                  ) : null}
-                  . A welcome email was sent when mail is configured. They complete personal details
-                  in Profile.
+                  Employee onboarding is complete. The employee is now listed in your roster and can
+                  access their profile to update personal details.
                 </p>
               </div>
             </div>
@@ -1698,12 +1665,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Last name</FieldLabel>
-                    <input
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                    />
+                    <FieldLabel>Last name</FieldLabel>
+                    <input value={lastName} onChange={(e) => setLastName(e.target.value)} />
                   </label>
                 </div>
                 <div className="grid-2">
@@ -1733,10 +1696,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       value={departmentId}
                       onChange={(nextDept) => {
                         setDepartmentId(nextDept);
-                        const nextRole = (options?.designations || []).find(
-                          (row) => row.departmentId === nextDept,
-                        );
-                        setDesignationId(nextRole?.id || "");
+                        setDesignationId("");
                       }}
                       required
                       placeholder="Select department"
@@ -1767,6 +1727,26 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                 </div>
+                <label>
+                  <FieldLabel>Reporting manager</FieldLabel>
+                  <Select
+                    searchable
+                    value={reportsToMembershipId}
+                    onChange={setReportsToMembershipId}
+                    placeholder="Select reporting manager"
+                    options={[
+                      { value: "", label: "No manager" },
+                      ...(options?.managers ?? []).map((row) => ({
+                        value: row.membershipId,
+                        label: row.employeeNumber
+                          ? `${row.name} · ${row.employeeNumber}`
+                          : row.email
+                            ? `${row.name} · ${row.email}`
+                            : row.name,
+                      })),
+                    ]}
+                  />
+                </label>
                 <div className="grid-2">
                   <label>
                     <FieldLabel>Employee type</FieldLabel>

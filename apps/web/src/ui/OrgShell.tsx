@@ -76,12 +76,15 @@ type NavBlock = {
 const ICON_BY_ID: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   time: Clock3,
+  attendance: Clock3,
   entity_policies_self: BookOpen,
   leave_requests: CalendarDays,
   leave_balance: CalendarDays,
   holidays: CalendarDays,
   people: Users,
   policies: BookOpen,
+  pay_benefits: Wallet,
+  finance_self: Wallet,
   compensation: Banknote,
   my_reimbursement: Receipt,
   exit: LogOut,
@@ -90,6 +93,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   management: Users,
   finance: Wallet,
   admin: Shield,
+  people_ops: Users,
   leave_ops: CalendarDays,
   approvals: ClipboardList,
   entity_policies: BookOpen,
@@ -131,6 +135,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
 
   if (isEmployed) {
     const timeChildren: NavItem[] = [
+      link("attendance", "Attendance", `${path("time-leave")}?pane=attendance`),
       link("leave_requests", "Leave Requests", `${path("time-leave")}?pane=requests`),
       link("leave_balance", "Leave Balance", `${path("time-leave")}?pane=balance`),
       link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
@@ -149,13 +154,17 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
   if (entityGroup) mySpace.push(entityGroup);
 
-  const requestChildren: NavItem[] = [];
+  const payChildren: NavItem[] = [];
   if (allows(permissions, "compensation.self.view")) {
-    requestChildren.push(link("compensation", "My Compensation", path("compensation")));
+    payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
-    requestChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
+    payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
+  const payGroup = group("finance_self", "Pay & benefits", payChildren);
+  if (payGroup) mySpace.push(payGroup);
+
+  const requestChildren: NavItem[] = [];
   if (isEmployed) {
     requestChildren.push(link("exit", "Voluntary Exit", path("exit")));
   }
@@ -168,7 +177,10 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   }
 
   const workforceChildren: NavItem[] = [];
-  if (allows(permissions, "people.invite", "people.edit")) {
+  const peopleAlreadyInSidebar = entityChildren.some(
+    (item) => item.kind === "link" && item.id === "people",
+  );
+  if (!peopleAlreadyInSidebar && allows(permissions, "people.invite", "people.edit")) {
     workforceChildren.push(link("people_ops", "People", path("people")));
   }
   if (
@@ -190,7 +202,13 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "leave.approve", "attendance.approve")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
-  if (allows(permissions, "knowledge.upload", "announcements.create")) {
+  const policiesAlreadyInSidebar = entityChildren.some(
+    (item) => item.kind === "link" && item.id === "policies",
+  );
+  if (
+    !policiesAlreadyInSidebar &&
+    allows(permissions, "knowledge.upload", "announcements.create")
+  ) {
     workforceChildren.push(link("entity_policies", "Entity Policies", path("knowledge")));
   }
   const workforce = group("management", "Management", workforceChildren);
@@ -262,6 +280,10 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
   }
   const want = new URLSearchParams(query);
   const have = new URLSearchParams(search);
+  if (path.endsWith("/time-leave") && want.get("pane") === "attendance") {
+    const pane = have.get("pane");
+    return !pane || pane === "attendance";
+  }
   for (const [key, value] of want) {
     if (have.get(key) !== value) return false;
   }
@@ -349,21 +371,7 @@ export default function OrgShell({
     });
   };
 
-  const closeEmployeeGroups = () => {
-    const employee = navBlocks.find((block) => block.id === "employee");
-    if (!employee) return;
-    const ids = employee.items
-      .filter((item): item is NavGroupItem => item.kind === "group")
-      .map((item) => item.id);
-    setOpenGroups((current) => {
-      if (!ids.some((id) => current[id])) return current;
-      const next = { ...current };
-      for (const id of ids) next[id] = false;
-      return next;
-    });
-  };
-
-  const renderLink = (item: NavLinkItem, groupId: string | null, blockId: string) => {
+  const renderLink = (item: NavLinkItem, groupId: string | null) => {
     const Icon = iconFor(item.id);
     const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
     const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
@@ -375,7 +383,6 @@ export default function OrgShell({
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
-          if (blockId === "admin") closeEmployeeGroups();
           if (groupId) setNavFocus(groupId);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
@@ -391,20 +398,20 @@ export default function OrgShell({
   const groups = navBlocks.flatMap((block) =>
     block.items.filter((item): item is NavGroupItem => item.kind === "group"),
   );
-  const groupIsCurrent = (group: NavGroupItem) =>
-    group.children.some(
+  const groupIsCurrent = (g: NavGroupItem) =>
+    g.children.some(
       (child) =>
         child.kind === "link" &&
         isItemActive(child.to, location.pathname, location.search, child.end),
     );
   const matchingGroups = groups.filter(groupIsCurrent);
   const focusedGroupId =
-    (navFocus && matchingGroups.some((group) => group.id === navFocus)
+    (navFocus && matchingGroups.some((g) => g.id === navFocus)
       ? navFocus
       : matchingGroups[0]?.id) ?? null;
   const duplicateOwnedByFocus = (item: NavLinkItem, groupId: string | null) => {
     if (!groupId || !focusedGroupId || groupId === focusedGroupId) return false;
-    const focus = groups.find((group) => group.id === focusedGroupId);
+    const focus = groups.find((g) => g.id === focusedGroupId);
     if (!focus) return false;
     const path = pathOf(item.to);
     return focus.children.some(
@@ -422,8 +429,8 @@ export default function OrgShell({
     );
   }, [focusedGroupId, location.pathname, location.search]);
 
-  const renderItem = (item: NavItem, groupId: string | null, blockId: string): ReactNode => {
-    if (item.kind === "link") return renderLink(item, groupId, blockId);
+  const renderItem = (item: NavItem, groupId: string | null = null): ReactNode => {
+    if (item.kind === "link") return renderLink(item, groupId);
     const open = Boolean(openGroups[item.id]);
     const Icon = iconFor(item.id);
     return (
@@ -434,7 +441,6 @@ export default function OrgShell({
           aria-expanded={open}
           title={item.label}
           onClick={() => {
-            if (blockId === "admin") closeEmployeeGroups();
             setOpenGroups((current) => ({ ...current, [item.id]: !current[item.id] }));
           }}
         >
@@ -444,7 +450,7 @@ export default function OrgShell({
         </button>
         {open && item.children.length ? (
           <div className="workspace-nav-children">
-            {item.children.map((child) => renderItem(child, item.id, blockId))}
+            {item.children.map((child) => renderItem(child, item.id))}
           </div>
         ) : null}
       </div>
@@ -511,7 +517,7 @@ export default function OrgShell({
           {navBlocks.map((block, index) => (
             <div key={block.id} className="workspace-nav-group">
               {index > 0 ? <div className="workspace-nav-divider" role="separator" /> : null}
-              {block.items.map((item) => renderItem(item, null, block.id))}
+              {block.items.map((item) => renderItem(item))}
             </div>
           ))}
         </nav>

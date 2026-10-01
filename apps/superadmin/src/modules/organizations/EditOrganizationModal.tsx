@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
-import AdminModal from "../../ui/AdminModal";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodFields";
 import {
   adminDisplayName,
-  adminLine,
   initials,
   orgStatusLabel,
   uniqueEntityAdmins,
@@ -29,6 +27,7 @@ type Props = {
   onError: (message: string) => void;
   onPauseAccess: () => void;
   onRestoreAccess: () => void;
+  onRequestDelete: () => void;
 };
 
 const calendarIdsFromOrg = (org: OrgRow) => {
@@ -57,13 +56,13 @@ export default function EditOrganizationModal({
   onError,
   onPauseAccess,
   onRestoreAccess,
+  onRequestDelete,
 }: Props) {
   const [name, setName] = useState(org.name);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
   const [guide, setGuide] = useState<"google" | null>(null);
-  const [editingDetails, setEditingDetails] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
@@ -83,6 +82,7 @@ export default function EditOrganizationModal({
     lastName: admin?.lastName ?? "",
     email: admin?.email ?? "",
   });
+  const [section, setSection] = useState<"details" | "cal" | "sign" | "adm" | "danger">("details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -98,7 +98,6 @@ export default function EditOrganizationModal({
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setGuide(null);
-    setEditingDetails(false);
     setEditingAdmin(false);
     setConfirmReplaceAdmin(false);
     setAdminAssignment("replace");
@@ -127,19 +126,10 @@ export default function EditOrganizationModal({
         !currentAdminIds.has(adminPick.userId)));
   const addingAdmin =
     editingAdmin &&
-    Boolean(admin) &&
     adminAssignment === "add" &&
-    (adminPick.mode === "invite" ||
-      (adminPick.mode === "existing" &&
-        Boolean(adminPick.userId) &&
-        !currentAdminIds.has(adminPick.userId)));
-  const choosingOtherAdmin =
-    editingAdmin &&
-    Boolean(admin) &&
-    (adminPick.mode === "invite" ||
-      (adminPick.mode === "existing" &&
-        Boolean(adminPick.userId) &&
-        !currentAdminIds.has(adminPick.userId)));
+    (adminPick.mode === "invite"
+      ? Boolean(adminPick.email.trim())
+      : Boolean(adminPick.userId) && !currentAdminIds.has(adminPick.userId));
   const originalCalendarIds = calendarIdsFromOrg(org);
   const calendarsChanged =
     holidayCalendarIds.length !== originalCalendarIds.length ||
@@ -159,7 +149,6 @@ export default function EditOrganizationModal({
     auth.googleLoginEnabled !== savedAuth.googleLoginEnabled ||
     auth.googleClientId !== savedAuth.googleClientId ||
     Boolean(auth.googleClientSecret.trim());
-  const isEditing = editingDetails || editingAdmin || calendarsChanged || authChanged;
 
   const resetAdminForm = () => {
     setEditingAdmin(false);
@@ -201,7 +190,6 @@ export default function EditOrganizationModal({
     setHolidayCalendarIds(calendarIdsFromOrg(org));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
-    setEditingDetails(false);
     resetAdminForm();
   };
 
@@ -317,11 +305,9 @@ export default function EditOrganizationModal({
         );
         onSaved(notice ? `${notice} ${body.message}` : body.message);
         resetAdminForm();
-        setEditingDetails(false);
         return;
       }
 
-      setEditingDetails(false);
       if (notice) {
         onSaved(notice);
       }
@@ -332,138 +318,199 @@ export default function EditOrganizationModal({
     }
   };
 
+  const sectionDirty =
+    section === "details"
+      ? name.trim() !== org.name
+      : section === "cal"
+        ? calendarsChanged
+        : section === "sign"
+          ? authChanged
+          : section === "adm"
+            ? editingAdmin
+            : false;
+
+  const sections = [
+    ["details", "Details", name.trim() !== org.name],
+    ["cal", "Holiday calendars", calendarsChanged],
+    ["sign", "Sign-in methods", authChanged],
+    ["adm", "Administrators", editingAdmin],
+    ["danger", "Danger zone", false],
+  ] as const;
+
   return (
-    <>
-      <AdminModal
-        onClose={onClose}
-        title={org.name}
-        size="lg"
-        mark={
-          <div className="org-detail-mark" style={{ background: "var(--primary)" }}>
-            {initials(org.name)}
-          </div>
-        }
-        badge={
-          <span className={`admin-badge${org.status !== "ACTIVE" ? " is-warning" : " is-success"}`}>
-            {orgStatusLabel(org.status)}
-          </span>
-        }
-        footer={
-          isEditing ? (
-            <>
-              <Button type="button" variant="ghost" onClick={onCloseEdit}>
-                Close
-              </Button>
-              <Button
-                type="button"
-                className="admin-btn-primary"
-                disabled={saving || (replacingAdmin && !confirmReplaceAdmin)}
-                onClick={() => void onSave()}
-              >
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </>
-          ) : null
-        }
+    <div className="sa-page">
+      <button type="button" className="sa-back" onClick={onClose}>
+        ← Entities
+      </button>
+      <div
+        className="top"
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          flexWrap: "wrap",
+          marginBottom: 16,
+        }}
       >
-        <div className="org-edit-layout">
-          <section className="org-edit-section">
-            <div className="org-edit-section-head">
-              <h3 className="org-edit-section-title">Overview</h3>
-              {!editingDetails ? (
-                <Button type="button" variant="ghost" onClick={() => setEditingDetails(true)}>
-                  Edit
-                </Button>
-              ) : null}
-            </div>
-            {editingDetails ? (
-              <label className="admin-field">
-                <span>Entity name</span>
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                  minLength={2}
-                />
-              </label>
-            ) : null}
-            {org.parentCompanyName?.trim() || org.country?.trim() ? (
-              <dl className="org-edit-facts">
-                {org.parentCompanyName?.trim() ? (
-                  <div>
-                    <dt>Parent company</dt>
-                    <dd>{org.parentCompanyName.trim()}</dd>
-                  </div>
-                ) : null}
-                {org.country?.trim() ? (
-                  <div>
-                    <dt>Country of Incorporation</dt>
-                    <dd>{org.country.trim()}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : null}
-          </section>
-
-          <section className="org-edit-section">
-            <h3 className="org-edit-section-title">Holiday calendars</h3>
-            <HolidayCalendarMultiSelect
-              hideLabel
-              selectedIds={holidayCalendarIds}
-              onChange={setHolidayCalendarIds}
-              attachedOptions={attachedCalendarOptions}
-            />
-          </section>
-
-          <section className="org-edit-section">
-            <h3 className="org-edit-section-title">Authentication</h3>
-            <AuthMethodFields
-              value={auth}
-              onChange={setAuth}
-              instanceGoogleConfigured={instanceGoogleConfigured}
-              googleConfigured={Boolean(org.googleConfigured)}
-              redirectUri={redirectUri}
-              onOpenGoogleGuide={() => setGuide("google")}
-            />
-          </section>
-
-          <section className="org-edit-section">
-            {!editingAdmin ? (
-              <div className="org-edit-section-head">
-                <h3 className="org-edit-section-title">Entity administrator</h3>
-                <Button type="button" variant="ghost" onClick={() => setEditingAdmin(true)}>
-                  Edit
-                </Button>
+        <span className="sa-avatar" style={{ width: 44, height: 44, fontSize: 14 }}>
+          {initials(name || org.name)}
+        </span>
+        <h1 style={{ margin: 0, fontSize: 22 }}>{name || org.name}</h1>
+        <span className={`sa-pill${org.status === "ACTIVE" ? "" : " is-danger"}`}>
+          {orgStatusLabel(org.status)}
+        </span>
+      </div>
+      <div className="sa-lay">
+        <nav className="sa-sn" role="tablist" aria-label="Entity settings">
+          {sections.map(([id, label, dirty]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              className={id === "danger" ? "is-danger" : undefined}
+              onClick={() => setSection(id)}
+            >
+              {label}
+              {dirty ? <span className="sa-dot" title="Unsaved changes" /> : null}
+            </button>
+          ))}
+        </nav>
+        <div className="admin-card" data-section={section}>
+          <div className="org-edit-layout">
+            <section className="org-edit-section is-details">
+              <div className="sa-card-head">
+                <h2>Details</h2>
+                <p>Basic details for this legal entity.</p>
               </div>
-            ) : null}
-            {!editingAdmin ? (
-              <div className="org-edit-admin-list">
+              <div className="sa-card-body">
+                <label className="admin-field">
+                  <span>Entity name</span>
+                  <input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                    minLength={2}
+                  />
+                </label>
+                {org.parentCompanyName?.trim() || org.country?.trim() ? (
+                  <dl className="org-edit-facts">
+                    {org.parentCompanyName?.trim() ? (
+                      <div>
+                        <dt>Parent company</dt>
+                        <dd>{org.parentCompanyName.trim()}</dd>
+                      </div>
+                    ) : null}
+                    {org.country?.trim() ? (
+                      <div>
+                        <dt>Country of Incorporation</dt>
+                        <dd>{org.country.trim()}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                ) : null}
+              </div>
+            </section>
+
+            <section className="org-edit-section is-cal">
+              <div className="sa-card-head">
+                <h2>Holiday calendars</h2>
+                <p>
+                  Choose the calendars employees in this entity can use, then pick one as the
+                  default for new employees.
+                </p>
+              </div>
+              <div className="sa-card-body">
+                <HolidayCalendarMultiSelect
+                  hideLabel
+                  selectedIds={holidayCalendarIds}
+                  onChange={setHolidayCalendarIds}
+                  attachedOptions={attachedCalendarOptions}
+                />
+              </div>
+            </section>
+
+            <section className="org-edit-section is-sign">
+              <div className="sa-card-head">
+                <h2>Sign-in methods</h2>
+                <p>
+                  Employees sign in with a one-time code sent to their work email. You can also
+                  allow Google sign-in.
+                </p>
+              </div>
+              <div className="sa-card-body">
+                <AuthMethodFields
+                  value={auth}
+                  onChange={setAuth}
+                  instanceGoogleConfigured={instanceGoogleConfigured}
+                  googleConfigured={Boolean(org.googleConfigured)}
+                  redirectUri={redirectUri}
+                  onOpenGoogleGuide={() => setGuide("google")}
+                />
+              </div>
+            </section>
+
+            <section className="org-edit-section is-adm">
+              <div className="sa-card-head">
+                <div className="sa-card-head-row">
+                  <h2>Administrators</h2>
+                  {!editingAdmin ? (
+                    <Button
+                      type="button"
+                      className="admin-btn-primary"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingAdmin(true);
+                        setAdminAssignment("add");
+                        setConfirmReplaceAdmin(false);
+                        setAdminPick({ mode: "invite", email: "" });
+                        setAdminForm({ firstName: "", lastName: "", email: "" });
+                      }}
+                    >
+                      {admins.length ? "Add another admin" : "Add administrator"}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="sa-card-body org-edit-admin-list">
                 {admins.length ? (
                   admins.map((item) => (
                     <div key={item.id || item.email} className="org-edit-admin-row">
-                      <p className="org-edit-admin-summary">{adminLine(item)}</p>
-                      {admins.length > 1 && item.id ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="admin-btn-danger"
-                          disabled={saving}
-                          onClick={() =>
-                            setRemovingAdmin({
-                              id: item.id!,
-                              email: item.email,
-                              firstName: item.firstName,
-                              lastName: item.lastName,
-                            })
-                          }
-                        >
-                          Remove
-                        </Button>
-                      ) : null}
+                      <div className="org-edit-admin-identity">
+                        <strong>{adminDisplayName(item)}</strong>
+                        <span>{item.email}</span>
+                      </div>
+                      <div className="org-edit-admin-actions">
+                        {item.id ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="admin-btn-danger"
+                            disabled={saving || admins.length < 2}
+                            title={
+                              admins.length < 2
+                                ? "Add another administrator before revoking the last one."
+                                : undefined
+                            }
+                            onClick={() =>
+                              setRemovingAdmin({
+                                id: item.id!,
+                                email: item.email,
+                                firstName: item.firstName,
+                                lastName: item.lastName,
+                              })
+                            }
+                          >
+                            Revoke access
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   ))
                 ) : pendingInvites.length ? null : (
-                  <p className="org-edit-admin-summary">No administrator assigned</p>
+                  <div className="org-edit-admin-row">
+                    <p className="org-edit-admin-summary">No administrator assigned</p>
+                  </div>
                 )}
                 {pendingInvites.map((invite) => (
                   <p key={invite.email} className="org-edit-note">
@@ -471,162 +518,134 @@ export default function EditOrganizationModal({
                   </p>
                 ))}
               </div>
-            ) : (
-              <div className="org-edit-admin-form">
-                <EntityAdministratorPicker
-                  admins={allAdmins}
-                  value={adminPick}
-                  onChange={(next) => {
-                    setAdminPick(next);
-                    setConfirmReplaceAdmin(false);
-                    setAdminAssignment("replace");
-                    syncAdminFormFromPick(next);
-                  }}
-                  hint={
-                    admin
-                      ? "Search for someone who already manages another entity, or enter a work email to invite. You can replace the current administrator or add another one."
-                      : null
-                  }
-                />
+              {editingAdmin ? (
+                <div className="org-edit-admin-form">
+                  <EntityAdministratorPicker
+                    admins={allAdmins.filter((item) => !currentAdminIds.has(item.id))}
+                    value={adminPick}
+                    onChange={(next) => {
+                      setAdminPick(next);
+                      setConfirmReplaceAdmin(false);
+                      if (admins.length > 0) setAdminAssignment("add");
+                      syncAdminFormFromPick(next);
+                    }}
+                    label="Add administrator"
+                    hint={
+                      admin
+                        ? "Search for someone who already manages another entity, or enter a work email to invite."
+                        : null
+                    }
+                  />
 
-                {choosingOtherAdmin ? (
-                  <fieldset className="admin-choice-group">
-                    <legend className="sr-only">Administrator assignment</legend>
-                    <label className="admin-check">
-                      <input
-                        type="radio"
-                        name="admin-assignment"
-                        checked={adminAssignment === "replace"}
-                        onChange={() => {
-                          setAdminAssignment("replace");
-                          setConfirmReplaceAdmin(false);
-                        }}
-                      />
-                      <span>Replace the current administrator</span>
-                    </label>
-                    <label className="admin-check">
-                      <input
-                        type="radio"
-                        name="admin-assignment"
-                        checked={adminAssignment === "add"}
-                        onChange={() => {
-                          setAdminAssignment("add");
-                          setConfirmReplaceAdmin(false);
-                        }}
-                      />
-                      <span>Add as another administrator (keep the current one)</span>
-                    </label>
-                  </fieldset>
-                ) : null}
-
-                {editingCurrentAdmin ? (
-                  <>
-                    <div className="admin-field-grid">
-                      <label className="admin-field">
-                        <span>First name</span>
-                        <input
-                          value={adminForm.firstName}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, firstName: event.target.value })
-                          }
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Last name</span>
-                        <input
-                          value={adminForm.lastName}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, lastName: event.target.value })
-                          }
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Email</span>
-                        <input
-                          type="email"
-                          value={adminForm.email}
-                          onChange={(event) =>
-                            setAdminForm({ ...adminForm, email: event.target.value })
-                          }
-                          required
-                        />
-                      </label>
-                    </div>
+                  {addingAdmin ? (
                     <p className="org-edit-note">
-                      Name and email belong to this person&apos;s account. Changes apply everywhere
-                      they sign in, including every entity they administer.
+                      Current administrators stay in place. This person is added for this entity
+                      only.
                     </p>
-                  </>
-                ) : null}
-
-                {replacingAdmin ? (
-                  <div className="admin-danger">
-                    <p>
-                      {adminPick.mode === "invite"
-                        ? "The current administrator keeps access until the invitation is accepted. After they accept, the previous administrator loses organization-admin access for this entity."
-                        : "The selected administrator will replace the current one for this entity. The previous administrator keeps their employee record but loses organization-admin access here."}
-                    </p>
-                    <label className="admin-check">
-                      <input
-                        type="checkbox"
-                        checked={confirmReplaceAdmin}
-                        onChange={(event) => setConfirmReplaceAdmin(event.target.checked)}
-                      />
-                      <span>
-                        I understand the current administrator will lose organization-admin access
-                        after this change.
-                      </span>
-                    </label>
+                  ) : null}
+                  <div className="org-edit-admin-actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={resetAdminForm}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      className="admin-btn-primary"
+                      disabled={saving || (!addingAdmin && !replacingAdmin)}
+                      onClick={() => void onSave()}
+                    >
+                      {saving ? "Adding…" : "Add administrator"}
+                    </Button>
                   </div>
-                ) : null}
+                </div>
+              ) : null}
+            </section>
 
-                {addingAdmin ? (
-                  <p className="org-edit-note">
-                    The current administrator keeps organization-admin access. The selected person
-                    is added as an additional administrator for this entity only.
-                  </p>
-                ) : null}
+            <section className="org-edit-section is-danger">
+              <div className="sa-card-head">
+                <h2 style={{ color: "var(--sa-dg)" }}>Danger zone</h2>
               </div>
-            )}
-          </section>
-
-          <section className="org-edit-section org-access-section">
-            <div className="org-access-section-copy">
-              <h3 className="org-edit-section-title">Access</h3>
-              <p className="org-edit-section-hint">
-                {org.status === "ACTIVE"
-                  ? "Pause this entity to stop members from signing in. Their records stay in place, and you can restore access later."
-                  : "Access is paused. Restore it so members can sign in again."}
-              </p>
+              <div className="sa-card-body danger-actions">
+                <div className="danger-action">
+                  <div className="sa-item-copy">
+                    <strong>
+                      {org.status === "ACTIVE" ? "Suspend entity" : "Reactivate entity"}
+                    </strong>
+                    <small>
+                      {org.status === "ACTIVE"
+                        ? "Blocks all members from signing in. Data is kept, and you can reactivate at any time."
+                        : "Members will be able to sign in again."}
+                    </small>
+                  </div>
+                  {org.status === "ACTIVE" ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={actionBusy}
+                      onClick={onPauseAccess}
+                    >
+                      Suspend
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      className="admin-btn-primary"
+                      disabled={actionBusy}
+                      onClick={onRestoreAccess}
+                    >
+                      Reactivate
+                    </Button>
+                  )}
+                </div>
+                <div className="danger-action">
+                  <div className="sa-item-copy">
+                    <strong>Delete entity</strong>
+                    <small>
+                      Permanently removes this entity and its data. This can't be undone.
+                    </small>
+                  </div>
+                  <Button
+                    type="button"
+                    className="admin-btn-danger"
+                    disabled={actionBusy}
+                    onClick={onRequestDelete}
+                  >
+                    Delete entity
+                  </Button>
+                </div>
+              </div>
+            </section>
+          </div>
+          {section !== "danger" && section !== "adm" ? (
+            <div className="sa-foot">
+              <span className="sa-mute">{sectionDirty ? "You have unsaved changes." : ""}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!sectionDirty || saving}
+                onClick={onCloseEdit}
+              >
+                Discard
+              </Button>
+              <Button
+                type="button"
+                className="admin-btn-primary"
+                disabled={!sectionDirty || saving || (replacingAdmin && !confirmReplaceAdmin)}
+                onClick={() => void onSave()}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
             </div>
-            <div className="org-access-actions">
-              {org.status === "ACTIVE" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="admin-btn-danger-outline"
-                  disabled={actionBusy}
-                  onClick={onPauseAccess}
-                >
-                  Pause access
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  className="admin-btn-primary"
-                  disabled={actionBusy}
-                  onClick={onRestoreAccess}
-                >
-                  Restore access
-                </Button>
-              )}
-            </div>
-          </section>
+          ) : null}
         </div>
-      </AdminModal>
+      </div>
       {removingAdmin ? (
         <GuideModal
-          title={`Remove ${adminDisplayName(removingAdmin)}?`}
+          title={`Revoke access for ${adminDisplayName(removingAdmin)}?`}
           onClose={() => setRemovingAdmin(null)}
           confirmLabel={null}
         >
@@ -644,7 +663,7 @@ export default function EditOrganizationModal({
               disabled={saving}
               onClick={() => void onRemoveAdmin()}
             >
-              {saving ? "Removing…" : "Remove administrator"}
+              {saving ? "Revoking…" : "Revoke access"}
             </Button>
           </div>
         </GuideModal>
@@ -654,6 +673,6 @@ export default function EditOrganizationModal({
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
-    </>
+    </div>
   );
 }

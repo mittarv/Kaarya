@@ -9,6 +9,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS, getModuleCatalog } from "../registry.js";
 import { DEPARTMENT_MESSAGES, validateDepartment } from "./department.validation.js";
 import { departmentSnapshot, serializeDepartment } from "./serialize-department.js";
@@ -18,7 +19,11 @@ const departmentRead = [
   requireAuth,
   requireAnyPermission("structure.view", "structure.manage"),
 ] as const;
-const departmentWrite = [requireAuth, requirePermission("structure.manage")] as const;
+const departmentWrite = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 
 const departmentInclude = {
   head: {
@@ -30,6 +35,13 @@ const departmentInclude = {
     },
   },
   toolAccess: true,
+  _count: {
+    select: {
+      memberships: {
+        where: { employmentStatus: { not: "exited" } },
+      },
+    },
+  },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
@@ -244,6 +256,10 @@ const saveDepartment = async (
             data: {
               name: existing.instanceDepartmentId ? existing.name : parsed.values!.name,
               nameKey: existing.instanceDepartmentId ? existing.nameKey : parsed.values!.nameKey,
+              description:
+                parsed.values!.description !== undefined
+                  ? parsed.values!.description
+                  : existing.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               updatedByUserId: req.user!.id,
@@ -255,6 +271,7 @@ const saveDepartment = async (
               organizationId: req.organizationId!,
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
+              description: parsed.values!.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               createdByUserId: req.user!.id,

@@ -72,7 +72,11 @@ schemeRouter.get("/", ...listRead, async (req: AuthedRequest, res) => {
       ...(legalEntityId ? { legalEntityId } : {}),
       ...(search
         ? {
-            OR: [{ name: { contains: search } }, { schemeType: { contains: search } }],
+            OR: [
+              { name: { contains: search } },
+              { schemeType: { contains: search } },
+              { legalEntity: { name: { contains: search } } },
+            ],
           }
         : {}),
     },

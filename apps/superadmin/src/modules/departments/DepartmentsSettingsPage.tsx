@@ -22,7 +22,7 @@ type PendingStatus = {
   next: "active" | "inactive";
 };
 
-export default function DepartmentsSettingsPage() {
+export default function DepartmentsSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<InstanceDepartment[]>([]);
   const [loading, setLoading] = useState(false);
@@ -187,31 +187,42 @@ export default function DepartmentsSettingsPage() {
 
   return (
     <>
-      <AdminPageHeader
-        title="Departments"
-        description="Define departments once. They are provisioned on every entity automatically, including new ones you onboard."
-        actions={
-          <Button type="button" className="admin-btn-primary" onClick={openCreate}>
-            Add department
-          </Button>
-        }
-      />
+      {embedded ? null : (
+        <AdminPageHeader
+          title="Departments"
+          actions={
+            !loading && rows.length > 0 ? (
+              <Button type="button" className="admin-btn-primary" onClick={openCreate}>
+                Add department
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
 
       <div className="admin-page-body">
         <section className="admin-card departments-panel" aria-label="Department catalog">
           {!loading && rows.length > 0 ? (
             <div className="departments-panel-head">
+              <div className="departments-panel-title">
+                <h2>
+                  {filtered.length === 1 ? "Department" : "Departments"} - {filtered.length}
+                  {filtersActive ? " match" : ""}
+                </h2>
+              </div>
               <div className="departments-toolbar">
-                <label className="departments-search">
+                <div className="departments-search">
                   <IconSearch width={16} height={16} aria-hidden />
-                  <span className="sr-only">Search departments</span>
                   <input
-                    type="search"
+                    type="text"
+                    role="searchbox"
+                    aria-label="Search departments"
                     value={search}
+                    autoComplete="off"
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search by name"
                   />
-                </label>
+                </div>
                 <label className="departments-filter">
                   <span className="sr-only">Filter by status</span>
                   <select
@@ -235,6 +246,9 @@ export default function DepartmentsSettingsPage() {
                     Clear
                   </button>
                 ) : null}
+                <Button type="button" className="admin-btn-primary" onClick={openCreate}>
+                  Add department
+                </Button>
               </div>
             </div>
           ) : null}
@@ -257,8 +271,8 @@ export default function DepartmentsSettingsPage() {
               <h3>{rows.length === 0 ? "No departments yet" : "No matching departments"}</h3>
               <p>
                 {rows.length === 0
-                  ? "Add your first department. It will appear on every entity right away."
-                  : "Try a different name or status filter."}
+                  ? "Add a department once. It is created on every entity, including entities you onboard later."
+                  : "Try a different name or status, or clear the filters."}
               </p>
               {rows.length === 0 ? (
                 <Button type="button" className="admin-btn-primary" onClick={openCreate}>

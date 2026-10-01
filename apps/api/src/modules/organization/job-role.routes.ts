@@ -5,6 +5,7 @@ import { seedJobRolePermissions } from "../../lib/job-role-access.js";
 import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
 import { countJobRoleDependencies } from "../../lib/org-dependencies.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -19,11 +20,22 @@ import { jobRoleSnapshot, serializeJobRole } from "./serialize-job-role.js";
 
 const jobRoleRouter = Router();
 const roleRead = [requireAuth, requireAnyPermission("structure.view", "structure.manage")] as const;
-const roleWrite = [requireAuth, requirePermission("structure.manage")] as const;
+const roleWrite = [
+  requireAuth,
+  requirePermission("structure.manage"),
+  rejectEntityStructureWrite,
+] as const;
 const roleAccessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
 
 const roleInclude = {
   department: { select: { id: true, name: true } },
+  _count: {
+    select: {
+      memberships: {
+        where: { employmentStatus: { not: "exited" } },
+      },
+    },
+  },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {

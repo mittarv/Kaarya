@@ -3,7 +3,11 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { createInviteToken, hashInviteToken } from "../../lib/crypto.js";
 import { resolveMemberTools } from "../../lib/member-tools.js";
-import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import {
+  calculateProfileCompletionPercent,
+  isEmployeeProfileComplete,
+  PROFILE_COMPLETION_SELECT,
+} from "../../lib/profile-completion.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
@@ -400,6 +404,8 @@ employeesRouter.get(
               department: true,
               designation: true,
               reportsTo: { include: { user: true } },
+              profile: { select: PROFILE_COMPLETION_SELECT },
+              _count: { select: { documents: true } },
               exitCasesAsEmployee: {
                 where: { status: { not: "closed" } },
                 select: { id: true, exitType: true, status: true },
@@ -466,6 +472,11 @@ employeesRouter.get(
         roleName: roleLabel(invite.roleSlug),
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
+        profileCompletion: calculateProfileCompletionPercent({
+          user: { phone: draft.phone },
+          profile: draft.profile,
+          documentsCount: 0,
+        }),
         expiresAt: invite.expiresAt,
       };
     });
@@ -508,6 +519,11 @@ employeesRouter.get(
             openExitCase: openExit
               ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
               : null,
+            profileCompletion: calculateProfileCompletionPercent({
+              user: membership.user,
+              profile: membership.profile,
+              documentsCount: membership._count?.documents ?? 0,
+            }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
           const revealRequiresReasonFields = policies
@@ -714,20 +730,20 @@ employeesRouter.post(
       .object({
         email: z.string().email(),
         firstName: z.string().trim().min(1).max(191),
-        lastName: z.string().trim().min(1).max(191),
+        lastName: z.string().trim().max(191).optional().default(""),
         employeeNumber: z.string().trim().min(1).max(64),
         departmentId: z.string().trim().min(1),
         designationId: z.string().trim().min(1),
         employmentType: z.string().trim().optional().nullable(),
         salaryGradeId: z.string().trim().optional().nullable(),
+        reportsToMembershipId: z.string().trim().optional().nullable(),
       })
       .safeParse(req.body);
 
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message:
-          "Email, first name, last name, employee ID, department, and job title are required.",
+        message: "Email, first name, employee ID, department, and job title are required.",
       });
       return;
     }
@@ -792,6 +808,28 @@ employeesRouter.post(
       return;
     }
 
+    const reportsToMembershipId = parsed.data.reportsToMembershipId?.trim() || null;
+    if (reportsToMembershipId) {
+      if (existingMember && reportsToMembershipId === existingMember.id) {
+        res
+          .status(400)
+          .json({ success: false, message: "An employee cannot report to themselves." });
+        return;
+      }
+      const manager = await prisma.membership.findFirst({
+        where: {
+          id: reportsToMembershipId,
+          organizationId: req.organizationId,
+          isEmployed: true,
+        },
+        select: { id: true },
+      });
+      if (!manager) {
+        res.status(400).json({ success: false, message: "Reporting manager not found." });
+        return;
+      }
+    }
+
     if (existingMember) {
       const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
         departmentId,
@@ -826,6 +864,7 @@ employeesRouter.post(
             salaryGradeId: structure.salaryGradeId ?? null,
             employmentType,
             employeeNumber,
+            reportsToMembershipId,
           });
         });
         await writeAuditLog(prisma, {
@@ -891,6 +930,7 @@ employeesRouter.post(
       designationId,
       employmentType: parsed.data.employmentType?.trim() || "User",
       salaryGradeId: structure.salaryGradeId ?? null,
+      reportsToMembershipId,
     };
 
     const colorScheme = await getInstanceColorScheme();
@@ -919,7 +959,11 @@ employeesRouter.post(
         roleSlug,
         draft,
       });
-      return { userId: account.id, membershipId: membership.id };
+      return {
+        userId: account.id,
+        membershipId: membership.id,
+        isEmployed: membership.isEmployed,
+      };
     });
 
     const smtpError = await missingSmtpMessage();
@@ -943,12 +987,14 @@ employeesRouter.post(
       description: `Added ${email} to the employee roster.`,
     });
 
-    await notifyUser({
-      organizationId: organization.id,
-      userId: created.userId,
-      title: `Welcome to ${organization.name}`,
-      body: "You have been added to the employee roster. Sign in to complete your profile.",
-    });
+    if (created.isEmployed) {
+      await notifyUser({
+        organizationId: organization.id,
+        userId: created.userId,
+        title: `Welcome to ${organization.name}`,
+        body: "You have been added to the employee roster. Sign in to complete your profile.",
+      });
+    }
 
     res.status(201).json({
       success: true,

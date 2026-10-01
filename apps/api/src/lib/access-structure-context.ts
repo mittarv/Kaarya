@@ -1,4 +1,5 @@
 import { prisma } from "./prisma.js";
+import { ENTITY_STRUCTURE_WRITE_MESSAGE } from "./structure-catalog-guard.js";
 
 export type AccessStructureJobRole = {
   id: string;
@@ -67,8 +68,7 @@ export const loadAccessStructureContext = async (
     recommendations.push({
       permission: "structure.manage",
       label: "Structure · Edit",
-      reason:
-        "Structure changes are made in the organization superadmin and applied to every entity.",
+      reason: ENTITY_STRUCTURE_WRITE_MESSAGE,
     });
   }
 

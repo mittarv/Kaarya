@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, Search } from "lucide-react";
+import {
+  ArrowRight,
+  Briefcase,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Home,
+  Search,
+  Shield,
+  TrendingUp,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { orgSlugFromUser, readUser } from "../lib/auth";
@@ -211,34 +224,69 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   const quickActions = [
     permissions.includes("people.invite")
-      ? { to: orgPath(slug, "people"), label: "Invite team member" }
+      ? {
+          to: orgPath(slug, "people"),
+          label: "Invite team member",
+          description: "Add new users to your organization",
+          tone: "blue" as const,
+          icon: UserPlus,
+        }
       : permissions.includes("people.read")
-        ? { to: orgPath(slug, "people"), label: "View people" }
+        ? {
+            to: orgPath(slug, "people"),
+            label: "View people",
+            description: "Browse members of your organization",
+            tone: "blue" as const,
+            icon: Users,
+          }
         : null,
     permissions.includes("roles.manage")
-      ? { to: orgPath(slug, "access"), label: "Manage roles" }
+      ? {
+          to: orgPath(slug, "access"),
+          label: "Manage roles",
+          description: "Configure permissions and access",
+          tone: "green" as const,
+          icon: Shield,
+        }
       : null,
     setupInProgress && visibleReminderSteps[0]
       ? {
           to: orgRoute(visibleReminderSteps[0].href) || orgPath(slug, "overview"),
           label: "Continue setup",
+          description: "Complete remaining setup tasks",
+          tone: "purple" as const,
+          icon: Home,
         }
       : permissions.includes("company.read") || permissions.includes("company.manage")
-        ? { to: orgPath(slug, "company"), label: "Open entity" }
+        ? {
+            to: orgPath(slug, "company"),
+            label: "Open entity",
+            description: "View and manage your entity",
+            tone: "purple" as const,
+            icon: Home,
+          }
         : null,
-  ].filter((row): row is { to: string; label: string } => Boolean(row));
+  ].filter(
+    (
+      row,
+    ): row is {
+      to: string;
+      label: string;
+      description: string;
+      tone: "blue" | "green" | "purple";
+      icon: typeof UserPlus;
+    } => Boolean(row),
+  );
 
   return (
     <div className="overview-page">
       <header className="overview-page-head">
-        <p className="overview-breadcrumb">
-          <span>Admin</span>
-          <ChevronRight size={16} aria-hidden />
-          <span>Overview</span>
-        </p>
         <div className="overview-page-title-row">
           <div>
             <h1>Overview</h1>
+            <p className="overview-page-subtitle">
+              Get a quick view of your organization&apos;s activity, users, and key actions
+            </p>
           </div>
         </div>
       </header>
@@ -276,10 +324,21 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       <section className="overview-metrics" aria-busy={loading}>
         {users ? (
           <MetricCard
-            title="Total users"
+            title="Total Users"
             value={users.total}
             loading={loading}
             href={orgRoute(users.href)}
+            tone="blue"
+            badgeIcon={<Users size={15} />}
+            watermark={
+              <svg
+                className="overview-card-watermark tone-blue"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+              </svg>
+            }
             support={
               users.total === 0
                 ? "No people added yet"
@@ -300,11 +359,20 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             value={pending.count}
             loading={loading}
             href={
-              pending.count > 0 && pending.breakdown[0]?.href
+              pending.breakdown[0]?.href
                 ? orgRoute(pending.breakdown[0].href)
-                : pending.count > 0
-                  ? orgPath(slug, "overview")
-                  : undefined
+                : orgPath(slug, "overview")
+            }
+            tone="amber"
+            badgeIcon={<Clock size={15} />}
+            watermark={
+              <svg
+                className="overview-card-watermark tone-amber"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+              </svg>
             }
             support={
               pending.count === 0
@@ -322,6 +390,19 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             value={activityCard.todayCount}
             loading={loading}
             href={canViewAudit ? orgPath(slug, "audit") : undefined}
+            tone="green"
+            badgeIcon={<TrendingUp size={15} />}
+            watermark={
+              <svg
+                className="overview-card-watermark tone-green"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <rect x="4" y="13" width="3.5" height="8" rx="1" />
+                <rect x="10.25" y="7" width="3.5" height="14" rx="1" />
+                <rect x="16.5" y="10" width="3.5" height="11" rx="1" />
+              </svg>
+            }
             support={
               activityCard.todayCount === 0 ? "No activity yet today" : "From this entity's log"
             }
@@ -333,6 +414,8 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             title="Job titles"
             value={jobTitles}
             loading={false}
+            tone="purple"
+            badgeIcon={<Briefcase size={15} />}
             support={
               jobTitles === 0
                 ? "Added in the organization superadmin"
@@ -343,13 +426,16 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       </section>
 
       <section className="overview-lower">
-        <article className="overview-panel">
+        <article className="overview-panel overview-activity-panel">
           <div className="overview-panel-head">
-            <h2>Recent activity</h2>
+            <div>
+              <h2>Recent activity</h2>
+              <p className="overview-panel-subtitle">Latest updates across the system</p>
+            </div>
             {canViewAudit ? (
-              <Link className="overview-ghost-btn" to={orgPath(slug, "audit")}>
+              <Link className="overview-dark-pill-btn" to={orgPath(slug, "audit")}>
                 All activity
-                <ArrowRight size={16} aria-hidden />
+                <ArrowRight size={14} aria-hidden />
               </Link>
             ) : null}
           </div>
@@ -360,24 +446,28 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               <input
                 value={activityQuery}
                 onChange={(event) => setActivityQuery(event.target.value)}
-                placeholder="Search activity…"
+                placeholder="Search activity..."
               />
             </label>
           ) : null}
           {loading ? (
             <LoadingMark label="Loading activity" />
           ) : visibleActivity.length ? (
-            <ul className="overview-activity">
+            <ul className="overview-activity overview-activity-list">
               {visibleActivity.map((row) => (
-                <li key={row.id}>
-                  <span className="overview-activity-avatar" aria-hidden>
-                    {initialsFromName(row.actorName || "User")}
-                  </span>
-                  <p>
-                    {row.description ||
-                      `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
-                  </p>
-                  <time dateTime={row.createdAt}>{formatActivityTime(row.createdAt)}</time>
+                <li key={row.id} className="overview-activity-item">
+                  <div className="overview-activity-item-main">
+                    <span className="overview-activity-avatar" aria-hidden>
+                      {initialsFromName(row.actorName || "User")}
+                    </span>
+                    <p className="overview-activity-desc">
+                      {row.description ||
+                        `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
+                    </p>
+                  </div>
+                  <time className="overview-activity-time" dateTime={row.createdAt}>
+                    {formatActivityTime(row.createdAt)}
+                  </time>
                 </li>
               ))}
             </ul>
@@ -390,15 +480,31 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
         <div className="overview-side">
           {quickActions.length ? (
-            <article className="overview-panel">
-              <h2>Quick actions</h2>
-              <div className="overview-actions">
-                {quickActions.map((action) => (
-                  <Link key={action.to} className="overview-action" to={action.to}>
-                    <span>{action.label}</span>
-                    <ArrowRight size={16} aria-hidden />
-                  </Link>
-                ))}
+            <article className="overview-panel overview-actions-panel">
+              <div className="overview-panel-head">
+                <div>
+                  <h2>Quick actions</h2>
+                  <p className="overview-panel-subtitle">Common tasks for administrators</p>
+                </div>
+              </div>
+              <div className="overview-actions-list">
+                {quickActions.map((action) => {
+                  const ActionIcon = action.icon;
+                  return (
+                    <Link key={action.to} className="overview-action-card group" to={action.to}>
+                      <div className="overview-action-card-left">
+                        <div className={`overview-action-icon-box tone-${action.tone}`}>
+                          <ActionIcon size={18} aria-hidden />
+                        </div>
+                        <div className="overview-action-text">
+                          <p className="overview-action-title">{action.label}</p>
+                          <p className="overview-action-desc">{action.description}</p>
+                        </div>
+                      </div>
+                      <ChevronRight size={18} className="overview-action-arrow" aria-hidden />
+                    </Link>
+                  );
+                })}
               </div>
             </article>
           ) : null}
@@ -414,42 +520,56 @@ function MetricCard({
   support,
   href,
   loading,
+  tone,
+  badgeIcon,
+  watermark,
 }: {
   title: string;
   value: number;
   support: string;
   href?: string;
   loading: boolean;
+  tone: "blue" | "amber" | "green" | "purple";
+  badgeIcon: React.ReactNode;
+  watermark?: React.ReactNode;
 }) {
   const body = (
     <>
-      <p className="overview-metric-label">{title}</p>
+      <div className={`overview-metric-badge tone-${tone}`}>
+        <span className="overview-metric-badge-icon">{badgeIcon}</span>
+        <span className="overview-metric-label">{title}</span>
+      </div>
       {loading ? (
         <div className="overview-skeleton" aria-hidden>
           <span />
           <span />
         </div>
       ) : (
-        <>
+        <div className="overview-metric-values">
           <p className="overview-metric">{value.toLocaleString()}</p>
           <p className="overview-support">{support}</p>
-        </>
+        </div>
       )}
-      {href ? (
-        <span className="overview-card-action">
-          View all <ArrowRight size={16} aria-hidden />
-        </span>
-      ) : null}
+      <div className="overview-card-foot">
+        {href ? (
+          <span className={`overview-card-action tone-${tone}`}>
+            View all <ArrowRight size={14} aria-hidden />
+          </span>
+        ) : (
+          <span />
+        )}
+        {watermark ? <div className="overview-watermark-wrap">{watermark}</div> : null}
+      </div>
     </>
   );
 
   if (href) {
     return (
-      <Link className="overview-metric-card" to={href}>
+      <Link className={`overview-metric-card tone-${tone}`} to={href}>
         {body}
       </Link>
     );
   }
 
-  return <article className="overview-metric-card is-static">{body}</article>;
+  return <article className={`overview-metric-card tone-${tone} is-static`}>{body}</article>;
 }

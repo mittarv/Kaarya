@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
 
@@ -10,6 +11,8 @@ type Props = {
   submitLabel?: string;
   /** Slide in from the right, matching the apply-leave panel. */
   drawer?: boolean;
+  /** Stay fixed in the viewport with no inner scrollbar. */
+  pinned?: boolean;
   onClose: () => void;
   onSubmit: () => void | Promise<void>;
   children: React.ReactNode;
@@ -22,6 +25,7 @@ export default function FormModal({
   busy = false,
   submitLabel = "Save",
   drawer = false,
+  pinned = false,
   onClose,
   onSubmit,
   children,
@@ -39,14 +43,28 @@ export default function FormModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, busy, onClose]);
 
+  useEffect(() => {
+    if (!open || !pinned) {
+      return;
+    }
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open, pinned]);
+
   if (!open) {
     return null;
   }
 
-  return (
-    <div className={`guide-overlay${drawer ? " is-drawer" : ""}`} role="presentation">
+  const dialog = (
+    <div
+      className={`guide-overlay${drawer ? " is-drawer" : ""}${pinned ? " is-pinned" : ""}`}
+      role="presentation"
+    >
       <form
-        className={`guide-modal policy-form-modal${drawer ? " is-drawer" : ""}${busy ? " is-busy" : ""}`}
+        className={`guide-modal policy-form-modal${drawer ? " is-drawer" : ""}${pinned ? " is-pinned" : ""}${busy ? " is-busy" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="form-modal-title"
@@ -84,4 +102,10 @@ export default function FormModal({
       </form>
     </div>
   );
+
+  if (pinned) {
+    return createPortal(dialog, document.body);
+  }
+
+  return dialog;
 }

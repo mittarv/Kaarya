@@ -93,6 +93,7 @@ describe("buildOrgSetupProgress", () => {
     });
     expect(progress.nextStep?.id).toBe("job_titles");
     expect(progress.nextStep?.title).toBe("Organization structure");
+    expect(progress.nextStep?.href).toBe("/app/overview");
     expect(progress.steps.every((step) => step.locked === false)).toBe(true);
   });
 

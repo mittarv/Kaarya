@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import type { HrmsModule } from "../../lib/types";
 import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodFields";
+import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
 import { type EntityAdmin } from "../admin/utils";
@@ -104,7 +105,12 @@ export default function OnboardOrgModal({
 
   return (
     <>
-      <GuideModal title="Onboard an entity" onClose={onClose} confirmLabel={null}>
+      <AdminModal
+        title="Add entity"
+        subtitle="Create a legal entity and its first administrator."
+        size="lg"
+        onClose={() => !saving && onClose()}
+      >
         <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit}>
           <section className="onboard-section">
             <h3 className="onboard-section-title">Entity details</h3>
@@ -155,7 +161,7 @@ export default function OnboardOrgModal({
             </Button>
           </div>
         </form>
-      </GuideModal>
+      </AdminModal>
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />

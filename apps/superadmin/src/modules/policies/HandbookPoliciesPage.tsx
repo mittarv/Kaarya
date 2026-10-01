@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
+import ConfirmModal from "../../ui/ConfirmModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconInfo } from "../admin/icons";
+import { IconPolicies } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
 
@@ -83,15 +85,26 @@ const appendPolicyFields = (
 
 export default function HandbookPoliciesPage() {
   const { setNotice, setError } = usePlatform();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<HandbookPolicy[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(searchParams.get("create") === "1");
   const [detail, setDetail] = useState<HandbookPolicy | null>(null);
   const [showVersion, setShowVersion] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [versionForm, setVersionForm] = useState(emptyVersionForm);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<HandbookPolicy | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<HandbookPolicy | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("create") !== "1") return;
+    setShowCreate(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const load = async () => {
     setLoading(true);
@@ -201,6 +214,7 @@ export default function HandbookPoliciesPage() {
         },
       );
       setNotice(body.message);
+      setPendingStatus(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update status.");
@@ -210,13 +224,11 @@ export default function HandbookPoliciesPage() {
   };
 
   const remove = async (row: HandbookPolicy) => {
-    if (!window.confirm(`Delete “${row.title}”? This cannot be undone.`)) {
-      return;
-    }
     setBusy(true);
     try {
       await api(`/api/platform/handbook-policies/${row.id}`, { method: "DELETE" });
       setNotice("Policy deleted.");
+      setPendingDelete(null);
       if (detail?.id === row.id) setDetail(null);
       await load();
     } catch (err) {
@@ -236,6 +248,40 @@ export default function HandbookPoliciesPage() {
       setError(err instanceof Error ? err.message : "Could not open policy.");
     }
   };
+
+  const closeDetail = () => setDetail(null);
+
+  const toggleDetail = (row: HandbookPolicy) => {
+    if (detail?.id === row.id) {
+      closeDetail();
+      return;
+    }
+    void openDetail(row);
+  };
+
+  useEffect(() => {
+    if (!detail || showCreate || showVersion || documentPreview) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest("[role='dialog']")) return;
+      if (target.closest(".handbook-detail-card")) return;
+      if (target.closest(".handbook-policies-table")) return;
+      closeDetail();
+    };
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeDetail();
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [detail, showCreate, showVersion, documentPreview]);
 
   const closeDocumentPreview = () => {
     setDocumentPreview((current) => {
@@ -331,221 +377,230 @@ export default function HandbookPoliciesPage() {
     <div className="admin-panel handbook-policies-page">
       <AdminPageHeader
         title="Policies"
-        description={
-          <>
-            Configure and manage policies across all entities.
-            <span className="admin-info-tip">
-              <button
-                type="button"
-                className="admin-info-tip-btn"
-                aria-label="How policies apply to entities"
-              >
-                <IconInfo width={14} height={14} />
-              </button>
-              <span className="admin-info-tip-bubble admin-info-tip-bubble--below" role="tooltip">
-                Policies configured here apply to all entities by default. Entity administrators can
-                add or override policies at the entity level based on their specific requirements.
-              </span>
-            </span>
-          </>
-        }
         actions={
-          <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
-            Add policy
-          </Button>
+          !loading && rows.length > 0 ? (
+            <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
+              Add policy
+            </Button>
+          ) : undefined
         }
       />
 
-      {loading ? <p className="admin-loading">Loading policies…</p> : null}
+      <div className="admin-page-body">
+        {loading ? <p className="admin-loading admin-loading-center">Loading policies…</p> : null}
 
-      {!loading && rows.length === 0 ? (
-        <div className="admin-empty">
-          <h3>No policies yet</h3>
-          <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
-            Add first policy
-          </Button>
-        </div>
-      ) : null}
+        {!loading && rows.length === 0 ? (
+          <section className="admin-card departments-panel" aria-label="Policies">
+            <div className="departments-empty">
+              <IconPolicies width={28} height={28} aria-hidden />
+              <h3>No policies yet</h3>
+              <p>Add a policy once. It can be published to every entity.</p>
+              <Button
+                type="button"
+                className="admin-btn-primary"
+                onClick={() => setShowCreate(true)}
+              >
+                Add first policy
+              </Button>
+            </div>
+          </section>
+        ) : null}
 
-      {!loading && rows.length > 0 ? (
-        <div className="handbook-policies-stack">
-          <div className="handbook-table-card">
-            <table className="calendar-table handbook-policies-table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Category</th>
-                  <th>Current version</th>
-                  <th>Content</th>
-                  <th>Status</th>
-                  <th>Entities</th>
-                  <th className="is-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const selected = detail?.id === row.id;
-                  const contentBits = [
-                    row.currentVersion?.hasFile ? "File" : null,
-                    row.currentVersion?.hasLink ? "Link" : null,
-                    row.currentVersion?.body ? "Text" : null,
-                  ].filter(Boolean);
-                  return (
-                    <tr
-                      key={row.id}
-                      className={selected ? "is-selected" : undefined}
-                      onClick={() => void openDetail(row)}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="handbook-title-btn"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void openDetail(row);
-                          }}
-                        >
-                          {row.title}
-                        </button>
-                      </td>
-                      <td>{row.category.trim() || "—"}</td>
-                      <td>
-                        {row.currentVersion
-                          ? `v${row.currentVersion.versionLabel} · ${row.currentVersion.status}`
-                          : "—"}
-                      </td>
-                      <td>{contentBits.length ? contentBits.join(" · ") : "—"}</td>
-                      <td>
-                        <span
-                          className={`status-pill${row.status === "active" ? " is-active" : " is-inactive"}`}
-                        >
-                          {row.status === "active" ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td>{row.attachedEntityCount}</td>
-                      <td className="is-actions" onClick={(event) => event.stopPropagation()}>
-                        <div
-                          className="org-action-group"
-                          role="group"
-                          aria-label={`${row.title} actions`}
-                        >
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void toggleStatus(row)}
-                          >
-                            {row.status === "active" ? "Deactivate" : "Activate"}
-                          </button>
-                          <button
-                            type="button"
-                            className="is-danger"
-                            disabled={busy}
-                            onClick={() => void remove(row)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {detail ? (
-            <aside className="handbook-detail-card">
-              <div className="handbook-detail-head">
-                <div>
-                  <h3>{detail.title}</h3>
-                  <p className="hint">
-                    {detail.category.trim() || "—"}
-                    {detail.currentVersion
-                      ? ` · v${detail.currentVersion.versionLabel} · ${detail.currentVersion.status}`
-                      : ""}
-                    {` · ${detail.attachedEntityCount} entit${detail.attachedEntityCount === 1 ? "y" : "ies"}`}
-                  </p>
-                </div>
-                <div className="handbook-detail-head-actions">
-                  <Button
-                    type="button"
-                    className="admin-btn-primary"
-                    onClick={() => {
-                      setVersionForm(emptyVersionForm());
-                      setShowVersion(true);
-                    }}
-                  >
-                    Publish new version
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setDetail(null)}>
-                    Close
-                  </Button>
-                </div>
-              </div>
-
-              <div className="handbook-detail-grid">
-                <section className="handbook-detail-section">
-                  <h4>Current content</h4>
-                  {detail.currentVersion?.fileName || detail.currentVersion?.hasFile ? (
-                    <div className="handbook-file-row">
-                      <span>{detail.currentVersion.fileName || "Uploaded file"}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() =>
-                          detail.currentVersion &&
-                          void openVersionDocument(detail, detail.currentVersion)
-                        }
+        {!loading && rows.length > 0 ? (
+          <div className="handbook-policies-stack">
+            <div className="handbook-table-card">
+              <table className="calendar-table handbook-policies-table">
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Current version</th>
+                    <th>Content</th>
+                    <th>Status</th>
+                    <th>Entities</th>
+                    <th className="is-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const selected = detail?.id === row.id;
+                    const contentBits = [
+                      row.currentVersion?.hasFile ? "File" : null,
+                      row.currentVersion?.hasLink ? "Link" : null,
+                      row.currentVersion?.body ? "Text" : null,
+                    ].filter(Boolean);
+                    return (
+                      <tr
+                        key={row.id}
+                        className={selected ? "is-selected" : undefined}
+                        onClick={() => toggleDetail(row)}
                       >
-                        Preview / download
-                      </Button>
-                    </div>
-                  ) : null}
-                  {detail.currentVersion?.externalUrl ? (
-                    <p className="handbook-link-row">
-                      <a href={detail.currentVersion.externalUrl} target="_blank" rel="noreferrer">
-                        Open linked document
-                      </a>
-                    </p>
-                  ) : null}
-                  {detail.currentVersion?.body ? (
-                    <pre className="handbook-body">{detail.currentVersion.body}</pre>
-                  ) : !detail.currentVersion?.hasFile && !detail.currentVersion?.externalUrl ? (
-                    <p className="hint">No description, file, or link on the current version.</p>
-                  ) : null}
-                </section>
-
-                {detail.versions?.length ? (
-                  <section className="handbook-detail-section">
-                    <h4>Version history</h4>
-                    <ul className="handbook-version-list">
-                      {detail.versions.map((version) => (
-                        <li key={version.id}>
-                          <span>
-                            v{version.versionLabel} · {version.status}
-                            {version.effectiveOn ? ` · ${version.effectiveOn}` : ""}
-                            {version.hasFile ? " · File" : ""}
-                            {version.hasLink ? " · Link" : ""}
+                        <td>
+                          <button
+                            type="button"
+                            className="handbook-title-btn"
+                            aria-expanded={selected}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleDetail(row);
+                            }}
+                          >
+                            {row.title}
+                          </button>
+                        </td>
+                        <td>{row.category.trim() || "—"}</td>
+                        <td>
+                          {row.currentVersion
+                            ? `v${row.currentVersion.versionLabel} · ${row.currentVersion.status}`
+                            : "—"}
+                        </td>
+                        <td>{contentBits.length ? contentBits.join(" · ") : "—"}</td>
+                        <td>
+                          <span
+                            className={`status-pill${row.status === "active" ? " is-active" : " is-inactive"}`}
+                          >
+                            {row.status === "active" ? "Active" : "Inactive"}
                           </span>
-                          {version.hasFile || version.hasLink || version.body ? (
-                            <Button
+                        </td>
+                        <td>{row.attachedEntityCount}</td>
+                        <td className="is-actions" onClick={(event) => event.stopPropagation()}>
+                          <div
+                            className="org-action-group"
+                            role="group"
+                            aria-label={`${row.title} actions`}
+                          >
+                            <button
                               type="button"
-                              variant="ghost"
-                              onClick={() => void openVersionDocument(detail, version)}
+                              aria-expanded={selected}
+                              onClick={() => toggleDetail(row)}
                             >
-                              Preview / download
-                            </Button>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
+                              {selected ? "Close" : "View"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setPendingStatus(row)}
+                            >
+                              {row.status === "active" ? "Deactivate" : "Activate"}
+                            </button>
+                            <button
+                              type="button"
+                              className="is-danger"
+                              disabled={busy}
+                              onClick={() => setPendingDelete(row)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {detail ? (
+              <aside className="handbook-detail-card" aria-label={`${detail.title} preview`}>
+                <div className="handbook-detail-head">
+                  <div>
+                    <h3>{detail.title}</h3>
+                    <p className="hint">
+                      {detail.category.trim() || "—"}
+                      {detail.currentVersion
+                        ? ` · v${detail.currentVersion.versionLabel} · ${detail.currentVersion.status}`
+                        : ""}
+                      {` · ${detail.attachedEntityCount} entit${detail.attachedEntityCount === 1 ? "y" : "ies"}`}
+                    </p>
+                  </div>
+                  <div className="handbook-detail-head-actions">
+                    <Button
+                      type="button"
+                      className="admin-btn-primary"
+                      onClick={() => {
+                        setVersionForm(emptyVersionForm());
+                        setShowVersion(true);
+                      }}
+                    >
+                      Publish new version
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={closeDetail}>
+                      Close
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="handbook-detail-grid">
+                  <section className="handbook-detail-section">
+                    <h4>Current content</h4>
+                    {detail.currentVersion?.fileName || detail.currentVersion?.hasFile ? (
+                      <div className="handbook-file-row">
+                        <span>{detail.currentVersion.fileName || "Uploaded file"}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() =>
+                            detail.currentVersion &&
+                            void openVersionDocument(detail, detail.currentVersion)
+                          }
+                        >
+                          Preview / download
+                        </Button>
+                      </div>
+                    ) : null}
+                    {detail.currentVersion?.externalUrl ? (
+                      <p className="handbook-link-row">
+                        <a
+                          href={detail.currentVersion.externalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open linked document
+                        </a>
+                      </p>
+                    ) : null}
+                    {detail.currentVersion?.body ? (
+                      <pre className="handbook-body">{detail.currentVersion.body}</pre>
+                    ) : !detail.currentVersion?.hasFile && !detail.currentVersion?.externalUrl ? (
+                      <p className="hint">No description, file, or link on the current version.</p>
+                    ) : null}
                   </section>
-                ) : null}
-              </div>
-            </aside>
-          ) : null}
-        </div>
-      ) : null}
+
+                  {detail.versions?.length ? (
+                    <section className="handbook-detail-section">
+                      <h4>Version history</h4>
+                      <ul className="handbook-version-list">
+                        {detail.versions.map((version) => (
+                          <li key={version.id}>
+                            <div className="handbook-version-copy">
+                              <strong>v{version.versionLabel}</strong>
+                              <span>
+                                {version.status}
+                                {version.effectiveOn ? ` · ${version.effectiveOn}` : ""}
+                                {version.hasFile ? " · File" : ""}
+                                {version.hasLink ? " · Link" : ""}
+                              </span>
+                            </div>
+                            {version.hasFile || version.hasLink || version.body ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => void openVersionDocument(detail, version)}
+                              >
+                                Preview / download
+                              </Button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+                </div>
+              </aside>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {showCreate ? (
         <AdminModal
@@ -618,16 +673,17 @@ export default function HandbookPoliciesPage() {
               <p className="hint">
                 Upload a file, paste a link, add a description, or combine them.
               </p>
-              <label className="admin-field">
+              <div className="admin-field">
                 <span>Upload file</span>
                 <input
+                  className="policy-file-input"
                   type="file"
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
                 />
                 <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {form.file ? <small>{form.file.name}</small> : null}
-              </label>
+              </div>
               <label className="admin-field">
                 <span>Description</span>
                 <textarea
@@ -736,9 +792,10 @@ export default function HandbookPoliciesPage() {
               <p className="hint">
                 Upload a file, paste a link, add a description, or combine them.
               </p>
-              <label className="admin-field">
+              <div className="admin-field">
                 <span>Upload file</span>
                 <input
+                  className="policy-file-input"
                   type="file"
                   accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   onChange={(event) =>
@@ -750,7 +807,7 @@ export default function HandbookPoliciesPage() {
                 />
                 <small>Minimum 1 KB. Maximum 10 MB.</small>
                 {versionForm.file ? <small>{versionForm.file.name}</small> : null}
-              </label>
+              </div>
               <label className="admin-field">
                 <span>Description</span>
                 <textarea
@@ -797,6 +854,38 @@ export default function HandbookPoliciesPage() {
             </div>
           </form>
         </AdminModal>
+      ) : null}
+
+      {pendingStatus ? (
+        <ConfirmModal
+          title={
+            pendingStatus.status === "active"
+              ? `Deactivate ${pendingStatus.title}?`
+              : `Activate ${pendingStatus.title}?`
+          }
+          description={
+            pendingStatus.status === "active"
+              ? "Employees will no longer see this policy as active."
+              : "This policy will be active for entities again."
+          }
+          confirmLabel={pendingStatus.status === "active" ? "Deactivate" : "Activate"}
+          danger={pendingStatus.status === "active"}
+          busy={busy}
+          onClose={() => !busy && setPendingStatus(null)}
+          onConfirm={() => void toggleStatus(pendingStatus)}
+        />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmModal
+          title={`Delete ${pendingDelete.title}?`}
+          description="This cannot be undone."
+          confirmLabel="Delete policy"
+          danger
+          busy={busy}
+          onClose={() => !busy && setPendingDelete(null)}
+          onConfirm={() => void remove(pendingDelete)}
+        />
       ) : null}
 
       {documentPreview ? (

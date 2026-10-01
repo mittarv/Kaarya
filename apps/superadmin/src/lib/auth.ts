@@ -10,6 +10,7 @@ import {
 } from "./api";
 import { applyPublicBranding } from "./branding";
 import { applyColorScheme } from "./colors";
+import { needsOrganizationName } from "./organization-name";
 import { orgPath } from "./paths";
 
 export { getToken, clearToken };
@@ -107,8 +108,8 @@ export const orgSlugFromUser = (user: User | null | undefined) =>
 
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    const first = user.instancePanels?.[0] || "overview";
-    return first === "uam" ? "/platform/uam" : `/platform/${first}`;
+    if (needsOrganizationName(user)) return "/organization";
+    return "/platform/overview";
   }
   const slug = orgSlugFromUser(user);
   return orgPath(slug);

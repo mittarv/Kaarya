@@ -33,7 +33,15 @@ const manageWrite = [requireAuth, requirePermission("legal_entity.manage")] as c
 
 const optionsRead = [
   requireAuth,
-  requireAnyPermission("legal_entity.manage", "people.edit", "people.read"),
+  requireAnyPermission(
+    "legal_entity.manage",
+    "statutory_scheme.manage",
+    "statutory_rate.manage",
+    "filing_requirement.manage",
+    "filing_status.track",
+    "people.edit",
+    "people.read",
+  ),
 ] as const;
 
 const loadEntity = (organizationId: string, id: string) =>

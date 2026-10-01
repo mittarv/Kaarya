@@ -1,36 +1,26 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api, ApiError } from "../../lib/api";
-import Button from "../../ui/Button";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
+import StructureCatalog from "./StructureCatalog";
 
 const TABS = [
   { id: "departments", label: "Departments" },
   { id: "titles", label: "Job titles" },
   { id: "levels", label: "Levels" },
   { id: "employeeTypes", label: "Employee types" },
-  { id: "costCenters", label: "Cost centers" },
-  { id: "revenueCenters", label: "Revenue centers" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
-
-type Row = {
-  id: string;
-  name: string;
-  code?: string | null;
-  status?: string;
-  departmentName?: string;
-  description?: string | null;
-};
 
 export default function EntityStructurePage() {
   const [tab, setTab] = useState<TabId>("departments");
 
   return (
-    <>
-      <div className="entity-structure-tabs" role="tablist" aria-label="Entity structure">
+    <div className="entity-structure">
+      <AdminPageHeader title="Organization structure" />
+      <div className="entity-structure-tabs" role="tablist" aria-label="Organization structure">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -44,268 +34,60 @@ export default function EntityStructurePage() {
           </button>
         ))}
       </div>
-      {tab === "departments" ? <DepartmentsSettingsPage /> : null}
+      {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
       {tab === "titles" ? <JobTitleCatalog /> : null}
       {tab === "levels" ? (
-        <NamedCatalog
+        <StructureCatalog
+          embedded
           title="Levels"
+          singular="Level"
+          description="Define levels once. They are copied onto every entity, including entities you onboard later."
           path="/api/platform/structure/levels"
-          withCode
-          empty="No levels yet."
+          searchPlaceholder="Search levels"
+          emptyHint="Add a level with a name, code, and rank. It is created on every entity."
+          fields={["code", "sortOrder", "status", "description"]}
+          codeRequired
         />
       ) : null}
       {tab === "employeeTypes" ? (
-        <NamedCatalog
+        <StructureCatalog
+          embedded
           title="Employee types"
+          singular="Employee type"
+          description="Define employee types once. They are copied onto every entity, including entities you onboard later."
           path="/api/platform/structure/employee-types"
-          empty="No employee types yet."
+          searchPlaceholder="Search employee types"
+          emptyHint="Add an employee type once. It is created on every entity."
+          fields={["code", "description"]}
         />
       ) : null}
-      {tab === "costCenters" ? (
-        <NamedCatalog
-          title="Cost centers"
-          path="/api/platform/structure/cost-centers"
-          withCode
-          empty="No cost centers yet."
-        />
-      ) : null}
-      {tab === "revenueCenters" ? (
-        <NamedCatalog
-          title="Revenue centers"
-          path="/api/platform/structure/revenue-centers"
-          withCode
-          empty="No revenue centers yet."
-        />
-      ) : null}
-    </>
+    </div>
   );
 }
 
 function JobTitleCatalog() {
-  const { setNotice, setError } = usePlatform();
-  const [rows, setRows] = useState<Row[]>([]);
+  const { setError } = usePlatform();
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
-  const [name, setName] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    const [titles, deps] = await Promise.all([
-      api<{ success: true; data: Row[] }>("/api/platform/structure/job-titles"),
-      api<{ success: true; data: Array<{ id: string; name: string }> }>(
-        "/api/platform/departments",
-      ),
-    ]);
-    setRows(titles.data);
-    setDepartments(deps.data);
-    setDepartmentId((current) => current || deps.data[0]?.id || "");
-  };
 
   useEffect(() => {
-    void load().catch((err) =>
-      setError(err instanceof Error ? err.message : "Could not load job titles."),
-    );
+    void api<{ success: true; data: Array<{ id: string; name: string }> }>(
+      "/api/platform/departments",
+    )
+      .then((body) => setDepartments(body.data))
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load departments."));
   }, [setError]);
 
-  const create = async () => {
-    setSaving(true);
-    setError("");
-    try {
-      await api("/api/platform/structure/job-titles", {
-        method: "POST",
-        body: JSON.stringify({ name, instanceDepartmentId: departmentId }),
-      });
-      setName("");
-      setNotice("Job title added to every entity.");
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not add the job title.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <CatalogShell
+    <StructureCatalog
+      embedded
       title="Job titles"
+      singular="Job title"
       description="Job titles belong to a department and are copied onto every entity. Access for each title is still set in the entity."
-      rows={rows}
-      empty="No job titles yet."
-      extra={
-        <>
-          <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-            {departments.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-          <input
-            value={name}
-            placeholder="Job title"
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button
-            type="button"
-            disabled={saving || name.trim().length < 2}
-            onClick={() => void create()}
-          >
-            Add job title
-          </Button>
-        </>
-      }
-      onDelete={async (id) => {
-        await api(`/api/platform/structure/job-titles/${id}`, { method: "DELETE" });
-        setNotice("Job title removed.");
-        await load();
-      }}
+      path="/api/platform/structure/job-titles"
+      searchPlaceholder="Search job titles"
+      emptyHint="Add a job title for a department. It is created on every entity."
+      fields={["department", "status", "description"]}
+      departments={departments}
     />
-  );
-}
-
-function NamedCatalog({
-  title,
-  path,
-  withCode = false,
-  empty,
-}: {
-  title: string;
-  path: string;
-  withCode?: boolean;
-  empty: string;
-}) {
-  const { setNotice, setError } = usePlatform();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    const body = await api<{ success: true; data: Row[] }>(path);
-    setRows(body.data);
-  };
-
-  useEffect(() => {
-    void load().catch((err) =>
-      setError(err instanceof Error ? err.message : `Could not load ${title}.`),
-    );
-  }, [path, setError, title]);
-
-  const create = async () => {
-    setSaving(true);
-    setError("");
-    try {
-      await api(path, {
-        method: "POST",
-        body: JSON.stringify({ name, code: withCode ? code : undefined }),
-      });
-      setName("");
-      setCode("");
-      setNotice(`${title.slice(0, -1)} added to every entity.`);
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : `Could not add ${title.toLowerCase()}.`);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <CatalogShell
-      title={title}
-      description="Defined once here and copied onto every entity, including entities you onboard later."
-      rows={rows}
-      empty={empty}
-      extra={
-        <>
-          <input
-            value={name}
-            placeholder="Name"
-            onChange={(event) => setName(event.target.value)}
-          />
-          {withCode ? (
-            <input
-              value={code}
-              placeholder="Code"
-              onChange={(event) => setCode(event.target.value)}
-            />
-          ) : null}
-          <Button
-            type="button"
-            disabled={saving || name.trim().length < 2 || (withCode && !code.trim())}
-            onClick={() => void create()}
-          >
-            Add
-          </Button>
-        </>
-      }
-      onDelete={async (id) => {
-        await api(`${path}/${id}`, { method: "DELETE" });
-        setNotice("Removed from every entity.");
-        await load();
-      }}
-    />
-  );
-}
-
-function CatalogShell({
-  title,
-  description,
-  rows,
-  empty,
-  extra,
-  onDelete,
-}: {
-  title: string;
-  description: string;
-  rows: Row[];
-  empty: string;
-  extra: ReactNode;
-  onDelete: (id: string) => Promise<void>;
-}) {
-  const { setError } = usePlatform();
-  return (
-    <>
-      <AdminPageHeader title={title} description={description} />
-      <div className="admin-page-body">
-        <section className="admin-card">
-          <div className="entity-structure-create">{extra}</div>
-          {rows.length ? (
-            <table className="calendar-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Details</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.name}</td>
-                    <td>{row.departmentName || row.code || row.status || "—"}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() =>
-                          void onDelete(row.id).catch((err) =>
-                            setError(err instanceof Error ? err.message : "Could not delete."),
-                          )
-                        }
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="hint">{empty}</p>
-          )}
-        </section>
-      </div>
-    </>
   );
 }

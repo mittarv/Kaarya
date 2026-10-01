@@ -118,27 +118,6 @@ export const requireInstancePanel =
     next();
   };
 
-const isOnboardingRoute = (req: Request) => {
-  const path = req.originalUrl.split("?")[0] || "";
-  const key = `${req.method.toUpperCase()} ${path}`;
-  if (key === "POST /api/org/profile/logo") {
-    return true;
-  }
-  if (/^POST \/api\/org\/companies\/[^/]+\/logo$/.test(key)) {
-    return true;
-  }
-  return (
-    key === "GET /api/org/workspace" ||
-    key === "PATCH /api/org/profile" ||
-    key === "GET /api/org/me/profile" ||
-    key === "PATCH /api/org/me/profile" ||
-    key === "POST /api/org/me/profile/avatar" ||
-    key === "DELETE /api/org/me/profile/avatar" ||
-    key === "POST /api/org/me/profile/reveal-field" ||
-    key === "GET /api/org/me/profile/documents"
-  );
-};
-
 const attachPlatformEntityAccess = async (
   req: AuthedRequest,
   res: Response,
@@ -240,20 +219,6 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
     designationId: membership.designationId,
   });
   req.platformEntityAccessActive = false;
-
-  if (
-    membership.roleSlug !== "org_admin" &&
-    membership.isEmployed !== false &&
-    !membership.profileComplete &&
-    !isOnboardingRoute(req)
-  ) {
-    res.status(403).json({
-      success: false,
-      code: "profile_required",
-      message: "Complete your personal details before using Karya.",
-    });
-    return null;
-  }
 
   return membership;
 };

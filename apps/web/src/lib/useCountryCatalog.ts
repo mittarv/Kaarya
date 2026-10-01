@@ -31,19 +31,37 @@ const enrich = (countries: CountryOption[]): CountryOption[] =>
     };
   });
 
+let cachedCountries: CountryOption[] | null = null;
+let countryCatalogPromise: Promise<CountryOption[]> | null = null;
+
 export const useCountryCatalog = () => {
-  const [countries, setCountries] = useState<CountryOption[]>(() => enrich(FALLBACK_COUNTRIES));
+  const [countries, setCountries] = useState<CountryOption[]>(
+    () => cachedCountries ?? enrich(FALLBACK_COUNTRIES),
+  );
 
   useEffect(() => {
-    void api<{ success: true; data: CountryOption[] }>("/api/catalog/countries")
-      .then((body) => {
-        if (Array.isArray(body.data) && body.data.length > 0) {
-          setCountries(enrich(body.data));
-        }
-      })
-      .catch(() => {
-        // Keep the fallback list so country fields stay usable offline.
-      });
+    if (cachedCountries) {
+      return;
+    }
+    if (!countryCatalogPromise) {
+      countryCatalogPromise = api<{ success: true; data: CountryOption[] }>(
+        "/api/catalog/countries",
+      )
+        .then((body) => {
+          if (Array.isArray(body.data) && body.data.length > 0) {
+            cachedCountries = enrich(body.data);
+            return cachedCountries;
+          }
+          return enrich(FALLBACK_COUNTRIES);
+        })
+        .catch(() => {
+          countryCatalogPromise = null;
+          return enrich(FALLBACK_COUNTRIES);
+        });
+    }
+    void countryCatalogPromise.then((data) => {
+      setCountries(data);
+    });
   }, []);
 
   return countries;
