@@ -9575,10 +9575,6 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   background: var(--surface);
 }
 
-.people-directory-toolbar > :not(.employee-search-field) {
-  display: none !important;
-}
-
 .employee-offboard .is-danger-text {
   color: var(--danger, #b42318);
 }
