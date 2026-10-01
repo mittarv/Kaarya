@@ -35,6 +35,13 @@ const departmentInclude = {
     },
   },
   toolAccess: true,
+  _count: {
+    select: {
+      memberships: {
+        where: { employmentStatus: { not: "exited" } },
+      },
+    },
+  },
 } as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
@@ -249,6 +256,10 @@ const saveDepartment = async (
             data: {
               name: existing.instanceDepartmentId ? existing.name : parsed.values!.name,
               nameKey: existing.instanceDepartmentId ? existing.nameKey : parsed.values!.nameKey,
+              description:
+                parsed.values!.description !== undefined
+                  ? parsed.values!.description
+                  : existing.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               updatedByUserId: req.user!.id,
@@ -260,6 +271,7 @@ const saveDepartment = async (
               organizationId: req.organizationId!,
               name: parsed.values!.name,
               nameKey: parsed.values!.nameKey,
+              description: parsed.values!.description,
               headMembershipId: head.id,
               status: parsed.values!.status,
               createdByUserId: req.user!.id,

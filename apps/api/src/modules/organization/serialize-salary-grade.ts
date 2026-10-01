@@ -9,6 +9,7 @@ export type SalaryGradeRecord = {
   description: string | null;
   sortOrder: number;
   status?: string;
+  _count?: { memberships?: number } | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -28,6 +29,7 @@ export const serializeSalaryGrade = (grade: SalaryGradeRecord) => ({
   description: grade.description,
   sortOrder: grade.sortOrder,
   status: grade.status ?? "active",
+  employeesCount: grade._count?.memberships ?? 0,
   createdAt: grade.createdAt.toISOString(),
   updatedAt: grade.updatedAt.toISOString(),
 });
