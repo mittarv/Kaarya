@@ -663,8 +663,8 @@ export default function OrgProfilePage({
 
           {meta.pendingProfileChange ? (
             <p className="hint">
-              Your {meta.pendingProfileChange.section} update is pending approval. The current profile
-              stays unchanged until an administrator approves it.
+              Your {meta.pendingProfileChange.section} update is pending approval. The current
+              profile stays unchanged until an administrator approves it.
             </p>
           ) : null}
 
