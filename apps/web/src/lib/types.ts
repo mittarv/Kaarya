@@ -233,6 +233,8 @@ export type PersonSummary = {
   designation: string | null;
   employmentType?: string | null;
   employmentStatus: string;
+  profileCompletion?: number;
+  lastWorkingDay?: string | null;
   joinedOn?: string | null;
   reportsTo?: { userId: string; name: string } | null;
   openExitCase?: { id: string; exitType: string; status: string } | null;
@@ -250,6 +252,7 @@ export type PendingInvite = {
   employeeNumber: string | null;
   department: string | null;
   expiresAt: string;
+  profileCompletion?: number;
 };
 
 export type PeopleDirectory = {
@@ -487,6 +490,12 @@ export type LeaveBalance = {
   status?: string;
 };
 
+export type AttendanceSegment = {
+  id: string;
+  checkIn: string;
+  checkOut: string | null;
+};
+
 export type AttendanceRecord = {
   id: string;
   membershipId: string;
@@ -494,6 +503,8 @@ export type AttendanceRecord = {
   shiftTypeId: string | null;
   checkIn: string | null;
   checkOut: string | null;
+  segments?: AttendanceSegment[];
+  workedMinutes?: number | null;
   status: string;
   statusNote: string | null;
   statusSource?: string | null;

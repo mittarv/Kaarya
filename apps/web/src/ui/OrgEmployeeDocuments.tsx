@@ -131,8 +131,9 @@ export default function OrgEmployeeDocuments({
     setFiles([]);
   };
 
-  const openUpload = () => {
+  const openUpload = (nextDocumentType = "other") => {
     resetUploadForm();
+    setDocumentType(nextDocumentType);
     setUploadOpen(true);
   };
 
@@ -323,8 +324,8 @@ export default function OrgEmployeeDocuments({
   ) : null;
 
   const uploadButton = allowUpload ? (
-    <Button type="button" variant="ghost" onClick={openUpload}>
-      Upload other documents
+    <Button type="button" variant="ghost" onClick={() => openUpload()}>
+      Upload document
     </Button>
   ) : null;
 
@@ -572,17 +573,32 @@ export default function OrgEmployeeDocuments({
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-        <label>
-          Expiry date{expiryEnabled ? " (required)" : ""}
-          <input
-            className="employee-doc-expiry"
-            type="date"
-            value={expiryEnabled ? expiresOn : ""}
-            disabled={!expiryEnabled}
-            required={expiryEnabled}
-            onChange={(event) => setExpiresOn(event.target.value)}
-          />
-        </label>
+        <div style={{ display: "grid", gap: "0.35rem" }}>
+          <label>
+            Expiry date{expiryEnabled ? " (required)" : ""}
+            <input
+              className="employee-doc-expiry"
+              type="date"
+              value={expiryEnabled ? expiresOn : ""}
+              disabled={!expiryEnabled}
+              required={expiryEnabled}
+              aria-disabled={!expiryEnabled}
+              onChange={(event) => setExpiresOn(event.target.value)}
+            />
+          </label>
+          {!expiryEnabled ? (
+            <small
+              style={{
+                color: "var(--muted)",
+                fontSize: "0.75rem",
+                lineHeight: 1.4,
+                display: "block",
+              }}
+            >
+              Expiry not required for this document type.
+            </small>
+          ) : null}
+        </div>
         <label>
           Files
           <input
