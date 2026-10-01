@@ -2191,7 +2191,9 @@ textarea[aria-invalid="true"] {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 14px 34px -4px color-mix(in srgb, var(--navy) 18%, transparent), 0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
+  box-shadow:
+    0 14px 34px -4px color-mix(in srgb, var(--navy) 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
   transform: translateX(-50%);
   animation: snackbar-in 180ms ease-out;
 }
@@ -2218,7 +2220,10 @@ textarea[aria-invalid="true"] {
 
 .app-snackbar.is-success {
   border-color: var(--success-line, color-mix(in srgb, var(--success, #059669) 45%, var(--line)));
-  background: var(--success-surface, color-mix(in srgb, var(--success, #059669) 10%, var(--surface)));
+  background: var(
+    --success-surface,
+    color-mix(in srgb, var(--success, #059669) 10%, var(--surface))
+  );
   color: var(--success-text, #065f46);
 }
 
@@ -11195,7 +11200,9 @@ html[data-theme="dark"] .app-snackbar {
   background: color-mix(in srgb, var(--surface) 94%, black);
   color: var(--text);
   border-color: var(--line);
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
+  box-shadow:
+    0 16px 36px -4px rgba(0, 0, 0, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
 }
 
 html[data-theme="dark"] .app-snackbar.is-success {
