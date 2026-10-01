@@ -67,7 +67,11 @@ type SelfProfile = PersonRecord & {
   documents?: EmployeeDocument[];
   documentTypes?: EmployeeDocumentType[];
   permissions?: ProfilePermissions;
-  pendingProfileChange?: { id: string; section: string; createdAt: string } | null;
+  pendingProfileChange?: {
+    id: string;
+    section: string;
+    createdAt: string;
+  } | null;
 };
 
 const MARITAL_OPTIONS = [
@@ -362,7 +366,12 @@ export default function OrgProfilePage({
       const body = await api<{
         success: true;
         message: string;
-        data: { firstName?: string; lastName?: string; email?: string; phone?: string | null };
+        data: {
+          firstName?: string;
+          lastName?: string;
+          email?: string;
+          phone?: string | null;
+        };
       }>("/api/org/me/profile", {
         method: "PATCH",
         body: JSON.stringify(payload),
