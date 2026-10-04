@@ -71,8 +71,8 @@ function ReadField({
   const isEmpty = display === empty;
   return (
     <div className={`employee-read-cell${isEmpty ? " is-empty" : ""}`}>
-      <span className="employee-read-label">{label}</span>
-      <span className={`employee-read-value${isEmpty ? " is-empty" : ""}`}>{display}</span>
+      <div className="employee-read-label">{label}</div>
+      <div className={`employee-read-value${isEmpty ? " is-empty" : ""}`}>{display}</div>
     </div>
   );
 }
