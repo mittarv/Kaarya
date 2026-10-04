@@ -28178,6 +28178,30 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
   color: #0284c7;
 }
 
+.salary-groups-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.salary-td-code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82rem;
+  color: var(--muted, #64748b);
+}
+
+.salary-td-taxable {
+  font-size: 0.84rem;
+  color: var(--text, #0f172a);
+}
+
+.salary-modal-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin: 0;
+}
+
 /* Filter dropdown styling */
 .salary-filter-select-wrap {
   display: inline-flex;
