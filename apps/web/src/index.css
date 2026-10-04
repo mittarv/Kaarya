@@ -2582,22 +2582,28 @@ input.color-hex {
   border-top: 1px solid var(--line);
 }
 
-/* --- Read Fields: Responsive 3-Column Enterprise Tiles --- */
+/* --- Read Fields: Form-Style Input Layout Matching Edit Grid --- */
 .employee-read-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 1.25rem;
+  row-gap: 1.1rem;
   width: 100%;
-  padding: 0.25rem 0;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
+  .employee-read-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
   .employee-read-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 580px) {
   .employee-read-grid {
     grid-template-columns: 1fr;
   }
@@ -2607,49 +2613,39 @@ input.color-hex {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.85rem 1.05rem;
-  border-radius: 0.55rem;
-  background: color-mix(in srgb, var(--surface) 96%, var(--bg) 4%);
-  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   min-width: 0;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.employee-read-cell:hover {
-  background: var(--surface);
-  border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--navy) 4%, transparent);
 }
 
 .employee-read-label {
   display: block;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  line-height: 1.25;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--muted, #64748b);
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.35;
 }
 
 .employee-read-value {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  font-size: 0.935rem;
-  font-weight: 650;
-  color: var(--text);
-  line-height: 1.4;
+  min-height: 2.375rem;
+  height: 2.375rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line, #e2e8f0);
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 0.875rem;
+  font-weight: 500;
   word-break: break-word;
-  min-height: 1.35rem;
+  box-sizing: border-box;
 }
 
+.employee-read-cell.is-empty .employee-read-value,
 .employee-read-value.is-empty {
-  color: var(--muted);
-  font-weight: 450;
+  color: var(--muted, #94a3b8);
+  font-weight: 400;
 }
 
 .employee-read-value .sensitive-field-compact {
@@ -2732,13 +2728,6 @@ html[data-theme="dark"] .progress-done-pill {
     0 0 0 1px color-mix(in srgb, var(--line) 40%, transparent);
   transform: translateX(-50%);
   animation: snackbar-in 180ms ease-out;
-}
-
-.employee-read-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 1.25rem 1.5rem;
-  padding: 0.75rem 0.25rem;
 }
 
 .app-snackbar-icon {
