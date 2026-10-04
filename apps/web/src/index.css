@@ -17428,8 +17428,28 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   background: color-mix(in srgb, var(--surface) 92%, var(--bg));
 }
 
+.employee-route-modal {
+  /* Override: render employee detail as a full-page route, not a narrow modal */
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: block;
+  overflow: auto;
+  padding: 0;
+  background: var(--bg, #f1f5f9);
+}
+
 .employee-route-modal > .org-stack {
-  width: min(64rem, 100%);
+  width: 100%;
+  max-width: 100%;
+  min-height: 100svh;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 1.5rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--bg, #f1f5f9);
 }
 
 .not-found-page {
