@@ -1,4 +1,16 @@
-import { ArrowLeft, Briefcase, Download, MapPin, Pencil, ShieldCheck, User, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Briefcase,
+  Building2,
+  FileText,
+  Landmark,
+  MapPin,
+  PhoneCall,
+  ShieldCheck,
+  SlidersHorizontal,
+  User,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -93,7 +105,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
-  const [completionDismissed, setCompletionDismissed] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [confirmCancelInvite, setConfirmCancelInvite] = useState(false);
@@ -382,66 +393,18 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const completionPercent = employeeCompletionPercent(person);
   const remainingCount = completionSections.length - completedSectionCount;
 
-  const roleTitle = person.designation?.name || person.roleName || "Software Engineer";
-  const gradeName =
-    person.salaryGrade?.name ||
-    options?.salaryGrades?.find((row) => row.id === form.salaryGradeId)?.code ||
-    options?.salaryGrades?.find((row) => row.id === form.salaryGradeId)?.name ||
-    "A1";
-  const heroSubtitle = gradeName ? `${gradeName} • ${roleTitle}` : roleTitle;
-
   return (
     <div className="org-stack employee-view-page">
       <div className="employee-view-topbar">
-        <div className="employee-topbar-left">
-          {onClose ? (
-            <button type="button" className="employee-view-back" onClick={requestClose}>
-              <ArrowLeft size={14} aria-hidden /> Back
-            </button>
-          ) : (
-            <Link className="employee-view-back" to={peoplePath}>
-              <ArrowLeft size={14} aria-hidden /> Back
-            </Link>
-          )}
-          <div className="employee-breadcrumb">
-            <span className="breadcrumb-divider">/</span>
-            <Link to={peoplePath} className="breadcrumb-link">
-              Employees
-            </Link>
-            <span className="breadcrumb-divider">/</span>
-            <strong className="breadcrumb-current">{displayName}</strong>
-          </div>
-        </div>
-
-        <div className="employee-topbar-right">
-          <button
-            type="button"
-            className="employee-btn-outline"
-            onClick={() => window.print()}
-            title="Export profile as PDF"
-          >
-            <Download size={14} aria-hidden /> Export PDF
+        {onClose ? (
+          <button type="button" className="employee-view-back" onClick={requestClose}>
+            <ArrowLeft size={14} aria-hidden /> Back
           </button>
-          {canEdit && (
-            <button
-              type="button"
-              className="employee-btn-dark"
-              onClick={() => setEditing((prev) => !prev)}
-            >
-              <Pencil size={13} aria-hidden /> {editing ? "View Profile" : "Edit Profile"}
-            </button>
-          )}
-          {onClose ? (
-            <button
-              type="button"
-              className="workspace-icon-btn profile-modal-close"
-              aria-label="Close"
-              onClick={requestClose}
-            >
-              <X size={18} strokeWidth={2.2} aria-hidden />
-            </button>
-          ) : null}
-        </div>
+        ) : (
+          <Link className="employee-view-back" to={peoplePath}>
+            <ArrowLeft size={14} aria-hidden /> Back
+          </Link>
+        )}
       </div>
 
       <div className="employee-hero-card">
@@ -474,7 +437,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         : "is-neutral"
                 }`}
               >
-                <span className="status-dot" />
                 {isActive
                   ? "Active"
                   : isOffboarding
@@ -484,113 +446,123 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       : person.employmentStatus || "Active"}
               </span>
             </div>
-            <p className="employee-hero-job-title">{heroSubtitle}</p>
-            <div className="employee-preview-pills">
-              <div className="employee-preview-pill">
-                <span className="preview-pill-label">EMPLOYEE ID</span>
-                <span className={`preview-pill-val${!person.employeeNumber ? " is-empty" : ""}`}>
-                  {person.employeeNumber || "Not provided"}
-                </span>
+            <p className="employee-hero-job-title">
+              {person.designation?.name || person.roleName || "No job title"}
+            </p>
+            <div className="employee-preview-bar">
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Employee ID</span>
+                <span className="preview-bar-val">{person.employeeNumber || "Not provided"}</span>
               </div>
-              <div className="employee-preview-pill">
-                <span className="preview-pill-label">DEPARTMENT</span>
-                <span className={`preview-pill-val${!person.department?.name ? " is-empty" : ""}`}>
-                  {person.department?.name || "Not provided"}
-                </span>
+              <div className="preview-bar-divider" />
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Department</span>
+                <span className="preview-bar-val">{person.department?.name || "Not provided"}</span>
               </div>
-              <div className="employee-preview-pill">
-                <span className="preview-pill-label">WORK LOCATION</span>
-                <span className={`preview-pill-val${!person.workLocation ? " is-empty" : ""}`}>
-                  {person.workLocation || "Not provided"}
-                </span>
+              <div className="preview-bar-divider" />
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Work Location</span>
+                <span className="preview-bar-val">{person.workLocation || "Not provided"}</span>
               </div>
-              <div className="employee-preview-pill">
-                <span className="preview-pill-label">TYPE</span>
-                <span className={`preview-pill-val${!person.employmentType ? " is-empty" : ""}`}>
-                  {person.employmentType || "User"}
-                </span>
+              <div className="preview-bar-divider" />
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Type</span>
+                <span className="preview-bar-val">{person.employmentType || "Not provided"}</span>
               </div>
-              <div className="employee-preview-pill">
-                <span className="preview-pill-label">REPORTS TO</span>
-                <span className={`preview-pill-val${!person.reportsTo?.name ? " is-empty" : ""}`}>
-                  {person.reportsTo?.name || "Not provided"}
-                </span>
+              <div className="preview-bar-divider" />
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Reports to</span>
+                <span className="preview-bar-val">{person.reportsTo?.name || "Not provided"}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {!completionDismissed ? (
-          <div className="employee-hero-right">
-            <div className="employee-profile-completion-card">
-              <button
-                type="button"
-                className="completion-card-close"
-                aria-label="Dismiss completion"
-                onClick={() => setCompletionDismissed(true)}
-              >
-                <X size={14} />
-              </button>
-              <div className="completion-card-body">
-                <div
-                  className="employee-progress-ring-box"
-                  style={{
-                    background: `conic-gradient(var(--primary, #0284c7) ${completionPercent * 3.6}deg, color-mix(in srgb, var(--line) 75%, transparent) 0deg)`,
-                  }}
-                >
-                  <div className="employee-progress-ring-inner">
-                    <span className="ring-percent">{completionPercent}%</span>
-                    <span className="ring-sub">DONE</span>
-                  </div>
-                </div>
-                <div className="completion-card-copy">
-                  <div className="progress-header-line">
-                    <strong>Profile completion</strong>
-                    {remainingCount > 0 ? (
-                      <span className="progress-left-pill">• {remainingCount} left</span>
-                    ) : (
-                      <span className="progress-done-pill">• Complete</span>
-                    )}
-                  </div>
-                  <div className="progress-count-sub">
-                    <strong>{completedSectionCount}</strong> of {completionSections.length} required
-                    completed
-                  </div>
-                  <div className="progress-stepper" aria-hidden>
-                    {completionSections.map((sec, i) => (
-                      <span
-                        key={i}
-                        className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                        title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="completion-card-footer">
-                <span>Complete profile to finish onboarding</span>
-                <button
-                  type="button"
-                  className="completion-card-link"
-                  onClick={() => setEditing(true)}
-                >
-                  Complete →
-                </button>
-              </div>
+        <div className="employee-hero-right">
+          <div
+            className="employee-progress-ring-box"
+            style={{
+              background: `conic-gradient(var(--primary, #0ea5e9) ${completionPercent * 3.6}deg, color-mix(in srgb, var(--line) 75%, transparent) 0deg)`,
+            }}
+          >
+            <div className="employee-progress-ring-inner">
+              <span className="ring-percent">{completionPercent}%</span>
+              <span className="ring-sub">DONE</span>
             </div>
           </div>
-        ) : null}
+          <div className="employee-progress-text-block">
+            <div className="progress-header-line">
+              <strong>Profile completion</strong>
+              {remainingCount > 0 ? (
+                <span className="progress-left-pill">• {remainingCount} left</span>
+              ) : (
+                <span className="progress-done-pill">• Complete</span>
+              )}
+            </div>
+            <div className="progress-count-sub">
+              <strong>{completedSectionCount}</strong> of {completionSections.length} required
+              completed
+            </div>
+            <div className="progress-stepper" aria-hidden>
+              {completionSections.map((sec, i) => (
+                <span
+                  key={i}
+                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
+                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
+                />
+              ))}
+            </div>
+            <p className="progress-footnote">
+              {completionPercent < 100
+                ? "Complete your profile to finish onboarding."
+                : "All profile sections complete."}
+            </p>
+          </div>
+          <div className="employee-hero-actions">
+            {pending && canManageInvite ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviteBusy || !form.email}
+                  onClick={() => void onResendInvite()}
+                >
+                  {inviteBusy ? "Sending…" : "Resend invitation"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={inviteBusy}
+                  onClick={() => setConfirmCancelInvite(true)}
+                >
+                  Cancel invitation
+                </Button>
+              </>
+            ) : null}
+            {canEdit && !editing ? (
+              <Button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            ) : null}
+            {onClose ? (
+              <button
+                type="button"
+                className="workspace-icon-btn profile-modal-close"
+                aria-label="Close"
+                onClick={requestClose}
+              >
+                <X size={18} strokeWidth={2.2} aria-hidden />
+              </button>
+            ) : null}
+          </div>
+        </div>
       </div>
 
       <form className={editing ? "is-editing" : "is-readonly"} onSubmit={onSave}>
         <SettingsFold
           title="Job Details"
-          subtitle="Role level, department, joining date & compensation tier"
           icon={<Briefcase size={17} />}
           defaultOpen={true}
-          badge={
-            !editing ? <span className="fold-status-badge is-collapsed">Collapsed</span> : null
-          }
           actions={
             canEdit && !editing ? (
               <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
@@ -989,11 +961,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           <>
             <SettingsFold
               title="Personal details"
-              subtitle="Demographic, contact and identification details"
               icon={<User size={17} />}
               defaultOpen={true}
               openWhen={editing}
-              badge={<span className="fold-status-badge is-progress">In Progress</span>}
               actions={
                 canEdit && !editing ? (
                   <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
@@ -1106,7 +1076,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <SettingsFold
                     title="Residential Address"
                     icon={<MapPin size={16} />}
-                    badge={<span className="settings-fold-subnote">Primary Residence</span>}
                     defaultOpen={true}
                     openWhen={editing}
                     nested
@@ -1180,7 +1149,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Permanent Address" openWhen={editing} nested>
+                  <SettingsFold
+                    title="Permanent Address"
+                    icon={<Building2 size={16} />}
+                    openWhen={editing}
+                    nested
+                  >
                     <div className="employee-edit-grid">
                       <label>
                         Address line 1
@@ -1233,7 +1207,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Emergency Contact" openWhen={editing} nested>
+                  <SettingsFold
+                    title="Emergency Contact"
+                    icon={<PhoneCall size={16} />}
+                    openWhen={editing}
+                    nested
+                  >
                     <div className="employee-edit-grid">
                       <SensitiveField
                         fieldKey="profile.emergencyContactName"
@@ -1355,7 +1334,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <SettingsFold
                     title="Residential Address"
                     icon={<MapPin size={16} />}
-                    badge={<span className="settings-fold-subnote">Primary Residence</span>}
                     defaultOpen={true}
                     nested
                   >
@@ -1388,7 +1366,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Permanent Address" nested>
+                  <SettingsFold title="Permanent Address" icon={<Building2 size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Address line 1" value={form.permanentAddressLine1} />
                       <ReadField label="Address line 2" value={form.permanentAddressLine2} />
@@ -1399,7 +1377,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Emergency Contact" nested>
+                  <SettingsFold title="Emergency Contact" icon={<PhoneCall size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Name">
                         <SensitiveField
@@ -1442,6 +1420,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Identity"
+              icon={<ShieldCheck size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1574,6 +1553,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Bank details"
+              icon={<Landmark size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1729,6 +1709,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Statutory details"
+              icon={<FileText size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1908,6 +1889,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             {sensitivityPolicies.some((row) => row.custom) ? (
               <SettingsFold
                 title="Custom fields"
+                icon={<SlidersHorizontal size={17} />}
                 openWhen={editing}
                 actions={
                   canEdit && !editing ? (
