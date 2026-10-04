@@ -2360,19 +2360,19 @@ input.color-hex {
   height: 2.1rem;
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--surface) 88%, var(--bg) 12%);
-  color: var(--muted, #64748b);
+  color: var(--muted);
   flex-shrink: 0;
   margin-right: 0.75rem;
 }
 
 .settings-fold.is-open .settings-fold-icon-box {
-  background: color-mix(in srgb, var(--primary, #0284c7) 12%, var(--surface));
-  color: var(--primary, #0284c7);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
 }
 
 .settings-fold-subtitle {
   font-size: 0.78rem;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-weight: 450;
   margin-top: 0.15rem;
   display: block;
@@ -2389,7 +2389,7 @@ input.color-hex {
 .btn-discard {
   background: transparent;
   border: none;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-size: 0.85rem;
   font-weight: 550;
   cursor: pointer;
@@ -2397,7 +2397,7 @@ input.color-hex {
 }
 
 .btn-discard:hover {
-  color: var(--text, #0f172a);
+  color: var(--text);
 }
 
 /* --- Section Accordion Panels --- */
@@ -2613,7 +2613,7 @@ input.color-hex {
   display: block;
   font-size: 0.8125rem;
   font-weight: 550;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   letter-spacing: normal;
   text-transform: none;
   line-height: 1.35;
@@ -2622,13 +2622,14 @@ input.color-hex {
 .employee-read-value {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   min-height: 2.375rem;
   height: 2.375rem;
   padding: 0 0.75rem;
   border-radius: 0.5rem;
-  border: 1px solid var(--line, #e2e8f0);
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
   font-size: 0.875rem;
   font-weight: 500;
   word-break: break-word;
@@ -2637,18 +2638,29 @@ input.color-hex {
 
 .employee-read-cell.is-empty .employee-read-value,
 .employee-read-value.is-empty {
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   font-weight: 400;
 }
 
 .employee-read-value .sensitive-field-compact {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: space-between;
+  gap: 0.5rem;
   width: 100%;
 }
 
-.employee-read-value .sensitive-reveal-btn {
+.employee-read-value .sensitive-field-compact > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.employee-read-value .sensitive-reveal-btn,
+.sensitive-field-compact .sensitive-reveal-btn {
+  margin-left: auto;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2663,13 +2675,62 @@ input.color-hex {
   transition: all 0.15s ease;
 }
 
-.employee-read-value .sensitive-reveal-btn:hover {
+.employee-read-value .sensitive-reveal-btn:hover,
+.sensitive-field-compact .sensitive-reveal-btn:hover {
   color: var(--text);
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
 
 /* --- Dark Theme Harmonization --- */
+html[data-theme="dark"] .employee-read-value {
+  background: color-mix(in srgb, var(--surface) 90%, var(--bg) 10%);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .employee-read-value.is-empty {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .employee-read-value .sensitive-reveal-btn,
+html[data-theme="dark"] .sensitive-field-compact .sensitive-reveal-btn {
+  background: color-mix(in srgb, var(--surface) 80%, var(--bg) 20%);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .employee-read-value .sensitive-reveal-btn:hover,
+html[data-theme="dark"] .sensitive-field-compact .sensitive-reveal-btn:hover {
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+html[data-theme="dark"] .employee-hero-card {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="dark"] .employee-progress-ring-inner {
+  background: var(--surface);
+}
+
+html[data-theme="dark"] .preview-bar-divider {
+  background: var(--line);
+}
+
+html[data-theme="dark"] .settings-fold-icon-box {
+  background: color-mix(in srgb, var(--line) 35%, var(--surface));
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .settings-fold.is-open .settings-fold-icon-box {
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  color: var(--primary);
+}
+
 html[data-theme="dark"] .employee-status-badge.is-active {
   background: rgba(16, 185, 129, 0.15);
   color: #34d399;
@@ -2686,6 +2747,12 @@ html[data-theme="dark"] .employee-status-badge.is-offboarded {
   background: rgba(239, 68, 68, 0.15);
   color: #f87171;
   border-color: rgba(239, 68, 68, 0.3);
+}
+
+html[data-theme="dark"] .employee-status-badge.is-neutral {
+  background: color-mix(in srgb, var(--line) 50%, var(--surface));
+  color: var(--muted);
+  border-color: var(--line);
 }
 
 html[data-theme="dark"] .progress-left-pill {

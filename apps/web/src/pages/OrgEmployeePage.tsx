@@ -962,7 +962,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <SettingsFold
               title="Personal details"
               icon={<User size={17} />}
-              defaultOpen={true}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1076,7 +1075,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   <SettingsFold
                     title="Residential Address"
                     icon={<MapPin size={16} />}
-                    defaultOpen={true}
                     openWhen={editing}
                     nested
                   >
@@ -1331,12 +1329,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <ReadField label="Alternate phone" value={form.alternatePhone} />
                   </div>
 
-                  <SettingsFold
-                    title="Residential Address"
-                    icon={<MapPin size={16} />}
-                    defaultOpen={true}
-                    nested
-                  >
+                  <SettingsFold title="Residential Address" icon={<MapPin size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Address line 1">
                         <SensitiveField
