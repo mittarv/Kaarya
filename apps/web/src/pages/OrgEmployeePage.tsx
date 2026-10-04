@@ -68,10 +68,11 @@ function ReadField({
   const display =
     children ??
     (value !== undefined && value !== null && String(value).trim() !== "" ? value : empty);
+  const isEmpty = display === empty;
   return (
-    <div className="employee-read-cell">
+    <div className={`employee-read-cell${isEmpty ? " is-empty" : ""}`}>
       <span className="employee-read-label">{label}</span>
-      <span className="employee-read-value">{display}</span>
+      <span className={`employee-read-value${isEmpty ? " is-empty" : ""}`}>{display}</span>
     </div>
   );
 }
@@ -978,7 +979,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     >
                       {(current, editable) => (
                         <input
-                          type="date"
+                          type={editable ? "date" : "text"}
                           value={current}
                           onChange={(e) => set("dateOfBirth", e.target.value)}
                           disabled={!editable}

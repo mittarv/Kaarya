@@ -1,4 +1,4 @@
-import { AlertTriangle, UserMinus, UserPlus } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -88,33 +88,76 @@ export default function OrgEmployeeOffboard({
           title="Offboarded"
           hint="This employee is exited and excluded from active headcount."
         >
-          <div className="employee-offboard-fold">
-            <span className="status-pill is-attention">Exited</span>
-            {person.lastWorkingDay || person.offboardNote ? (
-              <dl className="offboard-meta">
-                {person.lastWorkingDay ? (
-                  <>
-                    <dt>Last working day</dt>
-                    <dd>{person.lastWorkingDay}</dd>
-                  </>
+          <div className="employee-offboard-container">
+            <div className="employee-offboard-overview-card exited-card">
+              <div
+                className="employee-offboard-icon-box"
+                style={{
+                  background: "color-mix(in srgb, var(--muted) 15%, var(--surface))",
+                  color: "var(--muted)",
+                }}
+              >
+                <UserMinus size={20} />
+              </div>
+              <div className="employee-offboard-overview-copy">
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <h4>Employment Status: Exited</h4>
+                  <span className="status-pill is-attention">Exited</span>
+                </div>
+                <p>This employee record is archived from active headcount.</p>
+                {person.lastWorkingDay || person.offboardNote ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "1.25rem",
+                      marginTop: "0.65rem",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "0.5rem",
+                      background: "color-mix(in srgb, var(--surface) 95%, var(--bg) 5%)",
+                      border: "1px solid var(--line)",
+                    }}
+                  >
+                    {person.lastWorkingDay ? (
+                      <div>
+                        <span
+                          style={{ fontSize: "0.74rem", color: "var(--muted)", display: "block" }}
+                        >
+                          Last Working Day
+                        </span>
+                        <strong style={{ fontSize: "0.88rem", color: "var(--text)" }}>
+                          {person.lastWorkingDay}
+                        </strong>
+                      </div>
+                    ) : null}
+                    {person.offboardNote ? (
+                      <div>
+                        <span
+                          style={{ fontSize: "0.74rem", color: "var(--muted)", display: "block" }}
+                        >
+                          Note
+                        </span>
+                        <span style={{ fontSize: "0.85rem", color: "var(--text)" }}>
+                          {person.offboardNote}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
-                {person.offboardNote ? (
-                  <>
-                    <dt>Note</dt>
-                    <dd>{person.offboardNote}</dd>
-                  </>
-                ) : null}
-              </dl>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => setConfirmReactivate(true)}
-            >
-              {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
-              Reactivate employee
-            </Button>
+              </div>
+            </div>
+
+            <div className="offboard-action-section">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirmReactivate(true)}
+              >
+                {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
+                Reactivate employee
+              </Button>
+            </div>
           </div>
         </SettingsFold>
         <ConfirmDialog
@@ -139,61 +182,106 @@ export default function OrgEmployeeOffboard({
   return (
     <SettingsFold
       title="Offboarding"
-      hint="Initiate the employee offboarding process and complete the required details to proceed."
+      hint="Initiate employee separation, handover checklists, asset returns, and final settlement."
     >
-      <div className="employee-offboard-fold">
+      <div className="employee-offboard-container">
         {activeExitCase ? (
-          <div
-            style={{
-              padding: "0.75rem",
-              borderRadius: "6px",
-              background: "color-mix(in srgb, var(--primary) 10%, var(--surface))",
-              border: "1px solid color-mix(in srgb, var(--primary) 25%, var(--line))",
-              marginBottom: "0.75rem",
-            }}
-          >
-            <strong style={{ color: "var(--text)" }}>Exit Case in Progress</strong>
-            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem", color: "var(--muted)" }}>
-              Stage:{" "}
-              <span className="status-pill is-attention">
-                {activeExitCase.status.toUpperCase()}
-              </span>{" "}
-              ({activeExitCase.exitType === "voluntary" ? "Voluntary Exit" : "Company Offboarding"})
-            </p>
-            <Link to={exitHref} className="btn btn-ghost">
-              View in Employee Management &rarr;
-            </Link>
+          <div className="employee-offboard-overview-card active-exit-card">
+            <div
+              className="employee-offboard-icon-box"
+              style={{
+                background: "color-mix(in srgb, var(--primary) 12%, var(--surface))",
+                color: "var(--primary)",
+              }}
+            >
+              <Clock size={20} />
+            </div>
+            <div className="employee-offboard-overview-copy">
+              <div
+                style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}
+              >
+                <h4>Exit Case in Progress</h4>
+                <span className="status-pill is-attention">
+                  {activeExitCase.status.toUpperCase()}
+                </span>
+              </div>
+              <p>
+                {activeExitCase.exitType === "voluntary"
+                  ? "Voluntary Resignation"
+                  : "Company Offboarding"}{" "}
+                · Case ID: {activeExitCase.id.slice(0, 8)}…
+              </p>
+              <div style={{ marginTop: "0.75rem" }}>
+                <Link
+                  to={exitHref}
+                  className="btn btn-primary"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}
+                >
+                  <span>Open Exit Case</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
           </div>
         ) : (
           <>
-            <Link
-              to={exitHref}
-              className="btn btn-ghost is-danger-text"
-              style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}
-            >
-              <UserMinus size={16} aria-hidden />
-              Initiate Offboarding
-            </Link>
-            {loading ? (
-              <p className="hint">Checking requirements…</p>
-            ) : blockers.length ? (
-              <div className="offboard-blockers">
-                <p className="offboard-blockers-title">
-                  <AlertTriangle size={16} aria-hidden />
-                  Resolve these before closing an exit case
+            <div className="employee-offboard-overview-card">
+              <div className="employee-offboard-icon-box">
+                <UserMinus size={20} />
+              </div>
+              <div className="employee-offboard-overview-copy">
+                <h4>Employee Separation & Exit</h4>
+                <p>
+                  Initiate the formal separation process, manage handover items, track asset
+                  returns, and execute final clearance.
                 </p>
-                <ul>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="offboard-status-loading">
+                <TypingLoader size="sm" />
+                <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+                  Checking offboarding prerequisites…
+                </span>
+              </div>
+            ) : blockers.length ? (
+              <div className="offboard-blockers-card">
+                <div className="offboard-blockers-card-header">
+                  <AlertTriangle size={17} />
+                  <span>Prerequisites to resolve before exit clearance ({blockers.length})</span>
+                </div>
+                <p className="offboard-blockers-card-desc">
+                  The following requirements or items need clearance during this exit workflow:
+                </p>
+                <ul className="offboard-blockers-grid">
                   {blockers.map((row) => (
-                    <li key={row.id}>
-                      <strong>{row.label}</strong>
-                      <span>{row.detail}</span>
+                    <li key={row.id} className="offboard-blocker-item">
+                      <span className="offboard-blocker-bullet" />
+                      <div>
+                        <strong style={{ color: "var(--text)" }}>{row.label}</strong>:{" "}
+                        <span style={{ color: "var(--muted)" }}>{row.detail}</span>
+                      </div>
                     </li>
                   ))}
                 </ul>
               </div>
             ) : (
-              <p className="hint">Open Exit & Offboarding to start offboarding for this person.</p>
+              <div className="offboard-ready-banner">
+                <CheckCircle2 size={16} />
+                <span>Ready for offboarding — No active blockers on record</span>
+              </div>
             )}
+
+            <div className="offboard-action-section">
+              <Link to={exitHref} className="btn-danger-outline">
+                <UserMinus size={16} aria-hidden />
+                <span>Initiate Offboarding</span>
+              </Link>
+              <span className="offboard-action-note">
+                Opens the separation workflow in Employee Management.
+              </span>
+            </div>
           </>
         )}
       </div>
