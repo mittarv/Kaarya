@@ -62,7 +62,6 @@ export default function SettingsFold({
             <span className="settings-fold-copy">
               <span className="settings-fold-title">
                 <strong>{title}</strong>
-                {open ? badge : null}
               </span>
               {subtitle ? (
                 <span className="settings-fold-subtitle">{subtitle}</span>
@@ -72,6 +71,7 @@ export default function SettingsFold({
             </span>
           </button>
           {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
+          {badge ? <div className="settings-fold-badge-wrap">{badge}</div> : null}
           <button
             type="button"
             className="settings-fold-toggle"
