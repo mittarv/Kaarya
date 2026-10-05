@@ -45,11 +45,11 @@ export default function LoginPage() {
       });
   }, [navigate]);
 
-  const onGoogle = async () => {
+  const onGoogle = async (fallbackRelay = false) => {
     setBusy(true);
     clear();
     try {
-      const url = await startInstanceGoogleLogin();
+      const url = await startInstanceGoogleLogin({ fallbackRelay });
       window.location.assign(url);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Something went wrong.");
@@ -72,7 +72,24 @@ export default function LoginPage() {
               or save own OAuth credentials under Authentication.
             </p>
           ) : null}
-          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
+          <GoogleButton onClick={() => void onGoogle(false)} busy={busy} disabled={!googleReady} />
+          <button
+            type="button"
+            className="auth-link-btn"
+            style={{
+              marginTop: "12px",
+              background: "none",
+              border: "none",
+              color: "var(--muted, #64748b)",
+              fontSize: "13px",
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+            onClick={() => void onGoogle(true)}
+            disabled={busy}
+          >
+            Trouble signing in? Use shared Google relay
+          </button>
         </div>
       </AuthScreen>
     </>

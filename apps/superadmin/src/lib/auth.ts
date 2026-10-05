@@ -86,7 +86,10 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
-export const startInstanceGoogleLogin = async (input?: { organizationName?: string }) => {
+export const startInstanceGoogleLogin = async (input?: {
+  organizationName?: string;
+  fallbackRelay?: boolean;
+}) => {
   const body = await api<{ success: true; data: { url: string } }>(
     "/api/auth/google/instance/start",
     {

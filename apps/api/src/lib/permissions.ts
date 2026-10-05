@@ -181,11 +181,11 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   },
   {
     slug: MEMBER_ROLE_SLUG,
-    name: "User",
+    name: "Employee",
     description:
-      "Default user role with access to My Space. Access to other modules comes from their job title.",
+      "Default employee role with access to My Space, attendance check-in/out, and leave.",
     isSystem: true,
-    permissions: [],
+    permissions: ["attendance.view", "attendance.create", "leave.view", "leave.create"],
   },
 ];
 

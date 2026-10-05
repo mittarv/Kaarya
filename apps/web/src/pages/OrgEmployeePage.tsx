@@ -776,11 +776,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       placeholder="Not set"
                       options={[
                         { value: "", label: "Not set" },
-                        ...(options?.employeeTypes?.map((t) => ({
-                          value: t.name,
-                          label: t.name,
-                        })) ?? [
-                          { value: "User", label: "User" },
+                        ...(options?.employeeTypes
+                          ?.filter((t) => {
+                            const lower = t.name.trim().toLowerCase();
+                            return lower !== "user" && lower !== "employee";
+                          })
+                          .map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                          })) ?? [
                           { value: "Full-time", label: "Full time" },
                           { value: "Part-time", label: "Part time" },
                           { value: "Intern", label: "Intern" },

@@ -59,6 +59,7 @@ export default function EditOrganizationModal({
   onRequestDelete,
 }: Props) {
   const [name, setName] = useState(org.name);
+  const [logoUrl, setLogoUrl] = useState<string | null>(org.logoUrl ?? null);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
@@ -94,6 +95,7 @@ export default function EditOrganizationModal({
 
   useEffect(() => {
     setName(org.name);
+    setLogoUrl(org.logoUrl ?? null);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
@@ -108,6 +110,46 @@ export default function EditOrganizationModal({
       email: org.memberships?.[0]?.user?.email ?? "",
     });
   }, [org]);
+
+  const handleUploadLogo = async (file: File) => {
+    if (file.size > 1.5 * 1024 * 1024) {
+      onError("Logo must be under 1.5 MB.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("logo", file);
+    setSaving(true);
+    try {
+      const res = await api<{ success: true; message: string; data: { logoUrl: string } }>(
+        `/api/platform/organizations/${org.id}/logo`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+      setLogoUrl(res.data.logoUrl);
+      org.logoUrl = res.data.logoUrl;
+      onSaved("Entity logo updated.");
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Failed to upload logo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setSaving(true);
+    try {
+      await api(`/api/platform/organizations/${org.id}/logo`, { method: "DELETE" });
+      setLogoUrl(null);
+      org.logoUrl = null;
+      onSaved("Entity logo removed.");
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Failed to remove logo.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
@@ -352,9 +394,24 @@ export default function EditOrganizationModal({
           marginBottom: 16,
         }}
       >
-        <span className="sa-avatar" style={{ width: 44, height: 44, fontSize: 14 }}>
-          {initials(name || org.name)}
-        </span>
+        {logoUrl ? (
+          <img
+            src={logoUrl}
+            alt={name || org.name}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 8,
+              objectFit: "contain",
+              background: "var(--surface, #fff)",
+              border: "1px solid var(--line, #cbd5e1)",
+            }}
+          />
+        ) : (
+          <span className="sa-avatar" style={{ width: 44, height: 44, fontSize: 14 }}>
+            {initials(name || org.name)}
+          </span>
+        )}
         <h1 style={{ margin: 0, fontSize: 22 }}>{name || org.name}</h1>
         <span className={`sa-pill${org.status === "ACTIVE" ? "" : " is-danger"}`}>
           {orgStatusLabel(org.status)}
@@ -393,6 +450,85 @@ export default function EditOrganizationModal({
                     minLength={2}
                   />
                 </label>
+                <div className="admin-field">
+                  <span>Entity logo</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "1rem",
+                      marginTop: "0.35rem",
+                    }}
+                  >
+                    {logoUrl ? (
+                      <div
+                        style={{
+                          width: 52,
+                          height: 52,
+                          borderRadius: 8,
+                          border: "1px solid var(--line, #cbd5e1)",
+                          overflow: "hidden",
+                          background: "var(--surface, #fff)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <img
+                          src={logoUrl}
+                          alt="Entity logo"
+                          style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                        />
+                      </div>
+                    ) : null}
+                    <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                      <label
+                        className="button button--secondary"
+                        style={{
+                          cursor: "pointer",
+                          fontSize: "0.85rem",
+                          padding: "0.4rem 0.8rem",
+                          margin: 0,
+                        }}
+                      >
+                        {logoUrl ? "Change logo" : "Upload logo"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          style={{ display: "none" }}
+                          disabled={saving}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) void handleUploadLogo(file);
+                          }}
+                        />
+                      </label>
+                      {logoUrl && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={saving}
+                          onClick={() => void handleRemoveLogo()}
+                          style={{ fontSize: "0.85rem" }}
+                        >
+                          Remove logo
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className="hint"
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--muted, #64748b)",
+                      marginTop: "0.25rem",
+                      display: "block",
+                    }}
+                  >
+                    PNG, JPEG, WebP, or SVG (under 1.5 MB)
+                  </span>
+                </div>
                 {org.parentCompanyName?.trim() || org.country?.trim() ? (
                   <dl className="org-edit-facts">
                     {org.parentCompanyName?.trim() ? (
