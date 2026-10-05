@@ -43,6 +43,7 @@ type Props = {
   userRole?: string;
   permissions?: string[];
   isEmployed?: boolean;
+  reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -129,7 +130,12 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolean): NavBlock[] => {
+const buildSidebar = (
+  orgBase: string,
+  permissions: string[],
+  isEmployed: boolean,
+  reimbursementCategoriesCount = 0,
+): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -158,16 +164,24 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
-  if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
+  const canManageReimbursement = allows(
+    permissions,
+    "reimbursement.categories.manage",
+    "reimbursement.claims.review",
+    "reimbursement.claims.finance_approve",
+    "reimbursement.disbursement.manage",
+    "reimbursement.reports.view",
+  );
+  if (
+    allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
+    (canManageReimbursement || reimbursementCategoriesCount > 0)
+  ) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (payGroup) mySpace.push(payGroup);
 
   const requestChildren: NavItem[] = [];
-  if (isEmployed) {
-    requestChildren.push(link("exit", "Voluntary Exit", path("exit")));
-  }
   const requests = group("requests", "My Requests & Helpdesk", requestChildren);
   if (requests) mySpace.push(requests);
 
@@ -297,6 +311,7 @@ export default function OrgShell({
   userRole,
   permissions = [],
   isEmployed = true,
+  reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -318,8 +333,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed),
-    [orgBase, permissions, isEmployed],
+    () => buildSidebar(orgBase, permissions, isEmployed, reimbursementCategoriesCount),
+    [orgBase, permissions, isEmployed, reimbursementCategoriesCount],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

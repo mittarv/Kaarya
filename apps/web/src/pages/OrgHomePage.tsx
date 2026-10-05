@@ -1,4 +1,4 @@
-﻿import { ArrowUpDown, CheckCircle2, Filter, Search, UserMinus, UserPlus, X } from "lucide-react";
+import { ArrowUpDown, CheckCircle2, Filter, Search, UserMinus, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -319,6 +319,7 @@ export default function OrgHomePage() {
       }
       permissions={permissions}
       isEmployed={workspace.isEmployed !== false}
+      reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       onNavigate={allowNav}
@@ -716,7 +717,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
-  const [employmentType, setEmploymentType] = useState("User");
+  const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
@@ -977,7 +978,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         if (optionsBody.data.employeeTypes?.length) {
           const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
           if (def) {
-            setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+            setEmploymentType((curr) => (!curr || curr.toLowerCase() === "user" ? def.name : curr));
           }
         }
       }
@@ -1026,7 +1027,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           employeeNumber,
           departmentId,
           designationId,
-          employmentType: employmentType || "User",
+          employmentType: employmentType || options?.employeeTypes?.[0]?.name || "Full-time",
           salaryGradeId: salaryGradeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
         }),
@@ -1331,11 +1332,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         placeholder="Employee Type"
                         options={[
                           { value: "", label: "Employee Type" },
-                          ...(options?.employeeTypes?.map((t) => ({
-                            value: t.name,
-                            label: t.name,
-                          })) ?? [
-                            { value: "User", label: "User" },
+                          ...(options?.employeeTypes
+                            ?.filter((t) => t.name.toLowerCase() !== "user")
+                            .map((t) => ({
+                              value: t.name,
+                              label: t.name,
+                            })) ?? [
                             { value: "Full-time", label: "Full time" },
                             { value: "Part-time", label: "Part time" },
                             { value: "Intern", label: "Intern" },
@@ -1754,11 +1756,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       value={employmentType}
                       onChange={setEmploymentType}
                       options={[
-                        ...(options?.employeeTypes?.map((t) => ({
-                          value: t.name,
-                          label: t.name,
-                        })) ?? [
-                          { value: "User", label: "User" },
+                        ...(options?.employeeTypes
+                          ?.filter((t) => t.name.toLowerCase() !== "user")
+                          .map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                          })) ?? [
                           { value: "Full-time", label: "Full time" },
                           { value: "Part-time", label: "Part time" },
                           { value: "Intern", label: "Intern" },

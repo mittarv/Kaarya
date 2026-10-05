@@ -158,6 +158,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     peopleCount,
     membership,
     primaryCompany,
+    reimbursementCategoryCount,
   ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
     prisma.organizationModule.findMany({ where: { organizationId } }),
@@ -177,6 +178,9 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       where: { organizationId },
       orderBy: { createdAt: "asc" },
       select: { name: true, logoUrl: true },
+    }),
+    prisma.reimbursementCategory.count({
+      where: { entityId: organizationId, status: "active" },
     }),
   ]);
   if (!organization) {
@@ -238,6 +242,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
         salaryGrades: gradeCount,
         designations: designationCount,
         people: peopleCount,
+        reimbursementCategories: reimbursementCategoryCount,
       },
     },
   });
