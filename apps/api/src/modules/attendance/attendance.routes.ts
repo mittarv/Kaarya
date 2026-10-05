@@ -121,6 +121,7 @@ router.get(
   "/me",
   requireAuth,
   requireAnyPermission(
+    "space.view",
     "attendance.create",
     "attendance.view",
     "leave.create",
@@ -177,6 +178,7 @@ router.post(
   "/punch",
   requireAuth,
   requireAnyPermission(
+    "space.view",
     "attendance.create",
     "attendance.view",
     "leave.create",
