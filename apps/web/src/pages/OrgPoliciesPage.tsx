@@ -621,11 +621,12 @@ export default function OrgPoliciesPage({
                 <div className="la-holiday-search-wrap">
                   <Search size={15} className="la-holiday-search-icon" aria-hidden />
                   <input
-                    type="text"
+                    type="search"
                     placeholder="Search holidays"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
                     className="la-holiday-search-input"
+                    aria-label="Search holidays"
                   />
                 </div>
                 <div className="la-holiday-year-select">
