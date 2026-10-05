@@ -150,8 +150,16 @@ const buildSidebar = (
     if (time) mySpace.push(time);
   }
 
+  const canManagePeople = allows(
+    permissions,
+    "people.invite",
+    "people.edit",
+    "exit.view",
+    "exit.create_offboarding",
+  );
+
   const entityChildren: NavItem[] = [];
-  if (allows(permissions, "people.read")) {
+  if (!canManagePeople && allows(permissions, "people.read")) {
     entityChildren.push(link("people", "People", path("people")));
   }
   if (allows(permissions, "knowledge.view")) {
@@ -191,10 +199,7 @@ const buildSidebar = (
   }
 
   const workforceChildren: NavItem[] = [];
-  const peopleAlreadyInSidebar = entityChildren.some(
-    (item) => item.kind === "link" && item.id === "people",
-  );
-  if (!peopleAlreadyInSidebar && allows(permissions, "people.invite", "people.edit")) {
+  if (canManagePeople) {
     workforceChildren.push(link("people_ops", "People", path("people")));
   }
   if (
