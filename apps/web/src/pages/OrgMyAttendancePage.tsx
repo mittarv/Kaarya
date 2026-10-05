@@ -483,13 +483,13 @@ export default function OrgMyAttendancePage({
               </ul>
             </section>
 
-            <section className="card card-compact">
-              <div className="section-head">
-                <div className="section-head-copy">
-                  <h2>Shifts</h2>
+            {primaryShift ? (
+              <section className="card card-compact">
+                <div className="section-head">
+                  <div className="section-head-copy">
+                    <h2>Shifts</h2>
+                  </div>
                 </div>
-              </div>
-              {primaryShift ? (
                 <div className="att-shift-box">
                   <strong>{primaryShift.name}</strong>
                   <p>
@@ -499,16 +499,18 @@ export default function OrgMyAttendancePage({
                     Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
                   </p>
                 </div>
-              ) : (
-                <p className="muted">No shift assigned yet.</p>
-              )}
-            </section>
+              </section>
+            ) : null}
           </div>
 
           <section className="card card-compact">
             <div className="section-head">
               <div className="section-head-copy">
                 <h2>Attendance history</h2>
+                <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.2rem" }}>
+                  Daily attendance status (Present, Half-day, Absent) is determined by your daily
+                  check-in and check-out punches.
+                </p>
               </div>
             </div>
             <div className="la-filter-row">
@@ -555,7 +557,7 @@ export default function OrgMyAttendancePage({
                   <thead>
                     <tr>
                       <th>Date</th>
-                      <th>Status</th>
+                      <th>Day status</th>
                       <th>Check-in</th>
                       <th>Check-out</th>
                       <th>Total hours</th>
@@ -583,51 +585,38 @@ export default function OrgMyAttendancePage({
                 <h3>No attendance records yet</h3>
                 <p>
                   Your check-in and check-out history for this period will show here after you punch
-                  for the day.
+                  for the day using the Check-In button above.
                 </p>
-                <div className="la-empty-actions">
-                  <Button
-                    type="button"
-                    disabled={punchBusy || !isEmployed || inProgress}
-                    onClick={() => void punch("check_in")}
-                  >
-                    Check In
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={punchBusy || !isEmployed || !inProgress}
-                    onClick={() => void punch("check_out")}
-                  >
-                    Check Out
-                  </Button>
-                </div>
               </div>
             )}
           </section>
 
           <div className="att-bottom-grid">
             <section className="card card-compact">
-              <h2>Regularization</h2>
-              <p className="lede">Need to correct a missed punch?</p>
+              <h2>Attendance Regularization</h2>
+              <p className="lede">Need to correct a missed punch or irregular status?</p>
               {canCorrect ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setRegForm({
-                      attendanceRecordId: records[0]?.id ?? "",
-                      proposedCheckIn: "",
-                      proposedCheckOut: "",
-                      proposedStatus: "",
-                      reason: "",
-                    });
-                    setRegModal(true);
-                  }}
-                >
-                  Request correction
-                </Button>
+                <div style={{ marginTop: "0.5rem" }}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setRegForm({
+                        attendanceRecordId: records[0]?.id ?? "",
+                        proposedCheckIn: "",
+                        proposedCheckOut: "",
+                        proposedStatus: "",
+                        reason: "",
+                      });
+                      setRegModal(true);
+                    }}
+                  >
+                    Request correction
+                  </Button>
+                </div>
               ) : (
-                <p className="muted">Ask your manager if a correction is needed.</p>
+                <p className="muted" style={{ marginTop: "0.5rem" }}>
+                  Contact your manager or HR administrator to request an attendance correction.
+                </p>
               )}
             </section>
           </div>

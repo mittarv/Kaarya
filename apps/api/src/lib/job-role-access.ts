@@ -21,7 +21,14 @@ import { prisma } from "./prisma.js";
  * Default access for a new job role. Operations (leave, attendance, policies)
  * stay off until an administrator grants them on the job title.
  */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["people.read", "structure.view"];
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
+  "people.read",
+  "structure.view",
+  "attendance.view",
+  "attendance.create",
+  "leave.view",
+  "leave.create",
+];
 
 const scopeForDefaultJobRolePermission = (permission: Permission) =>
   defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
@@ -45,7 +52,13 @@ export const combineMemberPermissions = (input: {
   designationName: string | null;
   designationPermissions: readonly string[];
 }): Permission[] => {
-  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
+  const granted = new Set<string>([
+    ...LOCKED_PERMISSION_IDS,
+    "attendance.view",
+    "attendance.create",
+    "leave.view",
+    "leave.create",
+  ]);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     for (const permission of input.rolePermissions) granted.add(permission);

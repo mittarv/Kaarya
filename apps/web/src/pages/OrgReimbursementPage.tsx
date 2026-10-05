@@ -506,10 +506,26 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   };
 
   const saveCategory = async () => {
+    const name = categoryForm.name.trim();
+    if (!name || name.length > 120) {
+      showError("Category name is required and must be between 1 and 120 characters.");
+      return;
+    }
+
+    let policyLimit: number | null = null;
+    if (categoryForm.policyLimit && categoryForm.policyLimit.trim()) {
+      const parsed = Number(categoryForm.policyLimit.trim());
+      if (isNaN(parsed) || parsed <= 0) {
+        showError("Policy limit must be a positive number.");
+        return;
+      }
+      policyLimit = parsed;
+    }
+
     try {
       const payload = {
-        name: categoryForm.name.trim(),
-        policyLimit: categoryForm.policyLimit ? Number(categoryForm.policyLimit) : null,
+        name,
+        policyLimit,
         limitType: categoryForm.limitType,
         excessPolicy: categoryForm.excessPolicy,
         receiptRequired: categoryForm.receiptRequired,

@@ -144,15 +144,15 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   const surface = useDark
     ? pickedSurface && !isLight(pickedSurface)
       ? pickedSurface
-      : mix("#0f172a", primary, 0.18)
+      : mix("#131d2e", primary, 0.15)
     : pickedSurface && isLight(pickedSurface)
       ? pickedSurface
       : deriveSurface(primary);
-  const bg = useDark ? mix("#0b1220", primary, 0.1) : mix(surface, "#ffffff", 0.1);
+  const bg = useDark ? mix("#0b1320", primary, 0.08) : mix(surface, "#ffffff", 0.1);
   const ink = useDark ? DARK_INK : inkFor(surface);
-  const muted = useDark ? "#e2e8f0" : mutedOn(surface);
+  const muted = useDark ? "#94a3b8" : mutedOn(surface);
   const navy = useDark
-    ? mix("#020617", primary, 0.2)
+    ? mix("#0f2744", primary, 0.2)
     : isLight(primary)
       ? mix(primary, LIGHT_INK, 0.45)
       : primary;
@@ -163,7 +163,7 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   setVar(root, "on-surface", ink);
   setVar(root, "muted", muted);
   setVar(root, "muted-ink", muted);
-  setVar(root, "line", useDark ? mix("#334155", primary, 0.32) : mix(surface, LIGHT_INK, 0.18));
+  setVar(root, "line", useDark ? mix("#223249", primary, 0.25) : mix(surface, LIGHT_INK, 0.18));
   setVar(root, "accent", accent);
   setVar(root, "primary", primary);
   setVar(root, "on-primary", inkFor(primary));
