@@ -10,6 +10,7 @@ const router = Router();
 const readPolicies = [
   requireAuth,
   requireAnyPermission(
+    "space.view",
     "leave.view",
     "leave.create",
     "attendance.view",

@@ -149,7 +149,7 @@ function OrgMyLeavePage({
   focus?: "all" | "requests" | "balance";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canCreate = isEmployed && permissions.includes("leave.create");
+  const canCreate = Boolean(isEmployed);
   const canViewTeam = permissions.includes("leave.view");
   const [loading, setLoading] = useState(true);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);

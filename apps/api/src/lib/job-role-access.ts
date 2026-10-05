@@ -25,10 +25,6 @@ import { prisma } from "./prisma.js";
 export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
   "people.read",
   "structure.view",
-  "attendance.view",
-  "attendance.create",
-  "leave.view",
-  "leave.create",
   "knowledge.view",
   "announcements.view",
 ];
@@ -57,10 +53,6 @@ export const combineMemberPermissions = (input: {
 }): Permission[] => {
   const granted = new Set<string>([
     ...LOCKED_PERMISSION_IDS,
-    "attendance.view",
-    "attendance.create",
-    "leave.view",
-    "leave.create",
     "people.read",
     "structure.view",
     "knowledge.view",
