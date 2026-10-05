@@ -2,7 +2,6 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
-  CircleAlert,
   Download,
   Eye,
   FileCheck,
@@ -254,7 +253,7 @@ export default function OrgEmployeeDocuments({
           }),
         );
       }
-      publishDocuments([...uploaded.reverse(), ...documents]);
+      publishDocuments([...uploaded.slice().reverse(), ...documents]);
       setUploadOpen(false);
       resetUploadForm();
       showSuccess(
