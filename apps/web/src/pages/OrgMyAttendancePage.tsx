@@ -73,6 +73,7 @@ export default function OrgMyAttendancePage({
   const { showError, showSuccess } = useAppSnackbar();
   const canCorrect = permissions.includes("attendance.correct");
   const canLeave =
+    Boolean(isEmployed) ||
     permissions.includes("leave.create") ||
     permissions.includes("leave.view") ||
     permissions.includes("leave.approve");

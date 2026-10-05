@@ -592,12 +592,7 @@ function LeaveSection({
     effectivePermissions.includes("leave.edit") ||
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("attendance.configure");
-  const canPersonal =
-    isEmployed &&
-    (permissions.includes("leave.create") ||
-      permissions.includes("leave.view") ||
-      permissions.includes("attendance.view") ||
-      permissions.includes("attendance.create"));
+  const canPersonal = Boolean(isEmployed);
 
   type OpsTab = "leave-tracker" | "attendance-tracker" | "adjust" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
@@ -1812,9 +1807,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <Select
                     value={shiftTypeId}
                     onChange={setShiftTypeId}
-                    placeholder="Select shift (optional)"
+                    placeholder="Select shift"
                     options={[
-                      { value: "", label: "Standard / Default shift" },
+                      { value: "", label: "Select shift" },
                       ...(options?.shiftTypes || []).map((s) => ({
                         value: s.id,
                         label: `${s.name} (${s.startTime} - ${s.endTime})`,
