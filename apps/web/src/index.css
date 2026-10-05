@@ -4328,9 +4328,34 @@ textarea[aria-invalid="true"] {
 }
 
 .btn-google:hover:not(:disabled) {
-  /* Keep a static button look. */
+  /* Keep a static button look and prevent text from turning white on light background. */
   background: var(--surface);
   border-color: var(--line);
+  color: var(--text) !important;
+}
+
+.btn-email-otp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  background: var(--surface);
+  color: var(--text) !important;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  box-shadow: none;
+  width: 100%;
+}
+
+.btn-email-otp:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cream) 40%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  color: var(--text) !important;
+}
+
+.btn-email-otp svg {
+  color: var(--primary);
+  flex-shrink: 0;
 }
 
 .btn-google-icon {
