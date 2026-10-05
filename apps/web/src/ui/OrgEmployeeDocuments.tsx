@@ -441,7 +441,7 @@ export default function OrgEmployeeDocuments({
                       <span className="custom-file-selected" title={file.name}>
                         <CheckCircle2
                           size={13}
-                          style={{ color: "var(--success, #16a34a)", flexShrink: 0 }}
+                          style={{ color: "var(--success)", flexShrink: 0 }}
                         />
                         <span className="file-name-truncate">{file.name}</span>
                         <button

@@ -31550,8 +31550,6 @@ html[data-theme="dark"] .myreim-btn-danger,
 }
 
 /* ==========================================================================
-
-/* ==========================================================================
    Entity Policies (Figma Refined Layout)
    Scoped to .ep-*
    ========================================================================== */
@@ -33871,8 +33869,8 @@ textarea.doc-modal-input {
 }
 
 .people-tab-pill.is-active {
-  background: #dbeafe !important;
-  color: #0c4a6e !important;
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface)) !important;
+  color: var(--primary) !important;
   font-weight: 650 !important;
 }
 
@@ -33883,8 +33881,8 @@ html[data-theme="dark"] .people-tabs-bar {
 }
 
 html[data-theme="dark"] .people-tab-pill.is-active {
-  background: rgba(59, 130, 246, 0.2) !important;
-  color: #93c5fd !important;
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface)) !important;
+  color: var(--primary) !important;
 }
 
 .people-search-pill {
