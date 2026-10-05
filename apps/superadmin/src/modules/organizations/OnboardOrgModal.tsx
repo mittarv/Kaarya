@@ -6,6 +6,7 @@ import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodField
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
+import { readLogoFile } from "../../lib/org";
 import { type EntityAdmin } from "../admin/utils";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
@@ -47,6 +48,7 @@ export default function OnboardOrgModal({
   );
   const [form, setForm] = useState({
     name: "",
+    logoDataUrl: null as string | null,
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     holidayCalendarIds: [] as string[],
     auth: emptyAuth(),
@@ -84,6 +86,7 @@ export default function OnboardOrgModal({
         method: "POST",
         body: JSON.stringify({
           name: form.name,
+          logoUrl: form.logoDataUrl || undefined,
           adminEmail,
           adminMode,
           sharedAdminUserId,
@@ -124,6 +127,91 @@ export default function OnboardOrgModal({
                 autoComplete="off"
               />
             </label>
+            <div className="admin-field">
+              <span>Entity logo (optional)</span>
+              <div
+                style={{ display: "flex", alignItems: "center", gap: "1rem", marginTop: "0.35rem" }}
+              >
+                {form.logoDataUrl ? (
+                  <div
+                    style={{
+                      position: "relative",
+                      width: 52,
+                      height: 52,
+                      borderRadius: 8,
+                      border: "1px solid var(--line, #cbd5e1)",
+                      overflow: "hidden",
+                      background: "var(--surface, #fff)",
+                    }}
+                  >
+                    <img
+                      src={form.logoDataUrl}
+                      alt="Logo preview"
+                      style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, logoDataUrl: null })}
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        right: 2,
+                        background: "rgba(0,0,0,0.6)",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "50%",
+                        width: 18,
+                        height: 18,
+                        cursor: "pointer",
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: 11,
+                        lineHeight: 1,
+                      }}
+                      title="Remove logo"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    className="button button--secondary"
+                    style={{
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      padding: "0.4rem 0.8rem",
+                      margin: 0,
+                    }}
+                  >
+                    Upload Logo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const dataUrl = await readLogoFile(file);
+                          setForm((prev) => ({ ...prev, logoDataUrl: dataUrl }));
+                        } catch (err) {
+                          onError(
+                            err instanceof Error ? err.message : "Could not read logo image.",
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+                <span
+                  className="hint"
+                  style={{ fontSize: "0.8rem", color: "var(--muted, #64748b)" }}
+                >
+                  PNG, JPEG, WebP, or SVG (under 1.5 MB)
+                </span>
+              </div>
+            </div>
             <HolidayCalendarMultiSelect
               selectedIds={form.holidayCalendarIds}
               onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}

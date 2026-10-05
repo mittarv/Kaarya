@@ -66,6 +66,7 @@ export type WorkspaceStats = {
   salaryGrades: number;
   designations: number;
   people: number;
+  reimbursementCategories?: number;
 };
 
 export type OrgSetupProgressStep = {

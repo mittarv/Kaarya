@@ -11,7 +11,6 @@ import {
 } from "../lib/notifications";
 import Button from "../ui/Button";
 import { NotificationRow } from "../ui/NotificationRow";
-import TypingLoader from "../ui/TypingLoader";
 
 type Filter = "all" | "unread";
 
@@ -127,7 +126,20 @@ export default function OrgNotificationsPage({ orgBase }: { orgBase: string }) {
         ))}
       </div>
       <section className="card card-compact notif-page-card">
-        {items === null ? <TypingLoader label="Loading notifications…" /> : null}
+        {items === null ? (
+          <div className="notif-skeleton" role="status" aria-label="Loading notifications">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="notif-skeleton-row">
+                <span className="notif-skeleton-icon" aria-hidden />
+                <div className="notif-skeleton-copy">
+                  <span className="notif-skeleton-bar is-title" aria-hidden />
+                  <span className="notif-skeleton-bar is-body" aria-hidden />
+                  <span className="notif-skeleton-bar is-meta" aria-hidden />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {items?.length === 0 ? (
           <p className="notif-empty">
             {filter === "unread" ? "No unread notifications." : "Nothing here yet."}

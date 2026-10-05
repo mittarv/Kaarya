@@ -252,17 +252,28 @@ export default function OrgMyReimbursementPage() {
       );
       return;
     }
-    if (!form.description.trim()) {
-      showError("Please enter a description.");
+    const desc = form.description.trim();
+    if (desc.length < 3 || desc.length > 500) {
+      showError("Description must be between 3 and 500 characters.");
       return;
     }
     if (category.receiptRequired && !receiptFile) {
       showError("This category requires a receipt. Please attach a file.");
       return;
     }
-    if (receiptFile && receiptFile.size > MAX_FILE_BYTES) {
-      showError("File must be 10 MB or smaller.");
-      return;
+    if (receiptFile) {
+      if (receiptFile.size > MAX_FILE_BYTES) {
+        showError("File must be 10 MB or smaller.");
+        return;
+      }
+      const allowedExtensions = [".jpg", ".jpeg", ".png", ".pdf"];
+      const hasValidExt = allowedExtensions.some((ext) =>
+        receiptFile.name.toLowerCase().endsWith(ext),
+      );
+      if (!hasValidExt) {
+        showError("Receipt must be a JPG, PNG, or PDF file.");
+        return;
+      }
     }
 
     setSaving(true);
@@ -399,7 +410,9 @@ export default function OrgMyReimbursementPage() {
     !saving &&
     Boolean(form.categoryId) &&
     Boolean(form.expenseDate) &&
-    form.description.trim().length > 0 &&
+    form.expenseDate <= today &&
+    form.description.trim().length >= 3 &&
+    form.description.trim().length <= 500 &&
     amountValid &&
     (!receiptRequired || receiptFile !== null);
 
@@ -416,24 +429,26 @@ export default function OrgMyReimbursementPage() {
             Submit expense claim and track approval through to payout.
           </p>
         </div>
-        <button
-          type="button"
-          className="myreim-btn-primary"
-          onClick={() => {
-            pendingDraftId.current = null;
-            setForm({
-              categoryId: "",
-              expenseDate: today,
-              description: "",
-              amountClaimed: "",
-              resubmittedFromId: "",
-            });
-            setReceiptFile(null);
-            setShowForm(true);
-          }}
-        >
-          <Plus size={16} aria-hidden /> New Claim
-        </button>
+        {categories.length > 0 && (
+          <button
+            type="button"
+            className="myreim-btn-primary"
+            onClick={() => {
+              pendingDraftId.current = null;
+              setForm({
+                categoryId: "",
+                expenseDate: today,
+                description: "",
+                amountClaimed: "",
+                resubmittedFromId: "",
+              });
+              setReceiptFile(null);
+              setShowForm(true);
+            }}
+          >
+            <Plus size={16} aria-hidden /> New Claim
+          </button>
+        )}
       </header>
 
       {claims.length === 0 ? (
@@ -441,14 +456,45 @@ export default function OrgMyReimbursementPage() {
           <div className="myreim-empty-box">
             <div className="myreim-empty-icon-wrap">
               <FileText size={32} className="myreim-empty-icon" aria-hidden />
-              <span className="myreim-empty-badge" aria-hidden>
-                <Plus size={12} strokeWidth={3} />
-              </span>
+              {categories.length > 0 && (
+                <span className="myreim-empty-badge" aria-hidden>
+                  <Plus size={12} strokeWidth={3} />
+                </span>
+              )}
             </div>
-            <h3 className="myreim-empty-title">No Claims Yet</h3>
-            <p className="myreim-empty-sub">
-              Submit your first expense when you have a receipt ready.
-            </p>
+            {categories.length === 0 ? (
+              <>
+                <h3 className="myreim-empty-title">Reimbursement Not Configured</h3>
+                <p className="myreim-empty-sub">
+                  Reimbursement is not configured for your organization yet.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3 className="myreim-empty-title">No Claims Yet</h3>
+                <p className="myreim-empty-sub">
+                  Submit your first expense when you have a receipt ready.
+                </p>
+                <button
+                  type="button"
+                  className="myreim-btn-primary"
+                  onClick={() => {
+                    pendingDraftId.current = null;
+                    setForm({
+                      categoryId: "",
+                      expenseDate: today,
+                      description: "",
+                      amountClaimed: "",
+                      resubmittedFromId: "",
+                    });
+                    setReceiptFile(null);
+                    setShowForm(true);
+                  }}
+                >
+                  <Plus size={16} aria-hidden /> Submit a Claim
+                </button>
+              </>
+            )}
           </div>
         </section>
       ) : (
@@ -690,12 +736,12 @@ export default function OrgMyReimbursementPage() {
                     id="myreim-description"
                     className="myreim-form-textarea"
                     value={form.description}
-                    maxLength={1000}
+                    maxLength={500}
                     onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                    placeholder="Enter description"
+                    placeholder="Enter description (3-500 characters)"
                   />
                 </div>
-                <span className="myreim-counter">{form.description.length}/1000</span>
+                <span className="myreim-counter">{form.description.length}/500</span>
               </div>
 
               {/* Receipt — label and required marker shown only when required */}

@@ -1,10 +1,12 @@
-export const HOLIDAY_TYPES = ["public", "company", "optional"] as const;
+export const HOLIDAY_TYPES = ["public", "company", "optional", "mandatory", "regional"] as const;
 export type HolidayType = (typeof HOLIDAY_TYPES)[number];
 
 export const HOLIDAY_TYPE_LABELS: Record<HolidayType, string> = {
   public: "Public",
   company: "Company",
   optional: "Optional",
+  mandatory: "Mandatory",
+  regional: "Regional",
 };
 
 export const isHolidayType = (value: string): value is HolidayType =>
@@ -26,7 +28,7 @@ export const HOLIDAY_CALENDAR_MESSAGES = {
   holidayDateRequired: "Holiday date is required.",
   holidayDateInvalid: "Enter a valid holiday date (YYYY-MM-DD).",
   holidayTypeRequired: "Holiday type is required.",
-  holidayTypeInvalid: "Select Public, Company, or Optional.",
+  holidayTypeInvalid: "Select Public, Company, Optional, Mandatory, or Regional.",
   holidayDateYearMismatch: "Holiday date must fall in the calendar year.",
   holidayDateExists: "Holiday already exists for this date in the selected calendar.",
   holidayNotFound: "Holiday not found.",

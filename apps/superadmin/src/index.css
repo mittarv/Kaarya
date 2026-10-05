@@ -3360,12 +3360,19 @@ body.is-instance-admin {
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 999px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #e0e7ff;
   color: #4338ca;
   font-size: 0.625rem;
   font-weight: 700;
+  flex-shrink: 0;
+}
+
+.instance-admin-avatar svg {
+  display: block;
+  margin: auto;
   flex-shrink: 0;
 }
 
@@ -8627,12 +8634,19 @@ body.is-instance-admin .instance-admin-avatar {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   overflow: hidden;
   background: var(--sa-soft);
   color: var(--sa-ac);
+}
+
+body.is-instance-admin .instance-admin-avatar svg {
+  display: block;
+  margin: auto;
+  flex-shrink: 0;
 }
 
 body.is-instance-admin .instance-admin-avatar img {

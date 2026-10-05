@@ -665,7 +665,12 @@ employeesRouter.get(
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.employeeType.findMany({
-        where: { organizationId: req.organizationId },
+        where: {
+          organizationId: req.organizationId,
+          NOT: {
+            name: { in: ["User", "user", "Employee", "employee"] },
+          },
+        },
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       }),
       prisma.membership.findMany({
@@ -848,7 +853,7 @@ employeesRouter.post(
         return;
       }
 
-      const employmentType = parsed.data.employmentType?.trim() || "User";
+      const employmentType = parsed.data.employmentType?.trim() || "Full-time";
       try {
         const updated = await prisma.$transaction(async (tx) => {
           await tx.user.update({
@@ -928,7 +933,11 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      employmentType: parsed.data.employmentType?.trim() || "User",
+      employmentType:
+        parsed.data.employmentType &&
+        !["user", "employee"].includes(parsed.data.employmentType.trim().toLowerCase())
+          ? parsed.data.employmentType.trim()
+          : "Full-time",
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
     };
@@ -991,8 +1000,8 @@ employeesRouter.post(
       await notifyUser({
         organizationId: organization.id,
         userId: created.userId,
-        title: `Welcome to ${organization.name}`,
-        body: "You have been added to the employee roster. Sign in to complete your profile.",
+        title: `Welcome to ${organization.name}!`,
+        body: "Welcome to the team! We are glad to have you on board.",
       });
     }
 
