@@ -978,7 +978,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         if (optionsBody.data.employeeTypes?.length) {
           const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
           if (def) {
-            setEmploymentType((curr) => (!curr || curr.toLowerCase() === "user" ? def.name : curr));
+            setEmploymentType((curr) => {
+              const lower = curr?.trim().toLowerCase();
+              return !curr || lower === "user" || lower === "employee" ? def.name : curr;
+            });
           }
         }
       }
@@ -1027,7 +1030,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           employeeNumber,
           departmentId,
           designationId,
-          employmentType: employmentType || options?.employeeTypes?.[0]?.name || "Full-time",
+          employmentType:
+            employmentType && !["user", "employee"].includes(employmentType.trim().toLowerCase())
+              ? employmentType
+              : options?.employeeTypes?.find(
+                  (t) => !["user", "employee"].includes(t.name.trim().toLowerCase()),
+                )?.name || "Full-time",
           salaryGradeId: salaryGradeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
         }),
@@ -1040,7 +1048,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         lastName: lastName.trim(),
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
-        roleName: jobRole?.name || "User",
+        roleName: jobRole?.name || "Member",
       };
       setRoster("onboarded");
       setPage(1);
@@ -1333,7 +1341,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         options={[
                           { value: "", label: "Employee Type" },
                           ...(options?.employeeTypes
-                            ?.filter((t) => t.name.toLowerCase() !== "user")
+                            ?.filter((t) => {
+                              const lower = t.name.trim().toLowerCase();
+                              return lower !== "user" && lower !== "employee";
+                            })
                             .map((t) => ({
                               value: t.name,
                               label: t.name,
@@ -1757,7 +1768,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       onChange={setEmploymentType}
                       options={[
                         ...(options?.employeeTypes
-                          ?.filter((t) => t.name.toLowerCase() !== "user")
+                          ?.filter((t) => {
+                            const lower = t.name.trim().toLowerCase();
+                            return lower !== "user" && lower !== "employee";
+                          })
                           .map((t) => ({
                             value: t.name,
                             label: t.name,

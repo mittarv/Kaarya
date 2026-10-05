@@ -64,7 +64,12 @@ employeeTypeRouter.get(
     await ensureDefaultEmployeeTypes(organizationId);
 
     const types = await prisma.employeeType.findMany({
-      where: { organizationId },
+      where: {
+        organizationId,
+        NOT: {
+          name: { in: ["User", "user", "Employee", "employee"] },
+        },
+      },
       orderBy: [{ isDefault: "desc" }, { name: "asc" }],
     });
 
@@ -95,6 +100,15 @@ employeeTypeRouter.post(
       res.status(400).json({
         success: false,
         message: parsed.error.issues[0]?.message ?? EMPLOYEE_TYPE_MESSAGES.invalidDetails,
+      });
+      return;
+    }
+
+    const lowerName = parsed.data.name.trim().toLowerCase();
+    if (lowerName === "user" || lowerName === "employee") {
+      res.status(400).json({
+        success: false,
+        message: 'Employment type cannot be "User" or "Employee".',
       });
       return;
     }
