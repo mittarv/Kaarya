@@ -137,10 +137,11 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   const primary = scheme.tokens.find((token) => token.key === "primary")?.value || "#0f766e";
   const secondary = scheme.tokens.find((token) => token.key === "secondary")?.value || primary;
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
-  const dark = root.dataset.theme === "dark";
+  // const dark = root.dataset.theme === "dark";
   const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
-  const paletteDark = Boolean(pickedSurface && !isLight(pickedSurface));
-  const useDark = dark || paletteDark;
+  // const paletteDark = Boolean(pickedSurface && !isLight(pickedSurface));
+  // const useDark = dark || paletteDark;
+  const useDark = false; // dark mode disabled for now
   const surface = useDark
     ? pickedSurface && !isLight(pickedSurface)
       ? pickedSurface

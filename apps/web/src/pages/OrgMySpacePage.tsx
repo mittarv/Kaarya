@@ -190,7 +190,14 @@ export default function OrgMySpacePage({
     void api<{ success: true; data: Array<{ id: string; title: string; body: string }> }>(
       "/api/org/me/notifications",
     )
-      .then((body) => setNotices(body.data.slice(0, 5)))
+      .then((body) => {
+        const filtered = body.data.filter(
+          (item) =>
+            !item.body.toLowerCase().includes("added to the employee roster") &&
+            !item.body.toLowerCase().includes("complete your profile"),
+        );
+        setNotices(filtered.slice(0, 5));
+      })
       .catch(() => setNotices([]));
   }, []);
 
@@ -217,6 +224,25 @@ export default function OrgMySpacePage({
         </header>
       )}
 
+      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
+        <section
+          className="dash-profile-banner"
+          role="region"
+          aria-label="Profile completion prompt"
+        >
+          <div className="dash-profile-banner-body">
+            <h3 className="dash-profile-banner-title">Please complete your profile details</h3>
+            <p className="dash-profile-banner-text">
+              Complete your personal and employment details to ensure your employee records,
+              identification, and payroll information remain up to date.
+            </p>
+          </div>
+          <Link to={rewriteNavRoute(slug, "/app/profile")} className="dash-profile-banner-btn">
+            Complete Profile
+          </Link>
+        </section>
+      ) : null}
+
       {notices.length ? (
         <section className="panel" aria-label="Notifications">
           <h2>Notifications</h2>
@@ -229,18 +255,6 @@ export default function OrgMySpacePage({
             ))}
           </ul>
         </section>
-      ) : null}
-
-      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <Callout
-          title="Complete your profile"
-          action={{
-            label: "Open Profile",
-            to: rewriteNavRoute(slug, "/app/profile"),
-          }}
-        >
-          A few required details are still empty.
-        </Callout>
       ) : null}
 
       {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
@@ -413,7 +427,9 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
   const anniversaryRows = (home?.anniversaries ?? []).filter(
     (row) => row.month === anniversaryMonth,
   );
-  const series = home?.employees.series ?? [];
+  const series = (home?.employees.series ?? []).filter(
+    (item) => item.name.trim().toLowerCase() !== "user",
+  );
   const chartMax = Math.max(0, ...series.map((item) => item.count));
   const ticks = useMemo(() => axisTicks(chartMax), [chartMax]);
   const axisTop = ticks[0] ?? 1;
@@ -649,15 +665,18 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
             </div>
             <div className="dash-bars">
               {series.map((item, index) => (
-                <div key={item.name} className="dash-bar-col">
+                <div key={item.name} className="dash-bar-col" title={`${item.name}: ${item.count}`}>
                   <div className="dash-bar-track">
-                    <span className="dash-bar-tip is-visible">{item.count}</span>
+                    <span className="dash-bar-tip" aria-hidden>
+                      {item.count}
+                    </span>
                     <span
                       className={`dash-bar-fill is-${toneFor(item.name, index)}`}
                       style={{ height: `${axisTop ? (item.count / axisTop) * 100 : 0}%` }}
                       tabIndex={0}
                       role="img"
                       aria-label={`${item.name}: ${item.count}`}
+                      title={`${item.name}: ${item.count}`}
                     />
                   </div>
                 </div>

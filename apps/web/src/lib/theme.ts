@@ -21,11 +21,12 @@ export const readThemePreference = (): ThemePreference => {
 };
 
 export const resolvedTheme = (
-  preference: ThemePreference = readThemePreference(),
+  _preference: ThemePreference = readThemePreference(),
 ): "light" | "dark" => {
-  if (preference === "dark") {
-    return "dark";
-  }
+  // Dark mode commented out for now
+  // if (preference === "dark") {
+  //   return "dark";
+  // }
   return "light";
 };
 

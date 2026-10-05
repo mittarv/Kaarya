@@ -16,11 +16,11 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
-  Moon,
+  // Moon,
   Receipt,
   Settings,
   Shield,
-  Sun,
+  // Sun,
   Users,
   Wallet,
   X,
@@ -30,12 +30,12 @@ import { shortDisplayName } from "../lib/display-name";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
-import {
-  applyThemePreference,
-  readThemePreference,
-  resolvedTheme,
-  type ThemePreference,
-} from "../lib/theme";
+// import {
+//   applyThemePreference,
+//   readThemePreference,
+//   resolvedTheme,
+//   type ThemePreference,
+// } from "../lib/theme";
 type Props = {
   orgName: string;
   logoUrl?: string | null;
@@ -324,9 +324,10 @@ export default function OrgShell({
     () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
   );
   const [sessionUser, setSessionUser] = useState(readUser);
-  const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
+  // Dark mode disabled:
+  // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
-  const themeResolved = resolvedTheme(themePref);
+  // const themeResolved = resolvedTheme(themePref);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -340,12 +341,12 @@ export default function OrgShell({
   const [navFocus, setNavFocus] = useState<string | null>(null);
 
   useEffect(() => {
-    const onTheme = () => setThemePref(readThemePreference());
+    // const onTheme = () => setThemePref(readThemePreference());
     const onAuth = () => setSessionUser(readUser());
-    window.addEventListener("hrms-theme-change", onTheme);
+    // window.addEventListener("hrms-theme-change", onTheme);
     window.addEventListener("hrms-auth-change", onAuth);
     return () => {
-      window.removeEventListener("hrms-theme-change", onTheme);
+      // window.removeEventListener("hrms-theme-change", onTheme);
       window.removeEventListener("hrms-auth-change", onAuth);
     };
   }, []);
@@ -368,13 +369,13 @@ export default function OrgShell({
     action();
   };
 
-  const toggleTheme = () => {
-    const next: ThemePreference = themeResolved === "dark" ? "light" : "dark";
-    setThemePref(next);
-    applyThemePreference(next);
-  };
-
-  const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
+  // Dark mode toggle disabled:
+  // const toggleTheme = () => {
+  //   const next: ThemePreference = themeResolved === "dark" ? "light" : "dark";
+  //   setThemePref(next);
+  //   applyThemePreference(next);
+  // };
+  // const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
   const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
 
@@ -554,6 +555,7 @@ export default function OrgShell({
 
           <div className="workspace-topbar-actions">
             <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
+            {/* Dark mode button commented out for now
             <button
               type="button"
               className="workspace-icon-btn"
@@ -565,6 +567,7 @@ export default function OrgShell({
             >
               <ThemeGlyph size={16} />
             </button>
+            */}
             <div className="workspace-account">
               <button
                 type="button"

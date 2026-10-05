@@ -26,6 +26,7 @@ describe("validateAccessConfig", () => {
       "space.view",
       "exit.create_voluntary",
       "profile.edit",
+      "profile.documents_manage",
       "compensation.self.view",
       "reimbursement.self.view",
       "reimbursement.self.submit",
