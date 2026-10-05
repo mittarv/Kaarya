@@ -719,6 +719,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [shiftTypeId, setShiftTypeId] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
@@ -984,6 +985,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             });
           }
         }
+        if (optionsBody.data.shiftTypes?.length) {
+          setShiftTypeId((curr) => curr || optionsBody.data.shiftTypes![0]?.id || "");
+        }
       }
     } catch (err) {
       if (signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
@@ -1037,6 +1041,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   (t) => !["user", "employee"].includes(t.name.trim().toLowerCase()),
                 )?.name || "Full-time",
           salaryGradeId: salaryGradeId || null,
+          shiftTypeId: shiftTypeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
         }),
       });
@@ -1058,6 +1063,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setShiftTypeId("");
       setReportsToMembershipId("");
       void load().catch(() => undefined);
     } finally {
@@ -1800,6 +1806,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                 </div>
+                <label>
+                  <FieldLabel>Shift</FieldLabel>
+                  <span className="field-help">Work schedule and attendance tracking shift.</span>
+                  <Select
+                    value={shiftTypeId}
+                    onChange={setShiftTypeId}
+                    placeholder="Select shift (optional)"
+                    options={[
+                      { value: "", label: "Standard / Default shift" },
+                      ...(options?.shiftTypes || []).map((s) => ({
+                        value: s.id,
+                        label: `${s.name} (${s.startTime} - ${s.endTime})`,
+                      })),
+                    ]}
+                  />
+                </label>
               </fieldset>
               <div className="form-save-actions">
                 <Button

@@ -333,6 +333,7 @@ model Membership {
   profileComplete        Boolean   @default(false)
   /// False for org admins who operate the entity but are not yet on the employee roster.
   isEmployed             Boolean   @default(true)
+  shiftTypeId            String?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -341,6 +342,7 @@ model Membership {
   department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   designation       Designation?       @relation(fields: [designationId], references: [id], onDelete: Restrict)
   salaryGrade       SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  shiftType         ShiftType?         @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
   reportsTo         Membership?        @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
   directReports     Membership[]       @relation("ReportsTo")
   headedDepartments Department[]       @relation("DepartmentHead")
@@ -384,6 +386,7 @@ model Membership {
   @@index([organizationId, designationId])
   @@index([organizationId, isEmployed])
   @@index([reportsToMembershipId])
+  @@index([shiftTypeId])
   @@map("hrms_ce_memberships")
 }
 
@@ -1274,6 +1277,7 @@ model ShiftType {
 
   organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   attendanceRecords  AttendanceRecord[]
+  memberships        Membership[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])

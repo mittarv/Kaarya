@@ -316,6 +316,7 @@ export type PersonRecord = {
   departmentId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
+  shiftTypeId?: string | null;
   reportsToMembershipId?: string | null;
   reportsTo?: {
     membershipId: string;
@@ -327,6 +328,8 @@ export type PersonRecord = {
   company?: { id: string; name: string } | null;
   designation: { id: string; name: string } | null;
   salaryGrade: { id: string; name: string } | null;
+  shiftType?: { id: string; name: string; code: string; startTime: string; endTime: string } | null;
+  shift?: { id: string; name: string; code: string; startTime: string; endTime: string } | null;
   currentCostCenter?: CenterAssignment | null;
   currentRevenueCenter?: CenterAssignment | null;
   currentLegalEntity?: {
@@ -618,6 +621,13 @@ export type PeopleOptions = {
   departments: Department[];
   designations: Designation[];
   salaryGrades: SalaryGrade[];
+  shiftTypes?: Array<{
+    id: string;
+    name: string;
+    code: string;
+    startTime: string;
+    endTime: string;
+  }>;
   employeeTypes?: EmployeeType[];
   companies?: Array<{ id: string; name: string }>;
   managers?: ManagerOption[];
