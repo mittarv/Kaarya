@@ -1,6 +1,13 @@
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { audienceApplies } from "../knowledge/applicability.js";
+import { ensureDefaultEmployeeTypes } from "./employee-type.provision.js";
+
+const isDisallowedEmploymentType = (name?: string | null) => {
+  if (!name) return true;
+  const lower = name.trim().toLowerCase();
+  return lower === "user" || lower === "employee";
+};
 
 const personName = (user: { firstName: string; lastName: string; email?: string }) =>
   [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Employee";
@@ -115,6 +122,8 @@ export const buildMeDashboard = async (
     return viewer.departmentId ? { departmentId: viewer.departmentId } : { userId };
   })();
 
+  await ensureDefaultEmployeeTypes(organizationId);
+
   const [notifications, announcements, people, types, leaveRows, birthdayRows, anniversaryRows] =
     await Promise.all([
       prisma.appNotification.findMany({
@@ -137,7 +146,12 @@ export const buildMeDashboard = async (
         select: { employmentType: true },
       }),
       prisma.employeeType.findMany({
-        where: { organizationId },
+        where: {
+          organizationId,
+          NOT: {
+            name: { in: ["User", "user", "Employee", "employee"] },
+          },
+        },
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
         select: { name: true },
       }),
@@ -198,12 +212,12 @@ export const buildMeDashboard = async (
 
   const counts = new Map<string, number>();
   for (const type of types) {
-    if (type.name.trim().toLowerCase() === "user") continue;
+    if (isDisallowedEmploymentType(type.name)) continue;
     counts.set(type.name, 0);
   }
   for (const person of people) {
     const rawKey = person.employmentType?.trim();
-    if (!rawKey || rawKey.toLowerCase() === "user") continue;
+    if (!rawKey || isDisallowedEmploymentType(rawKey)) continue;
     counts.set(rawKey, (counts.get(rawKey) ?? 0) + 1);
   }
 

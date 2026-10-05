@@ -9,8 +9,28 @@ export const DEFAULT_EMPLOYEE_TYPES = [
 
 /**
  * Ensures default employee types exist for an organization if none have been created yet.
+ * Also cleans up any legacy "User" or "Employee" types so they never appear.
  */
 export const ensureDefaultEmployeeTypes = async (organizationId: string) => {
+  // Purge legacy "User" and "Employee" employment types so they never appear
+  await prisma.employeeType.deleteMany({
+    where: {
+      organizationId,
+      name: { in: ["User", "user", "Employee", "employee"] },
+    },
+  });
+
+  // Re-map any legacy membership employmentType values of "User" or "Employee" to "Full-time"
+  await prisma.membership.updateMany({
+    where: {
+      organizationId,
+      employmentType: { in: ["User", "user", "Employee", "employee"] },
+    },
+    data: {
+      employmentType: "Full-time",
+    },
+  });
+
   const count = await prisma.employeeType.count({ where: { organizationId } });
   if (count === 0) {
     await prisma.employeeType.createMany({

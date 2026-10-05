@@ -427,9 +427,10 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
   const anniversaryRows = (home?.anniversaries ?? []).filter(
     (row) => row.month === anniversaryMonth,
   );
-  const series = (home?.employees.series ?? []).filter(
-    (item) => item.name.trim().toLowerCase() !== "user",
-  );
+  const series = (home?.employees.series ?? []).filter((item) => {
+    const lower = item.name.trim().toLowerCase();
+    return lower !== "user" && lower !== "employee";
+  });
   const chartMax = Math.max(0, ...series.map((item) => item.count));
   const ticks = useMemo(() => axisTicks(chartMax), [chartMax]);
   const axisTop = ticks[0] ?? 1;

@@ -665,7 +665,12 @@ employeesRouter.get(
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.employeeType.findMany({
-        where: { organizationId: req.organizationId },
+        where: {
+          organizationId: req.organizationId,
+          NOT: {
+            name: { in: ["User", "user", "Employee", "employee"] },
+          },
+        },
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       }),
       prisma.membership.findMany({
@@ -928,7 +933,11 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      employmentType: parsed.data.employmentType?.trim() || "Full-time",
+      employmentType:
+        parsed.data.employmentType &&
+        !["user", "employee"].includes(parsed.data.employmentType.trim().toLowerCase())
+          ? parsed.data.employmentType.trim()
+          : "Full-time",
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
     };

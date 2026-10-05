@@ -777,7 +777,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       options={[
                         { value: "", label: "Not set" },
                         ...(options?.employeeTypes
-                          ?.filter((t) => t.name.toLowerCase() !== "user")
+                          ?.filter((t) => {
+                            const lower = t.name.trim().toLowerCase();
+                            return lower !== "user" && lower !== "employee";
+                          })
                           .map((t) => ({
                             value: t.name,
                             label: t.name,
