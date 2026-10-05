@@ -992,7 +992,7 @@ employeesRouter.post(
         organizationId: organization.id,
         userId: created.userId,
         title: `Welcome to ${organization.name}!`,
-        body: "Welcome to the team! Visit your Profile to review and complete your details.",
+        body: "Welcome to the team! We are glad to have you on board.",
       });
     }
 

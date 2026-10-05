@@ -401,7 +401,7 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "my_profile",
     name: "Upload documents",
     action: "create",
-    locked: false,
+    locked: true,
   },
   {
     id: "compensation.self.view",

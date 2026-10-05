@@ -5,6 +5,7 @@ import {
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
 import {
+  ALL_PERMISSIONS,
   HR_ADMIN_EXCLUDED_PERMISSIONS,
   isHrAdminTitle,
   MEMBER_ROLE_SLUG,
@@ -41,10 +42,10 @@ const knownPermissions = (granted: Set<string>): Permission[] =>
   ) as Permission[];
 
 /**
- * Org admin keeps the role row only. Every other role merges that row with
- * job-title grants. HR Admin (role `hr` or an HR Admin job title) also receives
- * the HR template, then loses {@link HR_ADMIN_EXCLUDED_PERMISSIONS} even when
- * the title still lists them.
+ * Org admin keeps full platform access. Every other role merges base
+ * self-service permissions with role and job-title grants. HR Admin (role `hr`
+ * or an HR Admin job title) also receives the HR template, then loses
+ * {@link HR_ADMIN_EXCLUDED_PERMISSIONS} even when the title still lists them.
  */
 export const combineMemberPermissions = (input: {
   roleSlug: string;
@@ -58,6 +59,8 @@ export const combineMemberPermissions = (input: {
     "attendance.create",
     "leave.view",
     "leave.create",
+    "people.read",
+    "structure.view",
   ]);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
@@ -108,7 +111,7 @@ export const permissionsForMember = async (
     if (isOrgAdminRole(input.roleSlug)) {
       return combineMemberPermissions({
         roleSlug: input.roleSlug,
-        rolePermissions,
+        rolePermissions: rolePermissions.length > 0 ? rolePermissions : ALL_PERMISSIONS,
         designationName: null,
         designationPermissions: [],
       });

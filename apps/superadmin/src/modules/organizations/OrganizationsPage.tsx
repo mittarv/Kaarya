@@ -1,6 +1,7 @@
 import { usePlatform } from "../admin/PlatformContext";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import Button from "../../ui/Button";
+import { IconArrowUpRight } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
@@ -32,10 +33,27 @@ export default function OrganizationsPage() {
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [enteringOrgId, setEnteringOrgId] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const smtpReady = Boolean(smtp.passwordSet);
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
+    setEnteringOrgId(org.id);
+    setError("");
+    try {
+      const body = await api<{
+        success: true;
+        data: { enterUrl: string };
+      }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
+      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open entity.");
+    } finally {
+      setEnteringOrgId(null);
+    }
+  };
 
   useEffect(() => {
     setEditing((current) => {
@@ -301,7 +319,24 @@ export default function OrganizationsPage() {
                         <td>
                           <div className="sa-person">
                             <span className="sa-avatar">{initials(org.name)}</span>
-                            {org.name}
+                            <span>{org.name}</span>
+                            <button
+                              type="button"
+                              className="org-table-open"
+                              disabled={enteringOrgId === org.id || org.status !== "ACTIVE"}
+                              title={
+                                org.status !== "ACTIVE"
+                                  ? "This entity is not active"
+                                  : `Direct sign-in to ${org.name}`
+                              }
+                              aria-label={`Direct sign-in to ${org.name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void openEntityAsOrganizationSuperadmin(org);
+                              }}
+                            >
+                              <IconArrowUpRight width={14} height={14} />
+                            </button>
                           </div>
                         </td>
                         <td>
