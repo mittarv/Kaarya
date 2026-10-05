@@ -225,9 +225,6 @@ export const punchToday = async (args: {
           : "You must check in first before checking out.",
       );
     }
-    if (!open && args.action !== "check_in" && (existing?.segments.length || existing?.checkIn)) {
-      throw new HttpError(409, ATTENDANCE_MESSAGES.punchComplete);
-    }
     if (existing?.locked) {
       throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
     }
