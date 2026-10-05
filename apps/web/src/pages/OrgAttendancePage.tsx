@@ -137,6 +137,7 @@ export default function OrgAttendancePage({
     reason: "",
   });
   const [regSaving, setRegSaving] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
   const loadMeta = useCallback(async () => {
     const [deptBody, shiftBody] = await Promise.all([
@@ -530,6 +531,7 @@ export default function OrgAttendancePage({
                       <th>Date</th>
                       <th>Check In</th>
                       <th>Check Out</th>
+                      <th>Sessions</th>
                       <th>Total Hours</th>
                       <th>Status</th>
                       <th>Shift</th>
@@ -543,6 +545,26 @@ export default function OrgAttendancePage({
                         <td>{row.workDate}</td>
                         <td>{formatClock(row.checkIn)}</td>
                         <td>{formatClock(row.checkOut)}</td>
+                        <td>
+                          {row.segments && row.segments.length > 1 ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              style={{ fontWeight: 600 }}
+                              onClick={() => setSelectedRecord(row)}
+                            >
+                              {row.segments.length} punches (View)
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              onClick={() => setSelectedRecord(row)}
+                            >
+                              {row.checkIn ? "1 punch (View)" : "—"}
+                            </button>
+                          )}
+                        </td>
                         <td>{formatHours(row)}</td>
                         <td>
                           <span className={`la-status is-${row.status}`}>
@@ -795,6 +817,91 @@ export default function OrgAttendancePage({
             required
           />
         </label>
+      </FormModal>
+
+      <FormModal
+        open={Boolean(selectedRecord)}
+        title={`Punch History: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
+        description="Detailed record of all check-in and check-out punches for this work day."
+        submitLabel="Close"
+        onClose={() => setSelectedRecord(null)}
+        onSubmit={() => {
+          setSelectedRecord(null);
+        }}
+      >
+        <div style={{ display: "grid", gap: "1rem" }}>
+          <div className="att-glance-grid" style={{ marginBottom: "0.25rem" }}>
+            <article className="card card-compact">
+              <span className="muted">Total Day Hours</span>
+              <strong>{selectedRecord ? formatHours(selectedRecord) : "—"}</strong>
+            </article>
+            <article className="card card-compact">
+              <span className="muted">Status</span>
+              <strong>
+                <span className={`la-status is-${selectedRecord?.status}`}>
+                  {selectedRecord ? statusLabel(selectedRecord.status) : "—"}
+                </span>
+              </strong>
+            </article>
+            <article className="card card-compact">
+              <span className="muted">Total Sessions</span>
+              <strong>
+                {selectedRecord?.segments?.length ?? (selectedRecord?.checkIn ? 1 : 0)}
+              </strong>
+            </article>
+          </div>
+
+          <div className="data-table-wrap">
+            <table className="data-table" style={{ fontSize: "0.875rem" }}>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Check In</th>
+                  <th>Check Out</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selectedRecord?.segments && selectedRecord.segments.length > 0 ? (
+                  selectedRecord.segments.map((seg, idx) => {
+                    const start = new Date(seg.checkIn).getTime();
+                    const end = seg.checkOut ? new Date(seg.checkOut).getTime() : Date.now();
+                    const diffMins = Math.max(0, Math.floor((end - start) / 60000));
+                    const hrs = Math.floor(diffMins / 60);
+                    const mins = diffMins % 60;
+                    const durText = `${hrs}h ${mins}m`;
+                    const isOpen = !seg.checkOut;
+
+                    return (
+                      <tr key={seg.id || idx}>
+                        <td>{idx + 1}</td>
+                        <td className="is-strong">{formatClock(seg.checkIn)}</td>
+                        <td>{seg.checkOut ? formatClock(seg.checkOut) : "—"}</td>
+                        <td>{durText}</td>
+                        <td>
+                          <span className={`la-status ${isOpen ? "is-pending" : "is-approved"}`}>
+                            {isOpen ? "Active now" : "Completed"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td>1</td>
+                    <td className="is-strong">{formatClock(selectedRecord?.checkIn ?? null)}</td>
+                    <td>{formatClock(selectedRecord?.checkOut ?? null)}</td>
+                    <td>{selectedRecord ? formatHours(selectedRecord) : "—"}</td>
+                    <td>
+                      <span className="la-status is-approved">Completed</span>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </FormModal>
     </div>
   );
