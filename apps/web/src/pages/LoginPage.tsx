@@ -16,6 +16,7 @@ import { isPlausibleOrgSlug } from "../lib/org-slug-route";
 import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
+import { Mail } from "lucide-react";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import { GoogleButton } from "../ui/AuthMethodFields";
@@ -466,18 +467,17 @@ export default function LoginPage() {
             ) : null}
 
             {showOtpFallback ? (
-              <p className="auth-alt-methods-label">
-                <span>
-                  <button
-                    type="button"
-                    className="auth-screen-link"
-                    onClick={() => void onRequestOtp()}
-                    disabled={busy || sendingOtp}
-                  >
-                    Email me a one-time code instead
-                  </button>
-                </span>
-              </p>
+              <div className="auth-alt-methods">
+                <Button
+                  type="button"
+                  className="btn-email-otp"
+                  onClick={() => void onRequestOtp()}
+                  disabled={busy || sendingOtp}
+                >
+                  <Mail size={18} aria-hidden="true" />
+                  <span>Email me a one-time code instead</span>
+                </Button>
+              </div>
             ) : null}
 
             {showOtp ? (
