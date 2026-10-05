@@ -1,8 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 
 export const DEFAULT_EMPLOYEE_TYPES = [
-  { name: "User", code: "USER", description: "Standard user account", isDefault: true },
-  { name: "Full-time", code: "FT", description: "Regular full-time employee", isDefault: false },
+  { name: "Full-time", code: "FT", description: "Regular full-time employee", isDefault: true },
   { name: "Part-time", code: "PT", description: "Part-time employee", isDefault: false },
   { name: "Contract", code: "CT", description: "Contractor or consultant", isDefault: false },
   { name: "Intern", code: "IN", description: "Intern or trainee", isDefault: false },

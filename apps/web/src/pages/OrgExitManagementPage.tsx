@@ -588,10 +588,24 @@ export default function OrgExitManagementPage({
 
   // Save Field Definition
   const handleSaveField = async () => {
-    if (!fieldLabel.trim()) {
-      showError("Field label is required.");
+    if (!fieldLabel.trim() || fieldLabel.trim().length > 100) {
+      showError("Field label is required (between 1 and 100 characters).");
       return;
     }
+
+    if (!editingFieldId) {
+      const normalizedKey = fieldKey
+        .trim()
+        .toLowerCase()
+        .replaceAll(/[^a-z0-9_]/g, "_");
+      if (!/^[a-z0-9_]{2,50}$/.test(normalizedKey)) {
+        showError(
+          "Field key must be between 2 and 50 characters consisting of letters, numbers, and underscores.",
+        );
+        return;
+      }
+    }
+
     setSavingField(true);
     try {
       const options =

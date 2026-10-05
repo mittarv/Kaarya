@@ -197,10 +197,14 @@ export const buildMeDashboard = async (
   }
 
   const counts = new Map<string, number>();
-  for (const type of types) counts.set(type.name, 0);
+  for (const type of types) {
+    if (type.name.trim().toLowerCase() === "user") continue;
+    counts.set(type.name, 0);
+  }
   for (const person of people) {
-    const key = person.employmentType?.trim() || "Unassigned";
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const rawKey = person.employmentType?.trim();
+    if (!rawKey || rawKey.toLowerCase() === "user") continue;
+    counts.set(rawKey, (counts.get(rawKey) ?? 0) + 1);
   }
 
   return {
