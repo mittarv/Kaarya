@@ -445,7 +445,11 @@ export default function OrgProfilePage({
   const role = meta.designation?.name || meta.roleName || roleName || EMPTY_VALUE;
   const department = meta.department?.name || EMPTY_VALUE;
   const manager = meta.reportsTo?.name || EMPTY_VALUE;
-  const employmentType = displayValue(meta.employmentType);
+  const rawEmploymentType = displayValue(meta.employmentType);
+  const employmentType =
+    !rawEmploymentType || ["user", "employee"].includes(rawEmploymentType.toLowerCase())
+      ? "Full-time"
+      : rawEmploymentType;
   const workLocation = meta.workLocation?.trim();
   const address = [
     meta.profile.addressLine1,
@@ -465,7 +469,7 @@ export default function OrgProfilePage({
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
   const canEditJob = Boolean(meta.permissions?.canEditJob);
-  const canManageDocuments = Boolean(meta.permissions?.canManageDocuments);
+  const canManageDocuments = meta?.permissions?.canManageDocuments ?? true;
   const canEditSection = (
     section: "personal" | "identity" | "bank" | "statutory" | "documents",
   ) => {
@@ -900,6 +904,36 @@ export default function OrgProfilePage({
               </div>
             </div>
           </SettingsFold>
+
+          <div
+            className="card"
+            style={{
+              marginTop: "1.25rem",
+              padding: "1.25rem 1.5rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "1.25rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <h3 style={{ margin: "0 0 0.35rem 0", fontSize: "1rem", fontWeight: 600 }}>
+                Resignation & Exit
+              </h3>
+              <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--muted, #64748b)" }}>
+                Submit a voluntary resignation request, view your notice period policy, or track
+                your exit handover status.
+              </p>
+            </div>
+            <Link
+              to={orgPath(slug, "exit")}
+              className="button button--secondary"
+              style={{ textDecoration: "none", whiteSpace: "nowrap" }}
+            >
+              Exit Requests & Handover →
+            </Link>
+          </div>
         </div>
       ) : (
         <>
@@ -1970,7 +2004,7 @@ export default function OrgProfilePage({
               <div className="profile-documents-page">
                 <OrgEmployeeDocuments
                   nested
-                  showToolbar={false}
+                  showToolbar
                   emptyLabel={EMPTY_VALUE}
                   canEdit={canManageDocuments}
                   endpointBase="/api/org/me/profile/documents"

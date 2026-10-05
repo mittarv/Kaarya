@@ -681,7 +681,18 @@ export default function OrgPoliciesPage({
                       const dowStr = Number.isNaN(d.getTime())
                         ? ""
                         : d.toLocaleDateString("en-US", { weekday: "short" });
-                      const isPublic = (row.holidayType || "").toLowerCase().includes("public");
+                      const typeLower = (row.holidayType || "").toLowerCase();
+                      const isPublic = typeLower.includes("public");
+                      const typeLabel =
+                        typeLower === "mandatory"
+                          ? "📌 Mandatory"
+                          : typeLower === "regional"
+                            ? "📍 Regional"
+                            : isPublic
+                              ? "🌐 Public"
+                              : typeLower === "optional"
+                                ? "✨ Optional"
+                                : "🏢 Company";
 
                       return (
                         <tr key={row.id}>
@@ -697,7 +708,7 @@ export default function OrgPoliciesPage({
                             <span
                               className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
                             >
-                              {isPublic ? "🌐 Public" : "🏢 Company"}
+                              {typeLabel}
                             </span>
                           </td>
                           <td className="is-muted-cell">

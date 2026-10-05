@@ -403,17 +403,17 @@ function inkOn(hex: string) {
 
 function BrandPreview({ colors }: { colors: Record<string, string> }) {
   const [pane, setPane] = useState<"overview" | "entities">("overview");
-  const [appearance, setAppearance] = useState<"light" | "dark">("light");
+  // Dark mode disabled:
+  // const [appearance, setAppearance] = useState<"light" | "dark">("light");
   const primary = colors.primary || "#111111";
   const secondary = colors.secondary || "#ffffff";
   const accent = colors.accent || "#111111";
   const surface = colors.surface || "#f7f3ec";
-  const dark = appearance === "dark";
-  const pageBg = dark ? "#12161c" : surface;
-  const sideBg = dark ? "#1c2430" : secondary;
-  const cardBg = dark ? "#243040" : secondary;
-  const heading = dark ? "#f4f7fb" : primary;
-  const muted = dark ? "#b7c0cc" : undefined;
+  const pageBg = surface;
+  const sideBg = secondary;
+  const cardBg = secondary;
+  const heading = primary;
+  const muted = undefined;
   const onPrimary = inkOn(primary);
   const onAccent = inkOn(accent);
   return (
@@ -421,22 +421,23 @@ function BrandPreview({ colors }: { colors: Record<string, string> }) {
       <div className="brand-preview-intro">
         <div className="brand-preview-intro-row">
           <p className="brand-preview-badge">Preview</p>
+          {/* Dark mode toggle commented out */}
+          {/*
           <div className="sa-seg" role="group" aria-label="Preview appearance">
             <button
               type="button"
-              aria-pressed={appearance === "light"}
-              onClick={() => setAppearance("light")}
+              aria-pressed={true}
             >
               Light
             </button>
             <button
               type="button"
-              aria-pressed={appearance === "dark"}
-              onClick={() => setAppearance("dark")}
+              aria-pressed={false}
             >
               Dark
             </button>
           </div>
+          */}
         </div>
         <h3>How the app will look</h3>
       </div>
