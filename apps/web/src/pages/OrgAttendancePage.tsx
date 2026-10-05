@@ -555,14 +555,16 @@ export default function OrgAttendancePage({
                             >
                               {row.segments.length} punches (View)
                             </button>
-                          ) : (
+                          ) : row.checkIn ? (
                             <button
                               type="button"
                               className="text-btn"
                               onClick={() => setSelectedRecord(row)}
                             >
-                              {row.checkIn ? "1 punch (View)" : "—"}
+                              1 punch (View)
                             </button>
+                          ) : (
+                            <span className="muted">—</span>
                           )}
                         </td>
                         <td>{formatHours(row)}</td>
@@ -894,7 +896,11 @@ export default function OrgAttendancePage({
                     <td>{formatClock(selectedRecord?.checkOut ?? null)}</td>
                     <td>{selectedRecord ? formatHours(selectedRecord) : "—"}</td>
                     <td>
-                      <span className="la-status is-approved">Completed</span>
+                      <span
+                        className={`la-status ${!selectedRecord?.checkOut ? "is-pending" : "is-approved"}`}
+                      >
+                        {!selectedRecord?.checkOut ? "Active now" : "Completed"}
+                      </span>
                     </td>
                   </tr>
                 )}
