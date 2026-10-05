@@ -85,6 +85,7 @@ export default function OrgEmployeeOffboard({
     return (
       <>
         <SettingsFold
+          icon={<UserMinus size={17} />}
           title="Offboarded"
           hint="This employee is exited and excluded from active headcount."
         >
@@ -181,6 +182,7 @@ export default function OrgEmployeeOffboard({
 
   return (
     <SettingsFold
+      icon={<UserMinus size={17} />}
       title="Offboarding"
       hint="Initiate employee separation, handover checklists, asset returns, and final settlement."
     >

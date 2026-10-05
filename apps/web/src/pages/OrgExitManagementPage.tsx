@@ -2103,58 +2103,62 @@ export default function OrgExitManagementPage({
                           ) : null}
                         </div>
                       </td>
-                      <td className="row-actions">
-                        <div className="field-reorder-group">
-                          <button
-                            type="button"
-                            className="field-reorder-btn"
-                            title="Move Up"
-                            disabled={idx === 0}
-                            onClick={() => void handleMoveField(idx, "up")}
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="field-reorder-btn"
-                            title="Move Down"
-                            disabled={idx === fieldDefs.length - 1}
-                            onClick={() => void handleMoveField(idx, "down")}
-                          >
-                            <ArrowDown size={13} />
-                          </button>
+                      <td className="row-actions exit-fields-row-actions">
+                        <div className="exit-row-actions-wrap">
+                          <div className="field-reorder-group">
+                            <button
+                              type="button"
+                              className="field-reorder-btn"
+                              title="Move Up"
+                              disabled={idx === 0}
+                              onClick={() => void handleMoveField(idx, "up")}
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="field-reorder-btn"
+                              title="Move Down"
+                              disabled={idx === fieldDefs.length - 1}
+                              onClick={() => void handleMoveField(idx, "down")}
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                          </div>
+                          {!field.isLocked && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                title="Edit Field"
+                                onClick={() => {
+                                  setEditingFieldId(field.id);
+                                  setFieldKey(field.key);
+                                  setFieldLabel(field.label);
+                                  setFieldType(field.fieldType);
+                                  setFieldAppliesTo(field.appliesTo);
+                                  setFieldVisibility(field.visibility);
+                                  setFieldRequired(field.required);
+                                  setFieldOptionsText(field.options?.join("\n") || "");
+                                  setFieldModalOpen(true);
+                                }}
+                              >
+                                <Edit2 size={13} /> Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                onClick={() =>
+                                  void handleToggleFieldStatus(field.id, field.isActive)
+                                }
+                              >
+                                {field.isActive ? "Deactivate" : "Activate"}
+                              </Button>
+                            </>
+                          )}
                         </div>
-                        {!field.isLocked && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="btn-sm"
-                              title="Edit Field"
-                              onClick={() => {
-                                setEditingFieldId(field.id);
-                                setFieldKey(field.key);
-                                setFieldLabel(field.label);
-                                setFieldType(field.fieldType);
-                                setFieldAppliesTo(field.appliesTo);
-                                setFieldVisibility(field.visibility);
-                                setFieldRequired(field.required);
-                                setFieldOptionsText(field.options?.join("\n") || "");
-                                setFieldModalOpen(true);
-                              }}
-                            >
-                              <Edit2 size={13} /> Edit
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="btn-sm"
-                              onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
-                            >
-                              {field.isActive ? "Deactivate" : "Activate"}
-                            </Button>
-                          </>
-                        )}
                       </td>
                     </tr>
                   ))

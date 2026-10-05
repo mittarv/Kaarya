@@ -8891,7 +8891,7 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   margin: 0;
   padding: 0 0.95rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 0.5rem;
   background: var(--surface);
   box-sizing: border-box;
 }
@@ -18545,27 +18545,21 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 }
 
 .employee-route-modal {
-  /* Override: render employee detail as a full-page route, not a narrow modal */
-  position: fixed;
-  inset: 0;
-  z-index: 70;
+  width: 100%;
+  min-width: 0;
   display: block;
-  overflow: auto;
-  padding: 0;
-  background: var(--bg, #f1f5f9);
 }
 
 .employee-route-modal > .org-stack {
   width: 100%;
   max-width: 100%;
-  min-height: 100svh;
+  min-height: 0;
   max-height: none;
   overflow: visible;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  padding: 1.5rem clamp(1rem, 4vw, 2.5rem);
-  background: var(--bg, #f1f5f9);
+  padding: 0;
 }
 
 .not-found-page {
@@ -31085,13 +31079,17 @@ html[data-theme="dark"] .myreim-btn-danger,
 /* Field Configuration Table */
 .exit-fields-table-wrap {
   border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  overflow: hidden;
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  overflow-y: visible;
+  max-height: none !important;
   background: var(--surface);
+  width: 100%;
 }
 
 .exit-fields-table {
   width: 100%;
+  min-width: 980px;
   border-collapse: collapse;
 }
 
@@ -31102,9 +31100,15 @@ html[data-theme="dark"] .myreim-btn-danger,
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
-  padding: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--line);
   text-align: left;
+  white-space: nowrap;
+}
+
+.exit-fields-table thead th:last-child {
+  text-align: right;
+  min-width: 230px;
 }
 
 .exit-fields-table tbody tr {
@@ -31126,6 +31130,21 @@ html[data-theme="dark"] .myreim-btn-danger,
   font-size: 0.85rem;
 }
 
+.exit-fields-table td.exit-fields-row-actions,
+.exit-fields-table td.row-actions {
+  text-align: right;
+  min-width: 230px;
+  white-space: nowrap;
+}
+
+.exit-row-actions-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
 .exit-field-key-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 0.76rem;
@@ -31141,16 +31160,18 @@ html[data-theme="dark"] .myreim-btn-danger,
   align-items: center;
   gap: 0.3rem;
   flex-wrap: wrap;
-  margin-top: 0.2rem;
+  margin-top: 0.3rem;
+  max-width: 24rem;
 }
 
 .field-option-pill {
   font-size: 0.72rem;
-  padding: 0.1rem 0.45rem;
+  padding: 0.12rem 0.5rem;
   border-radius: 0.3rem;
   background: color-mix(in srgb, var(--bg) 70%, var(--surface));
   border: 1px solid var(--line);
   color: var(--muted);
+  line-height: 1.35;
 }
 
 /* Reorder Buttons */
@@ -31161,7 +31182,8 @@ html[data-theme="dark"] .myreim-btn-danger,
   border-radius: 0.45rem;
   overflow: hidden;
   background: var(--surface);
-  margin-right: 0.45rem;
+  margin-right: 0.25rem;
+  vertical-align: middle;
 }
 
 .field-reorder-btn {
@@ -31188,6 +31210,24 @@ html[data-theme="dark"] .myreim-btn-danger,
 .field-reorder-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Dark mode enhancements for exit fields */
+html[data-theme="dark"] .exit-fields-table thead th {
+  background: color-mix(in srgb, var(--surface) 88%, var(--bg));
+  color: var(--text);
+}
+
+html[data-theme="dark"] .field-option-pill {
+  background: color-mix(in srgb, var(--surface) 80%, var(--bg));
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .exit-field-key-code {
+  background: color-mix(in srgb, var(--surface) 85%, var(--bg));
+  border-color: var(--line);
+  color: var(--text);
 }
 
 /* Notice Policy Grid */
@@ -31834,10 +31874,10 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   gap: 0.5rem;
   padding: 0 0.85rem;
   height: 2.35rem;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 9999px;
-  background: var(--surface, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--muted);
   width: 20rem;
   max-width: 100%;
   box-sizing: border-box;
@@ -31846,7 +31886,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 .people-search-pill input {
   border: none;
   background: transparent;
-  color: var(--text, #0f172a);
+  color: var(--text);
   font: inherit;
   font-size: 0.86rem;
   width: 100%;
@@ -31859,10 +31899,10 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   gap: 0.45rem;
   padding: 0 1rem;
   height: 2.35rem;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 9999px;
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   font-size: 0.86rem;
   font-weight: 550;
@@ -31880,4 +31920,27 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   border-color: var(--primary);
   color: var(--primary);
+}
+
+/* Ensure directory table headers & first column are clearly visible in dark mode */
+.employee-table-heading-first {
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .employee-directory-table thead th,
+html[data-theme="dark"] .employee-directory-table thead th:nth-child(1),
+html[data-theme="dark"] .employee-directory-table thead th:first-child,
+html[data-theme="dark"] .employee-table-heading-first {
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg)) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .employee-directory-table thead th .people-col-sort,
+html[data-theme="dark"] .employee-directory-table thead th .people-col-sort span {
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .employee-directory-table thead th .people-col-sort.is-active,
+html[data-theme="dark"] .employee-directory-table thead th .people-col-sort.is-active span {
+  color: var(--primary) !important;
 }

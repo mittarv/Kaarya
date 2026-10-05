@@ -486,19 +486,17 @@ export default function OrgHomePage() {
           }
         />
       ) : null}
-      {section === "people" && !inviteId ? (
+      {section === "people" && !personId && !inviteId ? (
         <PeopleTab orgSlug={slug} permissions={permissions} />
       ) : null}
       {section === "people" && (personId || inviteId) ? (
         can(permissions, "people.read") || inviteId ? (
-          <div className="profile-route-modal employee-route-modal" role="presentation">
-            <OrgEmployeePage
-              personId={personId}
-              inviteId={inviteId}
-              permissions={permissions}
-              onClose={() => navigate(navTo("people"))}
-            />
-          </div>
+          <OrgEmployeePage
+            personId={personId}
+            inviteId={inviteId}
+            permissions={permissions}
+            onClose={() => navigate(navTo("people"))}
+          />
         ) : (
           <Navigate to={navTo("people")} replace />
         )
@@ -848,7 +846,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const sortHeader = (column: string, label: string) => {
     const active = sortBy === column;
     return (
-      <th aria-sort={active ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
+      <th
+        className={column === "name" ? "employee-table-heading-first" : undefined}
+        aria-sort={active ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}
+      >
         <button
           type="button"
           className={`people-col-sort${active ? " is-active" : ""}`}
@@ -1278,118 +1279,122 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               </div>
             ) : (
               <div className="people-module-body people-directory">
-                <div className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}>
-                  <label className="people-search-pill">
-                    <Search size={16} strokeWidth={2} aria-hidden />
-                    <input
-                      type="text"
-                      role="searchbox"
-                      autoComplete="off"
-                      placeholder="Search employees"
-                      value={search}
-                      onChange={(event) => {
-                        setPage(1);
-                        setSearch(event.target.value);
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className={`people-tool-btn${filtersOpen ? " is-active" : ""}`}
-                    aria-label={filtersOpen ? "Hide filters" : "Show filters"}
-                    aria-pressed={filtersOpen}
-                    onClick={() => setFiltersOpen((current) => !current)}
+                {roster !== "onboarding" || onboardingTotal > 0 || Boolean(search) ? (
+                  <div
+                    className={`people-directory-toolbar${filtersOpen ? " is-filters-open" : ""}`}
                   >
-                    <Filter size={16} strokeWidth={2} aria-hidden />
-                    <span>Filter</span>
-                  </button>
-                  {filtersOpen ? (
-                    <>
-                      <Select
-                        className="people-filter-pill"
-                        value={departmentFilter}
-                        onChange={(next) => {
+                    <label className="people-search-pill">
+                      <Search size={16} strokeWidth={2} aria-hidden />
+                      <input
+                        type="text"
+                        role="searchbox"
+                        autoComplete="off"
+                        placeholder="Search employees"
+                        value={search}
+                        onChange={(event) => {
                           setPage(1);
-                          setDepartmentFilter(next);
+                          setSearch(event.target.value);
                         }}
-                        placeholder="Team"
-                        options={[
-                          { value: "", label: "Team" },
-                          ...(options?.departments.map((row) => ({
-                            value: row.id,
-                            label: row.name,
-                          })) ?? []),
-                        ]}
                       />
-                      <Select
-                        className="people-filter-pill"
-                        value={designationFilter}
-                        onChange={(next) => {
-                          setPage(1);
-                          setDesignationFilter(next);
-                        }}
-                        placeholder="Job title"
-                        options={[
-                          { value: "", label: "Job title" },
-                          ...(options?.designations.map((row) => ({
-                            value: row.id,
-                            label: row.name,
-                          })) ?? []),
-                        ]}
-                      />
-                      {roster !== "onboarding" ? (
+                    </label>
+                    <button
+                      type="button"
+                      className={`people-tool-btn${filtersOpen ? " is-active" : ""}`}
+                      aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+                      aria-pressed={filtersOpen}
+                      onClick={() => setFiltersOpen((current) => !current)}
+                    >
+                      <Filter size={16} strokeWidth={2} aria-hidden />
+                      <span>Filter</span>
+                    </button>
+                    {filtersOpen ? (
+                      <>
                         <Select
                           className="people-filter-pill"
-                          value={employmentTypeFilter}
+                          value={departmentFilter}
                           onChange={(next) => {
                             setPage(1);
-                            setEmploymentTypeFilter(next);
+                            setDepartmentFilter(next);
                           }}
-                          placeholder="Employee Type"
+                          placeholder="Team"
                           options={[
-                            { value: "", label: "Employee Type" },
-                            ...(options?.employeeTypes?.map((t) => ({
-                              value: t.name,
-                              label: t.name,
-                            })) ?? [
-                              { value: "User", label: "User" },
-                              { value: "Full-time", label: "Full time" },
-                              { value: "Part-time", label: "Part time" },
-                              { value: "Intern", label: "Intern" },
-                              { value: "Contract", label: "Contract" },
-                            ]),
+                            { value: "", label: "Team" },
+                            ...(options?.departments.map((row) => ({
+                              value: row.id,
+                              label: row.name,
+                            })) ?? []),
                           ]}
                         />
-                      ) : null}
-                      {roster === "onboarded" ? (
                         <Select
                           className="people-filter-pill"
-                          value={statusFilter}
+                          value={designationFilter}
                           onChange={(next) => {
                             setPage(1);
-                            setStatusFilter(next);
+                            setDesignationFilter(next);
                           }}
-                          placeholder="Status"
+                          placeholder="Job title"
                           options={[
-                            { value: "", label: "Status" },
-                            { value: "active", label: "Active" },
-                            { value: "on_leave", label: "On leave" },
+                            { value: "", label: "Job title" },
+                            ...(options?.designations.map((row) => ({
+                              value: row.id,
+                              label: row.name,
+                            })) ?? []),
                           ]}
                         />
-                      ) : null}
-                      {hasActiveFilters ? (
-                        <button
-                          type="button"
-                          className="people-clear-btn"
-                          onClick={clearDirectoryFilters}
-                        >
-                          <X size={14} strokeWidth={2.4} aria-hidden />
-                          Clear
-                        </button>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
+                        {roster !== "onboarding" ? (
+                          <Select
+                            className="people-filter-pill"
+                            value={employmentTypeFilter}
+                            onChange={(next) => {
+                              setPage(1);
+                              setEmploymentTypeFilter(next);
+                            }}
+                            placeholder="Employee Type"
+                            options={[
+                              { value: "", label: "Employee Type" },
+                              ...(options?.employeeTypes?.map((t) => ({
+                                value: t.name,
+                                label: t.name,
+                              })) ?? [
+                                { value: "User", label: "User" },
+                                { value: "Full-time", label: "Full time" },
+                                { value: "Part-time", label: "Part time" },
+                                { value: "Intern", label: "Intern" },
+                                { value: "Contract", label: "Contract" },
+                              ]),
+                            ]}
+                          />
+                        ) : null}
+                        {roster === "onboarded" ? (
+                          <Select
+                            className="people-filter-pill"
+                            value={statusFilter}
+                            onChange={(next) => {
+                              setPage(1);
+                              setStatusFilter(next);
+                            }}
+                            placeholder="Status"
+                            options={[
+                              { value: "", label: "Status" },
+                              { value: "active", label: "Active" },
+                              { value: "on_leave", label: "On leave" },
+                            ]}
+                          />
+                        ) : null}
+                        {hasActiveFilters ? (
+                          <button
+                            type="button"
+                            className="people-clear-btn"
+                            onClick={clearDirectoryFilters}
+                          >
+                            <X size={14} strokeWidth={2.4} aria-hidden />
+                            Clear
+                          </button>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {loading ? (
                   <LoadingMark label="Loading people" />
@@ -1431,7 +1436,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
-                                <th>Employee</th>
+                                <th className="employee-table-heading-first">Employee</th>
                                 <th>Employee ID</th>
                                 <th>Department</th>
                                 <th>Job title</th>

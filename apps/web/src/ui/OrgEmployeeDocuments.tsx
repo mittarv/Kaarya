@@ -497,7 +497,11 @@ export default function OrgEmployeeDocuments({
     nested ? (
       <section className="employee-documents">{body}</section>
     ) : (
-      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+      <SettingsFold
+        icon={<FileText size={17} />}
+        title="Documents"
+        hint="Upload and manage files on this employee record."
+      >
         {body}
       </SettingsFold>
     );
