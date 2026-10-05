@@ -18,24 +18,13 @@ import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
 /**
- * Default access for a new job role — employee self-service:
- * leave request/view, directory + structure read, and company knowledge (#94).
- * Leave stays SELF; other defaults use the access-catalog feature scope
- * (typically ORGANIZATION so People/knowledge are not limited to self).
+ * Default access for a new job role. Operations (leave, attendance, policies)
+ * stay off until an administrator grants them on the job title.
  */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
-  "leave.view",
-  "leave.create",
-  "people.read",
-  "structure.view",
-  "knowledge.view",
-  "announcements.view",
-];
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["people.read", "structure.view"];
 
 const scopeForDefaultJobRolePermission = (permission: Permission) =>
-  permission === "leave.view" || permission === "leave.create"
-    ? "SELF"
-    : defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
+  defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
 
 export const isOrgAdminRole = (roleSlug: string) => roleSlug === PROTECTED_ROLE_SLUG;
 

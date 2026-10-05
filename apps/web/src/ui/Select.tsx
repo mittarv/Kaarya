@@ -1,4 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 
 export type SelectOption = { value: string; label: string };
@@ -10,6 +19,7 @@ type Props = {
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  searchable?: boolean;
   compact?: boolean;
   id?: string;
   "aria-label"?: string;
@@ -24,6 +34,7 @@ export default function Select({
   placeholder = "Select",
   disabled = false,
   required = false,
+  searchable = false,
   compact = false,
   id,
   "aria-label": ariaLabel,
@@ -36,15 +47,15 @@ export default function Select({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
-  const [alignEnd, setAlignEnd] = useState(false);
   const [query, setQuery] = useState("");
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
     [options, value],
   );
 
-  const searchable = options.length > 12;
+  const showSearch = searchable || options.length > 12;
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return options;
@@ -59,22 +70,46 @@ export default function Select({
   }, [open]);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setAlignEnd(false);
-      return;
-    }
-    const root = rootRef.current;
-    const menu = menuRef.current;
-    if (!root || !menu) return;
-    const trigger = root.getBoundingClientRect();
-    const menuBox = menu.getBoundingClientRect();
-    setAlignEnd(trigger.left + menuBox.width > window.innerWidth - 8);
+    if (!open) return;
+    const place = () => {
+      const root = rootRef.current;
+      const menu = menuRef.current;
+      if (!root) return;
+      const trigger = root.getBoundingClientRect();
+      const wanted = menu?.scrollHeight ?? Math.min(visible.length * 40 + 12, 480);
+      const spaceBelow = window.innerHeight - trigger.bottom - 12;
+      const spaceAbove = trigger.top - 12;
+      const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
+      const width = Math.max(trigger.width, 168);
+      const left = Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
+      const top = openAbove
+        ? Math.max(8, trigger.top - maxHeight - 6)
+        : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
+      setMenuStyle({
+        position: "fixed",
+        top,
+        left,
+        width,
+        maxHeight,
+        right: "auto",
+        zIndex: 400,
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [open, visible.length, query]);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
@@ -96,13 +131,7 @@ export default function Select({
 
   return (
     <div
-      className={[
-        "custom-select",
-        open ? "is-open" : "",
-        alignEnd ? "is-align-end" : "",
-        compact ? "is-compact" : "",
-        className,
-      ]
+      className={["custom-select", open ? "is-open" : "", compact ? "is-compact" : "", className]
         .filter(Boolean)
         .join(" ")}
       ref={rootRef}
@@ -137,51 +166,55 @@ export default function Select({
           <ChevronDown size={16} strokeWidth={2.2} />
         </span>
       </button>
-      {open ? (
-        <ul
-          ref={menuRef}
-          className="custom-select-menu"
-          role="listbox"
-          id={listId}
-          aria-labelledby={fieldId}
-        >
-          {searchable ? (
-            <li>
-              <input
-                className="custom-select-search"
-                type="search"
-                value={query}
-                placeholder="Search"
-                aria-label="Search options"
-                onChange={(event) => setQuery(event.target.value)}
-                onMouseDown={(event) => event.stopPropagation()}
-                autoFocus
-              />
-            </li>
-          ) : null}
-          {visible.length ? (
-            visible.map((option) => (
-              <li key={option.value || "empty"}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={option.value === value}
-                  className={option.value === value ? "is-on" : ""}
-                  onClick={() => pick(option.value)}
-                >
-                  {option.label}
-                </button>
-              </li>
-            ))
-          ) : (
-            <li>
-              <button type="button" disabled>
-                No matches
-              </button>
-            </li>
-          )}
-        </ul>
-      ) : null}
+      {open
+        ? createPortal(
+            <ul
+              ref={menuRef}
+              className={`custom-select-menu is-portaled${className ? ` ${className}-menu` : ""}`}
+              role="listbox"
+              id={listId}
+              aria-labelledby={fieldId}
+              style={menuStyle}
+            >
+              {showSearch ? (
+                <li>
+                  <input
+                    className="custom-select-search"
+                    type="text"
+                    value={query}
+                    placeholder="Search"
+                    aria-label="Search options"
+                    onChange={(event) => setQuery(event.target.value)}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    autoFocus
+                  />
+                </li>
+              ) : null}
+              {visible.length ? (
+                visible.map((option) => (
+                  <li key={option.value || "empty"}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={option.value === value}
+                      className={option.value === value ? "is-on" : ""}
+                      onClick={() => pick(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  </li>
+                ))
+              ) : (
+                <li>
+                  <button type="button" disabled>
+                    No matches
+                  </button>
+                </li>
+              )}
+            </ul>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

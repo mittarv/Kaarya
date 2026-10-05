@@ -278,13 +278,6 @@ export default function OrgHomePage() {
   }
   const needsPersonalProfile =
     workspace.isEmployed !== false && workspace.personalProfileComplete === false;
-  // Org admins keep operating the entity; they still complete personal details in Profile.
-  // Everyone else is gated the same way as a newly joined employee.
-  if (needsPersonalProfile && workspace.role !== "org_admin") {
-    if (section !== "complete-profile" && section !== "profile") {
-      return <Navigate to={navTo("complete-profile")} replace />;
-    }
-  }
   if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -723,6 +716,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("User");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [profileCompletionById, setProfileCompletionById] = useState<Record<string, number>>({});
@@ -1038,12 +1032,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         body: JSON.stringify({
           email,
           firstName,
-          lastName,
+          lastName: lastName.trim(),
           employeeNumber,
           departmentId,
           designationId,
           employmentType: employmentType || "User",
           salaryGradeId: salaryGradeId || null,
+          reportsToMembershipId: reportsToMembershipId || null,
         }),
       });
       const successRow = {
@@ -1064,6 +1059,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setReportsToMembershipId("");
       void load().catch(() => undefined);
     } finally {
       setInviting(false);
@@ -1799,12 +1795,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                   <label>
-                    <FieldLabel required>Last name</FieldLabel>
-                    <input
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                    />
+                    <FieldLabel>Last name</FieldLabel>
+                    <input value={lastName} onChange={(e) => setLastName(e.target.value)} />
                   </label>
                 </div>
                 <div className="grid-2">
@@ -1866,6 +1858,26 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                 </div>
+                <label>
+                  <FieldLabel>Reporting manager</FieldLabel>
+                  <Select
+                    searchable
+                    value={reportsToMembershipId}
+                    onChange={setReportsToMembershipId}
+                    placeholder="Select reporting manager"
+                    options={[
+                      { value: "", label: "No manager" },
+                      ...(options?.managers ?? []).map((row) => ({
+                        value: row.membershipId,
+                        label: row.employeeNumber
+                          ? `${row.name} · ${row.employeeNumber}`
+                          : row.email
+                            ? `${row.name} · ${row.email}`
+                            : row.name,
+                      })),
+                    ]}
+                  />
+                </label>
                 <div className="grid-2">
                   <label>
                     <FieldLabel>Level / Grade</FieldLabel>

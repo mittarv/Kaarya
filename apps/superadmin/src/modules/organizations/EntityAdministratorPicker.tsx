@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { IconSearch } from "../admin/icons";
 import { adminDisplayName, type EntityAdmin } from "../admin/utils";
 
@@ -41,6 +42,7 @@ export default function EntityAdministratorPicker({
 }: Props) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -84,7 +86,8 @@ export default function EntityAdministratorPicker({
 
   useEffect(() => {
     const onDoc = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) {
         setOpen(false);
         setQuery("");
       }
@@ -158,19 +161,31 @@ export default function EntityAdministratorPicker({
           <input
             ref={inputRef}
             type="text"
+            name="entity-administrator-query"
             inputMode="search"
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-form-type="other"
+            readOnly={!open}
             role="combobox"
             aria-expanded={open}
             aria-controls={listId}
             aria-autocomplete="list"
             placeholder={placeholder}
             value={inputValue}
+            onMouseDown={(event) => {
+              event.currentTarget.readOnly = false;
+            }}
             onChange={(event) => {
               setQuery(event.target.value);
               setOpen(true);
             }}
-            onFocus={() => {
+            onFocus={(event) => {
+              event.currentTarget.readOnly = false;
               setOpen(true);
               setQuery("");
             }}
@@ -196,63 +211,81 @@ export default function EntityAdministratorPicker({
           ) : null}
         </div>
 
-        {open && admins.length > 0 ? (
-          <div className="admin-combobox-panel" id={listId} role="listbox" style={panelBox}>
-            {filtered.map((admin) => (
-              <button
-                key={admin.id}
-                type="button"
-                role="option"
-                aria-selected={value.mode === "existing" && value.userId === admin.id}
-                className={`admin-combobox-option${value.mode === "existing" && value.userId === admin.id ? " is-selected" : ""}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pickExisting(admin.id)}
+        {open && admins.length > 0 && panelBox
+          ? createPortal(
+              <div
+                ref={panelRef}
+                className="admin-combobox-panel is-portaled"
+                id={listId}
+                role="listbox"
+                style={panelBox}
               >
-                <strong>{adminDisplayName(admin)}</strong>
-                <small>{admin.email}</small>
-              </button>
-            ))}
-            {filtered.length === 0 && !showInviteAction ? (
-              <p className="admin-combobox-empty">
-                No administrators match. Enter a work email to invite.
-              </p>
-            ) : null}
-            {showInviteAction ? (
-              <button
-                type="button"
-                className="admin-combobox-create"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (inviteEmail) {
-                    pickInvite(inviteEmail);
-                  }
-                }}
-                disabled={!inviteEmail}
+                {filtered.map((admin) => (
+                  <button
+                    key={admin.id}
+                    type="button"
+                    role="option"
+                    aria-selected={value.mode === "existing" && value.userId === admin.id}
+                    className={`admin-combobox-option${value.mode === "existing" && value.userId === admin.id ? " is-selected" : ""}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pickExisting(admin.id)}
+                  >
+                    <strong>{adminDisplayName(admin)}</strong>
+                    <small>{admin.email}</small>
+                  </button>
+                ))}
+                {filtered.length === 0 && !showInviteAction ? (
+                  <p className="admin-combobox-empty">
+                    No administrators match. Enter a work email to invite.
+                  </p>
+                ) : null}
+                {showInviteAction ? (
+                  <button
+                    type="button"
+                    className="admin-combobox-create"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (inviteEmail) {
+                        pickInvite(inviteEmail);
+                      }
+                    }}
+                    disabled={!inviteEmail}
+                  >
+                    {inviteEmail
+                      ? `Send invitation to ${inviteEmail}`
+                      : "Enter a complete email address to invite"}
+                  </button>
+                ) : null}
+              </div>,
+              document.body,
+            )
+          : null}
+        {open && admins.length === 0 && allowInvite && trimmedQuery && panelBox
+          ? createPortal(
+              <div
+                ref={panelRef}
+                className="admin-combobox-panel is-portaled"
+                id={listId}
+                role="listbox"
+                style={panelBox}
               >
-                {inviteEmail
-                  ? `Send invitation to ${inviteEmail}`
-                  : "Enter a complete email address to invite"}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {open && admins.length === 0 && allowInvite && trimmedQuery ? (
-          <div className="admin-combobox-panel" id={listId} role="listbox" style={panelBox}>
-            {showInviteAction ? (
-              <button
-                type="button"
-                className="admin-combobox-create"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pickInvite(trimmedQuery)}
-                disabled={!inviteEmail}
-              >
-                {inviteEmail
-                  ? `Send invitation to ${inviteEmail}`
-                  : "Enter a complete email address to invite"}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+                {showInviteAction ? (
+                  <button
+                    type="button"
+                    className="admin-combobox-create"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pickInvite(trimmedQuery)}
+                    disabled={!inviteEmail}
+                  >
+                    {inviteEmail
+                      ? `Send invitation to ${inviteEmail}`
+                      : "Enter a complete email address to invite"}
+                  </button>
+                ) : null}
+              </div>,
+              document.body,
+            )
+          : null}
       </div>
 
       {value.mode === "invite" && value.email ? (

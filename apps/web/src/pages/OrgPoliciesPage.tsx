@@ -912,7 +912,7 @@ export default function OrgPoliciesPage({
         </label>
         <div className="grid-2">
           <label>
-            Annual allowance (days)
+            Number of days
             <input
               type="number"
               min={0}

@@ -131,6 +131,7 @@ export const markMembershipEmployed = async (
     joinedOn?: Date | null;
     workLocation?: string | null;
     employeeNumber?: string | null;
+    reportsToMembershipId?: string | null;
   },
 ) => {
   const designationId =
@@ -169,6 +170,9 @@ export const markMembershipEmployed = async (
       ...(input?.salaryGradeId !== undefined ? { salaryGradeId: input.salaryGradeId } : {}),
       ...(input?.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
       ...(input?.workLocation !== undefined ? { workLocation: input.workLocation } : {}),
+      ...(input?.reportsToMembershipId !== undefined
+        ? { reportsToMembershipId: input.reportsToMembershipId }
+        : {}),
     },
   });
 
