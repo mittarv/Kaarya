@@ -751,6 +751,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
   const parsed = z
     .object({
       organizationName: z.string().optional(),
+      fallbackRelay: z.boolean().optional(),
     })
     .safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -760,6 +761,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
 
   const started = await instanceGoogleStartUrl({
     organizationName: parsed.data.organizationName,
+    fallbackRelay: parsed.data.fallbackRelay,
   });
   if (!started.ok) {
     if (started.message) {

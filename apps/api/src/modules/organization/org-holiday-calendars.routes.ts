@@ -20,7 +20,14 @@ const runAsync =
 router.get(
   "/",
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "attendance.view", "policies.configure"),
+  requireAnyPermission(
+    "leave.view",
+    "leave.create",
+    "attendance.view",
+    "people.read",
+    "structure.view",
+    "policies.configure",
+  ),
   runAsync(async (req, res) => {
     const includeHolidays =
       req.query.includeHolidays !== "false" && req.query.includeHolidays !== "0";

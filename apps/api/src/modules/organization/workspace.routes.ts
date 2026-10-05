@@ -67,11 +67,7 @@ const selfProfileEdit = [
   requireOrgMember,
   requireAnyPermission("profile.edit", "people.edit"),
 ] as const;
-const selfDocumentsManage = [
-  requireAuth,
-  requireOrgMember,
-  requirePermission("profile.documents_manage"),
-] as const;
+const selfDocumentsManage = [requireAuth, requireOrgMember] as const;
 const grants = (req: AuthedRequest, permission: Permission) =>
   (req.permissions || []).includes(permission);
 
@@ -495,7 +491,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
         canEditStatutory: grants(req, "profile.edit"),
-        canManageDocuments: grants(req, "profile.documents_manage"),
+        canManageDocuments: true,
         canRevealSensitive: true,
       },
     },
