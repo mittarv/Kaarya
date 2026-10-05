@@ -29,6 +29,8 @@ export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
   "attendance.create",
   "leave.view",
   "leave.create",
+  "knowledge.view",
+  "announcements.view",
 ];
 
 const scopeForDefaultJobRolePermission = (permission: Permission) =>
@@ -61,6 +63,8 @@ export const combineMemberPermissions = (input: {
     "leave.create",
     "people.read",
     "structure.view",
+    "knowledge.view",
+    "announcements.view",
   ]);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
