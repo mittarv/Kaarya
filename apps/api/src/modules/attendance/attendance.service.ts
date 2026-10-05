@@ -230,11 +230,26 @@ export const punchToday = async (args: {
     }
 
     if (!existing) {
+      const member = await tx.membership.findUnique({
+        where: { id: args.membershipId },
+        select: { shiftTypeId: true },
+      });
+      const shiftTypeId =
+        member?.shiftTypeId ??
+        (
+          await tx.shiftType.findFirst({
+            where: { organizationId: args.organizationId, status: "active" },
+            orderBy: { createdAt: "asc" },
+            select: { id: true },
+          })
+        )?.id ??
+        null;
       const created = await tx.attendanceRecord.create({
         data: {
           organizationId: args.organizationId,
           membershipId: args.membershipId,
           workDate: toDate(workDate),
+          shiftTypeId,
           checkIn: now,
           status: "present",
           statusSource: ATTENDANCE_SOURCE_PUNCH,
