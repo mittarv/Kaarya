@@ -150,12 +150,11 @@ export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
   const primary = scheme.tokens.find((token) => token.key === "primary")?.value || "#0f766e";
   const secondary = scheme.tokens.find((token) => token.key === "secondary")?.value || primary;
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
-  const dark = root.dataset.theme === "dark";
+  // Dark mode disabled
+  // const dark = root.dataset.theme === "dark";
+  const dark = false;
   const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
-  const surface = ensureAppearance(
-    pickedSurface || (dark ? mix("#0f172a", primary, 0.22) : deriveSurface(primary)),
-    dark,
-  );
+  const surface = ensureAppearance(pickedSurface || deriveSurface(primary), dark);
   const bg = dark ? mix("#0b1220", primary, 0.1) : mix(surface, "#ffffff", 0.1);
   const ink = dark ? DARK_INK : inkFor(surface);
   const muted = dark ? "#e2e8f0" : mutedOn(surface);
