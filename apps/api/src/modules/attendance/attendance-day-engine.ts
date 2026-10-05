@@ -174,42 +174,50 @@ export const recomputeAttendanceRange = async (
   const dates = eachDateInclusive(args.startDate, args.endDate);
   if (!dates.length) return;
 
-  const [workingDays, holidayDates, shift, leaves, existing, organization] = await Promise.all([
-    workingDaysForOrg(db, args.organizationId),
-    holidayDatesInRange(db, args.organizationId, args.startDate, args.endDate),
-    db.shiftType.findFirst({
-      where: { organizationId: args.organizationId, status: "active" },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, startTime: true, endTime: true, lateMarkRule: true },
-    }),
-    db.leaveRequest.findMany({
-      where: {
-        organizationId: args.organizationId,
-        membershipId: args.membershipId,
-        status: "approved",
-        startDate: { lte: toDate(args.endDate) },
-        endDate: { gte: toDate(args.startDate) },
-      },
-      select: {
-        id: true,
-        startDate: true,
-        endDate: true,
-        startHalfDay: true,
-        endHalfDay: true,
-      },
-    }),
-    db.attendanceRecord.findMany({
-      where: {
-        organizationId: args.organizationId,
-        membershipId: args.membershipId,
-        workDate: { gte: toDate(args.startDate), lte: toDate(args.endDate) },
-      },
-    }),
-    db.organization.findFirst({
-      where: { id: args.organizationId },
-      select: { timezone: true },
-    }),
-  ]);
+  const [workingDays, holidayDates, defaultShift, memberRecord, leaves, existing, organization] =
+    await Promise.all([
+      workingDaysForOrg(db, args.organizationId),
+      holidayDatesInRange(db, args.organizationId, args.startDate, args.endDate),
+      db.shiftType.findFirst({
+        where: { organizationId: args.organizationId, status: "active" },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, startTime: true, endTime: true, lateMarkRule: true },
+      }),
+      db.membership.findUnique({
+        where: { id: args.membershipId },
+        select: {
+          shiftTypeId: true,
+          shiftType: { select: { id: true, startTime: true, endTime: true, lateMarkRule: true } },
+        },
+      }),
+      db.leaveRequest.findMany({
+        where: {
+          organizationId: args.organizationId,
+          membershipId: args.membershipId,
+          status: "approved",
+          startDate: { lte: toDate(args.endDate) },
+          endDate: { gte: toDate(args.startDate) },
+        },
+        select: {
+          id: true,
+          startDate: true,
+          endDate: true,
+          startHalfDay: true,
+          endHalfDay: true,
+        },
+      }),
+      db.attendanceRecord.findMany({
+        where: {
+          organizationId: args.organizationId,
+          membershipId: args.membershipId,
+          workDate: { gte: toDate(args.startDate), lte: toDate(args.endDate) },
+        },
+      }),
+      db.organization.findFirst({
+        where: { id: args.organizationId },
+        select: { timezone: true },
+      }),
+    ]);
 
   const timeZone = organization?.timezone?.trim() || "Asia/Kolkata";
   const byDate = new Map(existing.map((row) => [dateKey(row.workDate), row]));
@@ -220,6 +228,7 @@ export const recomputeAttendanceRange = async (
     startHalfDay: row.startHalfDay,
     endHalfDay: row.endHalfDay,
   }));
+  const shift = memberRecord?.shiftType ?? defaultShift;
   const shiftInfo: DayEngineShift | null = shift
     ? {
         id: shift.id,

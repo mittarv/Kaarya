@@ -19,6 +19,7 @@ export type InviteDraft = {
   salaryGradeId?: string | null;
   employmentType?: string | null;
   employmentStatus?: string | null;
+  shiftTypeId?: string | null;
   reportsToMembershipId?: string | null;
   joinedOn?: string | null;
   workLocation?: string | null;
@@ -64,6 +65,7 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     salaryGradeId: text(raw.salaryGradeId),
     employmentType: text(raw.employmentType),
     employmentStatus: text(raw.employmentStatus),
+    shiftTypeId: text(raw.shiftTypeId),
     reportsToMembershipId:
       raw.reportsToMembershipId === undefined ? undefined : text(raw.reportsToMembershipId),
     joinedOn: text(raw.joinedOn),
@@ -180,6 +182,8 @@ export const provisionMembership = async (
           salaryGradeId,
           employmentType: draft.employmentType ?? existing.employmentType,
           employmentStatus: draft.employmentStatus || existing.employmentStatus || "active",
+          shiftTypeId:
+            draft.shiftTypeId !== undefined ? draft.shiftTypeId || null : existing.shiftTypeId,
           joinedOn,
           workLocation: draft.workLocation ?? existing.workLocation,
           ...(draft.reportsToMembershipId !== undefined
@@ -197,6 +201,7 @@ export const provisionMembership = async (
           departmentId,
           designationId,
           salaryGradeId,
+          shiftTypeId: draft.shiftTypeId || null,
           reportsToMembershipId: draft.reportsToMembershipId || null,
           employmentType: draft.employmentType || null,
           employmentStatus: draft.employmentStatus || "active",

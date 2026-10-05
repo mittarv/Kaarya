@@ -141,6 +141,7 @@ const updateSchema = z.object({
   departmentId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
+  shiftTypeId: z.string().optional().nullable(),
   reportsToMembershipId: z.string().optional().nullable(),
   employmentType: optionalText,
   employmentStatus: z.enum(["active", "on_leave", "exited"]).optional(),
@@ -247,7 +248,7 @@ const serializeInvite = async (
   orgModules: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
   const draft = parseDraft(invite.draft);
-  const [department, designation, salaryGrade] = await Promise.all([
+  const [department, designation, salaryGrade, shiftType] = await Promise.all([
     draft.departmentId
       ? prisma.department.findFirst({ where: { id: draft.departmentId, organizationId } })
       : null,
@@ -258,6 +259,12 @@ const serializeInvite = async (
       : null,
     draft.salaryGradeId
       ? prisma.salaryGrade.findFirst({ where: { id: draft.salaryGradeId, organizationId } })
+      : null,
+    draft.shiftTypeId
+      ? prisma.shiftType.findFirst({
+          where: { id: draft.shiftTypeId, organizationId, status: "active" },
+          select: { id: true, name: true, code: true, startTime: true, endTime: true },
+        })
       : null,
   ]);
   const departmentTools = await loadDepartmentTools(draft.departmentId);
@@ -283,6 +290,9 @@ const serializeInvite = async (
     departmentId: draft.departmentId || null,
     designationId: draft.designationId || null,
     salaryGradeId: draft.salaryGradeId || null,
+    shiftTypeId: draft.shiftTypeId || null,
+    shift: shiftType,
+    shiftType,
     department: department ? { id: department.id, name: department.name } : null,
     designation: designation ? { id: designation.id, name: designation.name } : null,
     salaryGrade: salaryGrade ? { id: salaryGrade.id, name: salaryGrade.name } : null,
@@ -638,6 +648,7 @@ employeesRouter.get(
       costCenters,
       revenueCenters,
       legalEntities,
+      shiftTypes,
     ] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId, status: "active" },
@@ -702,6 +713,11 @@ employeesRouter.get(
         select: { id: true, name: true, country: true, currency: true, status: true },
         orderBy: { name: "asc" },
       }),
+      prisma.shiftType.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true, code: true, startTime: true, endTime: true },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
     res.json({
       success: true,
@@ -709,6 +725,7 @@ employeesRouter.get(
         departments,
         designations,
         salaryGrades,
+        shiftTypes,
         employeeTypes,
         companies,
         costCenters,
@@ -741,6 +758,7 @@ employeesRouter.post(
         designationId: z.string().trim().min(1),
         employmentType: z.string().trim().optional().nullable(),
         salaryGradeId: z.string().trim().optional().nullable(),
+        shiftTypeId: z.string().trim().optional().nullable(),
         reportsToMembershipId: z.string().trim().optional().nullable(),
       })
       .safeParse(req.body);
@@ -751,6 +769,17 @@ employeesRouter.post(
         message: "Email, first name, employee ID, department, and job title are required.",
       });
       return;
+    }
+
+    const shiftTypeId = parsed.data.shiftTypeId?.trim() || null;
+    if (shiftTypeId) {
+      const shift = await prisma.shiftType.findFirst({
+        where: { id: shiftTypeId, organizationId: req.organizationId, status: "active" },
+      });
+      if (!shift) {
+        res.status(400).json({ success: false, message: "Select a valid shift." });
+        return;
+      }
     }
 
     const allowed = assignableRoleSlugs(req.permissions || []);
@@ -870,6 +899,7 @@ employeesRouter.post(
             employmentType,
             employeeNumber,
             reportsToMembershipId,
+            shiftTypeId,
           });
         });
         await writeAuditLog(prisma, {
@@ -940,6 +970,7 @@ employeesRouter.post(
           : "Full-time",
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
+      shiftTypeId,
     };
 
     const colorScheme = await getInstanceColorScheme();
@@ -1107,6 +1138,10 @@ employeesRouter.patch(
         structure.designationId === undefined ? current.designationId : structure.designationId,
       salaryGradeId:
         structure.salaryGradeId === undefined ? current.salaryGradeId : structure.salaryGradeId,
+      shiftTypeId:
+        parsed.data.shiftTypeId === undefined
+          ? current.shiftTypeId
+          : parsed.data.shiftTypeId || null,
       employmentType:
         parsed.data.employmentType === undefined
           ? current.employmentType
@@ -1836,6 +1871,26 @@ employeesRouter.patch(
       }
     }
 
+    const nextShiftTypeId =
+      parsed.data.shiftTypeId === undefined
+        ? membership.shiftTypeId
+        : parsed.data.shiftTypeId
+          ? parsed.data.shiftTypeId.trim()
+          : null;
+    if (parsed.data.shiftTypeId) {
+      const shift = await prisma.shiftType.findFirst({
+        where: {
+          id: parsed.data.shiftTypeId.trim(),
+          organizationId: req.organizationId,
+          status: "active",
+        },
+      });
+      if (!shift) {
+        res.status(400).json({ success: false, message: "Select a valid shift." });
+        return;
+      }
+    }
+
     try {
       const before = {
         roleSlug: membership.roleSlug,
@@ -1843,6 +1898,7 @@ employeesRouter.patch(
         departmentId: membership.departmentId,
         designationId: membership.designationId,
         salaryGradeId: membership.salaryGradeId,
+        shiftTypeId: membership.shiftTypeId,
         reportsToMembershipId: membership.reportsToMembershipId,
         employmentType: membership.employmentType,
         employmentStatus: membership.employmentStatus,
@@ -1867,6 +1923,7 @@ employeesRouter.patch(
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
+            shiftTypeId: nextShiftTypeId,
             reportsToMembershipId: nextReportsToMembershipId,
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
