@@ -291,7 +291,11 @@ export const serializeMember = (
     company: null as { id: string; name: string } | null,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
-    employmentType: membership.employmentType,
+    employmentType:
+      membership.employmentType &&
+      !["user", "employee"].includes(membership.employmentType.trim().toLowerCase())
+        ? membership.employmentType
+        : "Full-time",
     employmentStatus: membership.employmentStatus,
     joinedOn: fromDate(membership.joinedOn),
     confirmedOn: fromDate(membership.confirmedOn),

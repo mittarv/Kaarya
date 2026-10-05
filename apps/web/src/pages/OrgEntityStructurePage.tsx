@@ -1950,7 +1950,11 @@ export default function OrgEntityStructurePage({
                       const fullName =
                         `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || "Employee";
                       const role = emp.designation || emp.roleName || "—";
-                      const type = emp.employmentType || "Full-time";
+                      const rawType = emp.employmentType?.trim();
+                      const type =
+                        !rawType || ["user", "employee"].includes(rawType.toLowerCase())
+                          ? "Full-time"
+                          : rawType;
                       const statusLabel =
                         emp.employmentStatus === "active"
                           ? "Onboarded"

@@ -445,7 +445,11 @@ export default function OrgProfilePage({
   const role = meta.designation?.name || meta.roleName || roleName || EMPTY_VALUE;
   const department = meta.department?.name || EMPTY_VALUE;
   const manager = meta.reportsTo?.name || EMPTY_VALUE;
-  const employmentType = displayValue(meta.employmentType);
+  const rawEmploymentType = displayValue(meta.employmentType);
+  const employmentType =
+    !rawEmploymentType || ["user", "employee"].includes(rawEmploymentType.toLowerCase())
+      ? "Full-time"
+      : rawEmploymentType;
   const workLocation = meta.workLocation?.trim();
   const address = [
     meta.profile.addressLine1,
