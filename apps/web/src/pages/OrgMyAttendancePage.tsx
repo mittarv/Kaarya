@@ -241,9 +241,6 @@ export default function OrgMyAttendancePage({
   const primaryShift = shifts[0];
   const checkedOut = Boolean(todayRecord?.checkOut);
   const inProgress = Boolean(openAttendanceSegment(todayRecord));
-  const displayName =
-    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || firstName;
-
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     for (const row of records) map.set(row.workDate, row);
@@ -399,7 +396,6 @@ export default function OrgMyAttendancePage({
               <h2>
                 {greetingForHour(now.getHours())}, {firstName}
               </h2>
-              <p className="att-hero-user muted">Attendance for {displayName}</p>
               <div className="att-hero-clock">
                 <strong>
                   {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
