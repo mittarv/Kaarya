@@ -1,4 +1,16 @@
-import { ArrowLeft, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Briefcase,
+  Building2,
+  FileText,
+  Landmark,
+  MapPin,
+  PhoneCall,
+  ShieldCheck,
+  SlidersHorizontal,
+  User,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -68,10 +80,11 @@ function ReadField({
   const display =
     children ??
     (value !== undefined && value !== null && String(value).trim() !== "" ? value : empty);
+  const isEmpty = display === empty;
   return (
-    <div className="employee-read-cell">
-      <span className="employee-read-label">{label}</span>
-      <span className="employee-read-value">{display}</span>
+    <div className={`employee-read-cell${isEmpty ? " is-empty" : ""}`}>
+      <div className="employee-read-label">{label}</div>
+      <div className={`employee-read-value${isEmpty ? " is-empty" : ""}`}>{display}</div>
     </div>
   );
 }
@@ -549,6 +562,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       <form className={editing ? "is-editing" : "is-readonly"} onSubmit={onSave}>
         <SettingsFold
           title="Job Details"
+          icon={<Briefcase size={17} />}
           defaultOpen={true}
           actions={
             canEdit && !editing ? (
@@ -977,6 +991,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           <>
             <SettingsFold
               title="Personal details"
+              icon={<User size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1008,7 +1023,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     >
                       {(current, editable) => (
                         <input
-                          type="date"
+                          type={editable ? "date" : "text"}
                           value={current}
                           onChange={(e) => set("dateOfBirth", e.target.value)}
                           disabled={!editable}
@@ -1087,7 +1102,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </label>
                   </div>
 
-                  <SettingsFold title="Residential Address" openWhen={editing} nested>
+                  <SettingsFold
+                    title="Residential Address"
+                    icon={<MapPin size={16} />}
+                    openWhen={editing}
+                    nested
+                  >
                     <div className="employee-edit-grid">
                       <SensitiveField
                         fieldKey="profile.addressLine1"
@@ -1157,7 +1177,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Permanent Address" openWhen={editing} nested>
+                  <SettingsFold
+                    title="Permanent Address"
+                    icon={<Building2 size={16} />}
+                    openWhen={editing}
+                    nested
+                  >
                     <div className="employee-edit-grid">
                       <label>
                         Address line 1
@@ -1210,7 +1235,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Emergency Contact" openWhen={editing} nested>
+                  <SettingsFold
+                    title="Emergency Contact"
+                    icon={<PhoneCall size={16} />}
+                    openWhen={editing}
+                    nested
+                  >
                     <div className="employee-edit-grid">
                       <SensitiveField
                         fieldKey="profile.emergencyContactName"
@@ -1329,7 +1359,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     <ReadField label="Alternate phone" value={form.alternatePhone} />
                   </div>
 
-                  <SettingsFold title="Residential Address" nested>
+                  <SettingsFold title="Residential Address" icon={<MapPin size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Address line 1">
                         <SensitiveField
@@ -1359,7 +1389,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Permanent Address" nested>
+                  <SettingsFold title="Permanent Address" icon={<Building2 size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Address line 1" value={form.permanentAddressLine1} />
                       <ReadField label="Address line 2" value={form.permanentAddressLine2} />
@@ -1370,7 +1400,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     </div>
                   </SettingsFold>
 
-                  <SettingsFold title="Emergency Contact" nested>
+                  <SettingsFold title="Emergency Contact" icon={<PhoneCall size={16} />} nested>
                     <div className="employee-read-grid">
                       <ReadField label="Name">
                         <SensitiveField
@@ -1413,6 +1443,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Identity"
+              icon={<ShieldCheck size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1545,6 +1576,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Bank details"
+              icon={<Landmark size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1700,6 +1732,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
 
             <SettingsFold
               title="Statutory details"
+              icon={<FileText size={17} />}
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1879,6 +1912,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             {sensitivityPolicies.some((row) => row.custom) ? (
               <SettingsFold
                 title="Custom fields"
+                icon={<SlidersHorizontal size={17} />}
                 openWhen={editing}
                 actions={
                   canEdit && !editing ? (
@@ -1958,12 +1992,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         ) : null}
 
         {canEdit && editing ? (
-          <div className="form-save-actions">
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : pending ? "Save invite details" : "Save changes"}
+          <div className="form-save-actions employee-form-actions">
+            <button type="button" className="btn-discard" onClick={onCancel} disabled={saving}>
+              Discard changes
+            </button>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? "Saving…" : pending ? "Save invite details" : "Save Details"}
             </Button>
           </div>
         ) : null}
