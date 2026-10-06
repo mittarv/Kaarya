@@ -12,6 +12,7 @@ export const LEAVE_MESSAGES = {
   datesRequired: "Start and end dates are required.",
   dateInvalid: "Use dates in YYYY-MM-DD format.",
   endBeforeStart: "End date must be on or after the start date.",
+  pastDate: "Leave can only be requested for today or a future date.",
   halfDayInvalid: "Half-day must be am or pm.",
   halfDayNotAllowed: "Half-day leave is not allowed for this leave type.",
   overlap: "This leave overlaps an existing request.",
@@ -21,7 +22,7 @@ export const LEAVE_MESSAGES = {
   notPending: "Only pending requests can be approved or rejected.",
   notCancellable: "This request cannot be cancelled.",
   notCancellableStarted:
-    "Leave that has already started or completed cannot be cancelled. Ask HR if you need a correction.",
+    "Leave cannot be withdrawn on or after its start date. Ask HR if you need a correction.",
   amountRequired: "Adjustment amount is required.",
   noteRequired: "A note is required for balance adjustments.",
   rejectNoteRequired: "A reason is required when rejecting leave.",

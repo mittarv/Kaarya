@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { readUser } from "../lib/auth";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
@@ -198,7 +199,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const onExport = async () => {
     try {
       const token = getToken();
-      const org = localStorage.getItem("hrms_org");
+      const org = readStoredOrganizationId();
       const response = await fetch(`/api/org/audit-logs/export?${query()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

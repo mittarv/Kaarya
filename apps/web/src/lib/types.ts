@@ -491,6 +491,9 @@ export type LeaveBalance = {
   used?: string;
   pending?: string;
   available?: string;
+  entitlement?: string;
+  /** Net days HR added (positive) or removed (negative) for the current year. */
+  adjusted?: string;
   annualAllowance?: number | null;
   minNoticeDays?: number;
   paid?: boolean;
@@ -508,6 +511,7 @@ export type AttendanceRecord = {
   membershipId: string;
   workDate: string;
   shiftTypeId: string | null;
+  leaveRequestId?: string | null;
   checkIn: string | null;
   checkOut: string | null;
   segments?: AttendanceSegment[];
@@ -534,6 +538,8 @@ export type AttendanceRegularization = {
   proposedStatus: string | null;
   reason: string;
   status: string;
+  decisionNote?: string | null;
+  createdAt?: string;
   record?: {
     id: string;
     workDate: string;

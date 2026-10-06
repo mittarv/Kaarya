@@ -22,6 +22,7 @@ import {
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -587,7 +588,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const openReceipt = async (claim: Claim) => {
     try {
       const token = getToken();
-      const organizationId = localStorage.getItem("hrms_org");
+      const organizationId = readStoredOrganizationId();
       const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -610,7 +611,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const downloadReceipt = async (claim: Claim) => {
     try {
       const token = getToken();
-      const organizationId = localStorage.getItem("hrms_org");
+      const organizationId = readStoredOrganizationId();
       const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

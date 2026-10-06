@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { ATTENDANCE_MESSAGES, ATTENDANCE_STATUSES } from "./attendance.constants.js";
+import {
+  ATTENDANCE_MESSAGES,
+  ATTENDANCE_STATUSES,
+  REGULARIZATION_STATUSES,
+} from "./attendance.constants.js";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use dates in YYYY-MM-DD format.");
 const dateTimeSchema = z.string().datetime({ offset: true }).or(z.string().datetime());
@@ -32,10 +36,12 @@ export const parseListQuery = (query: Record<string, unknown>) => {
 
 export const parseCreateRegularization = (body: unknown) => {
   const schema = z.object({
-    attendanceRecordId: z.string().trim().min(1),
+    attendanceRecordId: z.string().trim().min(1).optional(),
+    /** Lets employees fix a day with no record yet, e.g. one they never checked in on. */
+    workDate: dateSchema.optional(),
     proposedCheckIn: dateTimeSchema.optional().nullable(),
     proposedCheckOut: dateTimeSchema.optional().nullable(),
-    proposedStatus: statusSchema.optional().nullable(),
+    proposedStatus: z.enum(REGULARIZATION_STATUSES).optional().nullable(),
     reason: z.string().trim().min(1).max(500),
     payrollOverrideReason: z.string().trim().max(500).optional().nullable(),
   });
@@ -45,6 +51,16 @@ export const parseCreateRegularization = (body: unknown) => {
       ok: false as const,
       message: parsed.error.issues[0]?.message ?? ATTENDANCE_MESSAGES.fieldsInvalid,
     };
+  }
+  if (!parsed.data.attendanceRecordId && !parsed.data.workDate) {
+    return { ok: false as const, message: "Pick the day you want to correct." };
+  }
+  if (
+    parsed.data.proposedCheckIn &&
+    parsed.data.proposedCheckOut &&
+    Date.parse(parsed.data.proposedCheckOut) <= Date.parse(parsed.data.proposedCheckIn)
+  ) {
+    return { ok: false as const, message: "Check-out must be after check-in." };
   }
   if (
     !parsed.data.proposedCheckIn &&

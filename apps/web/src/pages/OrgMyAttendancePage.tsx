@@ -3,7 +3,19 @@ import { api, ApiError } from "../lib/api";
 import { attendanceWorkedMinutes, openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
-import type { AttendanceRecord, ShiftType } from "../lib/types";
+import {
+  attendanceStatusLabel,
+  correctableDayLabel,
+  correctableDays,
+  describeAttendance,
+  formatWorkDate,
+  proposedInstant,
+  regularizationDateBounds,
+  REGULARIZATION_STATUSES,
+  REGULARIZATION_WINDOW_DAYS,
+  type CorrectableDay,
+} from "../lib/regularization";
+import type { AttendanceRecord, AttendanceRegularization, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -13,7 +25,6 @@ import OrgMyLeavePage from "./OrgMyLeavePage";
 const ATTENDANCE_STATUSES = [
   "present",
   "late",
-  "absent",
   "on_leave",
   "weekly_off",
   "holiday",
@@ -38,7 +49,6 @@ const formatHours = (record: AttendanceRecord | null, nowMs: number) => {
 
 const statusDot = (status: string) => {
   if (status === "present" || status === "late" || status === "half_day") return "is-present";
-  if (status === "absent") return "is-absent";
   if (status === "on_leave") return "is-leave";
   if (status === "holiday") return "is-holiday";
   if (status === "weekly_off") return "is-off";
@@ -73,7 +83,7 @@ export default function OrgMyAttendancePage({
   initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canCorrect = permissions.includes("attendance.correct");
+  const canRequestCorrection = Boolean(isEmployed);
   const canLeave =
     Boolean(isEmployed) ||
     permissions.includes("leave.create") ||
@@ -105,12 +115,61 @@ export default function OrgMyAttendancePage({
   const [regModal, setRegModal] = useState(false);
   const [regSaving, setRegSaving] = useState(false);
   const [regForm, setRegForm] = useState({
-    attendanceRecordId: "",
-    proposedCheckIn: "",
-    proposedCheckOut: "",
+    workDate: "",
+    checkInTime: "",
+    checkOutTime: "",
     proposedStatus: "",
     reason: "",
   });
+  const [myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
+  const [regDays, setRegDays] = useState<CorrectableDay[] | null>(null);
+
+  const loadMyRegs = useCallback(async () => {
+    const body = await api<{ success: true; data: AttendanceRegularization[] }>(
+      "/api/org/attendance/regularizations/me",
+    );
+    setMyRegs(body.data);
+    return body.data;
+  }, []);
+
+  useEffect(() => {
+    if (!isEmployed) return;
+    void loadMyRegs().catch(() => {
+      /* the card simply shows no history */
+    });
+  }, [isEmployed, loadMyRegs]);
+
+  const openRegModal = async () => {
+    setRegDays(null);
+    setRegModal(true);
+    try {
+      const { min, max } = regularizationDateBounds();
+      const [windowBody, regs] = await Promise.all([
+        api<{ success: true; data: AttendanceRecord[] }>(
+          `/api/org/attendance/me?${new URLSearchParams({ from: min, to: max, perPage: "100" })}`,
+        ),
+        loadMyRegs(),
+      ]);
+      const days = correctableDays({
+        recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
+        workingDays: shifts[0]?.workingDays,
+        pendingDates: new Set(
+          regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
+        ),
+      });
+      setRegDays(days);
+      setRegForm({
+        workDate: days[0]?.date ?? "",
+        checkInTime: "",
+        checkOutTime: "",
+        proposedStatus: "",
+        reason: "",
+      });
+    } catch (err) {
+      setRegDays([]);
+      showError(err instanceof Error ? err.message : "Could not load your recent days.");
+    }
+  };
 
   const loadMonth = useCallback(async () => {
     const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-01`;
@@ -182,9 +241,6 @@ export default function OrgMyAttendancePage({
   const primaryShift = shifts[0];
   const checkedOut = Boolean(todayRecord?.checkOut);
   const inProgress = Boolean(openAttendanceSegment(todayRecord));
-  const displayName =
-    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || firstName;
-
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     for (const row of records) map.set(row.workDate, row);
@@ -229,26 +285,35 @@ export default function OrgMyAttendancePage({
   };
 
   const submitRegularization = async () => {
-    if (!regForm.attendanceRecordId || !regForm.reason.trim()) {
+    if (!regForm.workDate || !regForm.reason.trim()) {
       showError("Pick a day and enter a reason.");
+      return;
+    }
+    const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
+    const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
+    if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
+      showError("Enter a corrected check-in, check-out, or status.");
+      return;
+    }
+    if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
+      showError("Check-out must be after check-in.");
       return;
     }
     setRegSaving(true);
     try {
-      const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
       await api("/api/org/attendance/regularizations", {
         method: "POST",
         body: JSON.stringify({
-          attendanceRecordId: regForm.attendanceRecordId,
-          proposedCheckIn: toIso(regForm.proposedCheckIn),
-          proposedCheckOut: toIso(regForm.proposedCheckOut),
+          workDate: regForm.workDate,
+          proposedCheckIn,
+          proposedCheckOut,
           proposedStatus: regForm.proposedStatus || null,
           reason: regForm.reason.trim(),
         }),
       });
-      showSuccess("Correction request submitted.");
+      showSuccess("Correction request sent for approval.");
       setRegModal(false);
-      await loadMonth();
+      await Promise.all([loadMonth(), loadMyRegs()]);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit regularization.");
     } finally {
@@ -331,7 +396,6 @@ export default function OrgMyAttendancePage({
               <h2>
                 {greetingForHour(now.getHours())}, {firstName}
               </h2>
-              <p className="att-hero-user muted">Attendance for {displayName}</p>
               <div className="att-hero-clock">
                 <strong>
                   {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
@@ -549,9 +613,6 @@ export default function OrgMyAttendancePage({
                   <span className="dot is-present" /> Present
                 </li>
                 <li>
-                  <span className="dot is-absent" /> Absent
-                </li>
-                <li>
                   <span className="dot is-leave" /> Leave
                 </li>
                 <li>
@@ -588,7 +649,7 @@ export default function OrgMyAttendancePage({
               <div className="section-head-copy">
                 <h2>Attendance history</h2>
                 <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.2rem" }}>
-                  Daily attendance status (Present, Half-day, Absent) is determined by your daily
+                  Daily attendance status (Present, Late, Half-day) is determined by your daily
                   check-in and check-out punches.
                 </p>
               </div>
@@ -647,7 +708,7 @@ export default function OrgMyAttendancePage({
                   <tbody>
                     {records.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.workDate}</td>
+                        <td>{formatWorkDate(row.workDate)}</td>
                         <td>
                           <span className="status-pill">{statusLabel(row.status)}</span>
                         </td>
@@ -671,39 +732,90 @@ export default function OrgMyAttendancePage({
             )}
           </section>
 
-          <div className="att-bottom-grid">
-            <section className="card card-compact">
-              <h2>Attendance Regularization</h2>
-              <p className="lede">Need to correct a missed punch or irregular status?</p>
-              {canCorrect ? (
-                <div style={{ marginTop: "0.5rem" }}>
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setRegForm({
-                        attendanceRecordId: records[0]?.id ?? "",
-                        proposedCheckIn: "",
-                        proposedCheckOut: "",
-                        proposedStatus: "",
-                        reason: "",
-                      });
-                      setRegModal(true);
-                    }}
-                  >
+          <section className="card card-compact att-reg-card">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>
+                  Attendance regularization
+                  {myRegs.some((r) => r.status === "pending") ? (
+                    <span className="la-status-pill is-pending att-reg-count">
+                      {myRegs.filter((r) => r.status === "pending").length} pending
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="muted">
+                  Missed a punch or checked in at the wrong time? Request a correction for any
+                  working day in the last {REGULARIZATION_WINDOW_DAYS} days. Your manager or HR
+                  approves it.
+                </p>
+              </div>
+              {canRequestCorrection ? (
+                <div className="section-head-actions">
+                  <Button type="button" onClick={() => void openRegModal()}>
                     Request correction
                   </Button>
                 </div>
-              ) : (
-                <p className="muted" style={{ marginTop: "0.5rem" }}>
-                  Contact your manager or HR administrator to request an attendance correction.
-                </p>
-              )}
-            </section>
-          </div>
+              ) : null}
+            </div>
+            {myRegs.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Recorded</th>
+                      <th>Requested</th>
+                      <th>Reason</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {myRegs.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{formatWorkDate(row.record?.workDate)}</td>
+                        <td className="muted">
+                          {describeAttendance({
+                            status: row.record?.status,
+                            checkIn: row.record?.checkIn,
+                            checkOut: row.record?.checkOut,
+                          })}
+                        </td>
+                        <td>
+                          {describeAttendance({
+                            status: row.proposedStatus,
+                            checkIn: row.proposedCheckIn,
+                            checkOut: row.proposedCheckOut,
+                          })}
+                        </td>
+                        <td className="muted">{row.reason}</td>
+                        <td>
+                          <span className={`la-status-pill is-${row.status}`}>
+                            {row.status === "pending"
+                              ? "Pending approval"
+                              : attendanceStatusLabel(row.status)}
+                          </span>
+                          {row.status === "rejected" && row.decisionNote ? (
+                            <span className="att-reg-note">{row.decisionNote}</span>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : canRequestCorrection ? (
+              <p className="muted">You have not requested any corrections yet.</p>
+            ) : (
+              <p className="muted">
+                Contact your manager or HR administrator to request an attendance correction.
+              </p>
+            )}
+          </section>
 
           <FormModal
             open={regModal}
             title="Request attendance correction"
+            description={`Pick a working day from the last ${REGULARIZATION_WINDOW_DAYS} days. Your manager or HR approves the change.`}
             onClose={() => !regSaving && setRegModal(false)}
             onSubmit={() => void submitRegularization()}
             busy={regSaving}
@@ -712,34 +824,42 @@ export default function OrgMyAttendancePage({
             <label>
               Attendance day
               <select
-                value={regForm.attendanceRecordId}
-                onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
+                value={regForm.workDate}
+                onChange={(e) => setRegForm((c) => ({ ...c, workDate: e.target.value }))}
+                disabled={!regDays?.length}
                 required
               >
-                <option value="">Select…</option>
-                {records.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.workDate} · {row.status}
+                {regDays === null ? <option value="">Loading your recent days…</option> : null}
+                {regDays?.length === 0 ? <option value="">No days to correct</option> : null}
+                {regDays?.map((day) => (
+                  <option key={day.date} value={day.date}>
+                    {correctableDayLabel(day)}
                   </option>
                 ))}
               </select>
+              <span className="field-help">
+                Holidays, weekly offs, approved leave and days already waiting for approval are not
+                listed.
+              </span>
             </label>
-            <label>
-              Proposed check-in
-              <input
-                type="datetime-local"
-                value={regForm.proposedCheckIn}
-                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
-              />
-            </label>
-            <label>
-              Proposed check-out
-              <input
-                type="datetime-local"
-                value={regForm.proposedCheckOut}
-                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
-              />
-            </label>
+            <div className="grid-2">
+              <label>
+                Corrected check-in
+                <input
+                  type="time"
+                  value={regForm.checkInTime}
+                  onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
+                />
+              </label>
+              <label>
+                Corrected check-out
+                <input
+                  type="time"
+                  value={regForm.checkOutTime}
+                  onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
+                />
+              </label>
+            </div>
             <label>
               Proposed status
               <select
@@ -747,9 +867,9 @@ export default function OrgMyAttendancePage({
                 onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
               >
                 <option value="">Keep current</option>
-                {ATTENDANCE_STATUSES.map((s) => (
+                {REGULARIZATION_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {attendanceStatusLabel(s)}
                   </option>
                 ))}
               </select>
