@@ -5,6 +5,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import {
   attendanceStatusLabel,
+  correctableDayLabel,
   correctableDays,
   describeAttendance,
   formatWorkDate,
@@ -24,7 +25,6 @@ import OrgMyLeavePage from "./OrgMyLeavePage";
 const ATTENDANCE_STATUSES = [
   "present",
   "late",
-  "absent",
   "on_leave",
   "weekly_off",
   "holiday",
@@ -151,7 +151,7 @@ export default function OrgMyAttendancePage({
         loadMyRegs(),
       ]);
       const days = correctableDays({
-        statusByDate: new Map(windowBody.data.map((row) => [row.workDate, row.status])),
+        recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
         workingDays: shifts[0]?.workingDays,
         pendingDates: new Set(
           regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
@@ -712,7 +712,7 @@ export default function OrgMyAttendancePage({
                   <tbody>
                     {records.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.workDate}</td>
+                        <td>{formatWorkDate(row.workDate)}</td>
                         <td>
                           <span className="status-pill">{statusLabel(row.status)}</span>
                         </td>
@@ -819,6 +819,7 @@ export default function OrgMyAttendancePage({
           <FormModal
             open={regModal}
             title="Request attendance correction"
+            description={`Pick a working day from the last ${REGULARIZATION_WINDOW_DAYS} days. Your manager or HR approves the change.`}
             onClose={() => !regSaving && setRegModal(false)}
             onSubmit={() => void submitRegularization()}
             busy={regSaving}
@@ -836,32 +837,33 @@ export default function OrgMyAttendancePage({
                 {regDays?.length === 0 ? <option value="">No days to correct</option> : null}
                 {regDays?.map((day) => (
                   <option key={day.date} value={day.date}>
-                    {formatWorkDate(day.date)}
-                    {day.status ? ` · ${attendanceStatusLabel(day.status)}` : " · No check-in"}
+                    {correctableDayLabel(day)}
                   </option>
                 ))}
               </select>
-              <span className="muted">
-                Working days from the last {REGULARIZATION_WINDOW_DAYS} days. Holidays, weekly offs,
-                leave days and days already waiting for approval are not listed.
+              <span className="field-help">
+                Holidays, weekly offs, approved leave and days already waiting for approval are not
+                listed.
               </span>
             </label>
-            <label>
-              Corrected check-in
-              <input
-                type="time"
-                value={regForm.checkInTime}
-                onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
-              />
-            </label>
-            <label>
-              Corrected check-out
-              <input
-                type="time"
-                value={regForm.checkOutTime}
-                onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
-              />
-            </label>
+            <div className="grid-2">
+              <label>
+                Corrected check-in
+                <input
+                  type="time"
+                  value={regForm.checkInTime}
+                  onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
+                />
+              </label>
+              <label>
+                Corrected check-out
+                <input
+                  type="time"
+                  value={regForm.checkOutTime}
+                  onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
+                />
+              </label>
+            </div>
             <label>
               Proposed status
               <select

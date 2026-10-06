@@ -129,7 +129,7 @@ export const resolveAttendanceStatus = (input: ResolveAttendanceInput): ResolveA
   }
 
   if (!input.checkIn) {
-    return { status: "absent", leaveRequestId: null, statusSource: "engine" };
+    return { status: "on_leave", leaveRequestId: null, statusSource: "engine" };
   }
 
   const grace = input.shift?.lateMarkRule?.graceMinutes ?? 0;
@@ -165,14 +165,14 @@ export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
   }).format(now);
 
 /**
- * A day that has not happened yet cannot be "absent". Without leave, a holiday or a weekly
- * off there is nothing to record, so the engine keeps no row for it.
+ * A working day with no check-in only counts as leave once it is over. Until then (today and
+ * later) there is nothing to record unless leave, a holiday or a weekly off applies.
  */
-export const isUnrecordedFutureDay = (
+export const isUnrecordedDay = (
   workDate: string,
   today: string,
   resolved: ResolveAttendanceResult,
-) => workDate > today && resolved.status === "absent";
+) => workDate >= today && resolved.status === "on_leave" && resolved.leaveRequestId === null;
 
 const approvedLeaveForDay = (leaves: DayEngineLeave[], workDate: string): DayEngineLeave | null =>
   leaves.find((leave) => leave.startDate <= workDate && leave.endDate >= workDate) ?? null;
@@ -273,8 +273,13 @@ export const recomputeAttendanceRange = async (
       timeZone,
     });
 
-    if (isUnrecordedFutureDay(workDate, today, resolved)) {
-      if (current && !current.checkIn && current.statusSource !== "manual") {
+    if (isUnrecordedDay(workDate, today, resolved)) {
+      if (
+        current &&
+        !current.checkIn &&
+        current.statusSource !== "manual" &&
+        current.statusSource !== "regularization"
+      ) {
         await db.attendanceRecord.deleteMany({
           where: {
             id: current.id,
@@ -294,8 +299,7 @@ export const recomputeAttendanceRange = async (
       (current.statusSource === "manual" || current.statusSource === "regularization") &&
       resolved.status !== "weekly_off" &&
       resolved.status !== "holiday" &&
-      resolved.status !== "on_leave" &&
-      resolved.status !== "half_day";
+      resolved.leaveRequestId === null;
 
     if (preserveManual) {
       if (current.leaveRequestId) {

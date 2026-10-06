@@ -6,8 +6,11 @@ export const REGULARIZATION_WINDOW_DAYS = 7;
 /** Matches REGULARIZATION_STATUSES in the API. */
 export const REGULARIZATION_STATUSES = ["present", "late", "half_day"] as const;
 
-/** Matches NON_CORRECTABLE_STATUSES in the API. */
-const NON_CORRECTABLE_STATUSES = new Set(["holiday", "weekly_off", "on_leave"]);
+type DayRecord = { status: string; leaveRequestId?: string | null };
+
+/** Matches isCorrectableDay in the API. */
+const isCorrectableDay = (record: DayRecord) =>
+  record.status !== "holiday" && record.status !== "weekly_off" && !record.leaveRequestId;
 
 const shiftIsoDate = (iso: string, days: number) => {
   const date = new Date(`${iso}T00:00:00.000Z`);
@@ -36,19 +39,19 @@ export type CorrectableDay = { date: string; status: string | null };
  */
 export const correctableDays = (args: {
   today?: string;
-  statusByDate: ReadonlyMap<string, string>;
+  recordsByDate: ReadonlyMap<string, DayRecord>;
   workingDays?: readonly number[] | null;
   pendingDates?: ReadonlySet<string>;
 }): CorrectableDay[] => {
   const { min, max } = regularizationDateBounds(args.today);
   const out: CorrectableDay[] = [];
   for (let date = max; date >= min; date = shiftIsoDate(date, -1)) {
-    const status = args.statusByDate.get(date) ?? null;
-    if (status && NON_CORRECTABLE_STATUSES.has(status)) continue;
+    const record = args.recordsByDate.get(date);
+    if (record && !isCorrectableDay(record)) continue;
     const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-    if (!status && args.workingDays?.length && !args.workingDays.includes(weekday)) continue;
+    if (!record && args.workingDays?.length && !args.workingDays.includes(weekday)) continue;
     if (args.pendingDates?.has(date)) continue;
-    out.push({ date, status });
+    out.push({ date, status: record?.status ?? null });
   }
   return out;
 };
@@ -57,6 +60,12 @@ export const attendanceStatusLabel = (status: string) => {
   const text = status.replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+/** What the day picker says about a day that can still be corrected. */
+export const correctableDayLabel = (day: CorrectableDay) =>
+  `${formatWorkDate(day.date)} · ${
+    !day.status || day.status === "on_leave" ? "No check-in" : attendanceStatusLabel(day.status)
+  }`;
 
 export const formatClockTime = (iso: string | null | undefined) => {
   if (!iso) return null;
