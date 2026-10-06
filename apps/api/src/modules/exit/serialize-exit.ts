@@ -126,7 +126,9 @@ export const serializeExitCase = (
     fieldConfigVersion: exitCase.fieldConfigVersion,
     initiatedBy: {
       id: exitCase.initiatedByMembershipId,
-      name: personName(exitCase.initiatedBy?.user),
+      name: exitCase.initiatedByMembershipId
+        ? personName(exitCase.initiatedBy?.user)
+        : "Organization Superadmin",
     },
     acknowledgedBy: exitCase.acknowledgedByMembershipId
       ? {

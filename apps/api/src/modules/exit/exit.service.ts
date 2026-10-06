@@ -516,7 +516,7 @@ export const createVoluntaryCase = async (
 export const createOffboardingCase = async (
   organizationId: string,
   targetMembershipId: string,
-  actorMembershipId: string,
+  actorMembershipId: string | null,
   input: {
     lastWorkingDay: string;
     noticeApplicable: boolean;

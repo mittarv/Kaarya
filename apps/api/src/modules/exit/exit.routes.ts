@@ -788,7 +788,7 @@ exitRouter.post(
       return;
     }
 
-    if (!req.membershipId) {
+    if (!req.membershipId && !req.platformEntityAccessActive) {
       res.status(403).json({
         success: false,
         message:
@@ -801,7 +801,7 @@ exitRouter.post(
       const created = await createOffboardingCase(
         req.organizationId!,
         parsed.data.membershipId,
-        req.membershipId,
+        req.membershipId ?? null,
         parsed.data,
       );
 
@@ -824,7 +824,7 @@ exitRouter.post(
       });
 
       await notifyOffboardingStarted(created, {
-        membershipId: req.membershipId,
+        membershipId: req.membershipId ?? null,
         name: actorDisplayName(req.user),
       });
 
