@@ -3150,6 +3150,19 @@ html[data-theme="dark"] .progress-done-pill {
   width: 100%;
 }
 
+/* The edit form spans every profile section, so keep Save reachable from any of them. */
+.employee-view-page .form-save-actions.employee-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: 0 -6px 18px color-mix(in srgb, var(--text) 8%, transparent);
+}
+
 @media (max-width: 900px) {
   .employee-hero-card {
     flex-direction: column;
@@ -15045,17 +15058,20 @@ html[data-theme="dark"] .palette-preset.is-active {
 }
 
 .employee-education-toggle {
-  width: 2.2rem;
-  height: 2.2rem;
+  min-height: 2.2rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   margin: 0;
-  padding: 0;
+  padding: 0 0.8rem;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
   background: var(--surface);
-  color: var(--muted);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -27927,6 +27943,21 @@ html[data-theme="dark"] .la-pager-btn.is-active {
   margin-top: 4px;
 }
 
+/* Global `label { display: grid }` would put the required marker on its own row. */
+.la-form-group > label {
+  display: block;
+}
+
+.la-field-error {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.la-form-group textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .la-modal-actions {
   display: flex;
   align-items: center;
@@ -28996,6 +29027,12 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
   margin-bottom: 0;
 }
 
+.salary-group-section .salary-table-wrap {
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .salary-group-header {
   display: flex;
   align-items: center;
@@ -29153,8 +29190,8 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
 
 .salary-tab-pill.is-active,
 .people-tab-pill.is-active {
-  background: #dbeafe;
-  color: #0c4a6e;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -29197,6 +29234,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 
 .salary-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
 }
@@ -29216,7 +29254,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 }
 
 .salary-search-box:focus-within {
-  border-color: #0284c7;
+  border-color: var(--primary);
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
 }
 
@@ -29252,8 +29290,8 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   height: 2.375rem;
   padding: 0 1.15rem;
   border-radius: 0.5rem;
-  background: #022b42;
-  color: #ffffff;
+  background: var(--primary);
+  color: var(--on-primary);
   border: none;
   font-size: 0.84rem;
   font-weight: 600;
@@ -29265,7 +29303,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 }
 
 .salary-btn-add:hover {
-  background: #053b5a;
+  background: color-mix(in srgb, var(--primary) 88%, #000000);
 }
 
 /* Table styling matching reference image */
@@ -29370,6 +29408,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   align-items: center;
   justify-content: flex-start;
   gap: 0.65rem;
+  white-space: nowrap;
 }
 
 .salary-action-edit {
@@ -29387,7 +29426,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 
 .salary-action-edit:hover {
   text-decoration: underline;
-  color: #0284c7;
+  color: var(--primary);
 }
 
 .salary-action-divider {
@@ -29402,7 +29441,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   gap: 0.35rem;
   background: none;
   border: none;
-  color: #dc2626;
+  color: var(--danger);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
@@ -29411,15 +29450,15 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 
 .salary-action-deactivate:hover {
   text-decoration: underline;
-  color: #b91c1c;
+  color: color-mix(in srgb, var(--danger) 80%, #000000);
 }
 
 .salary-action-deactivate.is-activate {
-  color: #059669;
+  color: var(--success);
 }
 
 .salary-action-deactivate.is-activate:hover {
-  color: #047857;
+  color: color-mix(in srgb, var(--success) 80%, #000000);
 }
 
 .salary-table-empty {
@@ -29559,8 +29598,8 @@ span.salary-form-label {
 
 .salary-form-input:focus {
   outline: none;
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .salary-form-input::placeholder {
@@ -29589,8 +29628,8 @@ span.salary-form-label {
 
 .salary-form-select:focus {
   outline: none;
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .salary-select-chevron {
@@ -29649,7 +29688,7 @@ span.salary-form-label {
 }
 
 .salary-toggle-switch input:checked + .salary-toggle-slider {
-  background-color: #012b3e;
+  background-color: var(--primary);
 }
 
 .salary-toggle-switch input:checked + .salary-toggle-slider:before {
@@ -29699,8 +29738,8 @@ span.salary-form-label {
 }
 
 .salary-modal-save-btn {
-  background: #012b3e;
-  color: #ffffff;
+  background: var(--primary);
+  color: var(--on-primary);
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.45rem 1.25rem;
@@ -29711,7 +29750,7 @@ span.salary-form-label {
 }
 
 .salary-modal-save-btn:hover {
-  background: #023852;
+  background: color-mix(in srgb, var(--primary) 88%, #000000);
 }
 
 /* Stepper inside Guide Modal */
@@ -29741,9 +29780,9 @@ span.salary-form-label {
   width: 32px;
   height: 32px;
   border-radius: 9999px;
-  border: 1.5px solid #0284c7;
-  background: #e0f2fe;
-  color: #0284c7;
+  border: 1.5px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
   font-size: 0.78rem;
   font-weight: 700;
   display: flex;
@@ -29757,7 +29796,7 @@ span.salary-form-label {
   width: 2px;
   flex: 1;
   min-height: 48px;
-  background: #bae6fd;
+  background: color-mix(in srgb, var(--primary) 30%, var(--surface));
   margin: 0.25rem 0;
 }
 
@@ -29869,7 +29908,7 @@ span.salary-form-label {
 }
 
 .salary-dashed-box:hover:not(:disabled) {
-  border-color: #0284c7;
+  border-color: var(--primary);
   background: var(--surface);
 }
 
@@ -29884,8 +29923,8 @@ span.salary-form-label {
   width: 32px;
   height: 32px;
   border-radius: 9999px;
-  background: #e0f2fe;
-  color: #0284c7;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -29970,8 +30009,8 @@ span.salary-form-label {
 }
 
 .salary-btn-add-more-line:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 /* ==========================================================================

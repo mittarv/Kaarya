@@ -1789,6 +1789,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         })),
                       ]}
                     />
+                    <span className="people-field-subtext">
+                      Only people whose job title can approve leave or attendance are listed.
+                    </span>
                   </div>
                 </div>
 
