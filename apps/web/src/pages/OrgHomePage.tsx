@@ -1081,8 +1081,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       <header className="people-page-head">
         <div>
           <h1>People</h1>
-          {showSetupLoading ? (
-            <p className="lede">Loading entity structure…</p>
+          {isDataLoading ? (
+            <p className="lede">Loading people…</p>
           ) : setupIncomplete ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
