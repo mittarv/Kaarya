@@ -13,6 +13,12 @@ import {
 import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  adjustmentLabel,
+  canWithdrawOwnLeave,
+  localTodayIso,
+  withdrawDialogCopy,
+} from "../lib/leave";
 import type {
   AttendanceRegularization,
   LeaveBalance,
@@ -375,6 +381,10 @@ export default function OrgLeaveOpsPage({
       showError("Leave type and dates are required.");
       return;
     }
+    if (form.startDate < localTodayIso()) {
+      showError("Leave can only be requested for today or a future date.");
+      return;
+    }
     if (isApplyNoticeViolated) {
       showError(applyNoticeMessage || "You do not meet the minimum advance notice requirement.");
       return;
@@ -492,6 +502,11 @@ export default function OrgLeaveOpsPage({
     }
   };
 
+  const cancelTarget = pendingCancelId
+    ? (requests.find((row) => row.id === pendingCancelId) ?? null)
+    : null;
+  const cancelCopy = cancelTarget ? withdrawDialogCopy(cancelTarget) : null;
+
   const cancel = async () => {
     if (!pendingCancelId || cancelling) {
       return;
@@ -503,7 +518,7 @@ export default function OrgLeaveOpsPage({
         method: "POST",
         body: JSON.stringify({}),
       });
-      showSuccess("Leave request cancelled.");
+      showSuccess(cancelCopy?.success ?? "Leave withdrawn.");
       setPendingCancelId(null);
       await load();
     } catch (err) {
@@ -800,6 +815,9 @@ export default function OrgLeaveOpsPage({
                             {row.annualAllowance !== null && row.annualAllowance !== undefined
                               ? formatDays(row.annualAllowance)
                               : "—"}
+                            {adjustmentLabel(row) ? (
+                              <span className="la-adjusted-tag">({adjustmentLabel(row)})</span>
+                            ) : null}
                           </td>
                           <td>{row.used ? formatDays(row.used) : "—"}</td>
                           <td>{row.pending ? formatDays(row.pending) : "—"}</td>
@@ -1949,12 +1967,7 @@ export default function OrgLeaveOpsPage({
                 </thead>
                 <tbody>
                   {requests.map((row) => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    const started = row.startDate <= today;
-                    const canCancel =
-                      row.status === "pending" ||
-                      (row.status === "approved" &&
-                        (!started || permissions.includes("leave.edit")));
+                    const canCancel = canWithdrawOwnLeave(row);
                     return (
                       <tr key={row.id}>
                         <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
@@ -2294,11 +2307,15 @@ export default function OrgLeaveOpsPage({
             <input
               type="date"
               value={form.startDate}
+              min={localTodayIso()}
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
                   startDate: event.target.value,
-                  endDate: current.endDate || event.target.value,
+                  endDate:
+                    !current.endDate || current.endDate < event.target.value
+                      ? event.target.value
+                      : current.endDate,
                 }))
               }
               required
@@ -2309,6 +2326,7 @@ export default function OrgLeaveOpsPage({
             <input
               type="date"
               value={form.endDate}
+              min={form.startDate || localTodayIso()}
               onChange={(event) =>
                 setForm((current) => ({ ...current, endDate: event.target.value }))
               }
@@ -2366,9 +2384,9 @@ export default function OrgLeaveOpsPage({
       </FormModal>
       <ConfirmDialog
         open={Boolean(pendingCancelId)}
-        title="Cancel leave request?"
-        description="This leave request will be cancelled. You can submit a new one later if needed."
-        confirmLabel="Cancel request"
+        title={cancelCopy?.title ?? "Withdraw leave?"}
+        description={cancelCopy?.description}
+        confirmLabel={cancelCopy?.confirmLabel ?? "Withdraw"}
         danger
         busy={cancelling}
         onClose={() => !cancelling && setPendingCancelId(null)}

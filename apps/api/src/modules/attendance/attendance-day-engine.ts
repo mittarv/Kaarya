@@ -155,6 +155,25 @@ const eachDateInclusive = (startDate: string, endDate: string): string[] => {
   return out;
 };
 
+/** YYYY-MM-DD for "now" in an IANA timezone. */
+export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
+/**
+ * A day that has not happened yet cannot be "absent". Without leave, a holiday or a weekly
+ * off there is nothing to record, so the engine keeps no row for it.
+ */
+export const isUnrecordedFutureDay = (
+  workDate: string,
+  today: string,
+  resolved: ResolveAttendanceResult,
+) => workDate > today && resolved.status === "absent";
+
 const approvedLeaveForDay = (leaves: DayEngineLeave[], workDate: string): DayEngineLeave | null =>
   leaves.find((leave) => leave.startDate <= workDate && leave.endDate >= workDate) ?? null;
 
@@ -220,6 +239,7 @@ export const recomputeAttendanceRange = async (
     ]);
 
   const timeZone = organization?.timezone?.trim() || "Asia/Kolkata";
+  const today = todayInTimeZone(timeZone);
   const byDate = new Map(existing.map((row) => [dateKey(row.workDate), row]));
   const leaveRows: DayEngineLeave[] = leaves.map((row) => ({
     id: row.id,
@@ -252,6 +272,21 @@ export const recomputeAttendanceRange = async (
       shift: shiftInfo,
       timeZone,
     });
+
+    if (isUnrecordedFutureDay(workDate, today, resolved)) {
+      if (current && !current.checkIn && current.statusSource !== "manual") {
+        await db.attendanceRecord.deleteMany({
+          where: {
+            id: current.id,
+            checkIn: null,
+            segments: { none: {} },
+            regularizations: { none: {} },
+            correctionHistory: { none: {} },
+          },
+        });
+      }
+      continue;
+    }
 
     // Keep explicit manual/regularization status unless leave/holiday/weekly_off must win.
     const preserveManual =
