@@ -423,8 +423,13 @@ export const createRequest = async (args: {
   endHalfDay: string | null;
   dayCount: string;
   reason: string | null;
+  /** HR filing on someone's behalf may backdate; self-service requests may not. */
+  allowPastDates?: boolean;
   payroll?: PayrollWriteContext;
 }) => {
+  if (!args.allowPastDates && args.startDate < todayKey()) {
+    throw new HttpError(400, LEAVE_MESSAGES.pastDate);
+  }
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
   await assertPayrollUnlocked(
     prisma,
@@ -825,7 +830,7 @@ export const cancelRequest = async (args: {
   actorUserId: string;
   actorName: string | null;
   cancelReason?: string | null;
-  /** HR/admin may cancel started leave; employees cannot. */
+  /** HR/admin may cancel someone else's started leave; nobody may withdraw their own. */
   allowCancelStarted?: boolean;
   payroll?: PayrollWriteContext;
 }) => {
@@ -842,7 +847,7 @@ export const cancelRequest = async (args: {
       }
 
       const start = dateKey(existing.startDate);
-      if (existing.status === "approved" && start <= todayKey() && !args.allowCancelStarted) {
+      if (start <= todayKey() && !args.allowCancelStarted) {
         throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
       }
 
@@ -1043,7 +1048,11 @@ export const listBalances = async (organizationId: string, membershipId: string)
         },
       });
       let usedMinor = 0;
+      let adjustedMinor = 0;
       for (const row of ledgerRows) {
+        if (row.entryType === "adjustment" && ledgerAppliesToYear(row, calendarYear)) {
+          adjustedMinor += parseUnits(row.amount);
+        }
         if (row.entryType === "request_debit" && ledgerAppliesToYear(row, calendarYear)) {
           usedMinor += Math.abs(parseUnits(row.amount));
         }
@@ -1068,6 +1077,7 @@ export const listBalances = async (organizationId: string, membershipId: string)
         leaveTypeCode: leaveType.code,
         annualAllowance: leaveType.annualAllowance,
         entitlement,
+        adjusted: formatUnits(adjustedMinor),
         minNoticeDays: leaveType.minNoticeDays,
         paid: leaveType.paid,
         balance,
