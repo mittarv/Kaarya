@@ -1,4 +1,12 @@
-import { ArrowUpDown, CheckCircle2, Search, UserMinus, UserPlus, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  CalendarPlus,
+  CheckCircle2,
+  Search,
+  UserMinus,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -21,6 +29,7 @@ import Button from "../ui/Button";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OrgShell from "../ui/OrgShell";
+import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
@@ -590,6 +599,10 @@ function LeaveSection({
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("attendance.configure");
   const canPersonal = Boolean(isEmployed);
+  const canRecordLeave =
+    permissions.includes("leave.edit") && permissions.includes("leave.approve");
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   type OpsTab = "leave-tracker" | "attendance-tracker" | "adjust" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
@@ -634,7 +647,20 @@ function LeaveSection({
             Track leave and attendance, adjust balances, and configure leave types and shifts.
           </p>
         </div>
+        {canRecordLeave ? (
+          <div className="la-page-head-actions">
+            <Button type="button" onClick={() => setRecordOpen(true)}>
+              <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
+              Record Leave
+            </Button>
+          </div>
+        ) : null}
       </header>
+      <RecordLeaveModal
+        open={recordOpen}
+        onClose={() => setRecordOpen(false)}
+        onRecorded={() => setRefreshKey((current) => current + 1)}
+      />
       <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
         {visible.map((item) => (
           <button
@@ -650,10 +676,15 @@ function LeaveSection({
         ))}
       </div>
       {tab === "leave-tracker" && canTeamLeave ? (
-        <OrgLeaveAttendanceOverviewPage permissions={effectivePermissions} variant="tracker" />
+        <OrgLeaveAttendanceOverviewPage
+          key={refreshKey}
+          permissions={effectivePermissions}
+          variant="tracker"
+        />
       ) : null}
       {tab === "attendance-tracker" && canTeamAttendance ? (
         <OrgAttendancePage
+          key={refreshKey}
           permissions={effectivePermissions}
           isEmployed={isEmployed}
           initialTab="team"
@@ -661,7 +692,12 @@ function LeaveSection({
         />
       ) : null}
       {tab === "adjust" && canAdjust ? (
-        <OrgLeaveOpsPage permissions={effectivePermissions} mode="adjust" isEmployed={isEmployed} />
+        <OrgLeaveOpsPage
+          key={refreshKey}
+          permissions={effectivePermissions}
+          mode="adjust"
+          isEmployed={isEmployed}
+        />
       ) : null}
       {tab === "configuration" && canConfigure ? (
         <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
