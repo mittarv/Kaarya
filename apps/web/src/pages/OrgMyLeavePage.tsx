@@ -630,17 +630,9 @@ function OrgMyLeavePage({
                           <td>{formatDays(row.annualAllowance ?? row.balance ?? "0")}</td>
                           <td>{formatDays(row.used ?? "0")}</td>
                           <td>
-                            <div className="la-progress-cell">
-                              <span>
-                                {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
-                              </span>
-                              <div className="la-progress-bar">
-                                <div
-                                  className="la-progress-bar-fill"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            </div>
+                            <span>
+                              {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
+                            </span>
                           </td>
                           <td className="is-muted-cell">
                             01 Jan {currentYear} – 31 Dec {currentYear}
