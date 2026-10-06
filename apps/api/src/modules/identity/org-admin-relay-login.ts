@@ -1,3 +1,4 @@
+import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { ensureInstance, orgAdminExists } from "../../lib/instance-identity.js";
 import { ALL_INSTANCE_PANELS } from "../../lib/instance-panels.js";
@@ -15,6 +16,7 @@ export type OrgAdminGoogleProfile = {
 
 const staffInclude = {
   memberships: {
+    where: activeEmploymentFilter(),
     include: { organization: true },
     orderBy: { createdAt: "asc" as const },
   },

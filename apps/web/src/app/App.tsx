@@ -13,6 +13,7 @@ import {
   isEntitySignInRequired,
   loadMe,
   logout,
+  logoutWithNotice,
   markEntitySignInRequired,
   orgSlugFromUser,
   readUser,
@@ -21,7 +22,7 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
-import { api } from "@/lib/api";
+import { api, MEMBERSHIP_ENDED_EVENT } from "@/lib/api";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
@@ -126,7 +127,11 @@ export default function App() {
   useEffect(() => {
     initTheme();
     const onAuthChange = () => setAuthTick((value) => value + 1);
+    const onMembershipEnded = (event: Event) => {
+      logoutWithNotice(String((event as CustomEvent<string>).detail || ""));
+    };
     window.addEventListener("hrms-auth-change", onAuthChange);
+    window.addEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
     const boot = async () => {
       try {
         const params = new URLSearchParams(window.location.search);
@@ -164,6 +169,7 @@ export default function App() {
     void boot();
     return () => {
       window.removeEventListener("hrms-auth-change", onAuthChange);
+      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
     };
   }, []);
 
