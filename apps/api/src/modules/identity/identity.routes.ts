@@ -77,9 +77,10 @@ const isInstanceAccount = (user: {
 }) => user.isPlatformSuperadmin || Boolean(user.instanceStaff);
 
 const findOpenInviteForEmail = async (email: string, organizationId?: string) => {
+  const normalized = email.toLowerCase().trim();
   return await prisma.invite.findFirst({
     where: {
-      email,
+      email: normalized,
       acceptedAt: null,
       expiresAt: { gt: new Date() },
       ...(organizationId ? { organizationId } : {}),
@@ -239,13 +240,13 @@ const resolveEntityLoginContext = async (email: string) => {
   if (!user) {
     return { status: 404 as const, message: OTP_MESSAGES.notFound };
   }
-  if (isInstanceAccount(user) && user.memberships.length === 0) {
-    return { status: 400 as const, message: OTP_MESSAGES.instanceAccount };
-  }
 
   if (user.memberships.length === 0) {
     const pendingInvite = await findOpenInviteForEmail(email);
     if (!pendingInvite) {
+      if (isInstanceAccount(user)) {
+        return { status: 400 as const, message: OTP_MESSAGES.instanceAccount };
+      }
       return { status: 404 as const, message: OTP_MESSAGES.notFound };
     }
     const blockedMessage = organizationStatusMessage(pendingInvite.organization.status);
@@ -329,6 +330,18 @@ identityRouter.post("/methods", async (req, res) => {
 
   const email = parsed.data.email.toLowerCase().trim();
   const user = await loadUserByEmail(email);
+  const pendingInvite = await findOpenInviteForEmail(email);
+
+  if (pendingInvite && (!user || user.memberships.length === 0)) {
+    const blockedMessage = organizationStatusMessage(pendingInvite.organization.status);
+    if (blockedMessage) {
+      res.status(403).json({ success: false, message: blockedMessage });
+      return;
+    }
+    const payload = await memberAuthPayload(pendingInvite.organization);
+    res.json({ success: true, data: payload });
+    return;
+  }
 
   if (user && isInstanceAccount(user) && user.memberships.length === 0) {
     res.json({
@@ -668,19 +681,25 @@ identityRouter.post("/google", async (req, res) => {
 
   const existing = await loadUserByEmail(profile.email);
 
-  if (existing && isInstanceAccount(existing) && existing.memberships.length === 0) {
+  const pendingInvite =
+    explicitInvite ||
+    (existing && !existing.memberships.some((membership) => membership.organizationId === org.id)
+      ? await findOpenInviteForEmail(profile.email, org.id)
+      : null) ||
+    (await findOpenInviteForEmail(profile.email));
+
+  if (
+    existing &&
+    isInstanceAccount(existing) &&
+    existing.memberships.length === 0 &&
+    !pendingInvite
+  ) {
     res.status(403).json({
       success: false,
       message: "Platform administrators sign in with Google at /superadmin.",
     });
     return;
   }
-
-  const pendingInvite =
-    explicitInvite ||
-    (existing && !existing.memberships.some((membership) => membership.organizationId === org.id)
-      ? await findOpenInviteForEmail(profile.email, org.id)
-      : null);
 
   if (!existing && !pendingInvite) {
     res.status(404).json({
@@ -751,6 +770,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
   const parsed = z
     .object({
       organizationName: z.string().optional(),
+      fallbackRelay: z.boolean().optional(),
     })
     .safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -760,6 +780,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
 
   const started = await instanceGoogleStartUrl({
     organizationName: parsed.data.organizationName,
+    fallbackRelay: parsed.data.fallbackRelay,
   });
   if (!started.ok) {
     if (started.message) {

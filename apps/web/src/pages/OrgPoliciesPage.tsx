@@ -621,11 +621,12 @@ export default function OrgPoliciesPage({
                 <div className="la-holiday-search-wrap">
                   <Search size={15} className="la-holiday-search-icon" aria-hidden />
                   <input
-                    type="text"
+                    type="search"
                     placeholder="Search holidays"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
                     className="la-holiday-search-input"
+                    aria-label="Search holidays"
                   />
                 </div>
                 <div className="la-holiday-year-select">
@@ -681,7 +682,18 @@ export default function OrgPoliciesPage({
                       const dowStr = Number.isNaN(d.getTime())
                         ? ""
                         : d.toLocaleDateString("en-US", { weekday: "short" });
-                      const isPublic = (row.holidayType || "").toLowerCase().includes("public");
+                      const typeLower = (row.holidayType || "").toLowerCase();
+                      const isPublic = typeLower.includes("public");
+                      const typeLabel =
+                        typeLower === "mandatory"
+                          ? "📌 Mandatory"
+                          : typeLower === "regional"
+                            ? "📍 Regional"
+                            : isPublic
+                              ? "🌐 Public"
+                              : typeLower === "optional"
+                                ? "✨ Optional"
+                                : "🏢 Company";
 
                       return (
                         <tr key={row.id}>
@@ -697,7 +709,7 @@ export default function OrgPoliciesPage({
                             <span
                               className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
                             >
-                              {isPublic ? "🌐 Public" : "🏢 Company"}
+                              {typeLabel}
                             </span>
                           </td>
                           <td className="is-muted-cell">

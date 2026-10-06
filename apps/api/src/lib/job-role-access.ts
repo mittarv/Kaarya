@@ -5,6 +5,7 @@ import {
 } from "./access-catalog.js";
 import type { Permission } from "./permissions.js";
 import {
+  ALL_PERMISSIONS,
   HR_ADMIN_EXCLUDED_PERMISSIONS,
   isHrAdminTitle,
   MEMBER_ROLE_SLUG,
@@ -21,7 +22,16 @@ import { prisma } from "./prisma.js";
  * Default access for a new job role. Operations (leave, attendance, policies)
  * stay off until an administrator grants them on the job title.
  */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = ["people.read", "structure.view"];
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
+  "people.read",
+  "structure.view",
+  "attendance.view",
+  "attendance.create",
+  "leave.view",
+  "leave.create",
+  "knowledge.view",
+  "announcements.view",
+];
 
 const scopeForDefaultJobRolePermission = (permission: Permission) =>
   defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
@@ -34,10 +44,10 @@ const knownPermissions = (granted: Set<string>): Permission[] =>
   ) as Permission[];
 
 /**
- * Org admin keeps the role row only. Every other role merges that row with
- * job-title grants. HR Admin (role `hr` or an HR Admin job title) also receives
- * the HR template, then loses {@link HR_ADMIN_EXCLUDED_PERMISSIONS} even when
- * the title still lists them.
+ * Org admin keeps full platform access. Every other role merges base
+ * self-service permissions with role and job-title grants. HR Admin (role `hr`
+ * or an HR Admin job title) also receives the HR template, then loses
+ * {@link HR_ADMIN_EXCLUDED_PERMISSIONS} even when the title still lists them.
  */
 export const combineMemberPermissions = (input: {
   roleSlug: string;
@@ -45,7 +55,17 @@ export const combineMemberPermissions = (input: {
   designationName: string | null;
   designationPermissions: readonly string[];
 }): Permission[] => {
-  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
+  const granted = new Set<string>([
+    ...LOCKED_PERMISSION_IDS,
+    "attendance.view",
+    "attendance.create",
+    "leave.view",
+    "leave.create",
+    "people.read",
+    "structure.view",
+    "knowledge.view",
+    "announcements.view",
+  ]);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     for (const permission of input.rolePermissions) granted.add(permission);
@@ -95,7 +115,7 @@ export const permissionsForMember = async (
     if (isOrgAdminRole(input.roleSlug)) {
       return combineMemberPermissions({
         roleSlug: input.roleSlug,
-        rolePermissions,
+        rolePermissions: rolePermissions.length > 0 ? rolePermissions : ALL_PERMISSIONS,
         designationName: null,
         designationPermissions: [],
       });

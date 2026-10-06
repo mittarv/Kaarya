@@ -84,13 +84,33 @@ export default function OrgVoluntaryExitPage() {
       return;
     }
 
-    // Validate required fields
+    // Validate required fields and data formats
     for (const field of fields) {
+      const val = formValues[field.key];
       if (field.required && !field.isLocked) {
-        const val = formValues[field.key];
-        if (val === undefined || val === null || val === "") {
+        if (
+          val === undefined ||
+          val === null ||
+          val === "" ||
+          (typeof val === "string" && !val.trim())
+        ) {
           showError(`Please fill in required field: ${field.label}`);
           return;
+        }
+      }
+      if (val !== undefined && val !== null && val !== "") {
+        if (field.fieldType === "number") {
+          const num = Number(val);
+          if (isNaN(num)) {
+            showError(`${field.label} must be a valid number.`);
+            return;
+          }
+        }
+        if (field.fieldType === "text" || field.fieldType === "textarea") {
+          if (typeof val === "string" && val.length > 2000) {
+            showError(`${field.label} cannot exceed 2000 characters.`);
+            return;
+          }
         }
       }
     }

@@ -40,6 +40,54 @@
   --success-text: #065f46;
 }
 
+/*
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1320;
+  --surface: #131d2e;
+  --cream: #131d2e;
+  --ink: #f1f5f9;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --muted-ink: #94a3b8;
+  --line: #223249;
+  --on-surface: #f1f5f9;
+  --navy: #0f2744;
+  --navy-deep: #16365c;
+  --teal: #14b8a6;
+  --teal-deep: #2dd4bf;
+  --magenta: #f472b6;
+  --accent: #f472b6;
+  --primary: #38bdf8;
+  --on-primary: #0b1320;
+  --link: #38bdf8;
+  --eyebrow: #f472b6;
+  --heading-accent: #38bdf8;
+  --focus: #38bdf8;
+  --danger-surface: #450a0a;
+  --danger-line: #7f1d1d;
+  --danger-text: #fca5a5;
+  --success-surface: #064e3b;
+  --success-line: #065f46;
+  --success-text: #6ee7b7;
+}
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .app-hero {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  border-color: var(--line);
+  color: var(--text);
+}
+*/
+
 *,
 *::before,
 *::after {
@@ -4706,9 +4754,34 @@ textarea[aria-invalid="true"] {
 }
 
 .btn-google:hover:not(:disabled) {
-  /* Keep a static button look. */
+  /* Keep a static button look and prevent text from turning white on light background. */
   background: var(--surface);
   border-color: var(--line);
+  color: var(--text) !important;
+}
+
+.btn-email-otp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  background: var(--surface);
+  color: var(--text) !important;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  box-shadow: none;
+  width: 100%;
+}
+
+.btn-email-otp:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cream) 40%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  color: var(--text) !important;
+}
+
+.btn-email-otp svg {
+  color: var(--primary);
+  flex-shrink: 0;
 }
 
 .btn-google-icon {
@@ -5658,6 +5731,66 @@ button.workspace-user:hover,
   font-size: 0.86rem;
 }
 
+.notif-skeleton {
+  display: grid;
+  gap: 0;
+}
+
+.notif-skeleton-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.notif-skeleton-icon {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--muted) 16%, var(--surface));
+  animation: notif-pulse 1.5s ease-in-out infinite;
+}
+
+.notif-skeleton-copy {
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.2rem;
+}
+
+.notif-skeleton-bar {
+  display: block;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--muted) 16%, var(--surface));
+  animation: notif-pulse 1.5s ease-in-out infinite;
+}
+
+.notif-skeleton-bar.is-title {
+  height: 0.85rem;
+  width: 65%;
+}
+
+.notif-skeleton-bar.is-body {
+  height: 0.75rem;
+  width: 90%;
+}
+
+.notif-skeleton-bar.is-meta {
+  height: 0.65rem;
+  width: 30%;
+}
+
+@keyframes notif-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
 .notif-list {
   margin: 0;
   padding: 0;
@@ -5941,7 +6074,7 @@ button.workspace-user:hover,
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0.35rem clamp(0.85rem, 2.4vw, 2rem) clamp(1rem, 2.5vw, 1.5rem);
+  padding: 0.35rem clamp(0.85rem, 2.4vw, 2rem) clamp(2.5rem, 5vw, 4rem);
   display: grid;
   align-content: start;
   align-self: stretch;
@@ -6015,6 +6148,7 @@ form.card:has(.company-fields) {
   width: 100%;
   max-width: none;
   min-height: calc(100svh - var(--workspace-chrome-height) - 2.25rem);
+  padding-bottom: 3.5rem;
 }
 
 .myspace-head {
@@ -9350,6 +9484,7 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   max-width: 73.75rem;
   margin-inline: auto;
   padding-top: 0.65rem;
+  padding-bottom: 3.5rem;
 }
 
 .policies-hero {
@@ -9508,6 +9643,8 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   border-radius: 0;
   background: transparent;
   overflow-x: auto;
+  overscroll-behavior: auto;
+  margin-bottom: 2rem;
 }
 
 .policies-page .data-table.policies-table {
@@ -22771,6 +22908,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
     "anniversaries chart profile";
   gap: 20px;
   align-items: stretch;
+  padding-bottom: 2.5rem;
 }
 
 .dash-updates {
@@ -28197,27 +28335,40 @@ html[data-theme="dark"] .la-day-card-num {
 
 .la-holiday-search-wrap {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
 }
 
 .la-holiday-search-icon {
   position: absolute;
-  left: 10px;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--muted);
   pointer-events: none;
+  z-index: 1;
 }
 
 .la-holiday-search-input {
-  height: 36px;
-  padding: 0 12px 0 32px;
+  height: 38px;
+  padding: 0 14px 0 38px !important;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   font-family: var(--sans);
   font-size: 13px;
-  width: 180px;
+  width: 220px;
+  box-sizing: border-box;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.la-holiday-search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .la-holiday-year-select {
@@ -30543,9 +30694,59 @@ html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
   opacity: 0.85;
 }
 
-html[data-theme="dark"] .dash-profile-btn {
-  background: color-mix(in srgb, var(--teal-deep) 22%, var(--surface));
-  color: var(--teal-deep);
+.dash-profile-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-left: 4px solid var(--teal, #0f766e);
+  border-radius: var(--radius, 0.75rem);
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.dash-profile-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dash-profile-banner-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+.dash-profile-banner-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #64748b);
+  line-height: 1.4;
+}
+
+.dash-profile-banner-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: 0.5rem;
+  background: var(--teal, #0f766e);
+  color: #ffffff;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.dash-profile-banner-btn:hover {
+  opacity: 0.9;
 }
 
 .dash-profile-meta {
@@ -30751,6 +30952,7 @@ html[data-theme="dark"] .dash-birthday-icon-box.is-blue {
 }
 
 .dash-bar-track {
+  position: relative;
   width: 16px;
   max-width: 22px;
   height: 100%;
@@ -30759,6 +30961,37 @@ html[data-theme="dark"] .dash-birthday-icon-box.is-blue {
   justify-content: flex-end;
   align-items: center;
   gap: 4px;
+}
+
+.dash-bar-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  background: var(--navy, #0f2744);
+  color: #ffffff;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.dash-bar-col:hover .dash-bar-tip,
+.dash-bar-track:hover .dash-bar-tip,
+.dash-bar-col:focus-within .dash-bar-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(-2px);
 }
 
 .dash-bar-fill {
@@ -30816,14 +31049,6 @@ html[data-theme="dark"] .dash-chart-legend .is-teal-deep {
 html[data-theme="dark"] .dash-bar-fill.is-blend,
 html[data-theme="dark"] .dash-chart-legend .is-blend {
   background: color-mix(in srgb, var(--teal) 50%, var(--surface));
-}
-
-.dash-bar-tip.is-visible {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1;
-  pointer-events: none;
 }
 
 .dash-bar-labels {

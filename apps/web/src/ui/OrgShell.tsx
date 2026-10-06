@@ -16,11 +16,11 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
-  Moon,
+  // Moon,
   Receipt,
   Settings,
   Shield,
-  Sun,
+  // Sun,
   Users,
   Wallet,
   X,
@@ -30,12 +30,12 @@ import { shortDisplayName } from "../lib/display-name";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
-import {
-  applyThemePreference,
-  readThemePreference,
-  resolvedTheme,
-  type ThemePreference,
-} from "../lib/theme";
+// import {
+//   applyThemePreference,
+//   readThemePreference,
+//   resolvedTheme,
+//   type ThemePreference,
+// } from "../lib/theme";
 type Props = {
   orgName: string;
   logoUrl?: string | null;
@@ -43,6 +43,7 @@ type Props = {
   userRole?: string;
   permissions?: string[];
   isEmployed?: boolean;
+  reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -129,7 +130,12 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolean): NavBlock[] => {
+const buildSidebar = (
+  orgBase: string,
+  permissions: string[],
+  isEmployed: boolean,
+  reimbursementCategoriesCount = 0,
+): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -144,8 +150,16 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
     if (time) mySpace.push(time);
   }
 
+  const canManagePeople = allows(
+    permissions,
+    "people.invite",
+    "people.edit",
+    "exit.view",
+    "exit.create_offboarding",
+  );
+
   const entityChildren: NavItem[] = [];
-  if (allows(permissions, "people.read")) {
+  if (!canManagePeople && allows(permissions, "people.read")) {
     entityChildren.push(link("people", "People", path("people")));
   }
   if (allows(permissions, "knowledge.view")) {
@@ -158,16 +172,24 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
-  if (allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
+  const canManageReimbursement = allows(
+    permissions,
+    "reimbursement.categories.manage",
+    "reimbursement.claims.review",
+    "reimbursement.claims.finance_approve",
+    "reimbursement.disbursement.manage",
+    "reimbursement.reports.view",
+  );
+  if (
+    allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
+    (canManageReimbursement || reimbursementCategoriesCount > 0)
+  ) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (payGroup) mySpace.push(payGroup);
 
   const requestChildren: NavItem[] = [];
-  if (isEmployed) {
-    requestChildren.push(link("exit", "Voluntary Exit", path("exit")));
-  }
   const requests = group("requests", "My Requests & Helpdesk", requestChildren);
   if (requests) mySpace.push(requests);
 
@@ -177,10 +199,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed: boolea
   }
 
   const workforceChildren: NavItem[] = [];
-  const peopleAlreadyInSidebar = entityChildren.some(
-    (item) => item.kind === "link" && item.id === "people",
-  );
-  if (!peopleAlreadyInSidebar && allows(permissions, "people.invite", "people.edit")) {
+  if (canManagePeople) {
     workforceChildren.push(link("people_ops", "People", path("people")));
   }
   if (
@@ -297,6 +316,7 @@ export default function OrgShell({
   userRole,
   permissions = [],
   isEmployed = true,
+  reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -309,28 +329,29 @@ export default function OrgShell({
     () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
   );
   const [sessionUser, setSessionUser] = useState(readUser);
-  const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
+  // Dark mode disabled:
+  // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
-  const themeResolved = resolvedTheme(themePref);
+  // const themeResolved = resolvedTheme(themePref);
 
   useEffect(() => {
     setLogoFailed(false);
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed),
-    [orgBase, permissions, isEmployed],
+    () => buildSidebar(orgBase, permissions, isEmployed, reimbursementCategoriesCount),
+    [orgBase, permissions, isEmployed, reimbursementCategoriesCount],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
 
   useEffect(() => {
-    const onTheme = () => setThemePref(readThemePreference());
+    // const onTheme = () => setThemePref(readThemePreference());
     const onAuth = () => setSessionUser(readUser());
-    window.addEventListener("hrms-theme-change", onTheme);
+    // window.addEventListener("hrms-theme-change", onTheme);
     window.addEventListener("hrms-auth-change", onAuth);
     return () => {
-      window.removeEventListener("hrms-theme-change", onTheme);
+      // window.removeEventListener("hrms-theme-change", onTheme);
       window.removeEventListener("hrms-auth-change", onAuth);
     };
   }, []);
@@ -353,13 +374,13 @@ export default function OrgShell({
     action();
   };
 
-  const toggleTheme = () => {
-    const next: ThemePreference = themeResolved === "dark" ? "light" : "dark";
-    setThemePref(next);
-    applyThemePreference(next);
-  };
-
-  const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
+  // Dark mode toggle disabled:
+  // const toggleTheme = () => {
+  //   const next: ThemePreference = themeResolved === "dark" ? "light" : "dark";
+  //   setThemePref(next);
+  //   applyThemePreference(next);
+  // };
+  // const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
   const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
 
@@ -539,6 +560,7 @@ export default function OrgShell({
 
           <div className="workspace-topbar-actions">
             <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
+            {/* Dark mode button commented out for now
             <button
               type="button"
               className="workspace-icon-btn"
@@ -550,6 +572,7 @@ export default function OrgShell({
             >
               <ThemeGlyph size={16} />
             </button>
+            */}
             <div className="workspace-account">
               <button
                 type="button"

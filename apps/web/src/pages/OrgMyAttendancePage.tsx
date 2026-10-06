@@ -385,18 +385,95 @@ export default function OrgMyAttendancePage({
             <h2 className="la-section-title">Today at a glance</h2>
             <div className="att-glance-grid">
               <article className="card card-compact">
-                <span className="muted">Check-in</span>
+                <span className="muted">First check-in</span>
                 <strong>{formatTime(todayRecord?.checkIn)}</strong>
               </article>
               <article className="card card-compact">
-                <span className="muted">Check-out</span>
+                <span className="muted">Latest check-out</span>
                 <strong>{formatTime(todayRecord?.checkOut)}</strong>
               </article>
               <article className="card card-compact">
-                <span className="muted">Total hours</span>
+                <span className="muted">Total hours worked</span>
                 <strong>{formatHours(todayRecord, now.getTime())}</strong>
               </article>
+              <article className="card card-compact">
+                <span className="muted">Sessions today</span>
+                <strong>{todayRecord?.segments?.length ?? (todayRecord?.checkIn ? 1 : 0)}</strong>
+              </article>
             </div>
+
+            {todayRecord && (todayRecord.segments?.length || todayRecord.checkIn) ? (
+              <div className="att-sessions-card card card-compact" style={{ marginTop: "0.85rem" }}>
+                <div className="section-head" style={{ marginBottom: "0.5rem" }}>
+                  <div className="section-head-copy">
+                    <h3 style={{ fontSize: "1rem", fontWeight: 600 }}>
+                      Today&apos;s Punch History &amp; Intervals
+                    </h3>
+                    <p className="muted" style={{ fontSize: "0.8125rem", margin: 0 }}>
+                      All check-in and check-out switches recorded for today.
+                    </p>
+                  </div>
+                </div>
+                <div className="data-table-wrap">
+                  <table className="data-table" style={{ fontSize: "0.875rem" }}>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Check In</th>
+                        <th>Check Out</th>
+                        <th>Session Duration</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {todayRecord.segments && todayRecord.segments.length > 0 ? (
+                        todayRecord.segments.map((seg, idx) => {
+                          const start = new Date(seg.checkIn).getTime();
+                          const end = seg.checkOut
+                            ? new Date(seg.checkOut).getTime()
+                            : now.getTime();
+                          const diffMins = Math.max(0, Math.floor((end - start) / 60000));
+                          const hrs = Math.floor(diffMins / 60);
+                          const mins = diffMins % 60;
+                          const durText = `${hrs}h ${mins}m`;
+                          const isOpen = !seg.checkOut;
+
+                          return (
+                            <tr key={seg.id || idx}>
+                              <td>{idx + 1}</td>
+                              <td className="is-strong">{formatTime(seg.checkIn)}</td>
+                              <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
+                              <td>{durText}</td>
+                              <td>
+                                <span
+                                  className={`la-status ${isOpen ? "is-pending" : "is-approved"}`}
+                                >
+                                  {isOpen ? "Active now" : "Completed"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td>1</td>
+                          <td className="is-strong">{formatTime(todayRecord.checkIn)}</td>
+                          <td>{todayRecord.checkOut ? formatTime(todayRecord.checkOut) : "—"}</td>
+                          <td>{formatHours(todayRecord, now.getTime())}</td>
+                          <td>
+                            <span
+                              className={`la-status ${inProgress ? "is-pending" : "is-approved"}`}
+                            >
+                              {inProgress ? "Active now" : "Completed"}
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
           </section>
 
           <div className="att-mid-grid">
@@ -483,13 +560,13 @@ export default function OrgMyAttendancePage({
               </ul>
             </section>
 
-            <section className="card card-compact">
-              <div className="section-head">
-                <div className="section-head-copy">
-                  <h2>Shifts</h2>
+            {primaryShift ? (
+              <section className="card card-compact">
+                <div className="section-head">
+                  <div className="section-head-copy">
+                    <h2>Shifts</h2>
+                  </div>
                 </div>
-              </div>
-              {primaryShift ? (
                 <div className="att-shift-box">
                   <strong>{primaryShift.name}</strong>
                   <p>
@@ -499,16 +576,18 @@ export default function OrgMyAttendancePage({
                     Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
                   </p>
                 </div>
-              ) : (
-                <p className="muted">No shift assigned yet.</p>
-              )}
-            </section>
+              </section>
+            ) : null}
           </div>
 
           <section className="card card-compact">
             <div className="section-head">
               <div className="section-head-copy">
                 <h2>Attendance history</h2>
+                <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.2rem" }}>
+                  Daily attendance status (Present, Half-day, Absent) is determined by your daily
+                  check-in and check-out punches.
+                </p>
               </div>
             </div>
             <div className="la-filter-row">
@@ -555,7 +634,7 @@ export default function OrgMyAttendancePage({
                   <thead>
                     <tr>
                       <th>Date</th>
-                      <th>Status</th>
+                      <th>Day status</th>
                       <th>Check-in</th>
                       <th>Check-out</th>
                       <th>Total hours</th>
@@ -583,51 +662,38 @@ export default function OrgMyAttendancePage({
                 <h3>No attendance records yet</h3>
                 <p>
                   Your check-in and check-out history for this period will show here after you punch
-                  for the day.
+                  for the day using the Check-In button above.
                 </p>
-                <div className="la-empty-actions">
-                  <Button
-                    type="button"
-                    disabled={punchBusy || !isEmployed || inProgress}
-                    onClick={() => void punch("check_in")}
-                  >
-                    Check In
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={punchBusy || !isEmployed || !inProgress}
-                    onClick={() => void punch("check_out")}
-                  >
-                    Check Out
-                  </Button>
-                </div>
               </div>
             )}
           </section>
 
           <div className="att-bottom-grid">
             <section className="card card-compact">
-              <h2>Regularization</h2>
-              <p className="lede">Need to correct a missed punch?</p>
+              <h2>Attendance Regularization</h2>
+              <p className="lede">Need to correct a missed punch or irregular status?</p>
               {canCorrect ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setRegForm({
-                      attendanceRecordId: records[0]?.id ?? "",
-                      proposedCheckIn: "",
-                      proposedCheckOut: "",
-                      proposedStatus: "",
-                      reason: "",
-                    });
-                    setRegModal(true);
-                  }}
-                >
-                  Request correction
-                </Button>
+                <div style={{ marginTop: "0.5rem" }}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setRegForm({
+                        attendanceRecordId: records[0]?.id ?? "",
+                        proposedCheckIn: "",
+                        proposedCheckOut: "",
+                        proposedStatus: "",
+                        reason: "",
+                      });
+                      setRegModal(true);
+                    }}
+                  >
+                    Request correction
+                  </Button>
+                </div>
               ) : (
-                <p className="muted">Ask your manager if a correction is needed.</p>
+                <p className="muted" style={{ marginTop: "0.5rem" }}>
+                  Contact your manager or HR administrator to request an attendance correction.
+                </p>
               )}
             </section>
           </div>

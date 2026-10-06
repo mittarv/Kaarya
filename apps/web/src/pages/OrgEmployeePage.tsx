@@ -189,6 +189,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           departmentId: form.departmentId || null,
           designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
+          shiftTypeId: form.shiftTypeId || null,
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
@@ -727,6 +728,22 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       )
                     }
                   </SensitiveField>
+                  <label>
+                    Shift
+                    <Select
+                      value={form.shiftTypeId}
+                      onChange={(next) => set("shiftTypeId", next)}
+                      placeholder="Unassigned"
+                      disabled={locked}
+                      options={[
+                        { value: "", label: "Standard / Default shift" },
+                        ...(options?.shiftTypes || []).map((s) => ({
+                          value: s.id,
+                          label: `${s.name} (${s.startTime} - ${s.endTime})`,
+                        })),
+                      ]}
+                    />
+                  </label>
                   {canAssignCenters && !pending ? (
                     <>
                       <label>
@@ -790,11 +807,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       placeholder="Not set"
                       options={[
                         { value: "", label: "Not set" },
-                        ...(options?.employeeTypes?.map((t) => ({
-                          value: t.name,
-                          label: t.name,
-                        })) ?? [
-                          { value: "User", label: "User" },
+                        ...(options?.employeeTypes
+                          ?.filter((t) => {
+                            const lower = t.name.trim().toLowerCase();
+                            return lower !== "user" && lower !== "employee";
+                          })
+                          .map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                          })) ?? [
                           { value: "Full-time", label: "Full time" },
                           { value: "Part-time", label: "Part time" },
                           { value: "Intern", label: "Intern" },
@@ -913,6 +934,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   }}
                 />
               </ReadField>
+              <ReadField
+                label="Shift"
+                value={
+                  person.shift?.name
+                    ? `${person.shift.name} (${person.shift.startTime} - ${person.shift.endTime})`
+                    : options?.shiftTypes?.find((s) => s.id === form.shiftTypeId)
+                      ? `${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.name} (${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.startTime} - ${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.endTime})`
+                      : "Standard / Default shift"
+                }
+              />
               {canAssignCenters ? (
                 <>
                   <ReadField
@@ -2049,6 +2080,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     departmentId: blank(person.departmentId),
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
+    shiftTypeId: blank(person.shiftTypeId),
     costCenterId: blank(person.currentCostCenter?.center.id),
     revenueCenterId: blank(person.currentRevenueCenter?.center.id),
     legalEntityId: blank(person.currentLegalEntity?.legalEntityId),

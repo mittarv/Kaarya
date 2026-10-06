@@ -7,7 +7,7 @@ import SearchableSelect from "../../ui/SearchableSelect";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 
-type HolidayType = "public" | "company" | "optional";
+type HolidayType = "public" | "company" | "optional" | "mandatory" | "regional";
 
 type Holiday = {
   id: string;
@@ -35,6 +35,8 @@ const HOLIDAY_TYPE_OPTIONS: Array<{ value: HolidayType; label: string }> = [
   { value: "public", label: "Public" },
   { value: "company", label: "Company" },
   { value: "optional", label: "Optional" },
+  { value: "mandatory", label: "Mandatory" },
+  { value: "regional", label: "Regional" },
 ];
 
 const currentYear = () => String(new Date().getFullYear());

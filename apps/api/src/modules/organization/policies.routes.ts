@@ -9,7 +9,13 @@ import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
 const router = Router();
 const readPolicies = [
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "attendance.view"),
+  requireAnyPermission(
+    "leave.view",
+    "leave.create",
+    "attendance.view",
+    "people.read",
+    "structure.view",
+  ),
 ] as const;
 const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;
 const shiftAdmin = [
