@@ -249,7 +249,7 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   }
   if (parsed.data.code) data.code = parsed.data.code.toUpperCase();
   if (parsed.data.description !== undefined) data.description = parsed.data.description;
-  if (parsed.data.paid !== undefined) {
+  if (parsed.data.paid !== undefined && parsed.data.paid !== existing.paid) {
     if (isReferenced) {
       res.status(409).json({
         success: false,
