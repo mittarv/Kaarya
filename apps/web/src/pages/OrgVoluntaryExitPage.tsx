@@ -207,9 +207,7 @@ export default function OrgVoluntaryExitPage() {
                     flex: "1 1 140px",
                     padding: "0.75rem",
                     borderRadius: "8px",
-                    border: isCurrent
-                      ? "2px solid var(--primary)"
-                      : "1px solid var(--line)",
+                    border: isCurrent ? "2px solid var(--primary)" : "1px solid var(--line)",
                     backgroundColor: isCurrent
                       ? "color-mix(in srgb, var(--primary) 8%, var(--surface))"
                       : isPast
@@ -249,9 +247,7 @@ export default function OrgVoluntaryExitPage() {
                       {stage.label}
                     </span>
                   </div>
-                  <p
-                    style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted)" }}
-                  >
+                  <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted)" }}>
                     {isPast ? "Completed" : isCurrent ? "In Progress" : "Upcoming"}
                   </p>
                 </div>
@@ -442,9 +438,7 @@ export default function OrgVoluntaryExitPage() {
             </div>
             {settlement.amounts && settlement.amounts.netPayable !== undefined && (
               <div style={{ padding: "0.5rem 0" }}>
-                <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted)" }}>
-                  Net Payable
-                </p>
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted)" }}>Net Payable</p>
                 <p style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700 }}>
                   {settlement.amounts.currency || "INR"}{" "}
                   {settlement.amounts.netPayable.toLocaleString()}
