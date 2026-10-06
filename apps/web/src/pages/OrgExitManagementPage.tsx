@@ -5,10 +5,15 @@ import {
   CheckCircle2,
   Clock,
   Edit2,
+  Info,
+  ListChecks,
   Lock,
   LogIn,
   Plus,
+  Save,
   Search,
+  SlidersHorizontal,
+  Trash2,
   UserMinus,
   X,
 } from "lucide-react";
@@ -1218,7 +1223,7 @@ export default function OrgExitManagementPage({
                           : "Not applicable"}
                       </dd>
                       <dt>Initiated By</dt>
-                      <dd>{selectedCase.initiatedBy?.user?.email || "Self"}</dd>
+                      <dd>{exitOwnerName(selectedCase)}</dd>
                       {selectedCase.acknowledgedAt && (
                         <>
                           <dt>Acknowledged</dt>
@@ -1922,18 +1927,23 @@ export default function OrgExitManagementPage({
 
       {/* Field Configuration Tab */}
       {tab === "fields" && (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Dynamic Exit Form Fields</h2>
-              <p className="hint">
-                Configure custom fields collected during voluntary resignation and entity
-                offboarding.
-              </p>
+        <section className="card card-compact exit-config-card">
+          <div className="exit-config-header">
+            <div className="exit-config-header-left">
+              <div className="exit-config-header-icon">
+                <SlidersHorizontal size={22} />
+              </div>
+              <div className="exit-config-header-copy">
+                <h2>Dynamic Exit Form Fields</h2>
+                <p>
+                  Configure and order custom fields collected during voluntary resignation and
+                  entity offboarding workflows.
+                </p>
+              </div>
             </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="primary"
               onClick={() => {
                 setEditingFieldId(null);
                 setFieldKey("");
@@ -1950,189 +1960,365 @@ export default function OrgExitManagementPage({
             </Button>
           </div>
 
-          <div className="data-table-wrap">
-            <table className="data-table">
+          <div className="exit-config-metrics-bar">
+            <span className="exit-metric-badge">
+              Total Fields: <strong>{fieldDefs.length}</strong>
+            </span>
+            <span className="exit-metric-badge">
+              Active: <strong>{fieldDefs.filter((f) => f.isActive).length}</strong>
+            </span>
+            <span className="exit-metric-badge">
+              Required: <strong>{fieldDefs.filter((f) => f.required).length}</strong>
+            </span>
+            <span className="exit-metric-badge">
+              System Locked: <strong>{fieldDefs.filter((f) => f.isLocked).length}</strong>
+            </span>
+          </div>
+
+          <div className="data-table-wrap exit-fields-table-wrap">
+            <table className="data-table exit-fields-table">
               <thead>
                 <tr>
-                  <th>Label</th>
-                  <th>Key</th>
+                  <th>Field &amp; Options</th>
+                  <th>Internal Key</th>
                   <th>Type</th>
-                  <th>Applies to</th>
-                  <th>Visible to</th>
+                  <th>Applies To</th>
+                  <th>Visibility</th>
                   <th>Status</th>
-                  <th />
+                  <th>Order &amp; Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {fieldDefs.map((field, idx) => (
-                  <tr key={field.id}>
-                    <td>
-                      <strong>{field.label}</strong>
-                      {field.options && field.options.length > 0 ? (
-                        <p className="hint">Options: {field.options.join(", ")}</p>
-                      ) : null}
-                    </td>
-                    <td>{field.key}</td>
-                    <td>{field.fieldType}</td>
-                    <td>{field.appliesTo}</td>
-                    <td>{field.visibility}</td>
-                    <td>
-                      {field.isLocked ? "System" : field.isActive ? "Active" : "Inactive"}
-                      {field.required ? " · Required" : ""}
-                    </td>
-                    <td className="row-actions">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={idx === 0}
-                        onClick={() => void handleMoveField(idx, "up")}
+                {fieldDefs.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      style={{
+                        textAlign: "center",
+                        padding: "3rem 1.5rem",
+                        color: "var(--muted)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: "0.6rem",
+                        }}
                       >
-                        <ArrowUp size={14} />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={idx === fieldDefs.length - 1}
-                        onClick={() => void handleMoveField(idx, "down")}
-                      >
-                        <ArrowDown size={14} />
-                      </Button>
-                      {!field.isLocked && (
-                        <>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditingFieldId(field.id);
-                              setFieldKey(field.key);
-                              setFieldLabel(field.label);
-                              setFieldType(field.fieldType);
-                              setFieldAppliesTo(field.appliesTo);
-                              setFieldVisibility(field.visibility);
-                              setFieldRequired(field.required);
-                              setFieldOptionsText(field.options?.join("\n") || "");
-                              setFieldModalOpen(true);
-                            }}
-                          >
-                            <Edit2 size={14} />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
-                          >
-                            {field.isActive ? "Deactivate" : "Activate"}
-                          </Button>
-                        </>
-                      )}
+                        <SlidersHorizontal size={32} strokeWidth={1.5} style={{ opacity: 0.4 }} />
+                        <strong style={{ fontSize: "1rem", color: "var(--text)" }}>
+                          No Custom Exit Fields
+                        </strong>
+                        <span style={{ fontSize: "0.84rem", maxWidth: "24rem" }}>
+                          Custom fields let you capture required handover data, reasons, or survey
+                          feedback during exit processing.
+                        </span>
+                      </div>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  fieldDefs.map((field, idx) => (
+                    <tr key={field.id}>
+                      <td>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                          <strong style={{ fontSize: "0.92rem", color: "var(--text)" }}>
+                            {field.label}
+                          </strong>
+                          {field.options && field.options.length > 0 ? (
+                            <div className="field-options-preview">
+                              {field.options.map((opt, oIdx) => (
+                                <span key={oIdx} className="field-option-pill">
+                                  {opt}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td>
+                        <code className="exit-field-key-code">{field.key}</code>
+                      </td>
+                      <td>
+                        <span
+                          className="status-pill is-neutral"
+                          style={{ textTransform: "capitalize", fontSize: "0.78rem" }}
+                        >
+                          {field.fieldType}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="status-pill is-neutral" style={{ fontSize: "0.78rem" }}>
+                          {field.appliesTo === "both"
+                            ? "Both Exits"
+                            : field.appliesTo === "voluntary"
+                              ? "Voluntary Only"
+                              : "Offboarding Only"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="status-pill is-neutral" style={{ fontSize: "0.78rem" }}>
+                          {field.visibility === "both"
+                            ? "Employee & HR"
+                            : field.visibility === "employee"
+                              ? "Employee Only"
+                              : "HR & Ops Only"}
+                        </span>
+                      </td>
+                      <td>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.35rem",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          {field.isLocked ? (
+                            <span
+                              className="status-pill is-neutral"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.25rem",
+                                fontSize: "0.76rem",
+                              }}
+                            >
+                              <Lock size={11} /> System
+                            </span>
+                          ) : field.isActive ? (
+                            <span
+                              className="status-pill is-success"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.25rem",
+                                fontSize: "0.76rem",
+                              }}
+                            >
+                              <CheckCircle2 size={11} /> Active
+                            </span>
+                          ) : (
+                            <span
+                              className="status-pill is-neutral"
+                              style={{ fontSize: "0.76rem" }}
+                            >
+                              Inactive
+                            </span>
+                          )}
+                          {field.required ? (
+                            <span
+                              className="status-pill is-attention"
+                              style={{ fontSize: "0.74rem" }}
+                            >
+                              Required
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="row-actions exit-fields-row-actions">
+                        <div className="exit-row-actions-wrap">
+                          <div className="field-reorder-group">
+                            <button
+                              type="button"
+                              className="field-reorder-btn"
+                              title="Move Up"
+                              disabled={idx === 0}
+                              onClick={() => void handleMoveField(idx, "up")}
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="field-reorder-btn"
+                              title="Move Down"
+                              disabled={idx === fieldDefs.length - 1}
+                              onClick={() => void handleMoveField(idx, "down")}
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                          </div>
+                          {!field.isLocked && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                title="Edit Field"
+                                onClick={() => {
+                                  setEditingFieldId(field.id);
+                                  setFieldKey(field.key);
+                                  setFieldLabel(field.label);
+                                  setFieldType(field.fieldType);
+                                  setFieldAppliesTo(field.appliesTo);
+                                  setFieldVisibility(field.visibility);
+                                  setFieldRequired(field.required);
+                                  setFieldOptionsText(field.options?.join("\n") || "");
+                                  setFieldModalOpen(true);
+                                }}
+                              >
+                                <Edit2 size={13} /> Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                onClick={() =>
+                                  void handleToggleFieldStatus(field.id, field.isActive)
+                                }
+                              >
+                                {field.isActive ? "Deactivate" : "Activate"}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
 
           <FormModal
             open={fieldModalOpen}
-            title={editingFieldId ? "Edit field" : "Add custom field"}
+            title={editingFieldId ? "Edit Field Definition" : "Add Custom Exit Field"}
+            description={
+              editingFieldId
+                ? "Update custom exit field properties, options, or visibility scope."
+                : "Create a custom attribute to collect during exit submissions."
+            }
             busy={savingField}
-            submitLabel="Save field"
+            submitLabel={editingFieldId ? "Save changes" : "Create field"}
+            pinned
+            className="exit-field-modal"
+            icon={<SlidersHorizontal size={20} />}
             onClose={() => setFieldModalOpen(false)}
             onSubmit={() => void handleSaveField()}
           >
-            {!editingFieldId && (
-              <label>
-                <FieldLabel required>Field Key (Internal ID)</FieldLabel>
+            <div className="doc-modal-content">
+              {!editingFieldId && (
+                <div className="doc-modal-field">
+                  <span className="doc-modal-label">Field Key (Internal Identifier) *</span>
+                  <input
+                    type="text"
+                    required
+                    className="doc-modal-input"
+                    value={fieldKey}
+                    onChange={(e) => setFieldKey(e.target.value)}
+                    placeholder="e.g. handover_notes, feedback_score"
+                  />
+                  <span className="hint" style={{ fontSize: "0.75rem" }}>
+                    Unique technical key used for database storage. Cannot be changed after
+                    creation.
+                  </span>
+                </div>
+              )}
+
+              <div className="doc-modal-field">
+                <span className="doc-modal-label">Field Label (Display Name) *</span>
                 <input
                   type="text"
                   required
-                  value={fieldKey}
-                  onChange={(e) => setFieldKey(e.target.value)}
-                  placeholder="e.g. feedback_score"
+                  className="doc-modal-input"
+                  value={fieldLabel}
+                  onChange={(e) => setFieldLabel(e.target.value)}
+                  placeholder="e.g. Handover Notes, Knowledge Transfer Link"
                 />
-              </label>
-            )}
-            <label>
-              <FieldLabel required>Field Label (Display Name)</FieldLabel>
-              <input
-                type="text"
-                required
-                value={fieldLabel}
-                onChange={(e) => setFieldLabel(e.target.value)}
-                placeholder="e.g. Feedback Score"
-              />
-            </label>
-            {!editingFieldId && (
-              <label>
-                <FieldLabel required>Field Type</FieldLabel>
-                <select
-                  value={fieldType}
-                  onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
-                >
-                  <option value="text">Single Line Text</option>
-                  <option value="textarea">Multi-line Text</option>
-                  <option value="date">Date</option>
-                  <option value="dropdown">Dropdown Options</option>
-                  <option value="checkbox">Checkbox (Yes/No)</option>
-                  <option value="number">Number</option>
-                </select>
-              </label>
-            )}
-            {fieldType === "dropdown" && (
-              <label>
-                <FieldLabel required>Dropdown Options (One per line)</FieldLabel>
-                <textarea
-                  rows={3}
-                  required
-                  value={fieldOptionsText}
-                  onChange={(e) => setFieldOptionsText(e.target.value)}
-                  placeholder="Option 1&#10;Option 2&#10;Option 3"
+              </div>
+
+              {!editingFieldId && (
+                <div className="doc-modal-field">
+                  <span className="doc-modal-label">Field Type *</span>
+                  <select
+                    className="doc-modal-input"
+                    value={fieldType}
+                    onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
+                  >
+                    <option value="text">Single Line Text</option>
+                    <option value="textarea">Multi-line Text</option>
+                    <option value="date">Date</option>
+                    <option value="dropdown">Dropdown Options</option>
+                    <option value="checkbox">Checkbox (Yes / No)</option>
+                    <option value="number">Number</option>
+                  </select>
+                </div>
+              )}
+
+              {fieldType === "dropdown" && (
+                <div className="doc-modal-field">
+                  <span className="doc-modal-label">Dropdown Options (One per line) *</span>
+                  <textarea
+                    rows={3}
+                    required
+                    className="doc-modal-input"
+                    style={{ height: "auto", minHeight: "5rem", padding: "0.65rem 0.85rem" }}
+                    value={fieldOptionsText}
+                    onChange={(e) => setFieldOptionsText(e.target.value)}
+                    placeholder="Option 1&#10;Option 2&#10;Option 3"
+                  />
+                </div>
+              )}
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem" }}>
+                <div className="doc-modal-field">
+                  <span className="doc-modal-label">Applies To *</span>
+                  <select
+                    className="doc-modal-input"
+                    value={fieldAppliesTo}
+                    onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
+                  >
+                    <option value="both">Both (Voluntary &amp; Offboarding)</option>
+                    <option value="voluntary">Voluntary Exit Only</option>
+                    <option value="offboarding">Offboarding Only</option>
+                  </select>
+                </div>
+
+                <div className="doc-modal-field">
+                  <span className="doc-modal-label">Visibility Scope *</span>
+                  <select
+                    className="doc-modal-input"
+                    value={fieldVisibility}
+                    onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
+                  >
+                    <option value="both">Employee &amp; Operations</option>
+                    <option value="employee">Employee Only</option>
+                    <option value="operations">Operations &amp; HR Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="checkbox-row" style={{ marginTop: "0.25rem", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={fieldRequired}
+                  onChange={(e) => setFieldRequired(e.target.checked)}
                 />
+                <span style={{ fontSize: "0.86rem", fontWeight: 600 }}>
+                  Mark field as mandatory (Required)
+                </span>
               </label>
-            )}
-            <label>
-              <FieldLabel required>Applies To</FieldLabel>
-              <select
-                value={fieldAppliesTo}
-                onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
-              >
-                <option value="both">Both (Voluntary &amp; Offboarding)</option>
-                <option value="voluntary">Voluntary Exit Only</option>
-                <option value="offboarding">Offboarding Only</option>
-              </select>
-            </label>
-            <label>
-              <FieldLabel required>Visibility Scope</FieldLabel>
-              <select
-                value={fieldVisibility}
-                onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
-              >
-                <option value="both">Visible to Employee &amp; Operations</option>
-                <option value="employee">Employee Only</option>
-                <option value="operations">Operations &amp; HR Only</option>
-              </select>
-            </label>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={fieldRequired}
-                onChange={(e) => setFieldRequired(e.target.checked)}
-              />
-              <span>Required Field</span>
-            </label>
+            </div>
           </FormModal>
         </section>
       )}
 
       {/* Notice Policy Tab */}
       {tab === "notice" && (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Notice Period Policy</h2>
-              <p className="hint">
-                Configure entity-wide default notice days and designation-specific rules.
-              </p>
+        <section className="card card-compact exit-config-card">
+          <div className="exit-config-header">
+            <div className="exit-config-header-left">
+              <div className="exit-config-header-icon">
+                <Clock size={22} />
+              </div>
+              <div className="exit-config-header-copy">
+                <h2>Notice Period Policy</h2>
+                <p>
+                  Configure entity-wide default notice duration and role-specific or
+                  contract-specific notice rules.
+                </p>
+              </div>
             </div>
             <Button
               type="button"
@@ -2140,53 +2326,120 @@ export default function OrgExitManagementPage({
               disabled={savingNoticePolicy}
               onClick={() => void handleSaveNoticePolicy()}
             >
-              {savingNoticePolicy ? <TypingLoader size="sm" /> : "Save Policy"}
+              {savingNoticePolicy ? (
+                <TypingLoader size="sm" />
+              ) : (
+                <>
+                  <Save size={15} /> Save Policy
+                </>
+              )}
             </Button>
           </div>
 
-          <div style={{ maxWidth: "480px", display: "flex", flexDirection: "column", gap: "1rem" }}>
-            <label>
-              <FieldLabel required>Default Notice Period (Days)</FieldLabel>
-              <input
-                type="number"
-                min={0}
-                max={365}
-                value={noticePolicy.defaultNoticeDays}
-                onChange={(e) =>
-                  setNoticePolicy((prev) => ({
-                    ...prev,
-                    defaultNoticeDays: Number.parseInt(e.target.value, 10) || 0,
-                  }))
-                }
-              />
-            </label>
+          <div className="exit-notice-grid">
+            <div className="exit-notice-panel">
+              <div className="exit-notice-panel-head">
+                <div>
+                  <h3>Organization Default Notice Period</h3>
+                  <p>
+                    Standard separation notice applied when no specific contract rule overrides it.
+                  </p>
+                </div>
+              </div>
 
-            {employeeTypes.length > 0 && (
-              <div>
-                <h4 style={{ margin: "1rem 0 0.5rem" }}>Employment Type Rules</h4>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              <div style={{ marginTop: "0.5rem" }}>
+                <span className="doc-modal-label" style={{ marginBottom: "0.4rem" }}>
+                  Default Notice Duration
+                </span>
+                <div className="notice-days-input-wrapper">
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    className="notice-days-input"
+                    value={noticePolicy.defaultNoticeDays}
+                    onChange={(e) =>
+                      setNoticePolicy((prev) => ({
+                        ...prev,
+                        defaultNoticeDays: Number.parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                  />
+                  <span className="notice-days-unit">Days</span>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: "0.75rem",
+                  padding: "0.85rem 1rem",
+                  borderRadius: "0.65rem",
+                  background: "color-mix(in srgb, var(--primary) 8%, var(--surface))",
+                  border: "1px solid color-mix(in srgb, var(--primary) 20%, var(--line))",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "0.65rem",
+                }}
+              >
+                <Info
+                  size={18}
+                  style={{ color: "var(--primary)", flexShrink: 0, marginTop: "0.1rem" }}
+                />
+                <p
+                  style={{ margin: 0, fontSize: "0.8rem", color: "var(--text)", lineHeight: 1.45 }}
+                >
+                  The default notice period determines the minimum last working day calculation when
+                  employees submit resignation.
+                </p>
+              </div>
+            </div>
+
+            <div className="exit-notice-panel">
+              <div className="exit-notice-panel-head">
+                <div>
+                  <h3>Employment Type Overrides</h3>
+                  <p>
+                    Custom notice durations based on contract type (e.g. Probation, Full-time,
+                    Contractor).
+                  </p>
+                </div>
+              </div>
+
+              {employeeTypes.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                   {employeeTypes.map((et) => {
                     const rule = noticePolicy.rules.find((r) => r.employeeTypeId === et.id);
                     const days = rule ? rule.noticeDays : noticePolicy.defaultNoticeDays;
+                    const isCustom = Boolean(
+                      rule && rule.noticeDays !== noticePolicy.defaultNoticeDays,
+                    );
                     return (
-                      <div
-                        key={et.id}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "0.5rem 0.75rem",
-                          border: "1px solid var(--border-color, #e5e7eb)",
-                          borderRadius: "6px",
-                        }}
-                      >
-                        <span>{et.name}</span>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                      <div key={et.id} className="notice-rule-row">
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                          <span className="notice-rule-type">{et.name}</span>
+                          {isCustom ? (
+                            <span
+                              className="status-pill is-attention"
+                              style={{ fontSize: "0.7rem", padding: "0.05rem 0.4rem" }}
+                            >
+                              Custom
+                            </span>
+                          ) : (
+                            <span
+                              className="status-pill is-neutral"
+                              style={{ fontSize: "0.7rem", padding: "0.05rem 0.4rem" }}
+                            >
+                              Default
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="notice-rule-input-group">
                           <input
                             type="number"
                             min={0}
                             max={365}
-                            style={{ width: "80px" }}
+                            className="notice-rule-input"
                             value={days}
                             onChange={(e) => {
                               const val = Number.parseInt(e.target.value, 10) || 0;
@@ -2202,7 +2455,7 @@ export default function OrgExitManagementPage({
                             }}
                           />
                           <span
-                            style={{ fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}
+                            style={{ fontSize: "0.82rem", color: "var(--muted)", fontWeight: 600 }}
                           >
                             days
                           </span>
@@ -2211,23 +2464,42 @@ export default function OrgExitManagementPage({
                     );
                   })}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div
+                  style={{
+                    padding: "1.5rem",
+                    textAlign: "center",
+                    color: "var(--muted)",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  No employee types configured in the organization.
+                </div>
+              )}
+            </div>
           </div>
         </section>
       )}
 
       {/* Clearance Templates Tab */}
       {tab === "clearance" && (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2>Clearance Checklist Template</h2>
-              <p className="hint">
-                Standard tasks required before an employee can proceed to settlement.
-              </p>
+        <section className="card card-compact exit-config-card">
+          <div className="exit-config-header">
+            <div className="exit-config-header-left">
+              <div className="exit-config-header-icon">
+                <ListChecks size={22} />
+              </div>
+              <div className="exit-config-header-copy">
+                <h2>Clearance Checklist Template</h2>
+                <p>
+                  Standard departmental tasks (IT hardware, Finance, HR handovers) required before
+                  exit settlement can be approved.
+                </p>
+              </div>
             </div>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}
+            >
               <Button
                 type="button"
                 variant="ghost"
@@ -2235,7 +2507,7 @@ export default function OrgExitManagementPage({
                   setTemplateItems((prev) => [
                     ...prev,
                     {
-                      title: "New Checklist Item",
+                      title: "",
                       description: "",
                       required: true,
                       displayOrder: prev.length,
@@ -2243,7 +2515,7 @@ export default function OrgExitManagementPage({
                   ])
                 }
               >
-                <Plus size={16} /> Add Checklist Item
+                <Plus size={16} /> Add Task Item
               </Button>
               <Button
                 type="button"
@@ -2251,91 +2523,139 @@ export default function OrgExitManagementPage({
                 disabled={savingTemplate}
                 onClick={() => void handleSaveClearanceTemplate()}
               >
-                {savingTemplate ? <TypingLoader size="sm" /> : "Save Template"}
+                {savingTemplate ? (
+                  <TypingLoader size="sm" />
+                ) : (
+                  <>
+                    <Save size={15} /> Save Template
+                  </>
+                )}
               </Button>
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            {templateItems.map((item, idx) => (
-              <div
-                key={idx}
-                style={{
-                  display: "flex",
-                  gap: "1rem",
-                  alignItems: "flex-start",
-                  padding: "0.75rem",
-                  border: "1px solid var(--border-color, #e5e7eb)",
-                  borderRadius: "6px",
-                  background: "var(--bg-card-hover, #fafafa)",
-                }}
-              >
-                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                  <input
-                    type="text"
-                    value={item.title}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setTemplateItems((prev) =>
-                        prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                      );
-                    }}
-                    placeholder="Item title (e.g. Return Company Laptop)"
-                    style={{ fontWeight: 600 }}
-                  />
-                  <input
-                    type="text"
-                    value={item.description || ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setTemplateItems((prev) =>
-                        prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                      );
-                    }}
-                    placeholder="Instructions or remarks..."
-                    style={{ fontSize: "0.85rem" }}
-                  />
-                </div>
+          <div className="exit-config-metrics-bar">
+            <span className="exit-metric-badge">
+              Total Checklist Tasks: <strong>{templateItems.length}</strong>
+            </span>
+            <span className="exit-metric-badge">
+              Mandatory: <strong>{templateItems.filter((i) => i.required).length}</strong>
+            </span>
+            <span className="exit-metric-badge">
+              Optional: <strong>{templateItems.filter((i) => !i.required).length}</strong>
+            </span>
+          </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "1rem",
-                    alignSelf: "center",
-                  }}
-                >
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.25rem",
-                      fontSize: "0.85rem",
-                    }}
-                  >
+          {templateItems.length > 0 ? (
+            <div className="clearance-items-container">
+              {templateItems.map((item, idx) => (
+                <div key={idx} className="clearance-item-card">
+                  <div className="clearance-item-order-badge" title={`Item #${idx + 1}`}>
+                    {idx + 1}
+                  </div>
+
+                  <div className="clearance-item-fields">
                     <input
-                      type="checkbox"
-                      checked={item.required}
+                      type="text"
+                      className="clearance-item-title-input"
+                      value={item.title}
                       onChange={(e) => {
-                        const val = e.target.checked;
+                        const val = e.target.value;
                         setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, required: val } : it)),
+                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
                         );
                       }}
+                      placeholder="Task Title (e.g. Return Company Laptop, Charger & Access Card)"
                     />
-                    <span>Required</span>
-                  </label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setTemplateItems((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    <X size={16} />
-                  </Button>
+                    <input
+                      type="text"
+                      className="clearance-item-desc-input"
+                      value={item.description || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                        );
+                      }}
+                      placeholder="Handover instructions, department owner, or clearance notes..."
+                    />
+                  </div>
+
+                  <div className="clearance-item-aside">
+                    <label
+                      className={`clearance-required-toggle${item.required ? " is-checked" : ""}`}
+                      title={
+                        item.required ? "Mandatory for exit clearance" : "Optional checklist item"
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={item.required}
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setTemplateItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, required: val } : it)),
+                          );
+                        }}
+                      />
+                      <span>{item.required ? "Mandatory" : "Optional"}</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      className="clearance-delete-btn"
+                      title="Remove checklist item"
+                      onClick={() => setTemplateItems((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="clearance-empty-state">
+              <div className="docs-empty-icon-box">
+                <ListChecks size={26} />
               </div>
-            ))}
-          </div>
+              <strong style={{ fontSize: "0.95rem", color: "var(--text)" }}>
+                No clearance tasks defined
+              </strong>
+              <p className="hint" style={{ maxWidth: "24rem" }}>
+                Add standard tasks like IT hardware return, finance clearance, and knowledge
+                transfer to track during offboarding.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() =>
+                  setTemplateItems([
+                    {
+                      title: "Return IT Hardware (Laptop, Charger, Accessories)",
+                      description: "Confirm all company devices returned in working order.",
+                      required: true,
+                      displayOrder: 0,
+                    },
+                    {
+                      title: "Revoke Corporate Access & Credentials",
+                      description: "Revoke email, VPN, cloud accounts, and single sign-on access.",
+                      required: true,
+                      displayOrder: 1,
+                    },
+                    {
+                      title: "Finance & Expense Settlement Clearance",
+                      description:
+                        "Resolve pending corporate credit cards, reimbursements, or advances.",
+                      required: true,
+                      displayOrder: 2,
+                    },
+                  ])
+                }
+              >
+                <Plus size={15} /> Add Standard Tasks Template
+              </Button>
+            </div>
+          )}
         </section>
       )}
     </div>
