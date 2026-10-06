@@ -5,6 +5,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { ExitCase, ExitCaseStatus, ExitFieldDefinition } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
+import FilePicker from "../ui/FilePicker";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 
@@ -33,6 +34,7 @@ export default function OrgVoluntaryExitPage() {
   // Form state
   const [lastWorkingDay, setLastWorkingDay] = useState("");
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
+  const [fileValues, setFileValues] = useState<Record<string, File | null>>({});
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -121,7 +123,7 @@ export default function OrgVoluntaryExitPage() {
   const confirmSubmission = async () => {
     setSubmitting(true);
     try {
-      await api<{ success: true; message: string; data: ExitCase }>(
+      const res = await api<{ success: true; message: string; data: ExitCase }>(
         "/api/org/exit/cases/voluntary",
         {
           method: "POST",
@@ -131,6 +133,24 @@ export default function OrgVoluntaryExitPage() {
           }),
         },
       );
+      const caseId = res.data?.id;
+      if (caseId) {
+        for (const [key, file] of Object.entries(fileValues)) {
+          if (!file) continue;
+          try {
+            const form = new FormData();
+            form.append("document", file);
+            form.append("title", file.name);
+            form.append("fieldKey", key);
+            await api(`/api/org/exit/cases/${caseId}/documents`, {
+              method: "POST",
+              body: form,
+            });
+          } catch (uploadErr) {
+            console.error("Failed to upload exit document:", uploadErr);
+          }
+        }
+      }
       showSuccess("Your resignation has been submitted for review.");
       setConfirmOpen(false);
       void loadData();
@@ -313,6 +333,7 @@ export default function OrgVoluntaryExitPage() {
                       (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
                       (fv.valueDate ? new Date(fv.valueDate).toLocaleDateString() : null) ||
                       (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
+                      (fv.documentId ? "Document attached" : null) ||
                       "—"}
                   </span>
                 </div>
@@ -484,7 +505,7 @@ export default function OrgVoluntaryExitPage() {
           </div>
         </div>
 
-        <label>
+        <div className="exit-form-field">
           <FieldLabel required>Proposed Last Working Day</FieldLabel>
           <input
             type="date"
@@ -492,13 +513,13 @@ export default function OrgVoluntaryExitPage() {
             value={lastWorkingDay}
             onChange={(e) => setLastWorkingDay(e.target.value)}
           />
-        </label>
+        </div>
 
         {/* Dynamic Fields */}
         {fields.map((field) => {
           const val = formValues[field.key];
           return (
-            <div key={field.id}>
+            <div key={field.id} className="exit-form-field">
               <FieldLabel required={field.required}>{field.label}</FieldLabel>
               {field.fieldType === "textarea" ? (
                 <textarea
@@ -531,7 +552,9 @@ export default function OrgVoluntaryExitPage() {
                     display: "flex",
                     alignItems: "center",
                     gap: "0.5rem",
-                    marginTop: "0.25rem",
+                    cursor: "pointer",
+                    fontSize: "0.9rem",
+                    fontWeight: "normal",
                   }}
                 >
                   <input
@@ -561,6 +584,17 @@ export default function OrgVoluntaryExitPage() {
                     setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
                   }
                 />
+              ) : field.fieldType === "file" ? (
+                <FilePicker
+                  accept=".pdf,.docx,.jpg,.jpeg,.png"
+                  file={fileValues[field.key] || null}
+                  onChange={(file) => {
+                    setFileValues((prev) => ({ ...prev, [field.key]: file }));
+                    setFormValues((prev) => ({ ...prev, [field.key]: file ? file.name : "" }));
+                  }}
+                  label={`Upload ${field.label}`}
+                  hint="PDF, DOCX, JPG or PNG (max 10MB)"
+                />
               ) : (
                 <input
                   type="text"
@@ -575,6 +609,21 @@ export default function OrgVoluntaryExitPage() {
             </div>
           );
         })}
+
+        {!fields.some((f) => f.fieldType === "file" || f.key === "resignation_letter") && (
+          <div className="exit-form-field">
+            <FieldLabel>Resignation Letter / Supporting Document (Optional)</FieldLabel>
+            <FilePicker
+              accept=".pdf,.docx,.jpg,.jpeg,.png"
+              file={fileValues["resignation_letter"] || null}
+              onChange={(file) => {
+                setFileValues((prev) => ({ ...prev, resignation_letter: file }));
+              }}
+              label="Upload resignation letter or document"
+              hint="PDF, DOCX, JPG or PNG (max 10MB)"
+            />
+          </div>
+        )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "1rem" }}>
           <Button type="submit" variant="primary" disabled={submitting}>

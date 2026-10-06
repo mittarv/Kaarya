@@ -4409,6 +4409,23 @@ textarea[aria-invalid="true"] {
   z-index: 80;
 }
 
+.guide-overlay.is-preview-modal {
+  z-index: 200;
+}
+
+.exit-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.exit-form-field .field-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .guide-modal.is-drawer {
   width: min(32rem, 100%);
   height: 100%;
