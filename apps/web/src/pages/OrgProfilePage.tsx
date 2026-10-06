@@ -785,6 +785,47 @@ export default function OrgProfilePage({
             </div>
           </div>
 
+          <SettingsFold
+            title="Job details"
+            hint="View your organization, department and reporting role"
+            defaultOpen
+            actions={
+              canEditJob ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => window.location.assign(orgPath(slug, `people/${meta.id}`))}
+                >
+                  Edit
+                </Button>
+              ) : null
+            }
+          >
+            <div className="profile-read-grid">
+              <div className="profile-read-section">
+                <h3>
+                  <span className="profile-section-icon" aria-hidden="true">
+                    <UserRound size={13} strokeWidth={2.2} />
+                  </span>
+                  Job & organizational details
+                </h3>
+                <div className="profile-read-grid-inner">
+                  <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
+                  <ReadField label="Employee status" value={status} />
+                  <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
+                  <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
+                  <ReadField label="Department" value={department} />
+                  <ReadField label="Job role" value={role} />
+                  <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
+                  <ReadField label="Employment type" value={employmentType} />
+                  <ReadField label="Reporting manager" value={manager} />
+                  <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
+                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+                </div>
+              </div>
+            </div>
+          </SettingsFold>
+
           <div className="profile-selection-block">
             <h3>Profile Selection</h3>
             <p>
@@ -863,47 +904,6 @@ export default function OrgProfilePage({
               })}
             </div>
           </div>
-
-          <SettingsFold
-            title="Job details"
-            hint="View your organization, department and reporting role"
-            defaultOpen
-            actions={
-              canEditJob ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => window.location.assign(orgPath(slug, `people/${meta.id}`))}
-                >
-                  Edit
-                </Button>
-              ) : null
-            }
-          >
-            <div className="profile-read-grid">
-              <div className="profile-read-section">
-                <h3>
-                  <span className="profile-section-icon" aria-hidden="true">
-                    <UserRound size={13} strokeWidth={2.2} />
-                  </span>
-                  Job & organizational details
-                </h3>
-                <div className="profile-read-grid-inner">
-                  <ReadField label="Employee ID" value={displayValue(meta.employeeNumber)} />
-                  <ReadField label="Employee status" value={status} />
-                  <ReadField label="Date of joining" value={displayDate(meta.joinedOn)} />
-                  <ReadField label="Date of confirmation" value={displayDate(meta.confirmedOn)} />
-                  <ReadField label="Department" value={department} />
-                  <ReadField label="Job role" value={role} />
-                  <ReadField label="Job level" value={displayValue(meta.salaryGrade?.name)} />
-                  <ReadField label="Employment type" value={employmentType} />
-                  <ReadField label="Reporting manager" value={manager} />
-                  <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
-                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
-                </div>
-              </div>
-            </div>
-          </SettingsFold>
 
           <div
             className="card"

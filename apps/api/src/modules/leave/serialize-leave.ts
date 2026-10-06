@@ -76,6 +76,8 @@ export const serializeBalance = (row: {
   pending?: string;
   available?: string;
   annualAllowance?: number;
+  minNoticeDays?: number;
+  paid?: boolean;
   status?: string;
 }) => ({
   leaveTypeId: row.leaveTypeId,
@@ -86,6 +88,8 @@ export const serializeBalance = (row: {
   pending: row.pending ?? "0.00",
   available: row.available ?? row.balance,
   annualAllowance: row.annualAllowance ?? null,
+  minNoticeDays: row.minNoticeDays ?? 0,
+  paid: row.paid ?? true,
   status: row.status,
 });
 

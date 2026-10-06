@@ -592,12 +592,7 @@ function LeaveSection({
     effectivePermissions.includes("leave.edit") ||
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("attendance.configure");
-  const canPersonal =
-    isEmployed &&
-    (permissions.includes("leave.create") ||
-      permissions.includes("leave.view") ||
-      permissions.includes("attendance.view") ||
-      permissions.includes("attendance.create"));
+  const canPersonal = Boolean(isEmployed);
 
   type OpsTab = "leave-tracker" | "attendance-tracker" | "adjust" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
@@ -1084,7 +1079,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const resultTotal = people?.pagination?.total ?? 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
-  const showSetupLoading = canInvite && !optionsReady;
+  const isDataLoading = loading || people === null;
 
   const openExitTab = (caseId?: string, initiateOffboard = false) => {
     if (!canOpenExit) return;
@@ -1136,7 +1131,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       <header className="people-page-head">
         <div>
           <h1>People</h1>
-          {showSetupLoading ? (
+          {isDataLoading ? (
             <p className="lede">Loading people…</p>
           ) : setupIncomplete ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
@@ -1147,7 +1142,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="people-page-actions">
           {canInvite &&
           !setupIncomplete &&
-          !showSetupLoading &&
+          !isDataLoading &&
           moduleTab === "employees" &&
           roster !== "offboarding" &&
           roster !== "offboarded" ? (
@@ -1159,7 +1154,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           {canViewExit &&
           canCreateOffboard &&
           !setupIncomplete &&
-          !showSetupLoading &&
+          !isDataLoading &&
           moduleTab === "exit" ? (
             <Button type="button" variant="ghost" onClick={() => openExitTab(undefined, true)}>
               <UserMinus size={16} strokeWidth={2.2} aria-hidden />
@@ -1183,7 +1178,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
       ) : null}
 
-      {showSetupLoading ? (
+      {isDataLoading ? (
         <LoadingMark label="Loading People" />
       ) : setupIncomplete ? (
         <section className="people-setup-gate" aria-label="People setup required">
@@ -1376,7 +1371,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   </>
                 ) : null}
               </div>
-              {loading ? (
+              {isDataLoading ? (
                 <LoadingMark label="Loading people" />
               ) : isEmpty ? (
                 <div className="struct-empty-panel">
@@ -1812,9 +1807,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <Select
                     value={shiftTypeId}
                     onChange={setShiftTypeId}
-                    placeholder="Select shift (optional)"
+                    placeholder="Select shift"
                     options={[
-                      { value: "", label: "Standard / Default shift" },
+                      { value: "", label: "Select shift" },
                       ...(options?.shiftTypes || []).map((s) => ({
                         value: s.id,
                         label: `${s.name} (${s.startTime} - ${s.endTime})`,
