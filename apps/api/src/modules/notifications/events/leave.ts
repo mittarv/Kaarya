@@ -53,11 +53,13 @@ const notifyAudience = async (
     title: (recipient: NotificationRecipient) => string;
     body: string;
     email?: (recipient: NotificationRecipient) => boolean;
+    ctaLabel?: string;
+    link?: (recipient: NotificationRecipient) => string | null;
   },
 ) => {
   const byLink = new Map<string | null, NotificationRecipient[]>();
   for (const recipient of args.recipients) {
-    const link = audienceLink(recipient);
+    const link = (args.link ?? audienceLink)(recipient);
     byLink.set(link, [...(byLink.get(link) ?? []), recipient]);
   }
   for (const [linkPath, recipients] of byLink) {
@@ -74,7 +76,8 @@ const notifyAudience = async (
       content: (recipient) => ({
         title: args.title(recipient),
         body: args.body,
-        ctaLabel: linkPath === "leave?tab=approvals" ? "Review request" : "Open Karya",
+        ctaLabel:
+          args.ctaLabel ?? (linkPath === "leave?tab=approvals" ? "Review request" : "Open Karya"),
       }),
     });
   }
@@ -124,6 +127,55 @@ export const notifyLeaveSubmitted = (
         });
       }
     }
+  });
+
+/** Leave HR recorded and approved in one step: the employee and their leave audience are told it is on record. */
+export const notifyLeaveRecorded = (
+  request: LeaveRequestNotice,
+  actor: { membershipId: string | null; name: string | null },
+) =>
+  notifyAfter("leave.recorded", async () => {
+    const employeeName = personName(request.membership?.user);
+    const by = actor.name ? ` by ${actor.name}` : "";
+
+    const employee = await loadMemberRecipient(
+      prisma,
+      request.organizationId,
+      request.membershipId,
+    );
+    if (employee) {
+      await notifySafely({
+        organizationId: request.organizationId,
+        type: "leave.recorded",
+        eventKey: `leave.recorded:${request.id}`,
+        actorMembershipId: actor.membershipId,
+        entityType: "leave_request",
+        entityId: request.id,
+        linkPath: "time-leave?pane=requests",
+        recipients: [employee],
+        content: () => ({
+          title: "Leave was recorded for you",
+          body: withNote(
+            `${summary(request)} was recorded and approved${by}.`,
+            "Reason",
+            request.reason,
+          ),
+          ctaLabel: "View my leave",
+        }),
+      });
+    }
+
+    const audience = await loadAudience(request);
+    await notifyAudience(request, {
+      type: "leave.recorded",
+      eventKey: `leave.recorded:${request.id}`,
+      actorMembershipId: actor.membershipId,
+      recipients: audience.filter((recipient) => recipient.membershipId !== request.membershipId),
+      title: () => `Leave recorded for ${employeeName}`,
+      body: withNote(`${summary(request)}. Recorded and approved${by}.`, "Reason", request.reason),
+      ctaLabel: "View leave",
+      link: (recipient) => (audienceLink(recipient) ? "leave?tab=leave-tracker" : null),
+    });
   });
 
 type Decision = "approved" | "rejected";

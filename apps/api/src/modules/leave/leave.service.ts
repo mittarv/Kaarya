@@ -7,6 +7,7 @@ import {
   notifyLeaveBalanceAdjusted,
   notifyLeaveCancelled,
   notifyLeaveDecision,
+  notifyLeaveRecorded,
   notifyLeaveSubmitted,
 } from "../notifications/events/leave.js";
 import {
@@ -425,6 +426,9 @@ export const createRequest = async (args: {
   reason: string | null;
   /** HR filing on someone's behalf may backdate; self-service requests may not. */
   allowPastDates?: boolean;
+  /** HR recording leave after the fact is not bound by the employee's advance-notice rule. */
+  skipNoticeCheck?: boolean;
+  notify?: boolean;
   payroll?: PayrollWriteContext;
 }) => {
   if (!args.allowPastDates && args.startDate < todayKey()) {
@@ -448,7 +452,7 @@ export const createRequest = async (args: {
   if (leaveType.status !== "active") {
     throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
   }
-  if (leaveType.minNoticeDays && leaveType.minNoticeDays > 0) {
+  if (!args.skipNoticeCheck && leaveType.minNoticeDays && leaveType.minNoticeDays > 0) {
     const msPerDay = 24 * 60 * 60 * 1000;
     const startMs = Date.parse(`${args.startDate}T00:00:00Z`);
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -570,7 +574,12 @@ export const createRequest = async (args: {
     },
   });
 
-  await notifyLeaveSubmitted(row, { membershipId: args.actorMembershipId, name: args.actorName });
+  if (args.notify !== false) {
+    await notifyLeaveSubmitted(row, {
+      membershipId: args.actorMembershipId,
+      name: args.actorName,
+    });
+  }
 
   return row;
 };
@@ -582,6 +591,7 @@ export const approveRequest = async (args: {
   approverUserId: string;
   approverName: string | null;
   decisionNote?: string | null;
+  notify?: boolean;
 }) => {
   return prisma
     .$transaction(async (tx) => {
@@ -744,14 +754,72 @@ export const approveRequest = async (args: {
         });
       }
 
-      await notifyLeaveDecision(
-        approved,
-        "approved",
-        { membershipId: args.approverMembershipId, name: args.approverName },
-        args.decisionNote,
-      );
+      if (args.notify !== false) {
+        await notifyLeaveDecision(
+          approved,
+          "approved",
+          { membershipId: args.approverMembershipId, name: args.approverName },
+          args.decisionNote,
+        );
+      }
       return approved;
     });
+};
+
+/**
+ * HR records leave an employee could not apply for themselves (for example after
+ * the dates have passed). The request is created and approved in one step, so the
+ * balance is debited and attendance updated exactly as for an approved request.
+ */
+export const recordLeave = async (args: {
+  organizationId: string;
+  actorMembershipId: string | null;
+  actorUserId: string;
+  actorName: string | null;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: string | null;
+  endHalfDay: string | null;
+  dayCount: string;
+  reason: string | null;
+  payroll?: PayrollWriteContext;
+}) => {
+  const created = await createRequest({
+    ...args,
+    allowPastDates: true,
+    skipNoticeCheck: true,
+    notify: false,
+  });
+  let approved: Awaited<ReturnType<typeof approveRequest>>;
+  try {
+    approved = await approveRequest({
+      organizationId: args.organizationId,
+      requestId: created.id,
+      approverMembershipId: args.actorMembershipId,
+      approverUserId: args.actorUserId,
+      approverName: args.actorName,
+      decisionNote: LEAVE_MESSAGES.recordedNote,
+      notify: false,
+    });
+  } catch (error) {
+    await prisma.leaveRequest.updateMany({
+      where: { id: created.id, organizationId: args.organizationId, status: "pending" },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancelledByMembershipId: args.actorMembershipId,
+        cancelReason: LEAVE_MESSAGES.recordFailedNote,
+      },
+    });
+    throw error;
+  }
+  await notifyLeaveRecorded(approved, {
+    membershipId: args.actorMembershipId,
+    name: args.actorName,
+  });
+  return approved;
 };
 
 export const rejectRequest = async (args: {
