@@ -86,7 +86,7 @@ export const notifyLeaveSubmitted = (
 ) =>
   notifyAfter("leave.submitted", async () => {
     const employeeName = personName(request.membership?.user);
-    const onBehalf = Boolean(actor.membershipId && actor.membershipId !== request.membershipId);
+    const onBehalf = actor.membershipId !== request.membershipId;
     const audience = await loadAudience(request);
 
     await notifyAudience(request, {
