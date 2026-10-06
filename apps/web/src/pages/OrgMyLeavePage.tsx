@@ -316,12 +316,17 @@ function OrgMyLeavePage({
     let used = 0;
     let balance = 0;
     for (const row of balances) {
-      const allotted = row.annualAllowance ?? Number.parseFloat(row.balance || "0");
+      const allotted = Number.parseFloat(
+        row.entitlement ??
+          (row.annualAllowance !== null && row.annualAllowance !== undefined
+            ? String(row.annualAllowance)
+            : row.balance || "0"),
+      );
       const usedVal = Number.parseFloat(row.used || "0");
-      const avail = Number.parseFloat(row.available ?? row.balance ?? "0");
+      const balVal = Number.parseFloat(row.balance || "0");
       entitlement += Number.isFinite(allotted) ? allotted : 0;
       used += Number.isFinite(usedVal) ? usedVal : 0;
-      balance += Number.isFinite(avail) ? avail : 0;
+      balance += Number.isFinite(balVal) ? balVal : 0;
     }
     const pct = entitlement > 0 ? Math.min(100, Math.round((used / entitlement) * 100)) : 0;
     return {
@@ -561,7 +566,13 @@ function OrgMyLeavePage({
 
             {/* Individual Leave Type Cards */}
             {balances.map((row, index) => {
-              const pct = ringPercent(row.used || "0", row.annualAllowance);
+              const totalAllotted = Number.parseFloat(
+                row.entitlement ??
+                  (row.annualAllowance !== null && row.annualAllowance !== undefined
+                    ? String(row.annualAllowance)
+                    : row.balance || "0"),
+              );
+              const pct = ringPercent(row.used || "0", totalAllotted);
               const IconComp = balanceIconFor(index);
               return (
                 <article
@@ -619,20 +630,45 @@ function OrgMyLeavePage({
                   </thead>
                   <tbody>
                     {balances.map((row) => {
-                      const pct = ringPercent(row.used || "0", row.annualAllowance);
+                      const totalAllotted = Number.parseFloat(
+                        row.entitlement ??
+                          (row.annualAllowance !== null && row.annualAllowance !== undefined
+                            ? String(row.annualAllowance)
+                            : row.balance || "0"),
+                      );
+                      const pct = ringPercent(row.used || "0", totalAllotted);
                       const currentYear = new Date().getFullYear();
+                      const pendingVal = Number.parseFloat(row.pending ?? "0");
                       return (
                         <tr key={row.leaveTypeId}>
                           <td className="is-strong">
                             {row.leaveTypeName}
                             {row.leaveTypeCode ? ` (${row.leaveTypeCode})` : ""}
                           </td>
-                          <td>{formatDays(row.annualAllowance ?? row.balance ?? "0")}</td>
+                          <td>
+                            {formatDays(
+                              row.entitlement ??
+                                (row.annualAllowance !== null && row.annualAllowance !== undefined
+                                  ? String(row.annualAllowance)
+                                  : (row.balance ?? "0")),
+                            )}
+                          </td>
                           <td>{formatDays(row.used ?? "0")}</td>
                           <td>
                             <span>
                               {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
                             </span>
+                            {pendingVal > 0 ? (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: "0.8rem",
+                                  color: "var(--muted)",
+                                }}
+                              >
+                                {formatDays(row.pending ?? "0")} pending
+                              </span>
+                            ) : null}
                           </td>
                           <td className="is-muted-cell">
                             01 Jan {currentYear} – 31 Dec {currentYear}
