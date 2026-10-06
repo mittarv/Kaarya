@@ -686,14 +686,14 @@ export default function OrgPoliciesPage({
                       const isPublic = typeLower.includes("public");
                       const typeLabel =
                         typeLower === "mandatory"
-                          ? "📌 Mandatory"
+                          ? "Mandatory"
                           : typeLower === "regional"
-                            ? "📍 Regional"
+                            ? "Regional"
                             : isPublic
-                              ? "🌐 Public"
+                              ? "Public"
                               : typeLower === "optional"
-                                ? "✨ Optional"
-                                : "🏢 Company";
+                                ? "Optional"
+                                : "Company";
 
                       return (
                         <tr key={row.id}>
