@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   adjustmentLabel,
@@ -542,7 +543,7 @@ export default function OrgLeaveOpsPage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = localStorage.getItem("hrms_org");
+    const organizationId = readStoredOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     try {
       const response = await fetch(`/api/org/leave/export?${params}`, { headers });

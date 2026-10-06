@@ -3,6 +3,7 @@ import { api, ApiError } from "../lib/api";
 import { attendanceWorkedMinutes, openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
+import { proposedInstant, regularizationDateBounds } from "../lib/regularization";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
@@ -73,7 +74,7 @@ export default function OrgMyAttendancePage({
   initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canCorrect = permissions.includes("attendance.correct");
+  const canRequestCorrection = Boolean(isEmployed);
   const canLeave =
     Boolean(isEmployed) ||
     permissions.includes("leave.create") ||
@@ -105,9 +106,9 @@ export default function OrgMyAttendancePage({
   const [regModal, setRegModal] = useState(false);
   const [regSaving, setRegSaving] = useState(false);
   const [regForm, setRegForm] = useState({
-    attendanceRecordId: "",
-    proposedCheckIn: "",
-    proposedCheckOut: "",
+    workDate: "",
+    checkInTime: "",
+    checkOutTime: "",
     proposedStatus: "",
     reason: "",
   });
@@ -229,19 +230,28 @@ export default function OrgMyAttendancePage({
   };
 
   const submitRegularization = async () => {
-    if (!regForm.attendanceRecordId || !regForm.reason.trim()) {
+    if (!regForm.workDate || !regForm.reason.trim()) {
       showError("Pick a day and enter a reason.");
+      return;
+    }
+    const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
+    const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
+    if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
+      showError("Enter a corrected check-in, check-out, or status.");
+      return;
+    }
+    if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
+      showError("Check-out must be after check-in.");
       return;
     }
     setRegSaving(true);
     try {
-      const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
       await api("/api/org/attendance/regularizations", {
         method: "POST",
         body: JSON.stringify({
-          attendanceRecordId: regForm.attendanceRecordId,
-          proposedCheckIn: toIso(regForm.proposedCheckIn),
-          proposedCheckOut: toIso(regForm.proposedCheckOut),
+          workDate: regForm.workDate,
+          proposedCheckIn,
+          proposedCheckOut,
           proposedStatus: regForm.proposedStatus || null,
           reason: regForm.reason.trim(),
         }),
@@ -675,15 +685,15 @@ export default function OrgMyAttendancePage({
             <section className="card card-compact">
               <h2>Attendance Regularization</h2>
               <p className="lede">Need to correct a missed punch or irregular status?</p>
-              {canCorrect ? (
+              {canRequestCorrection ? (
                 <div style={{ marginTop: "0.5rem" }}>
                   <Button
                     type="button"
                     onClick={() => {
                       setRegForm({
-                        attendanceRecordId: records[0]?.id ?? "",
-                        proposedCheckIn: "",
-                        proposedCheckOut: "",
+                        workDate: regularizationDateBounds().max,
+                        checkInTime: "",
+                        checkOutTime: "",
                         proposedStatus: "",
                         reason: "",
                       });
@@ -711,33 +721,34 @@ export default function OrgMyAttendancePage({
           >
             <label>
               Attendance day
-              <select
-                value={regForm.attendanceRecordId}
-                onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
+              <input
+                type="date"
+                value={regForm.workDate}
+                min={regularizationDateBounds().min}
+                max={regularizationDateBounds().max}
+                onChange={(e) => setRegForm((c) => ({ ...c, workDate: e.target.value }))}
                 required
-              >
-                <option value="">Select…</option>
-                {records.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.workDate} · {row.status}
-                  </option>
-                ))}
-              </select>
+              />
+              <span className="muted">
+                {regForm.workDate && monthRecordsByDate.get(regForm.workDate)
+                  ? `Currently recorded as ${monthRecordsByDate.get(regForm.workDate)!.status.replace("_", " ")}.`
+                  : "You can correct any day from the last 7 days, even if you never checked in."}
+              </span>
             </label>
             <label>
-              Proposed check-in
+              Corrected check-in
               <input
-                type="datetime-local"
-                value={regForm.proposedCheckIn}
-                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
+                type="time"
+                value={regForm.checkInTime}
+                onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
               />
             </label>
             <label>
-              Proposed check-out
+              Corrected check-out
               <input
-                type="datetime-local"
-                value={regForm.proposedCheckOut}
-                onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
+                type="time"
+                value={regForm.checkOutTime}
+                onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
               />
             </label>
             <label>
