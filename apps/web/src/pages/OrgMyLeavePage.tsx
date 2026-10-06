@@ -770,8 +770,9 @@ function OrgMyLeavePage({
                     {paginatedRequests.map((row) => {
                       const started = row.startDate <= todayIso();
                       const canWithdraw =
-                        (row.status === "pending" || row.status === "approved") &&
-                        (!started || permissions.includes("leave.edit"));
+                        row.status === "pending" ||
+                        (row.status === "approved" &&
+                          (!started || permissions.includes("leave.edit")));
                       const daysVal = Number.parseFloat(row.dayCount || "0");
 
                       return (
@@ -793,7 +794,14 @@ function OrgMyLeavePage({
                           <td className="is-muted-cell">{formatShort(row.createdAt)}</td>
                           <td className="is-actions">
                             <div className="la-actions-cell">
-                              {row.status === "pending" && canWithdraw ? (
+                              <button
+                                type="button"
+                                className="la-btn-view"
+                                onClick={() => setViewingRequest(row)}
+                              >
+                                View
+                              </button>
+                              {canWithdraw && (
                                 <button
                                   type="button"
                                   className="la-btn-withdraw"
@@ -803,14 +811,6 @@ function OrgMyLeavePage({
                                   }}
                                 >
                                   Withdraw
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="la-btn-view"
-                                  onClick={() => setViewingRequest(row)}
-                                >
-                                  View
                                 </button>
                               )}
                             </div>
@@ -1312,6 +1312,21 @@ function OrgMyLeavePage({
               >
                 Close
               </button>
+              {viewingRequest &&
+                (viewingRequest.status === "pending" ||
+                  (viewingRequest.status === "approved" &&
+                    (viewingRequest.startDate > todayIso() ||
+                      permissions.includes("leave.edit")))) && (
+                  <button
+                    type="button"
+                    className="la-btn-withdraw"
+                    onClick={() => {
+                      setPendingCancelId(viewingRequest.id);
+                    }}
+                  >
+                    Withdraw
+                  </button>
+                )}
             </div>
           </div>
         </div>
