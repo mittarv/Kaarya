@@ -1925,8 +1925,9 @@ export default function OrgLeaveOpsPage({
                     const today = new Date().toISOString().slice(0, 10);
                     const started = row.startDate <= today;
                     const canCancel =
-                      (row.status === "pending" || row.status === "approved") &&
-                      (!started || permissions.includes("leave.edit"));
+                      row.status === "pending" ||
+                      (row.status === "approved" &&
+                        (!started || permissions.includes("leave.edit")));
                     return (
                       <tr key={row.id}>
                         <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
@@ -1947,7 +1948,7 @@ export default function OrgLeaveOpsPage({
                               className="text-btn is-danger-text"
                               onClick={() => setPendingCancelId(row.id)}
                             >
-                              Cancel
+                              Withdraw
                             </button>
                           ) : null}
                         </td>

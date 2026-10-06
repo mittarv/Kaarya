@@ -829,7 +829,7 @@ export const cancelRequest = async (args: {
       }
 
       const start = dateKey(existing.startDate);
-      if (start <= todayKey() && !args.allowCancelStarted) {
+      if (existing.status === "approved" && start <= todayKey() && !args.allowCancelStarted) {
         throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
       }
 

@@ -26734,6 +26734,13 @@ html[data-theme="dark"] .la-pager-btn.is-active {
   cursor: pointer;
 }
 
+.la-modal-actions .la-btn-withdraw {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
 .la-btn-submit {
   height: 40px;
   padding: 0 22px;
