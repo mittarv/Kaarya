@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  AlertTriangle,
   Archive,
+  ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -269,6 +272,7 @@ export default function OrgKnowledgePage({
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
   const [ackBusy, setAckBusy] = useState(false);
+  const [ackAgreed, setAckAgreed] = useState(false);
   const optionsRef = useRef<PeopleOptions | null>(null);
   const resolvedActor: PolicyAckActor = actor ?? {
     name: "You",
@@ -320,6 +324,7 @@ export default function OrgKnowledgePage({
     setSelectedPolicy(null);
     setCompliance(null);
     setShowComplianceModal(false);
+    setAckAgreed(false);
   }, [resetVersionForm]);
 
   const closeCreatePolicyModal = useCallback(() => {
@@ -570,6 +575,7 @@ export default function OrgKnowledgePage({
   const openPolicy = async (policy: Policy) => {
     try {
       resetVersionForm();
+      setAckAgreed(false);
       const body = await api<{ success: true; data: Policy }>(
         `/api/org/company-policies/${policy.id}`,
       );
@@ -587,6 +593,24 @@ export default function OrgKnowledgePage({
       }
     } catch (err) {
       showError(mapError(err, "Could not open policy."));
+    }
+  };
+
+  const acknowledgeFromDrawer = async () => {
+    if (!selectedPolicy?.currentVersionId) return;
+    setAckBusy(true);
+    try {
+      await api(
+        `/api/org/company-policies/versions/${selectedPolicy.currentVersionId}/acknowledge`,
+        { method: "POST" },
+      );
+      showSuccess("Acknowledgement recorded.");
+      await loadPolicies();
+      await openPolicy(selectedPolicy);
+    } catch (err) {
+      showError(mapError(err, "Could not record acknowledgement."));
+    } finally {
+      setAckBusy(false);
     }
   };
 
@@ -914,6 +938,52 @@ export default function OrgKnowledgePage({
         (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
       ),
   ).length;
+
+  const acknowledgedList = useMemo(() => {
+    const list: Array<{
+      id: string;
+      policyId: string;
+      title: string;
+      category: string;
+      versionLabel?: string;
+      acknowledgedAt: string | null;
+      policy?: Policy;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const ack of acks) {
+      if (ack.status === "acknowledged") {
+        const policy = policies.find((row) => row.id === ack.policyId);
+        seen.add(ack.policyId);
+        list.push({
+          id: ack.id,
+          policyId: ack.policyId,
+          title: policy?.title || "Policy",
+          category: policy?.category || "Policies",
+          versionLabel: policy?.currentVersion?.versionLabel,
+          acknowledgedAt: ack.acknowledgedAt,
+          policy,
+        });
+      }
+    }
+
+    for (const policy of policies) {
+      if (policy.acknowledged && !seen.has(policy.id)) {
+        seen.add(policy.id);
+        list.push({
+          id: `ack-${policy.id}`,
+          policyId: policy.id,
+          title: policy.title,
+          category: policy.category,
+          versionLabel: policy.currentVersion?.versionLabel,
+          acknowledgedAt: policy.currentVersion?.publishedAt || null,
+          policy,
+        });
+      }
+    }
+
+    return list;
+  }, [acks, policies]);
   const categories = Array.from(
     new Set(policies.map((policy) => policy.category.trim()).filter(Boolean)),
   ).sort((a, b) => a.localeCompare(b));
@@ -1162,10 +1232,7 @@ export default function OrgKnowledgePage({
                               type="button"
                               className={`ep-card${selected ? " is-selected" : ""}`}
                               onClick={() => {
-                                if (needsAck && !canUpload) {
-                                  startPolicyReview(policy.id);
-                                  return;
-                                }
+                                setAckAgreed(false);
                                 void openPolicy(policy);
                               }}
                             >
@@ -1281,29 +1348,39 @@ export default function OrgKnowledgePage({
                         <div className="ep-detail-title-wrap">
                           <div className="ep-detail-title-row">
                             <h2 className="ep-detail-title">{selectedPolicy.title}</h2>
-                            <span
-                              className={`ep-scope-pill ${
-                                selectedPolicy.inheritanceMode === "org_default"
-                                  ? "is-org"
-                                  : selectedPolicy.inheritanceMode === "entity_override"
-                                    ? "is-override"
-                                    : "is-entity"
-                              }`}
-                            >
-                              {selectedPolicy.scopeLabel ??
-                                (selectedPolicy.inheritanceMode === "org_default"
-                                  ? "Organization"
-                                  : selectedPolicy.inheritanceMode === "entity_override"
-                                    ? "Entity override"
-                                    : "Entity")}
-                            </span>
+                            {policyNeedsAck(selectedPolicy, acks, isEmployed) ? (
+                              <span className="ep-badge-action-required">Action Required</span>
+                            ) : (
+                              <span
+                                className={`ep-scope-pill ${
+                                  selectedPolicy.inheritanceMode === "org_default"
+                                    ? "is-org"
+                                    : selectedPolicy.inheritanceMode === "entity_override"
+                                      ? "is-override"
+                                      : "is-entity"
+                                }`}
+                              >
+                                {selectedPolicy.scopeLabel ??
+                                  (selectedPolicy.inheritanceMode === "org_default"
+                                    ? "Organization"
+                                    : selectedPolicy.inheritanceMode === "entity_override"
+                                      ? "Entity override"
+                                      : "Entity")}
+                              </span>
+                            )}
                           </div>
                           <p className="ep-detail-subtitle">
-                            {selectedPolicy.category.trim() || "Policies"} • v
-                            {selectedPolicy.currentVersion?.versionLabel ?? "1.0"} • Updated on{" "}
+                            {selectedPolicy.category.trim() || "Company policies"}
+                            {!policyNeedsAck(selectedPolicy, acks, isEmployed) &&
+                            selectedPolicy.currentVersion?.versionLabel
+                              ? ` • v${selectedPolicy.currentVersion.versionLabel}`
+                              : ""}
+                            {" • Updated on "}
                             {formatPolicyDate(
                               selectedPolicy.currentVersion?.publishedAt ||
-                                selectedPolicy.currentVersion?.effectiveOn,
+                                selectedPolicy.currentVersion?.effectiveOn ||
+                                selectedPolicy.versions?.[0]?.publishedAt ||
+                                selectedPolicy.versions?.[0]?.effectiveOn,
                             )}
                           </p>
                         </div>
@@ -1313,26 +1390,24 @@ export default function OrgKnowledgePage({
                         </button>
                       </div>
 
-                      {/* Document Card */}
-                      <div className="ep-detail-card">
-                        <div className="ep-detail-card-head">
-                          <div className="ep-icon-box is-blue">
-                            <FileText size={20} />
+                      {/* Document Card (Image 2 & 3) */}
+                      <div className="ep-drawer-doc-card">
+                        <div className="ep-doc-card-head">
+                          <div className="ep-doc-card-left">
+                            <div className="ep-icon-box is-blue">
+                              <FileText size={20} />
+                            </div>
+                            <div className="ep-doc-card-info">
+                              <h3 className="ep-doc-card-title">Document</h3>
+                              <p className="ep-doc-card-desc">
+                                {selectedPolicy.currentVersion?.fileName || selectedPolicy.title}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <h3 className="ep-detail-card-title">Document</h3>
-                            <p className="ep-detail-card-desc">
-                              {selectedPolicy.currentVersion?.body
-                                ? selectedPolicy.currentVersion.body
-                                : "Open the file or link below to read this policy."}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="ep-detail-card-actions">
                           {selectedPolicy.currentVersion?.hasFile ? (
                             <button
                               type="button"
-                              className="ep-btn-secondary"
+                              className="ep-doc-link"
                               onClick={() =>
                                 void openVersionDocument(
                                   selectedPolicy.currentVersionId as string,
@@ -1344,99 +1419,126 @@ export default function OrgKnowledgePage({
                                 )
                               }
                             >
-                              <Eye size={16} />
-                              <span>Preview / Download</span>
+                              <span>View policy document</span>
+                              <ArrowRight size={15} />
                             </button>
-                          ) : null}
-                          {selectedPolicy.currentVersion?.externalUrl ? (
-                            <button
-                              type="button"
-                              className="ep-btn-secondary"
-                              onClick={() =>
-                                window.open(
-                                  selectedPolicy.currentVersion!.externalUrl!,
-                                  "_blank",
-                                  "noopener,noreferrer",
-                                )
-                              }
+                          ) : selectedPolicy.currentVersion?.externalUrl ? (
+                            <a
+                              href={selectedPolicy.currentVersion.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="ep-doc-link"
                             >
-                              <ExternalLink size={16} />
-                              <span>Open link</span>
-                            </button>
+                              <span>Open policy link</span>
+                              <ArrowRight size={15} />
+                            </a>
                           ) : null}
                         </div>
                       </div>
 
-                      {/* Acknowledgement Card */}
-                      <div className="ep-detail-card">
-                        <div className="ep-detail-card-head">
-                          <div className="ep-icon-box is-slate">
-                            <User size={20} />
+                      {/* Acknowledgement Section */}
+                      {policyNeedsAck(selectedPolicy, acks, isEmployed) ? (
+                        <>
+                          <div className="ep-ack-required-card">
+                            <div className="ep-ack-required-head">
+                              <div className="ep-ack-required-icon-box">
+                                <AlertTriangle size={20} />
+                              </div>
+                              <div>
+                                <h3 className="ep-ack-required-title">Acknowledgement Required</h3>
+                                <p className="ep-ack-required-desc">
+                                  You have not acknowledged this policy yet.
+                                </p>
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <h3 className="ep-detail-card-title">Acknowledgement</h3>
-                            <p className="ep-detail-card-desc">
-                              {!isEmployed &&
-                              selectedPolicy.currentVersion?.requiresAcknowledgement &&
-                              selectedPolicy.currentVersion.status === "published"
-                                ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
-                                : selectedPolicy.acknowledged
-                                  ? "You have already acknowledged this policy."
-                                  : selectedPolicy.currentVersion?.requiresAcknowledgement
-                                    ? "Acknowledgement is required for employed members."
-                                    : "Acknowledgement is not required for this policy."}
+                          <div className="ep-ack-form-section">
+                            <p className="ep-ack-form-instruction">
+                              Please read the policy document and acknowledge that you have
+                              understood and accepted the policy.
                             </p>
-                          </div>
-                        </div>
-                        {isEmployed &&
-                        (selectedPolicy.canAcknowledge ?? true) &&
-                        selectedPolicy.currentVersion?.requiresAcknowledgement &&
-                        selectedPolicy.currentVersion.status === "published" &&
-                        !selectedPolicy.acknowledged ? (
-                          <div className="ep-detail-card-actions">
+                            <label className="ep-ack-agree-label">
+                              <input
+                                type="checkbox"
+                                className="ep-ack-agree-checkbox"
+                                checked={ackAgreed}
+                                onChange={(e) => setAckAgreed(e.target.checked)}
+                              />
+                              <span>I have read and understood the {selectedPolicy.title}.</span>
+                            </label>
                             <button
                               type="button"
-                              className="ep-btn-primary"
-                              onClick={() => startPolicyReview(selectedPolicy.id)}
+                              className={`ep-btn-ack-submit${ackAgreed ? " is-active" : ""}`}
+                              disabled={!ackAgreed || ackBusy}
+                              onClick={acknowledgeFromDrawer}
                             >
-                              Review policy
+                              {ackBusy ? "Recording…" : "Acknowledge Policy"}
                             </button>
                           </div>
-                        ) : null}
-
-                        {/* Personal acknowledgement history logs */}
-                        {acks.filter((ack) => ack.policyId === selectedPolicy.id).length > 0 ? (
-                          <div className="ep-ack-history-block">
-                            <h4 className="ep-ack-history-title">Your acknowledgement history</h4>
-                            <ul className="ep-ack-history-list">
-                              {acks
-                                .filter((ack) => ack.policyId === selectedPolicy.id)
-                                .map((ack) => {
-                                  const matchingVer = selectedPolicy.versions.find(
-                                    (v) => v.id === ack.policyVersionId,
-                                  );
-                                  return (
-                                    <li key={ack.id} className="ep-ack-history-item">
-                                      <span
-                                        className={`ep-status-pill is-${
-                                          ack.status === "acknowledged" ? "published" : "draft"
-                                        }`}
-                                      >
-                                        {ack.status}
-                                      </span>
-                                      <span className="ep-ack-history-meta">
-                                        {matchingVer ? `v${matchingVer.versionLabel} • ` : ""}
-                                        {ack.acknowledgedAt
-                                          ? formatPolicyDate(ack.acknowledgedAt)
-                                          : "Pending"}
-                                      </span>
-                                    </li>
-                                  );
-                                })}
-                            </ul>
+                        </>
+                      ) : selectedPolicy.acknowledged ||
+                        acks.some(
+                          (ack) =>
+                            ack.policyId === selectedPolicy.id && ack.status === "acknowledged",
+                        ) ? (
+                        <div className="ep-ack-done-card">
+                          <div className="ep-ack-done-head">
+                            <div className="ep-ack-done-icon-box">
+                              <User size={20} />
+                            </div>
+                            <div>
+                              <h3 className="ep-ack-done-title">Acknowledgement</h3>
+                              <p className="ep-ack-done-desc">
+                                You have already acknowledged this policy.
+                              </p>
+                            </div>
                           </div>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : (
+                        <div className="ep-detail-card">
+                          <div className="ep-detail-card-head">
+                            <div className="ep-icon-box is-slate">
+                              <Info size={20} />
+                            </div>
+                            <div>
+                              <h3 className="ep-detail-card-title">Acknowledgement</h3>
+                              <p className="ep-detail-card-desc">
+                                {!isEmployed
+                                  ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
+                                  : "Acknowledgement is not required for this policy."}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Version History (Image 3) */}
+                      {!policyNeedsAck(selectedPolicy, acks, isEmployed) &&
+                      selectedPolicy.versions &&
+                      selectedPolicy.versions.length > 0 ? (
+                        <div className="ep-version-history-box">
+                          <h3 className="ep-version-history-title">
+                            Version history ({selectedPolicy.versions.length})
+                          </h3>
+                          <div className="ep-version-cards-list">
+                            {selectedPolicy.versions.map((ver) => (
+                              <div key={ver.id} className="ep-version-row-card">
+                                <div className="ep-version-row-top">
+                                  <span className="ep-version-row-badge">
+                                    <strong>v{ver.versionLabel}</strong> {ver.status}
+                                  </span>
+                                  <span className="ep-version-row-date">
+                                    {formatPolicyDate(ver.publishedAt || ver.effectiveOn)}
+                                  </span>
+                                </div>
+                                <p className="ep-version-row-desc">
+                                  {ver.body || selectedPolicy.title}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
 
                       {/* Admin Controls Card */}
                       {(canUpload || canConfigure || canArchive) &&
@@ -1664,23 +1766,23 @@ export default function OrgKnowledgePage({
                       ) : null}
                     </div>
 
-                    {/* Footer: Version history & Compliance */}
-                    <div className="ep-detail-footer">
-                      <div className="ep-footer-col">
-                        <div className="ep-footer-title-row">
-                          <History size={16} className="ep-footer-icon" />
-                          <strong>Version history</strong>
+                    {/* Footer: Compliance (Admins only) */}
+                    {(canCompliance || canConfigure || canUpload) && compliance ? (
+                      <div className="ep-detail-footer">
+                        <div className="ep-footer-col">
+                          <div className="ep-footer-title-row">
+                            <History size={16} className="ep-footer-icon" />
+                            <strong>Version history</strong>
+                          </div>
+                          <span className="ep-footer-sub">
+                            v{selectedPolicy.currentVersion?.versionLabel || "1.0"} •{" "}
+                            {selectedPolicy.currentVersion?.status || "published"} •{" "}
+                            {formatPolicyDate(
+                              selectedPolicy.currentVersion?.publishedAt ||
+                                selectedPolicy.currentVersion?.effectiveOn,
+                            )}
+                          </span>
                         </div>
-                        <span className="ep-footer-sub">
-                          v{selectedPolicy.currentVersion?.versionLabel || "1.0"} •{" "}
-                          {selectedPolicy.currentVersion?.status || "published"} •{" "}
-                          {formatPolicyDate(
-                            selectedPolicy.currentVersion?.publishedAt ||
-                              selectedPolicy.currentVersion?.effectiveOn,
-                          )}
-                        </span>
-                      </div>
-                      {(canCompliance || canConfigure || canUpload) && compliance ? (
                         <div className="ep-footer-col">
                           <div className="ep-footer-title-row">
                             <CheckCircle2 size={16} className="ep-footer-icon is-green" />
@@ -1730,8 +1832,8 @@ export default function OrgKnowledgePage({
                             ) : null}
                           </div>
                         </div>
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : null}
                   </aside>
                 </>
               ) : null}
@@ -2099,54 +2201,239 @@ export default function OrgKnowledgePage({
           ) : null}
 
           {!loading && tab === "acknowledgements" ? (
-            <div className="entity-policies">
-              <section className="entity-policy-section">
-                <h2>Pending</h2>
-                {pendingAcks.length ? (
-                  <ul className="entity-policy-version-list">
-                    {pendingAcks.map((policy) => (
-                      <li key={policy.id}>
-                        <strong>{policy.title}</strong>
-                        <div className="row-actions">
-                          <Button
-                            type="button"
-                            onClick={() => setAckFlow({ mode: "review", policyId: policy.id })}
-                          >
-                            Review
-                          </Button>
+            <div className="ep-container">
+              <div className="ep-board">
+                <div className="ep-panel ep-ack-panel">
+                  {/* Pending section */}
+                  <div className="ep-ack-section">
+                    <div className="ep-ack-section-head">
+                      <div className="ep-ack-section-title-wrap">
+                        <h2 className="ep-ack-section-title">Pending Acknowledgements</h2>
+                        <span
+                          className={`ep-ack-count-pill ${
+                            pendingAcks.length > 0 ? "is-pending" : "is-zero"
+                          }`}
+                        >
+                          {pendingAcks.length}
+                        </span>
+                      </div>
+                      <p className="ep-ack-section-desc">
+                        Policies that require your review and formal acknowledgement.
+                      </p>
+                    </div>
+
+                    {pendingAcks.length ? (
+                      <div className="ep-ack-items-list">
+                        {pendingAcks.map((policy) => {
+                          const iconData = getPolicyIconData(policy.title, policy.category);
+                          const Icon = iconData.icon;
+                          const version = policy.currentVersion;
+                          return (
+                            <div key={policy.id} className="ep-ack-card is-pending">
+                              <div className="ep-ack-card-left">
+                                <div className={`ep-icon-box ${iconData.boxClass}`}>
+                                  <Icon size={20} />
+                                </div>
+                                <div className="ep-ack-card-info">
+                                  <div className="ep-ack-card-title-row">
+                                    <h3 className="ep-ack-card-title">{policy.title}</h3>
+                                    <span className="ep-badge-action-required">
+                                      Action Required
+                                    </span>
+                                  </div>
+                                  <div className="ep-ack-card-meta">
+                                    <span>{policy.category.trim() || "Policies"}</span>
+                                    {version?.versionLabel ? (
+                                      <>
+                                        <span className="ep-dot">•</span>
+                                        <span>v{version.versionLabel}</span>
+                                      </>
+                                    ) : null}
+                                    <span className="ep-dot">•</span>
+                                    <span>
+                                      Updated on{" "}
+                                      {formatPolicyDate(
+                                        version?.publishedAt ||
+                                          version?.effectiveOn ||
+                                          policy.versions[0]?.publishedAt ||
+                                          policy.versions[0]?.effectiveOn,
+                                      )}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="ep-ack-card-actions">
+                                <button
+                                  type="button"
+                                  className="ep-btn-secondary ep-btn-sm"
+                                  onClick={() => {
+                                    selectTab("policies");
+                                    void openPolicy(policy);
+                                  }}
+                                >
+                                  <Eye size={14} />
+                                  <span>View details</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ep-btn-primary ep-btn-sm"
+                                  onClick={() =>
+                                    setAckFlow({ mode: "review", policyId: policy.id })
+                                  }
+                                >
+                                  <CheckCircle2 size={14} />
+                                  <span>Review & Acknowledge</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="ep-ack-empty-card is-success">
+                        <div className="ep-ack-empty-icon-box is-success">
+                          <CheckCircle2 size={20} />
                         </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="hint">No policies are waiting for your acknowledgement.</p>
-                )}
-              </section>
-              <section className="entity-policy-section">
-                <h2>Acknowledged</h2>
-                {acks.some((ack) => ack.status === "acknowledged") ? (
-                  <ul className="entity-policy-version-list">
-                    {acks
-                      .filter((ack) => ack.status === "acknowledged")
-                      .map((ack) => {
-                        const policy = policies.find((row) => row.id === ack.policyId);
-                        return (
-                          <li key={ack.id}>
-                            <strong>{policy?.title || "Policy"}</strong>
-                            <p className="hint">
-                              Acknowledged
-                              {ack.acknowledgedAt
-                                ? ` · ${new Date(ack.acknowledgedAt).toLocaleString()}`
-                                : ""}
-                            </p>
-                          </li>
-                        );
-                      })}
-                  </ul>
-                ) : (
-                  <p className="hint">You have not acknowledged a policy yet.</p>
-                )}
-              </section>
+                        <div className="ep-ack-empty-info">
+                          <h4 className="ep-ack-empty-title">All caught up!</h4>
+                          <p className="ep-ack-empty-desc">
+                            No policies are waiting for your acknowledgement.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="ep-ack-divider" />
+
+                  {/* Acknowledged section */}
+                  <div className="ep-ack-section">
+                    <div className="ep-ack-section-head">
+                      <div className="ep-ack-section-title-wrap">
+                        <h2 className="ep-ack-section-title">Acknowledged Policies</h2>
+                        <span
+                          className={`ep-ack-count-pill ${
+                            acknowledgedList.length > 0 ? "is-acknowledged" : "is-zero"
+                          }`}
+                        >
+                          {acknowledgedList.length}
+                        </span>
+                      </div>
+                      <p className="ep-ack-section-desc">
+                        Policies you have already reviewed and acknowledged.
+                      </p>
+                    </div>
+
+                    {acknowledgedList.length ? (
+                      <div className="ep-ack-items-list">
+                        {acknowledgedList.map((item) => {
+                          const iconData = getPolicyIconData(item.title, item.category);
+                          const Icon = iconData.icon;
+                          const currentVersion = item.policy?.currentVersion;
+                          return (
+                            <div key={item.id} className="ep-ack-card is-acknowledged">
+                              <div className="ep-ack-card-left">
+                                <div className={`ep-icon-box ${iconData.boxClass}`}>
+                                  <Icon size={20} />
+                                </div>
+                                <div className="ep-ack-card-info">
+                                  <div className="ep-ack-card-title-row">
+                                    <h3 className="ep-ack-card-title">{item.title}</h3>
+                                    <span className="ep-badge-acknowledged">
+                                      <Check size={12} />
+                                      <span>Acknowledged</span>
+                                    </span>
+                                  </div>
+                                  <div className="ep-ack-card-meta">
+                                    <span>{item.category.trim() || "Policies"}</span>
+                                    {item.versionLabel ? (
+                                      <>
+                                        <span className="ep-dot">•</span>
+                                        <span>v{item.versionLabel}</span>
+                                      </>
+                                    ) : null}
+                                    {item.acknowledgedAt ? (
+                                      <>
+                                        <span className="ep-dot">•</span>
+                                        <span className="ep-ack-timestamp">
+                                          Acknowledged on{" "}
+                                          {new Date(item.acknowledgedAt).toLocaleString(undefined, {
+                                            year: "numeric",
+                                            month: "short",
+                                            day: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                          })}
+                                        </span>
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="ep-ack-card-actions">
+                                {currentVersion?.hasFile && item.policy?.currentVersionId ? (
+                                  <button
+                                    type="button"
+                                    className="ep-btn-secondary ep-btn-sm"
+                                    onClick={() =>
+                                      void openVersionDocument(
+                                        item.policy!.currentVersionId as string,
+                                        {
+                                          title: item.title,
+                                          fileName: currentVersion.fileName,
+                                          mimeType: currentVersion.mimeType,
+                                        },
+                                      )
+                                    }
+                                  >
+                                    <FileText size={14} />
+                                    <span>View document</span>
+                                  </button>
+                                ) : currentVersion?.externalUrl ? (
+                                  <a
+                                    href={currentVersion.externalUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ep-btn-secondary ep-btn-sm"
+                                  >
+                                    <ExternalLink size={14} />
+                                    <span>Open link</span>
+                                  </a>
+                                ) : null}
+                                {item.policy ? (
+                                  <button
+                                    type="button"
+                                    className="ep-btn-secondary ep-btn-sm"
+                                    onClick={() => {
+                                      selectTab("policies");
+                                      void openPolicy(item.policy!);
+                                    }}
+                                  >
+                                    <Eye size={14} />
+                                    <span>View details</span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="ep-ack-empty-card">
+                        <div className="ep-ack-empty-icon-box">
+                          <FileText size={20} />
+                        </div>
+                        <div className="ep-ack-empty-info">
+                          <h4 className="ep-ack-empty-title">No acknowledged policies</h4>
+                          <p className="ep-ack-empty-desc">
+                            You have not acknowledged any policies yet.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           ) : null}
 

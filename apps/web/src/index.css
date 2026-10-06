@@ -32083,6 +32083,8 @@ html[data-theme="dark"] .ep-filter-group select.ep-select {
 .ep-search-wrap {
   position: relative;
   margin-bottom: 1rem;
+  max-width: 20rem;
+  width: 100%;
 }
 
 .ep-search-icon {
@@ -32492,6 +32494,17 @@ html[data-theme="dark"] select.ep-page-size-select {
   line-height: 1.3;
 }
 
+.ep-badge-action-required {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.18rem 0.65rem;
+  border-radius: 9999px;
+  background: #fef3c7;
+  color: #d97706;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
 .ep-detail-subtitle {
   font-size: 0.82rem;
   color: var(--muted);
@@ -32518,6 +32531,275 @@ html[data-theme="dark"] select.ep-page-size-select {
 .ep-btn-close:hover {
   background: color-mix(in srgb, var(--text) 5%, var(--surface));
   border-color: color-mix(in srgb, var(--muted) 40%, var(--line));
+}
+
+/* Document Card in Drawer (Image 2 & 3) */
+.ep-drawer-doc-card {
+  background: #f8fbfe;
+  border: 1px solid #e0f2fe;
+  border-radius: 12px;
+  padding: 1.15rem;
+}
+
+.ep-doc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ep-doc-card-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.ep-doc-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.ep-doc-card-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.ep-doc-card-desc {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ep-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #0284c7;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ep-doc-link:hover {
+  text-decoration: underline;
+}
+
+/* Acknowledgement Required Card (Image 2) */
+.ep-ack-required-card {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 1.15rem;
+}
+
+.ep-ack-required-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.ep-ack-required-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ep-ack-required-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #92400e;
+  margin: 0 0 0.2rem;
+}
+
+.ep-ack-required-desc {
+  font-size: 0.82rem;
+  color: #78350f;
+  margin: 0;
+}
+
+/* Acknowledgement Form Section (Image 2) */
+.ep-ack-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin-top: 0.25rem;
+}
+
+.ep-ack-form-instruction {
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ep-ack-agree-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.ep-ack-agree-checkbox {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ep-btn-ack-submit {
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.ep-btn-ack-submit:disabled {
+  background: #cbd5e1;
+  color: #ffffff;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.ep-btn-ack-submit:not(:disabled) {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.ep-btn-ack-submit:not(:disabled):hover {
+  filter: brightness(0.92);
+}
+
+/* Acknowledgement Done Card (Image 3) */
+.ep-ack-done-card {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  padding: 1.15rem;
+}
+
+.ep-ack-done-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.ep-ack-done-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #dcfce7;
+  color: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ep-ack-done-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #16a34a;
+  margin: 0 0 0.2rem;
+}
+
+.ep-ack-done-desc {
+  font-size: 0.82rem;
+  color: #15803d;
+  margin: 0;
+}
+
+/* Version History Box in Drawer (Image 3) */
+.ep-version-history-box {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ep-version-history-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.ep-version-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ep-version-row-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ep-version-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ep-version-row-badge {
+  font-size: 0.88rem;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ep-version-row-badge strong {
+  font-weight: 700;
+}
+
+.ep-version-row-date {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.ep-version-row-desc {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0;
 }
 
 /* Detail Cards */
@@ -33344,6 +33626,282 @@ html[data-theme="dark"] .ep-status-pill.is-pending {
   }
   .ep-form-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Policy Acknowledgement Tab */
+.ep-ack-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.ep-ack-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.ep-ack-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.ep-ack-section-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ep-ack-section-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.ep-ack-count-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.55rem;
+  border-radius: 9999px;
+  line-height: 1.3;
+}
+
+.ep-ack-count-pill.is-pending {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ep-ack-count-pill.is-acknowledged {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.ep-ack-count-pill.is-zero {
+  background: var(--line);
+  color: var(--muted);
+}
+
+.ep-ack-section-desc {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.ep-ack-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 0.25rem 0;
+}
+
+/* Acknowledgement list */
+.ep-ack-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Individual Ack Card */
+.ep-ack-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.ep-ack-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.ep-ack-card.is-pending {
+  border-left: 3.5px solid #d97706;
+  background: color-mix(in srgb, #fffbeb 40%, var(--surface));
+}
+
+.ep-ack-card.is-acknowledged {
+  border-left: 3.5px solid #10b981;
+}
+
+.ep-ack-card-left {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.ep-ack-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.ep-ack-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.ep-ack-card-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.ep-ack-card-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.ep-badge-acknowledged {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  background: #ecfdf5;
+  color: #047857;
+  white-space: nowrap;
+}
+
+.ep-ack-timestamp {
+  color: var(--muted);
+}
+
+.ep-ack-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.ep-btn-sm {
+  padding: 0.4rem 0.85rem !important;
+  font-size: 0.82rem !important;
+  border-radius: 7px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Empty State Card */
+.ep-ack-empty-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 95%, var(--line));
+}
+
+.ep-ack-empty-card.is-success {
+  background: color-mix(in srgb, #f0fdf4 65%, var(--surface));
+  border-color: #bbf7d0;
+}
+
+.ep-ack-empty-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.ep-ack-empty-icon-box.is-success {
+  background: #dcfce7;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.ep-ack-empty-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.ep-ack-empty-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.ep-ack-empty-desc {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+html[data-theme="dark"] .ep-ack-card.is-pending {
+  background: color-mix(in srgb, #78350f 15%, var(--surface));
+  border-left-color: #f59e0b;
+}
+
+html[data-theme="dark"] .ep-ack-card.is-acknowledged {
+  border-left-color: #10b981;
+}
+
+html[data-theme="dark"] .ep-badge-acknowledged {
+  background: color-mix(in srgb, #16a34a 20%, transparent);
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .ep-ack-empty-card.is-success {
+  background: color-mix(in srgb, #166534 15%, var(--surface));
+  border-color: color-mix(in srgb, #22c55e 30%, transparent);
+}
+
+html[data-theme="dark"] .ep-ack-empty-icon-box.is-success {
+  background: color-mix(in srgb, #166534 35%, transparent);
+  border-color: color-mix(in srgb, #22c55e 40%, transparent);
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .ep-ack-count-pill.is-pending {
+  background: color-mix(in srgb, #ea580c 22%, transparent);
+  color: #fb923c;
+}
+
+html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
+  background: color-mix(in srgb, #16a34a 22%, transparent);
+  color: #4ade80;
+}
+
+@media (max-width: 640px) {
+  .ep-ack-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ep-ack-card-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 
