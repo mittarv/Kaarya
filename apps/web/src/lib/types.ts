@@ -492,6 +492,8 @@ export type LeaveBalance = {
   pending?: string;
   available?: string;
   entitlement?: string;
+  /** Net days HR added (positive) or removed (negative) for the current year. */
+  adjusted?: string;
   annualAllowance?: number | null;
   minNoticeDays?: number;
   paid?: boolean;

@@ -27204,6 +27204,14 @@ html[data-theme="dark"] .la-day-card-num {
   color: var(--text);
 }
 
+.la-adjusted-tag {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--success, #15803d);
+  white-space: nowrap;
+}
+
 .la-balance-v2-icon {
   color: var(--muted);
 }

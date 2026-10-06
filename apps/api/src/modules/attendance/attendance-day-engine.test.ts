@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isLateAgainstShift, resolveAttendanceStatus } from "./attendance-day-engine.js";
+import {
+  isLateAgainstShift,
+  isUnrecordedFutureDay,
+  resolveAttendanceStatus,
+  todayInTimeZone,
+} from "./attendance-day-engine.js";
 
 const monFri = [1, 2, 3, 4, 5];
 
@@ -182,5 +187,33 @@ describe("isLateAgainstShift", () => {
     expect(
       isLateAgainstShift(new Date("2026-09-23T03:41:00.000Z"), "09:00", 10, "Asia/Kolkata"),
     ).toBe(true);
+  });
+});
+
+describe("todayInTimeZone", () => {
+  it("returns the calendar date in the given timezone", () => {
+    // 20:00 UTC on Oct 5 is already Oct 6 in Asia/Kolkata.
+    const instant = new Date("2026-10-05T20:00:00.000Z");
+    expect(todayInTimeZone("UTC", instant)).toBe("2026-10-05");
+    expect(todayInTimeZone("Asia/Kolkata", instant)).toBe("2026-10-06");
+  });
+});
+
+describe("isUnrecordedFutureDay", () => {
+  const absent = { status: "absent" as const, leaveRequestId: null, statusSource: "engine" };
+
+  it("drops absent for days after today, e.g. after leave on those days is withdrawn", () => {
+    expect(isUnrecordedFutureDay("2026-10-15", "2026-10-06", absent)).toBe(true);
+  });
+
+  it("keeps absent for today and past days", () => {
+    expect(isUnrecordedFutureDay("2026-10-06", "2026-10-06", absent)).toBe(false);
+    expect(isUnrecordedFutureDay("2026-10-01", "2026-10-06", absent)).toBe(false);
+  });
+
+  it("keeps future leave, holidays and weekly offs", () => {
+    for (const status of ["on_leave", "half_day", "holiday", "weekly_off"] as const) {
+      expect(isUnrecordedFutureDay("2026-10-15", "2026-10-06", { ...absent, status })).toBe(false);
+    }
   });
 });
