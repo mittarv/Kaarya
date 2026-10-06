@@ -129,6 +129,13 @@ const ringPercent = (used: string | undefined, allotted: number | null | undefin
   return Math.min(100, Math.round((u / a) * 100));
 };
 
+const formatDays = (value: string | number | null | undefined): string => {
+  if (value === null || value === undefined || value === "") return "0.0";
+  const num = typeof value === "number" ? value : Number.parseFloat(String(value));
+  if (Number.isNaN(num)) return "0.0";
+  return num.toFixed(1);
+};
+
 function OrgMyLeavePage({
   permissions,
   onOpenAttendance,
@@ -149,7 +156,7 @@ function OrgMyLeavePage({
   focus?: "all" | "requests" | "balance";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canCreate = isEmployed && permissions.includes("leave.create");
+  const canCreate = Boolean(isEmployed);
   const canViewTeam = permissions.includes("leave.view");
   const [loading, setLoading] = useState(true);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
@@ -336,6 +343,48 @@ function OrgMyLeavePage({
   const selectedType = leaveTypes.find((t) => t.id === form.leaveTypeId);
   const selectedBalance = balances.find((b) => b.leaveTypeId === form.leaveTypeId);
 
+  const minNoticeDays = selectedType?.minNoticeDays ?? selectedBalance?.minNoticeDays ?? 0;
+
+  const currentNoticeGap = useMemo(() => {
+    if (!form.startDate) return null;
+    const todayStr = new Date().toLocaleDateString("en-CA");
+    const startMs = Date.parse(`${form.startDate}T00:00:00Z`);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+    const msPerDay = 24 * 60 * 60 * 1000;
+    return Math.round((startMs - todayMs) / msPerDay);
+  }, [form.startDate]);
+
+  const isNoticeViolated = Boolean(
+    minNoticeDays > 0 && currentNoticeGap !== null && currentNoticeGap < minNoticeDays,
+  );
+
+  const noticeViolationMessage = isNoticeViolated
+    ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
+    : null;
+
+  const estimatedDays = useMemo(() => {
+    if (!form.startDate || !form.endDate) return 1;
+    if (form.startDate === form.endDate && form.halfDay) return 0.5;
+    const startMs = Date.parse(`${form.startDate}T00:00:00Z`);
+    const endMs = Date.parse(`${form.endDate}T00:00:00Z`);
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const count = Math.max(1, Math.round((endMs - startMs) / msPerDay) + 1);
+    return count;
+  }, [form.startDate, form.endDate, form.halfDay]);
+
+  const formatLeaveStat = (val: number | string | undefined | null) => {
+    const n = Number(val) || 0;
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  };
+
+  const statTotal = selectedType?.annualAllowance ?? selectedBalance?.annualAllowance ?? 0;
+  const statAccrued = selectedBalance?.annualAllowance ?? selectedType?.annualAllowance ?? 0;
+  const statUsed = Number.parseFloat(selectedBalance?.used || "0");
+  const statAvailable = Number.parseFloat(
+    selectedBalance?.available ?? selectedBalance?.balance ?? String(statTotal),
+  );
+  const isPaidLeave = selectedType?.paid ?? selectedBalance?.paid ?? true;
+
   const openApply = () => {
     setForm(emptyForm());
     setDrawerOpen(true);
@@ -344,6 +393,12 @@ function OrgMyLeavePage({
   const submitRequest = async () => {
     if (!form.leaveTypeId || !form.startDate || !form.endDate) {
       showError("Leave type and dates are required.");
+      return;
+    }
+    if (isNoticeViolated) {
+      showError(
+        noticeViolationMessage || "You do not meet the minimum advance notice requirement.",
+      );
       return;
     }
     setSaving(true);
@@ -535,14 +590,10 @@ function OrgMyLeavePage({
                   </div>
                   <div className="la-balance-v2-copy">
                     <p className="la-balance-v2-avail">
-                      <strong>
-                        {Number.parseFloat(row.available ?? row.balance ?? "0").toFixed(2)}
-                      </strong>{" "}
-                      days available
+                      <strong>{formatDays(row.available ?? row.balance ?? "0")}</strong> days
+                      available
                     </p>
-                    <p className="la-balance-v2-sub">
-                      Pending {Number.parseFloat(row.pending ?? "0").toFixed(2)}
-                    </p>
+                    <p className="la-balance-v2-sub">Pending {formatDays(row.pending ?? "0")}</p>
                   </div>
                 </article>
               );
@@ -576,20 +627,12 @@ function OrgMyLeavePage({
                             {row.leaveTypeName}
                             {row.leaveTypeCode ? ` (${row.leaveTypeCode})` : ""}
                           </td>
-                          <td>{row.annualAllowance ?? row.balance ?? "0"}</td>
-                          <td>{row.used ?? "0"}</td>
+                          <td>{formatDays(row.annualAllowance ?? row.balance ?? "0")}</td>
+                          <td>{formatDays(row.used ?? "0")}</td>
                           <td>
-                            <div className="la-progress-cell">
-                              <span>
-                                {row.available ?? row.balance ?? "0"} ({pct}%)
-                              </span>
-                              <div className="la-progress-bar">
-                                <div
-                                  className="la-progress-bar-fill"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            </div>
+                            <span>
+                              {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
+                            </span>
                           </td>
                           <td className="is-muted-cell">
                             01 Jan {currentYear} – 31 Dec {currentYear}
@@ -770,8 +813,9 @@ function OrgMyLeavePage({
                     {paginatedRequests.map((row) => {
                       const started = row.startDate <= todayIso();
                       const canWithdraw =
-                        (row.status === "pending" || row.status === "approved") &&
-                        (!started || permissions.includes("leave.edit"));
+                        row.status === "pending" ||
+                        (row.status === "approved" &&
+                          (!started || permissions.includes("leave.edit")));
                       const daysVal = Number.parseFloat(row.dayCount || "0");
 
                       return (
@@ -793,7 +837,14 @@ function OrgMyLeavePage({
                           <td className="is-muted-cell">{formatShort(row.createdAt)}</td>
                           <td className="is-actions">
                             <div className="la-actions-cell">
-                              {row.status === "pending" && canWithdraw ? (
+                              <button
+                                type="button"
+                                className="la-btn-view"
+                                onClick={() => setViewingRequest(row)}
+                              >
+                                View
+                              </button>
+                              {canWithdraw && (
                                 <button
                                   type="button"
                                   className="la-btn-withdraw"
@@ -803,14 +854,6 @@ function OrgMyLeavePage({
                                   }}
                                 >
                                   Withdraw
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="la-btn-view"
-                                  onClick={() => setViewingRequest(row)}
-                                >
-                                  View
                                 </button>
                               )}
                             </div>
@@ -1076,14 +1119,25 @@ function OrgMyLeavePage({
                 <span className="la-char-counter">{form.reason.length}/300</span>
               </div>
 
-              {selectedBalance ? (
-                <p className="la-drawer-hint is-ok">
-                  Available balance: {selectedBalance.available ?? selectedBalance.balance} days
-                  {selectedBalance.pending && selectedBalance.pending !== "0.00"
-                    ? ` · ${selectedBalance.pending} pending`
-                    : ""}
-                  . Weekends and holidays are excluded when your entity has them configured.
-                </p>
+              {selectedType ? (
+                <div className="la-application-summary">
+                  <div className="la-application-summary-title">
+                    Application for {selectedType.name}: {estimatedDays}{" "}
+                    {estimatedDays === 1 ? "day" : "days"}
+                  </div>
+                  <div className="la-application-summary-meta">
+                    Total: {formatLeaveStat(statTotal)} days | Accrued:{" "}
+                    {formatLeaveStat(statAccrued)} days | Used: {formatLeaveStat(statUsed)} days |
+                    Available: {formatLeaveStat(statAvailable)} days
+                  </div>
+                  <div className="la-application-summary-paid">
+                    {estimatedDays} {estimatedDays === 1 ? "day" : "days"} will be as{" "}
+                    {isPaidLeave ? "paid" : "unpaid"} leave.
+                  </div>
+                  {isNoticeViolated ? (
+                    <div className="la-application-summary-error">{noticeViolationMessage}</div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
 
@@ -1096,7 +1150,7 @@ function OrgMyLeavePage({
               >
                 Cancel
               </button>
-              <button type="submit" className="la-btn-submit" disabled={saving}>
+              <button type="submit" className="la-btn-submit" disabled={saving || isNoticeViolated}>
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
             </div>
@@ -1312,6 +1366,21 @@ function OrgMyLeavePage({
               >
                 Close
               </button>
+              {viewingRequest &&
+                (viewingRequest.status === "pending" ||
+                  (viewingRequest.status === "approved" &&
+                    (viewingRequest.startDate > todayIso() ||
+                      permissions.includes("leave.edit")))) && (
+                  <button
+                    type="button"
+                    className="la-btn-withdraw"
+                    onClick={() => {
+                      setPendingCancelId(viewingRequest.id);
+                    }}
+                  >
+                    Withdraw
+                  </button>
+                )}
             </div>
           </div>
         </div>

@@ -21,6 +21,7 @@ router.get(
   "/",
   requireAuth,
   requireAnyPermission(
+    "space.view",
     "leave.view",
     "leave.create",
     "attendance.view",

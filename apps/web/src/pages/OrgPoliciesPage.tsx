@@ -42,6 +42,7 @@ type LeaveForm = {
   description: string;
   paid: boolean;
   annualAllowance: string;
+  minNoticeDays: string;
   carryForward: boolean;
   maxCarryForward: string;
   negativeBalanceAllowed: boolean;
@@ -65,6 +66,7 @@ const emptyLeave = (): LeaveForm => ({
   description: "",
   paid: true,
   annualAllowance: "12",
+  minNoticeDays: "0",
   carryForward: false,
   maxCarryForward: "",
   negativeBalanceAllowed: false,
@@ -103,8 +105,10 @@ const configuredLabel = (count: number) => `${count} configured`;
 const allowanceLabel = (row: LeaveType) =>
   row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
 
-const carryForwardLabel = (row: LeaveType) =>
-  row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No";
+const carryForwardLabel = (row: LeaveType) => {
+  if (!row.carryForward) return "No";
+  return typeof row.maxCarryForward === "number" ? `Yes (${row.maxCarryForward})` : "Yes";
+};
 
 export default function OrgPoliciesPage({
   permissions,
@@ -258,6 +262,7 @@ export default function OrgPoliciesPage({
         description: leaveForm.description.trim() || null,
         paid: leaveForm.paid,
         annualAllowance: Number.parseInt(leaveForm.annualAllowance, 10) || 0,
+        minNoticeDays: Number.parseInt(leaveForm.minNoticeDays, 10) || 0,
         carryForward: leaveForm.carryForward,
         maxCarryForward: leaveForm.carryForward
           ? Number.parseInt(leaveForm.maxCarryForward, 10) || null
@@ -301,6 +306,7 @@ export default function OrgPoliciesPage({
       description: row.description || "",
       paid: row.paid,
       annualAllowance: String(row.annualAllowance),
+      minNoticeDays: String(row.minNoticeDays ?? 0),
       carryForward: row.carryForward,
       maxCarryForward: row.maxCarryForward !== null ? String(row.maxCarryForward) : "",
       negativeBalanceAllowed: row.negativeBalanceAllowed ?? false,
@@ -517,7 +523,7 @@ export default function OrgPoliciesPage({
             ) : null}
           </div>
           {loading ? (
-            <PoliciesSkeleton columns={canEdit ? 7 : 6} label="Loading leave types" />
+            <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
           ) : leaveTypes.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
@@ -527,6 +533,7 @@ export default function OrgPoliciesPage({
                     <th>Code</th>
                     <th>Paid</th>
                     <th className="is-numeric">Allowance</th>
+                    <th className="is-numeric">Min notice</th>
                     <th className="is-numeric">Carry forward</th>
                     <th>Status</th>
                     {canEdit ? <th className="is-actions">Actions</th> : null}
@@ -546,6 +553,9 @@ export default function OrgPoliciesPage({
                         </span>
                       </td>
                       <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                      <td className="is-numeric is-muted-cell">
+                        {row.minNoticeDays ? `${row.minNoticeDays} days` : "—"}
+                      </td>
                       <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
                       <td>
                         <StatusPill active={row.status === "active"} />
@@ -686,14 +696,14 @@ export default function OrgPoliciesPage({
                       const isPublic = typeLower.includes("public");
                       const typeLabel =
                         typeLower === "mandatory"
-                          ? "📌 Mandatory"
+                          ? "Mandatory"
                           : typeLower === "regional"
-                            ? "📍 Regional"
+                            ? "Regional"
                             : isPublic
-                              ? "🌐 Public"
+                              ? "Public"
                               : typeLower === "optional"
-                                ? "✨ Optional"
-                                : "🏢 Company";
+                                ? "Optional"
+                                : "Company";
 
                       return (
                         <tr key={row.id}>
@@ -922,31 +932,42 @@ export default function OrgPoliciesPage({
             placeholder="Optional"
           />
         </label>
-        <div className="grid-2">
-          <label>
-            Number of days
-            <input
-              type="number"
-              min={0}
-              max={366}
-              value={leaveForm.annualAllowance}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={leaveForm.paid}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, paid: event.target.checked }))
-              }
-            />
-            Paid leave
-          </label>
-        </div>
+        <label>
+          Number of days (Annual allowance)
+          <input
+            type="number"
+            min={0}
+            max={366}
+            value={leaveForm.annualAllowance}
+            onChange={(event) =>
+              setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
+            }
+            required
+          />
+        </label>
+        <label>
+          Minimum notice (days in advance)
+          <input
+            type="number"
+            min={0}
+            max={366}
+            value={leaveForm.minNoticeDays}
+            onChange={(event) =>
+              setLeaveForm((current) => ({ ...current, minNoticeDays: event.target.value }))
+            }
+            placeholder="0 (no notice required)"
+          />
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={leaveForm.paid}
+            onChange={(event) =>
+              setLeaveForm((current) => ({ ...current, paid: event.target.checked }))
+            }
+          />
+          Paid leave
+        </label>
         <label className="checkbox-row">
           <input
             type="checkbox"

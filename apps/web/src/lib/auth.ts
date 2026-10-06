@@ -81,9 +81,14 @@ export const saveSession = (token: string, user: User) => {
 /**
  * Keep a valid stored org. With one membership, pin it.
  * With multiple and an invalid/missing store, clear so the picker can run.
+ *
+ * Synthetic platform-enter memberships are excluded so a cross-tab
+ * platform_enter token cannot pin the superadmin org for an employee session.
  */
 const reconcileStoredOrganization = (user: User) => {
-  const memberships = user.memberships ?? [];
+  const all = user.memberships ?? [];
+  const realMemberships = all.filter((m) => m.accessMode !== "organization_superadmin");
+  const memberships = realMemberships.length > 0 ? realMemberships : all;
   const storedOrg = readStoredOrganizationId();
   const stillValid = memberships.some((membership) => membership.organization.id === storedOrg);
   if (stillValid) {

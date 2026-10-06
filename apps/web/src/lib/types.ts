@@ -442,6 +442,7 @@ export type LeaveType = {
   description: string | null;
   paid: boolean;
   annualAllowance: number;
+  minNoticeDays?: number;
   carryForward: boolean;
   maxCarryForward: number | null;
   negativeBalanceAllowed: boolean;
@@ -491,6 +492,8 @@ export type LeaveBalance = {
   pending?: string;
   available?: string;
   annualAllowance?: number | null;
+  minNoticeDays?: number;
+  paid?: boolean;
   status?: string;
 };
 

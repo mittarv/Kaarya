@@ -1909,6 +1909,12 @@ input.color-hex {
   font-size: 0.82rem;
 }
 
+.people-invite-modal .custom-select {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
 .people-invite-modal label > input:not([type="checkbox"]),
 .people-invite-modal label > select,
 .people-invite-modal label > .custom-select {

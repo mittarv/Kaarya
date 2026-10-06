@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  ArrowRight,
   Award,
   Bell,
   Briefcase,
@@ -376,7 +375,9 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
 
 function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: boolean }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(showProfile);
   const [home, setHome] = useState<DashHome | null>(null);
+  const [loadingHome, setLoadingHome] = useState(true);
   const [homeError, setHomeError] = useState("");
   const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
   const [leaveDay, setLeaveDay] = useState("");
@@ -385,12 +386,16 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
   useEffect(() => {
     let cancelled = false;
     if (!showProfile) return;
+    setLoadingProfile(true);
     void api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile")
       .then((body) => {
         if (!cancelled) setProfile(body.data);
       })
       .catch(() => {
         if (!cancelled) setProfile(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProfile(false);
       });
     return () => {
       cancelled = true;
@@ -399,6 +404,7 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
 
   useEffect(() => {
     let cancelled = false;
+    setLoadingHome(true);
     void api<{ success: true; data: DashHome }>(
       `/api/org/me/dashboard?anniversaryMonth=${anniversaryMonth}`,
     )
@@ -413,6 +419,9 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
           setHome(null);
           setHomeError("Could not load the dashboard.");
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHome(false);
       });
     return () => {
       cancelled = true;
@@ -477,38 +486,37 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               Organizational Updates
             </button>
           </div>
-          <ul className="dash-updates-list">
-            {updates.length ? (
-              updates.map((item) => {
-                const iconData = getUpdateIconData(item.text);
-                const IconComponent = iconData.icon;
-                return (
-                  <li key={item.id} className="dash-update-item">
-                    <div className={`dash-update-icon-box ${iconData.boxClass}`}>
-                      <IconComponent size={18} />
-                    </div>
-                    <div className="dash-update-content">
-                      <span className="dash-update-title">{item.text}</span>
-                    </div>
-                  </li>
-                );
-              })
-            ) : (
-              <li className="dash-empty">Nothing new right now.</li>
-            )}
-          </ul>
-          <div className="dash-updates-footer">
-            <Link
-              to={rewriteNavRoute(
-                slug,
-                updateTab === "mine" ? "/app/notifications" : "/app/knowledge?tab=announcements",
+          {loadingHome ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading updates…" />
+            </div>
+          ) : (
+            <ul className="dash-updates-list">
+              {updates.length ? (
+                updates.map((item) => {
+                  const iconData = getUpdateIconData(item.text);
+                  const IconComponent = iconData.icon;
+                  return (
+                    <li key={item.id} className="dash-update-item">
+                      <div className={`dash-update-icon-box ${iconData.boxClass}`}>
+                        <IconComponent size={18} />
+                      </div>
+                      <div className="dash-update-content">
+                        <span className="dash-update-title">
+                          {item.text.replace(
+                            /Sign in to complete your profile\.?/i,
+                            "Complete your profile to finish setup.",
+                          )}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="dash-empty">Nothing new right now.</li>
               )}
-              className="dash-view-all-link"
-            >
-              <span>View All</span>
-              <ArrowRight size={15} />
-            </Link>
-          </div>
+            </ul>
+          )}
         </section>
 
         {/* Column 2 - Card 1: On Leave */}
@@ -533,7 +541,11 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               }))}
             />
           </div>
-          {leaveNames.length ? (
+          {loadingHome ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading leave status…" />
+            </div>
+          ) : leaveNames.length ? (
             <ul className="dash-leave-list">
               {leaveNames.map((name, index) => (
                 <li key={`${leaveDay}-${name}-${index}`} className="dash-leave-item">
@@ -560,90 +572,101 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
         {/* Column 3 - Card: My Profile */}
         <section className="dash-card dash-profile-card">
           <h2 className="dash-profile-card-title">My Profile</h2>
-          <div className="dash-profile-top">
-            <PersonAvatar
-              firstName={profile?.firstName || user?.firstName}
-              lastName={profile?.lastName || user?.lastName}
-              email={profile?.email || user?.email}
-              avatarUrl={profile?.avatarUrl}
-              size="lg"
-            />
-            <strong className="dash-profile-name">
-              {[profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
-                .filter(Boolean)
-                .join(" ") || "Employee"}
-            </strong>
-            <span className="dash-profile-role">{profile?.designation?.name || "swe"}</span>
-            <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
-              View Profile
-            </Link>
-          </div>
-          <dl className="dash-profile-meta">
-            <div className="dash-profile-meta-row">
-              <Mail size={16} className="dash-meta-icon" />
-              <div>
-                <dt>EMAIL</dt>
-                <dd>{profile?.email || user?.email || "—"}</dd>
-              </div>
+          {loadingProfile ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading profile…" />
             </div>
-            <div className="dash-profile-meta-row">
-              <Briefcase size={16} className="dash-meta-icon" />
-              <div>
-                <dt>LEVEL</dt>
-                <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
+          ) : (
+            <>
+              <div className="dash-profile-top">
+                <PersonAvatar
+                  firstName={profile?.firstName || user?.firstName}
+                  lastName={profile?.lastName || user?.lastName}
+                  email={profile?.email || user?.email}
+                  avatarUrl={profile?.avatarUrl}
+                  size="lg"
+                />
+                <strong className="dash-profile-name">
+                  {[profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
+                    .filter(Boolean)
+                    .join(" ") || "Employee"}
+                </strong>
+                <span className="dash-profile-role">{profile?.designation?.name || "swe"}</span>
+                <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+                  View Profile
+                </Link>
               </div>
-            </div>
-            <div className="dash-profile-meta-row">
-              <Users size={16} className="dash-meta-icon" />
-              <div>
-                <dt>REPORTING MANAGER</dt>
-                <dd>{profile?.reportsTo?.name || "—"}</dd>
-              </div>
-            </div>
-            <div className="dash-profile-meta-row">
-              <FileText size={16} className="dash-meta-icon" />
-              <div>
-                <dt>EMPLOYEE ID</dt>
-                <dd>{profile?.employeeNumber || "—"}</dd>
-              </div>
-            </div>
-            <div className="dash-profile-meta-row">
-              <Calendar size={16} className="dash-meta-icon" />
-              <div>
-                <dt>HIRE DATE</dt>
-                <dd>{formatHire(profile?.joinedOn)}</dd>
-              </div>
-            </div>
-          </dl>
+              <dl className="dash-profile-meta">
+                <div className="dash-profile-meta-row">
+                  <Mail size={16} className="dash-meta-icon" />
+                  <div>
+                    <dt>EMAIL</dt>
+                    <dd>{profile?.email || user?.email || "—"}</dd>
+                  </div>
+                </div>
+                <div className="dash-profile-meta-row">
+                  <Briefcase size={16} className="dash-meta-icon" />
+                  <div>
+                    <dt>LEVEL</dt>
+                    <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
+                  </div>
+                </div>
+                <div className="dash-profile-meta-row">
+                  <Users size={16} className="dash-meta-icon" />
+                  <div>
+                    <dt>REPORTING MANAGER</dt>
+                    <dd>{profile?.reportsTo?.name || "—"}</dd>
+                  </div>
+                </div>
+                <div className="dash-profile-meta-row">
+                  <FileText size={16} className="dash-meta-icon" />
+                  <div>
+                    <dt>EMPLOYEE ID</dt>
+                    <dd>{profile?.employeeNumber || "—"}</dd>
+                  </div>
+                </div>
+                <div className="dash-profile-meta-row">
+                  <Calendar size={16} className="dash-meta-icon" />
+                  <div>
+                    <dt>HIRE DATE</dt>
+                    <dd>{formatHire(profile?.joinedOn)}</dd>
+                  </div>
+                </div>
+              </dl>
+            </>
+          )}
         </section>
 
         {/* Column 1 - Card 2: Birthdays */}
         <section className="dash-card dash-birthdays">
           <div className="dash-card-head">
             <h2>{home?.birthdaysTitle ?? "Birthdays"}</h2>
-            <Link to={rewriteNavRoute(slug, "/app/people")} className="dash-card-btn-view-all">
-              View All
-            </Link>
           </div>
-          <ul className="dash-birthday-list">
-            {home?.birthdays.length ? (
-              home.birthdays.map((item, index) => (
-                <li key={item.membershipId} className="dash-birthday-item">
-                  <div
-                    className={`dash-birthday-icon-box ${index % 2 === 0 ? "is-peach" : "is-blue"}`}
-                  >
-                    <Gift size={18} />
-                  </div>
-                  <div className="dash-birthday-info">
-                    <span className="dash-birthday-date">{item.label}</span>
-                    <strong className="dash-birthday-name">{item.name}</strong>
-                  </div>
-                </li>
-              ))
-            ) : (
-              <li className="dash-empty">No birthdays this month.</li>
-            )}
-          </ul>
+          {loadingHome ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading birthdays…" />
+            </div>
+          ) : (
+            <ul className="dash-birthday-list">
+              {home?.birthdays.length ? (
+                home.birthdays.map((item, index) => (
+                  <li key={item.membershipId} className="dash-birthday-item">
+                    <div
+                      className={`dash-birthday-icon-box ${index % 2 === 0 ? "is-peach" : "is-blue"}`}
+                    >
+                      <Gift size={18} />
+                    </div>
+                    <div className="dash-birthday-info">
+                      <span className="dash-birthday-date">{item.label}</span>
+                      <strong className="dash-birthday-name">{item.name}</strong>
+                    </div>
+                  </li>
+                ))
+              ) : (
+                <li className="dash-empty">No birthdays this month.</li>
+              )}
+            </ul>
+          )}
         </section>
 
         {/* Column 2 - Card 2: Employees by Employment Type */}
@@ -655,50 +678,62 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               <span className="dash-chart-sep" aria-hidden>
                 |
               </span>
-              <strong>{home?.employees.total ?? 0}</strong>
+              <strong>{loadingHome ? "…" : (home?.employees.total ?? 0)}</strong>
             </div>
           </div>
-          <div className="dash-chart-plot">
-            <div className="dash-chart-axis">
-              {ticks.map((tick) => (
-                <span key={tick}>{tick}</span>
-              ))}
+          {loadingHome ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading employee distribution…" />
             </div>
-            <div className="dash-bars">
-              {series.map((item, index) => (
-                <div key={item.name} className="dash-bar-col" title={`${item.name}: ${item.count}`}>
-                  <div className="dash-bar-track">
-                    <span className="dash-bar-tip" aria-hidden>
-                      {item.count}
-                    </span>
-                    <span
-                      className={`dash-bar-fill is-${toneFor(item.name, index)}`}
-                      style={{ height: `${axisTop ? (item.count / axisTop) * 100 : 0}%` }}
-                      tabIndex={0}
-                      role="img"
-                      aria-label={`${item.name}: ${item.count}`}
-                      title={`${item.name}: ${item.count}`}
-                    />
-                  </div>
+          ) : (
+            <>
+              <div className="dash-chart-plot">
+                <div className="dash-chart-axis">
+                  {ticks.map((tick) => (
+                    <span key={tick}>{tick}</span>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div className="dash-bar-labels">
-              {series.map((item) => (
-                <span key={item.name} className="dash-bar-label">
-                  {item.name}
-                </span>
-              ))}
-            </div>
-          </div>
-          <ul className="dash-chart-legend">
-            {series.map((item, index) => (
-              <li key={item.name}>
-                <span className={`is-${toneFor(item.name, index)}`} />
-                {item.name}
-              </li>
-            ))}
-          </ul>
+                <div className="dash-bars">
+                  {series.map((item, index) => (
+                    <div
+                      key={item.name}
+                      className="dash-bar-col"
+                      title={`${item.name}: ${item.count}`}
+                    >
+                      <div className="dash-bar-track">
+                        <span className="dash-bar-tip" aria-hidden>
+                          {item.count}
+                        </span>
+                        <span
+                          className={`dash-bar-fill is-${toneFor(item.name, index)}`}
+                          style={{ height: `${axisTop ? (item.count / axisTop) * 100 : 0}%` }}
+                          tabIndex={0}
+                          role="img"
+                          aria-label={`${item.name}: ${item.count}`}
+                          title={`${item.name}: ${item.count}`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="dash-bar-labels">
+                  {series.map((item) => (
+                    <span key={item.name} className="dash-bar-label">
+                      {item.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <ul className="dash-chart-legend">
+                {series.map((item, index) => (
+                  <li key={item.name}>
+                    <span className={`is-${toneFor(item.name, index)}`} />
+                    {item.name}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
 
         {/* Column 1 - Card 3: Work Anniversaries */}
@@ -717,7 +752,11 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               }))}
             />
           </div>
-          {anniversaryRows.length ? (
+          {loadingHome ? (
+            <div className="dash-card-loading">
+              <LoadingMark label="Loading anniversaries…" />
+            </div>
+          ) : anniversaryRows.length ? (
             <ul className="dash-anniversary-list">
               {anniversaryRows.map((item) => (
                 <li key={item.membershipId} className="dash-anniversary-item">
