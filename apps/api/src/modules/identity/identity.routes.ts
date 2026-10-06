@@ -21,6 +21,7 @@ import { createRateLimiter } from "../../lib/rate-limit.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { serializeSyntheticPlatformMembership } from "../../lib/platform-entity-access.js";
 import { organizationStatusMessage } from "../../lib/org-status.js";
+import { activeEmploymentFilter, endedMembershipMessage } from "../../lib/employee-offboard.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
 import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
@@ -66,6 +67,7 @@ const otpVerifyLimiter = createRateLimiter({
 const userAuthInclude = {
   instanceStaff: { include: { panels: true } },
   memberships: {
+    where: activeEmploymentFilter(),
     include: { organization: true },
     orderBy: { createdAt: "asc" as const },
   },
@@ -247,6 +249,10 @@ const resolveEntityLoginContext = async (email: string) => {
       if (isInstanceAccount(user)) {
         return { status: 400 as const, message: OTP_MESSAGES.instanceAccount };
       }
+      const ended = await endedMembershipMessage(user.id);
+      if (ended) {
+        return { status: 403 as const, message: ended };
+      }
       return { status: 404 as const, message: OTP_MESSAGES.notFound };
     }
     const blockedMessage = organizationStatusMessage(pendingInvite.organization.status);
@@ -295,6 +301,10 @@ const completeEntitySession = async (userId: string) => {
     return { status: 403 as const, message: blockedMessage };
   }
   if (!org) {
+    const ended = await endedMembershipMessage(user.id);
+    if (ended) {
+      return { status: 403 as const, message: ended };
+    }
     return { status: 404 as const, message: OTP_MESSAGES.notFound };
   }
 
@@ -393,6 +403,11 @@ identityRouter.post("/methods", async (req, res) => {
         success: true,
         data: await memberAuthPayload(pendingInvite.organization),
       });
+      return;
+    }
+    const ended = await endedMembershipMessage(user.id);
+    if (ended) {
+      res.status(403).json({ success: false, message: ended });
       return;
     }
   }
@@ -756,7 +771,11 @@ identityRouter.post("/google", async (req, res) => {
 
   const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
   if (!inOrg) {
-    res.status(403).json({ success: false, message: "That Google account is not in this entity." });
+    const ended = await endedMembershipMessage(user.id, org.id);
+    res.status(403).json({
+      success: false,
+      message: ended ?? "That Google account is not in this entity.",
+    });
     return;
   }
 
