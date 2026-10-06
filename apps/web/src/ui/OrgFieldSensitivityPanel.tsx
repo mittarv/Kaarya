@@ -1,21 +1,19 @@
 import { useEffect, useState } from "react";
+import { Info, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../lib/types";
-import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
-import Select from "../ui/Select";
-import SettingsFold from "./SettingsFold";
 
 type Row = FieldSensitivityPolicy;
 
 const MASK_OPTIONS = [
-  { value: "full", label: "Full mask" },
-  { value: "last4", label: "Last 4 digits" },
   { value: "phone", label: "Last 4 (phone)" },
   { value: "email", label: "Email" },
+  { value: "full", label: "Full mask" },
+  { value: "last4", label: "Last 4 digits" },
   { value: "firstN", label: "First N visible" },
 ];
 
@@ -33,7 +31,7 @@ const previewMask = (pattern: string, maskFirstN: number | null | undefined) => 
     return "*".repeat(Math.min(raw.length, 12));
   }
   if (pattern === "email") {
-    return "a********e@example.com";
+    return "a********@example.com";
   }
   if (pattern === "phone" || pattern === "last4") {
     return `${"*".repeat(raw.length - 4)}${raw.slice(-4)}`;
@@ -55,6 +53,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const [rows, setRows] = useState<Row[]>([]);
   const [customDefinitions, setCustomDefinitions] = useState<EmployeeCustomFieldDefinition[]>([]);
   const [customModal, setCustomModal] = useState(false);
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [customForm, setCustomForm] = useState({
     fieldKey: "",
     label: "",
@@ -186,74 +185,137 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
   return (
     <>
-      <SettingsFold title="Data sensitivity & masking" hint={SENSITIVITY_HINT}>
-        <div className="data-table-wrap sensitivity-table-wrap">
-          <table className="data-table sensitivity-table">
+      {/* Top Header Row with Title and Circular Info Button */}
+      <div className="settings-page-header">
+        <h1 className="settings-page-title">Settings</h1>
+        <button
+          type="button"
+          className="settings-info-trigger-btn"
+          onClick={() => setInfoModalOpen(true)}
+          aria-label="Data sensitivity & masking explanation"
+          title="Data sensitivity & masking"
+        >
+          <Info size={19} strokeWidth={2.2} />
+        </button>
+      </div>
+
+      {/* Info Modal Popup (Screenshot 3) */}
+      {infoModalOpen ? (
+        <div
+          className="settings-info-modal-overlay"
+          onClick={() => setInfoModalOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="settings-info-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-info-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="settings-info-modal-header">
+              <h2 id="settings-info-title" className="settings-info-modal-title">
+                Data sensitivity &amp; masking
+              </h2>
+              <button
+                type="button"
+                className="settings-info-modal-close-btn"
+                onClick={() => setInfoModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} strokeWidth={2.2} />
+              </button>
+            </div>
+            <p className="settings-info-modal-body">{SENSITIVITY_HINT}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Main Settings Card Container (Screenshot 1 & 2) */}
+      <div className="settings-main-card">
+        <div className="settings-table-wrapper">
+          <table className="settings-table">
             <thead>
               <tr>
-                <th>Field</th>
-                <th className="is-check">Sensitive</th>
-                <th>Level</th>
-                <th>Mask pattern</th>
-                <th>First N</th>
-                <th>Preview</th>
-                <th className="is-check">Reason on reveal</th>
+                <th className="col-field">Field</th>
+                <th className="col-sensitive text-center">Sensitive</th>
+                <th className="col-level">Level</th>
+                <th className="col-pattern">Mask pattern</th>
+                <th className="col-firstn text-center">First N</th>
+                <th className="col-preview">Preview</th>
+                <th className="col-reason text-center">Reason on...</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.key}>
-                  <td>
-                    {row.label}
-                    {row.custom ? <span className="hint"> · custom</span> : null}
+                  <td className="col-field">
+                    <span className="settings-field-name">
+                      {row.label}
+                      {row.custom ? <span className="settings-custom-tag">Custom</span> : null}
+                    </span>
                   </td>
-                  <td className="is-check">
+                  <td className="col-sensitive text-center">
                     <input
                       type="checkbox"
+                      className="settings-checkbox"
                       checked={row.sensitive}
                       disabled={!canManage}
                       onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
                       aria-label={`${row.label} sensitive`}
                     />
                   </td>
-                  <td>
-                    <Select
-                      compact
+                  <td className="col-level">
+                    <select
+                      className="settings-select"
                       value={row.sensitivityLevel}
                       disabled={!canManage || !row.sensitive}
-                      onChange={(next) => setRow(row.key, { sensitivityLevel: next })}
-                      options={LEVEL_OPTIONS}
-                    />
+                      onChange={(event) =>
+                        setRow(row.key, { sensitivityLevel: event.target.value })
+                      }
+                      aria-label={`${row.label} sensitivity level`}
+                    >
+                      {LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
-                  <td>
-                    <Select
-                      compact
+                  <td className="col-pattern">
+                    <select
+                      className="settings-select"
                       value={row.maskPattern}
                       disabled={!canManage || !row.sensitive}
-                      onChange={(next) =>
+                      onChange={(event) =>
                         setRow(row.key, {
-                          maskPattern: next,
-                          maskFirstN: next === "firstN" ? (row.maskFirstN ?? 2) : null,
+                          maskPattern: event.target.value,
+                          maskFirstN:
+                            event.target.value === "firstN" ? (row.maskFirstN ?? 2) : null,
                         })
                       }
-                      options={MASK_OPTIONS}
-                    />
+                      aria-label={`${row.label} mask pattern`}
+                    >
+                      {MASK_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
-                  <td>
+                  <td className="col-firstn text-center">
                     <input
-                      type="number"
-                      min={1}
-                      max={32}
+                      type="text"
+                      inputMode="numeric"
+                      className="settings-firstn-input"
                       value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
-                      placeholder="—"
+                      placeholder="-"
                       disabled={!canManage || !row.sensitive}
                       onChange={(event) => {
                         const next = Number.parseInt(event.target.value, 10);
                         if (!Number.isFinite(next) || next < 1) {
                           return;
                         }
-                        // Editing First N always switches the pattern — otherwise
-                        // Phone/Last 4 keep showing the last 4 digits.
                         setRow(row.key, {
                           maskPattern: "firstN",
                           maskFirstN: Math.min(next, 32),
@@ -262,14 +324,15 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       aria-label={`${row.label} first N`}
                     />
                   </td>
-                  <td>
-                    <code className="sensitivity-preview">
+                  <td className="col-preview">
+                    <span className="settings-preview-pill">
                       {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
-                    </code>
+                    </span>
                   </td>
-                  <td className="is-check">
+                  <td className="col-reason text-center">
                     <input
                       type="checkbox"
+                      className="settings-checkbox"
                       checked={row.revealRequiresReason}
                       disabled={!canManage || !row.sensitive}
                       onChange={(event) =>
@@ -283,51 +346,44 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
             </tbody>
           </table>
         </div>
-        <div className="section-head">
-          <div className="section-head-copy">
-            <h3>Custom employee fields</h3>
-            <p className="hint">
-              Additional profile fields that use the same masking and reveal rules.
-            </p>
-          </div>
-          {canManage ? (
-            <div className="section-head-actions">
-              <Button type="button" variant="ghost" onClick={() => setCustomModal(true)}>
-                Add custom field
-              </Button>
-            </div>
-          ) : null}
-        </div>
+
+        {/* Existing Custom Field Definitions (if any) */}
         {customDefinitions.length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
+          <div className="settings-custom-table-wrapper">
+            <table className="settings-table settings-custom-table">
               <thead>
                 <tr>
-                  <th>Label</th>
+                  <th>Custom field</th>
                   <th>Key</th>
                   <th>Level</th>
-                  <th>Pattern</th>
-                  {canManage ? <th /> : null}
+                  <th>Mask pattern</th>
+                  {canManage ? <th className="text-right">Action</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {customDefinitions.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.label}</td>
+                {customDefinitions.map((item) => (
+                  <tr key={item.id}>
                     <td>
-                      <code>{row.fieldKey}</code>
+                      <span className="settings-field-name">{item.label}</span>
                     </td>
-                    <td>{row.sensitivityLevel.replace(/_/g, " ")}</td>
-                    <td>{row.maskPattern}</td>
+                    <td>
+                      <code className="settings-key-pill">{item.fieldKey}</code>
+                    </td>
+                    <td>
+                      <span className="settings-level-pill">
+                        {item.sensitivityLevel.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td>{item.maskPattern}</td>
                     {canManage ? (
-                      <td>
-                        <Button
+                      <td className="text-right">
+                        <button
                           type="button"
-                          variant="ghost"
-                          onClick={() => setPendingDeleteFieldId(row.id)}
+                          className="settings-btn-delete"
+                          onClick={() => setPendingDeleteFieldId(item.id)}
                         >
                           Delete
-                        </Button>
+                        </button>
                       </td>
                     ) : null}
                   </tr>
@@ -335,18 +391,47 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </tbody>
             </table>
           </div>
-        ) : (
-          <p className="hint">No custom fields yet.</p>
-        )}
-        {canManage ? (
-          <div className="form-save-actions">
-            <Button type="button" disabled={saving} onClick={() => void onSave()}>
-              {saving ? "Saving…" : "Save settings"}
-            </Button>
-          </div>
         ) : null}
-      </SettingsFold>
 
+        {/* Bottom Toolbar matching Screenshot 2 */}
+        <div className="settings-card-footer">
+          <div className="settings-custom-fields-meta">
+            <div className="settings-custom-fields-header-line">
+              <span className="settings-custom-fields-title">Custom employee fields</span>
+              <span className="settings-custom-fields-desc">
+                Additional profile fields that use the same masking and reveal rules.
+              </span>
+            </div>
+            {!customDefinitions.length ? (
+              <div className="settings-custom-fields-empty">No custom fields yet.</div>
+            ) : null}
+          </div>
+
+          <div className="settings-card-actions">
+            {canManage ? (
+              <button
+                type="button"
+                className="settings-btn-outline"
+                onClick={() => setCustomModal(true)}
+              >
+                + Add custom field
+              </button>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                className="settings-btn-primary"
+                disabled={saving}
+                onClick={() => void onSave()}
+              >
+                {saving ? "Saving…" : "Save settings"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Add Custom Field Modal */}
       <FormModal
         open={customModal}
         title="Add custom field"
@@ -393,6 +478,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           Mark as sensitive by default
         </label>
       </FormModal>
+
+      {/* Delete Custom Field Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(pendingDeleteFieldId)}
         title="Delete custom field?"
