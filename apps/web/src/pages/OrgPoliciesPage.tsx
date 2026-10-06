@@ -105,8 +105,10 @@ const configuredLabel = (count: number) => `${count} configured`;
 const allowanceLabel = (row: LeaveType) =>
   row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
 
-const carryForwardLabel = (row: LeaveType) =>
-  row.carryForward ? `Yes (${row.maxCarryForward ?? "—"})` : "No";
+const carryForwardLabel = (row: LeaveType) => {
+  if (!row.carryForward) return "No";
+  return typeof row.maxCarryForward === "number" ? `Yes (${row.maxCarryForward})` : "Yes";
+};
 
 export default function OrgPoliciesPage({
   permissions,
@@ -930,34 +932,32 @@ export default function OrgPoliciesPage({
             placeholder="Optional"
           />
         </label>
-        <div className="grid-2">
-          <label>
-            Number of days (Annual allowance)
-            <input
-              type="number"
-              min={0}
-              max={366}
-              value={leaveForm.annualAllowance}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
-            Minimum notice (days in advance)
-            <input
-              type="number"
-              min={0}
-              max={366}
-              value={leaveForm.minNoticeDays}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, minNoticeDays: event.target.value }))
-              }
-              placeholder="0 (no notice required)"
-            />
-          </label>
-        </div>
+        <label>
+          Number of days (Annual allowance)
+          <input
+            type="number"
+            min={0}
+            max={366}
+            value={leaveForm.annualAllowance}
+            onChange={(event) =>
+              setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
+            }
+            required
+          />
+        </label>
+        <label>
+          Minimum notice (days in advance)
+          <input
+            type="number"
+            min={0}
+            max={366}
+            value={leaveForm.minNoticeDays}
+            onChange={(event) =>
+              setLeaveForm((current) => ({ ...current, minNoticeDays: event.target.value }))
+            }
+            placeholder="0 (no notice required)"
+          />
+        </label>
         <label className="checkbox-row">
           <input
             type="checkbox"
