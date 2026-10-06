@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
+  Building2,
+  Calendar,
   CalendarClock,
   CalendarDays,
   CalendarOff,
   CircleCheck,
   ClipboardList,
   Clock3,
+  Globe,
   Pencil,
   Plus,
   Search,
@@ -456,6 +459,7 @@ export default function OrgPoliciesPage({
       {employeeHolidaysOnly ? (
         <header className="app-hero">
           <h1>Holidays</h1>
+          <p className="lede">Public and company holidays for your entity.</p>
         </header>
       ) : embedded ? null : (
         <header className="policies-hero">
@@ -615,11 +619,13 @@ export default function OrgPoliciesPage({
       ) : null}
 
       {tab === "holidays" ? (
-        <section className="card policies-card">
+        <section
+          className={`card policies-card${employeeHolidaysOnly ? " la-holiday-employee-card" : ""}`}
+        >
           <div className="policies-card-head">
             <div className="policies-card-title">
               {employeeHolidaysOnly ? (
-                <p className="lede">Public and company holidays for your entity.</p>
+                <h2>Upcoming holidays</h2>
               ) : (
                 <>
                   <h2>Holiday calendars</h2>
@@ -641,14 +647,17 @@ export default function OrgPoliciesPage({
                     aria-label="Search holidays"
                   />
                 </div>
-                <Select
-                  compact
-                  className="la-holiday-year"
-                  aria-label="Filter by year"
-                  value={holidayYear}
-                  onChange={setHolidayYear}
-                  options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
-                />
+                <div className="la-holiday-year-wrap">
+                  <Calendar size={14} className="la-holiday-year-icon" aria-hidden />
+                  <Select
+                    compact
+                    className="la-holiday-year"
+                    aria-label="Filter by year"
+                    value={holidayYear}
+                    onChange={setHolidayYear}
+                    options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
+                  />
+                </div>
               </div>
             ) : null}
           </div>
@@ -714,7 +723,12 @@ export default function OrgPoliciesPage({
                             <span
                               className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
                             >
-                              {typeLabel}
+                              {isPublic ? (
+                                <Globe size={13} className="la-holiday-pill-icon" aria-hidden />
+                              ) : (
+                                <Building2 size={13} className="la-holiday-pill-icon" aria-hidden />
+                              )}
+                              <span>{typeLabel}</span>
                             </span>
                           </td>
                           <td className="is-muted-cell">
