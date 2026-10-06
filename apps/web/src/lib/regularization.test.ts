@@ -1,6 +1,56 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { proposedInstant, regularizationDateBounds } from "./regularization";
+import {
+  attendanceStatusLabel,
+  correctableDays,
+  describeAttendance,
+  proposedInstant,
+  regularizationDateBounds,
+} from "./regularization";
+
+describe("correctableDays", () => {
+  const today = "2026-10-06"; // Tuesday
+  const monFri = [1, 2, 3, 4, 5];
+
+  it("leaves out holidays, weekly offs and leave days", () => {
+    const days = correctableDays({
+      today,
+      workingDays: monFri,
+      statusByDate: new Map([
+        ["2026-10-02", "holiday"],
+        ["2026-10-05", "absent"],
+        ["2026-10-01", "on_leave"],
+      ]),
+    });
+    assert.deepEqual(
+      days.map((d) => d.date),
+      ["2026-10-06", "2026-10-05", "2026-09-30"],
+    );
+    assert.equal(days[1]!.status, "absent");
+  });
+
+  it("leaves out days that already have a pending request", () => {
+    const days = correctableDays({
+      today,
+      workingDays: monFri,
+      statusByDate: new Map(),
+      pendingDates: new Set(["2026-10-05"]),
+    });
+    assert.ok(!days.some((d) => d.date === "2026-10-05"));
+  });
+});
+
+describe("describeAttendance", () => {
+  it("labels the status and joins times", () => {
+    assert.equal(attendanceStatusLabel("half_day"), "Half day");
+    assert.equal(describeAttendance({}), "—");
+    assert.equal(describeAttendance({ status: "present" }), "Present");
+    assert.match(
+      describeAttendance({ status: "present", checkIn: "2026-10-02T04:00:00.000Z" }),
+      /^Present · \d{2}:\d{2}\s(AM|PM) – —$/,
+    );
+  });
+});
 
 describe("regularizationDateBounds", () => {
   it("allows the last seven days including today", () => {

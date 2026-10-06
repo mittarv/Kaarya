@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { ATTENDANCE_MESSAGES, ATTENDANCE_STATUSES } from "./attendance.constants.js";
+import {
+  ATTENDANCE_MESSAGES,
+  ATTENDANCE_STATUSES,
+  REGULARIZATION_STATUSES,
+} from "./attendance.constants.js";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use dates in YYYY-MM-DD format.");
 const dateTimeSchema = z.string().datetime({ offset: true }).or(z.string().datetime());
@@ -37,7 +41,7 @@ export const parseCreateRegularization = (body: unknown) => {
     workDate: dateSchema.optional(),
     proposedCheckIn: dateTimeSchema.optional().nullable(),
     proposedCheckOut: dateTimeSchema.optional().nullable(),
-    proposedStatus: statusSchema.optional().nullable(),
+    proposedStatus: z.enum(REGULARIZATION_STATUSES).optional().nullable(),
     reason: z.string().trim().min(1).max(500),
     payrollOverrideReason: z.string().trim().max(500).optional().nullable(),
   });
