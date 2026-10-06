@@ -6,6 +6,7 @@ export const LEAVE_SOURCE_CARRY_FORWARD = "leave_carry_forward";
 export const LEAVE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
   leaveTypeRequired: "Leave type is required.",
+  reasonRequired: "Reason is required.",
   leaveTypeInactive: "This leave type is inactive and cannot be requested.",
   membershipRequired: "Membership is required.",
   membershipInactive: "Leave cannot be requested for an inactive or terminated employee.",

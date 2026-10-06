@@ -189,6 +189,7 @@ function OrgMyLeavePage({
   }, []);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reasonMissing, setReasonMissing] = useState(false);
   const [viewingRequest, setViewingRequest] = useState<LeaveRequestWithTimestamps | null>(null);
 
   useEffect(() => {
@@ -400,6 +401,7 @@ function OrgMyLeavePage({
 
   const openApply = () => {
     setForm(emptyForm());
+    setReasonMissing(false);
     setDrawerOpen(true);
   };
 
@@ -410,6 +412,11 @@ function OrgMyLeavePage({
     }
     if (form.startDate < localTodayIso()) {
       showError("Leave can only be requested for today or a future date.");
+      return;
+    }
+    if (!form.reason.trim()) {
+      setReasonMissing(true);
+      showError("Reason is required.");
       return;
     }
     if (isNoticeViolated) {
@@ -1171,9 +1178,19 @@ function OrgMyLeavePage({
                   rows={4}
                   maxLength={300}
                   value={form.reason}
-                  onChange={(e) => setForm((c) => ({ ...c, reason: e.target.value }))}
-                  placeholder="Add a reason (optional)"
+                  onChange={(e) => {
+                    setReasonMissing(false);
+                    setForm((c) => ({ ...c, reason: e.target.value }));
+                  }}
+                  placeholder="Add a reason for your leave"
+                  aria-invalid={reasonMissing}
+                  aria-describedby={reasonMissing ? "apply-reason-error" : undefined}
                 />
+                {reasonMissing ? (
+                  <span id="apply-reason-error" className="la-field-error" role="alert">
+                    Reason is required.
+                  </span>
+                ) : null}
                 <span className="la-char-counter">{form.reason.length}/300</span>
               </div>
 

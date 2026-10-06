@@ -853,6 +853,18 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                               ? `${row.name} · ${row.employeeNumber}`
                               : row.name,
                           })),
+                        ...(snapshot.reportsToMembershipId &&
+                        person.reportsTo &&
+                        !options?.managers?.some(
+                          (row) => row.membershipId === snapshot.reportsToMembershipId,
+                        )
+                          ? [
+                              {
+                                value: snapshot.reportsToMembershipId,
+                                label: person.reportsTo.name,
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </label>
@@ -1765,7 +1777,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       <input
                         value={current}
                         onChange={(e) => set("taxIdentifier", e.target.value)}
-                        required
                         minLength={5}
                         disabled={!editable || locked}
                       />
