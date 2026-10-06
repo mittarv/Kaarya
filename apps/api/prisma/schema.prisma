@@ -1119,6 +1119,7 @@ model LeaveType {
   description            String?
   paid                   Boolean  @default(true)
   annualAllowance        Int
+  minNoticeDays          Int      @default(0)
   carryForward           Boolean  @default(false)
   maxCarryForward        Int?
   negativeBalanceAllowed Boolean  @default(false)

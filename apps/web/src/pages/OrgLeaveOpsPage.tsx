@@ -354,9 +354,29 @@ export default function OrgLeaveOpsPage({
     }
   }, [applyOpen]);
 
+  const selectedApplyType = leaveTypes.find((row) => row.id === form.leaveTypeId);
+  const applyMinNotice = selectedApplyType?.minNoticeDays ?? 0;
+  const applyNoticeGap = useMemo(() => {
+    if (!form.startDate) return null;
+    const todayStr = new Date().toLocaleDateString("en-CA");
+    const startMs = Date.parse(`${form.startDate}T00:00:00Z`);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+    return Math.round((startMs - todayMs) / (24 * 60 * 60 * 1000));
+  }, [form.startDate]);
+  const isApplyNoticeViolated = Boolean(
+    applyMinNotice > 0 && applyNoticeGap !== null && applyNoticeGap < applyMinNotice,
+  );
+  const applyNoticeMessage = isApplyNoticeViolated
+    ? `You must apply at least ${applyMinNotice} days before the leave start date. Current gap: ${Math.max(0, applyNoticeGap!)} days.`
+    : null;
+
   const submitRequest = async () => {
     if (!form.leaveTypeId || !form.startDate || !form.endDate) {
       showError("Leave type and dates are required.");
+      return;
+    }
+    if (isApplyNoticeViolated) {
+      showError(applyNoticeMessage || "You do not meet the minimum advance notice requirement.");
       return;
     }
     setSaving(true);
@@ -2338,6 +2358,11 @@ export default function OrgLeaveOpsPage({
             placeholder="Optional"
           />
         </label>
+        {isApplyNoticeViolated ? (
+          <p style={{ color: "#991b1b", fontWeight: 600, fontSize: "13.5px", margin: "8px 0" }}>
+            {applyNoticeMessage}
+          </p>
+        ) : null}
       </FormModal>
       <ConfirmDialog
         open={Boolean(pendingCancelId)}
