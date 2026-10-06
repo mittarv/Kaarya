@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  ArrowRight,
   Award,
   Bell,
   Briefcase,
@@ -488,7 +487,12 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
                       <IconComponent size={18} />
                     </div>
                     <div className="dash-update-content">
-                      <span className="dash-update-title">{item.text}</span>
+                      <span className="dash-update-title">
+                        {item.text.replace(
+                          /Sign in to complete your profile\.?/i,
+                          "Complete your profile to finish setup.",
+                        )}
+                      </span>
                     </div>
                   </li>
                 );
@@ -497,18 +501,6 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
               <li className="dash-empty">Nothing new right now.</li>
             )}
           </ul>
-          <div className="dash-updates-footer">
-            <Link
-              to={rewriteNavRoute(
-                slug,
-                updateTab === "mine" ? "/app/notifications" : "/app/knowledge?tab=announcements",
-              )}
-              className="dash-view-all-link"
-            >
-              <span>View All</span>
-              <ArrowRight size={15} />
-            </Link>
-          </div>
         </section>
 
         {/* Column 2 - Card 1: On Leave */}
@@ -621,9 +613,6 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
         <section className="dash-card dash-birthdays">
           <div className="dash-card-head">
             <h2>{home?.birthdaysTitle ?? "Birthdays"}</h2>
-            <Link to={rewriteNavRoute(slug, "/app/people")} className="dash-card-btn-view-all">
-              View All
-            </Link>
           </div>
           <ul className="dash-birthday-list">
             {home?.birthdays.length ? (

@@ -43,7 +43,7 @@ export default function PolicyDocumentModal({ document, onClose, onDownload }: P
     /\.(png|jpe?g|gif|webp)$/i.test(document.fileName || "");
 
   return (
-    <div className="guide-overlay" role="presentation" onClick={onClose}>
+    <div className="guide-overlay is-preview-modal" role="presentation" onClick={onClose}>
       <div
         className="guide-modal policy-document-modal"
         role="dialog"
