@@ -956,7 +956,7 @@ export type ExitCase = {
   lastWorkingDay: string | null;
   noticeApplicable: boolean;
   noticeDays: number;
-  initiatedByMembershipId: string;
+  initiatedByMembershipId: string | null;
   acknowledgedByMembershipId?: string | null;
   acknowledgedAt?: string | null;
   closedByMembershipId?: string | null;
@@ -985,7 +985,7 @@ export type ExitCase = {
     } | null;
   } | null;
   initiatedBy?: {
-    id: string;
+    id: string | null;
     name?: string | null;
     user?: {
       firstName?: string | null;
