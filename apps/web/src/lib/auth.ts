@@ -3,6 +3,13 @@ import { api, clearToken, getToken, setToken } from "./api";
 import { applyColorScheme, type ColorScheme } from "./colors";
 import { applyPublicBranding } from "./branding";
 import {
+  enableTabScopedSession,
+  readSessionItem,
+  removeSessionItem,
+  SESSION_USER_KEY,
+  writeSessionItem,
+} from "./session-store";
+import {
   activeMembership,
   homePathForMembership,
   membershipByOrganizationId,
@@ -70,8 +77,8 @@ reclaimPlatformSessionFromOrgKeys();
 
 export const saveSession = (token: string, user: User) => {
   setToken(token);
-  localStorage.setItem(
-    "hrms_user",
+  writeSessionItem(
+    SESSION_USER_KEY,
     JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
   );
   reconcileStoredOrganization(user);
@@ -102,7 +109,7 @@ const reconcileStoredOrganization = (user: User) => {
 };
 
 export const readUser = (): User | null => {
-  const raw = localStorage.getItem("hrms_user");
+  const raw = readSessionItem(SESSION_USER_KEY);
   if (!raw) return null;
   try {
     const user = JSON.parse(raw) as User;
@@ -142,7 +149,7 @@ export const isEntitySignInRequired = (orgSlug?: string | null) => {
 
 export const logout = () => {
   clearToken();
-  localStorage.removeItem("hrms_user");
+  removeSessionItem(SESSION_USER_KEY);
   writeStoredOrganizationId(null);
   void applyPublicBranding();
   window.dispatchEvent(new Event("hrms-auth-change"));
@@ -272,7 +279,13 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
         : membership,
     ),
   };
-  localStorage.setItem("hrms_user", JSON.stringify(next));
+  writeSessionItem(SESSION_USER_KEY, JSON.stringify(next));
+};
+
+/** Save an Organization Superadmin session for this tab only (platform "open entity"). */
+export const saveTabScopedSession = (token: string, user: User) => {
+  enableTabScopedSession();
+  saveSession(token, user);
 };
 
 export const refreshSession = async () => {

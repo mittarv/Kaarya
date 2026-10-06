@@ -10,7 +10,7 @@ import {
 } from "../notifications/events/attendance.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
-import { recomputeAttendanceRange } from "./attendance-day-engine.js";
+import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
 import { parentClocksFromSegments } from "./attendance-segments.js";
 import {
   ATTENDANCE_MESSAGES,
@@ -18,6 +18,7 @@ import {
   ATTENDANCE_STATUSES,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
+  isCorrectableDay,
 } from "./attendance.constants.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -314,7 +315,8 @@ export const createRegularization = async (args: {
   membershipId: string;
   actorUserId: string;
   actorName: string | null;
-  attendanceRecordId: string;
+  attendanceRecordId?: string;
+  workDate?: string;
   proposedCheckIn?: string | null;
   proposedCheckOut?: string | null;
   proposedStatus?: string | null;
@@ -322,16 +324,26 @@ export const createRegularization = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const record = await prisma.attendanceRecord.findFirst({
-    where: { id: args.attendanceRecordId, organizationId: args.organizationId },
-  });
-  if (!record) {
+  const existing = args.attendanceRecordId
+    ? await prisma.attendanceRecord.findFirst({
+        where: { id: args.attendanceRecordId, organizationId: args.organizationId },
+      })
+    : null;
+  if (args.attendanceRecordId && !existing) {
     throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
   }
-  if (record.membershipId !== args.membershipId) {
+  if (existing && existing.membershipId !== args.membershipId) {
     throw new HttpError(403, "You can only regularize your own attendance.");
   }
-  const workDate = dateKey(record.workDate);
+  const workDate = existing ? dateKey(existing.workDate) : args.workDate!;
+
+  const organization = await prisma.organization.findFirst({
+    where: { id: args.organizationId },
+    select: { timezone: true },
+  });
+  if (workDate > todayInTimeZone(organization?.timezone?.trim() || "Asia/Kolkata")) {
+    throw new HttpError(400, ATTENDANCE_MESSAGES.regularizationFutureDate);
+  }
   const windowEnd = new Date(`${workDate}T00:00:00.000Z`);
   windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
   if (new Date() > windowEnd) {
@@ -344,6 +356,37 @@ export const createRegularization = async (args: {
     workDate,
     payrollCtx(args.payroll),
   );
+
+  const recordKey = {
+    membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
+  };
+  let record = existing ?? (await prisma.attendanceRecord.findUnique({ where: recordKey }));
+  if (!record) {
+    await recomputeAttendanceRange(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: workDate,
+      endDate: workDate,
+    });
+    record = await prisma.attendanceRecord.findUnique({ where: recordKey });
+  }
+  if (!record) {
+    // Today with no check-in yet: the engine keeps no row, so make one to hang the request on.
+    record = await prisma.attendanceRecord.upsert({
+      where: recordKey,
+      create: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        workDate: toDate(workDate),
+        status: "on_leave",
+        statusSource: "engine",
+      },
+      update: {},
+    });
+  }
+  if (!isCorrectableDay(record)) {
+    throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
+  }
 
   const pending = await prisma.attendanceRegularizationRequest.findFirst({
     where: {
@@ -466,6 +509,9 @@ export const decideRegularization = async (args: {
       if (reg.record.locked) {
         throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
       }
+      if (!isCorrectableDay(reg.record)) {
+        throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
+      }
 
       const before = {
         checkIn: reg.record.checkIn?.toISOString() ?? null,
@@ -489,7 +535,11 @@ export const decideRegularization = async (args: {
 
       const updatedRecord = await tx.attendanceRecord.update({
         where: { id: reg.record.id },
-        data: { ...data, statusSource: "regularization" },
+        // Without a proposed status the corrected times decide it, like a real punch would.
+        data: {
+          ...data,
+          statusSource: reg.proposedStatus ? "regularization" : ATTENDANCE_SOURCE_PUNCH,
+        },
       });
       if (changed.includes("checkIn") || changed.includes("checkOut")) {
         await replaceSegmentsFromPair(tx, {
@@ -683,6 +733,15 @@ export const bulkCorrect = async (args: {
       });
       return result;
     });
+
+/** An employee's own recent correction requests, newest first. */
+export const listMyRegularizations = (args: { organizationId: string; membershipId: string }) =>
+  prisma.attendanceRegularizationRequest.findMany({
+    where: { organizationId: args.organizationId, membershipId: args.membershipId },
+    include: regInclude,
+    orderBy: [{ createdAt: "desc" }],
+    take: 20,
+  });
 
 export const listPendingRegularizations = (args: {
   organizationId: string;

@@ -158,6 +158,7 @@ router.post(
       endHalfDay: parsed.values.endHalfDay,
       dayCount: parsed.values.dayCount,
       reason: parsed.values.reason,
+      allowPastDates: targetMembershipId !== req.membershipId,
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason: parsed.values.payrollOverrideReason,
@@ -312,7 +313,7 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
-      allowCancelStarted: granted.has("leave.edit"),
+      allowCancelStarted: granted.has("leave.edit") && existing.membershipId !== req.membershipId,
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason:
