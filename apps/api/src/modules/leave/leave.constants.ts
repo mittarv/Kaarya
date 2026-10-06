@@ -6,6 +6,7 @@ export const LEAVE_SOURCE_CARRY_FORWARD = "leave_carry_forward";
 export const LEAVE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
   leaveTypeRequired: "Leave type is required.",
+  reasonRequired: "Reason is required.",
   leaveTypeInactive: "This leave type is inactive and cannot be requested.",
   membershipRequired: "Membership is required.",
   membershipInactive: "Leave cannot be requested for an inactive or terminated employee.",
@@ -13,6 +14,9 @@ export const LEAVE_MESSAGES = {
   dateInvalid: "Use dates in YYYY-MM-DD format.",
   endBeforeStart: "End date must be on or after the start date.",
   pastDate: "Leave can only be requested for today or a future date.",
+  recordedNote: "Recorded by HR on the employee's behalf.",
+  recordFailedNote: "Recording was not completed.",
+  recordForSelf: "Record leave for another employee. Apply for your own leave from My Space.",
   halfDayInvalid: "Half-day must be am or pm.",
   halfDayNotAllowed: "Half-day leave is not allowed for this leave type.",
   overlap: "This leave overlaps an existing request.",

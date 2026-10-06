@@ -11,6 +11,11 @@ import {
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { wouldLeaveNoAccessManager } from "../../lib/access-managers.js";
+import {
+  eligibleReportingManagerIds,
+  isEligibleReportingManager,
+  REPORTING_MANAGER_INELIGIBLE_MESSAGE,
+} from "../../lib/reporting-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { normalizeEmployeeUpdateBody } from "../../lib/date-only.js";
 import {
@@ -649,6 +654,7 @@ employeesRouter.get(
       revenueCenters,
       legalEntities,
       shiftTypes,
+      eligibleManagerIds,
     ] = await Promise.all([
       prisma.department.findMany({
         where: { organizationId: req.organizationId, status: "active" },
@@ -685,7 +691,7 @@ employeesRouter.get(
         orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       }),
       prisma.membership.findMany({
-        where: { organizationId: req.organizationId, employmentStatus: "active" },
+        where: { organizationId: req.organizationId, employmentStatus: "active", isEmployed: true },
         select: {
           id: true,
           employeeNumber: true,
@@ -718,6 +724,7 @@ employeesRouter.get(
         select: { id: true, name: true, code: true, startTime: true, endTime: true },
         orderBy: { createdAt: "asc" },
       }),
+      eligibleReportingManagerIds(req.organizationId!),
     ]);
     res.json({
       success: true,
@@ -731,13 +738,16 @@ employeesRouter.get(
         costCenters,
         revenueCenters,
         legalEntities,
-        managers: managers.map((row) => ({
-          membershipId: row.id,
-          userId: row.user.id,
-          employeeNumber: row.employeeNumber,
-          name: [row.user.firstName, row.user.lastName].filter(Boolean).join(" ") || row.user.email,
-          email: row.user.email,
-        })),
+        managers: managers
+          .filter((row) => eligibleManagerIds.has(row.id))
+          .map((row) => ({
+            membershipId: row.id,
+            userId: row.user.id,
+            employeeNumber: row.employeeNumber,
+            name:
+              [row.user.firstName, row.user.lastName].filter(Boolean).join(" ") || row.user.email,
+            email: row.user.email,
+          })),
       },
     });
   },
@@ -860,6 +870,10 @@ employeesRouter.post(
       });
       if (!manager) {
         res.status(400).json({ success: false, message: "Reporting manager not found." });
+        return;
+      }
+      if (!(await isEligibleReportingManager(req.organizationId!, manager.id))) {
+        res.status(400).json({ success: false, message: REPORTING_MANAGER_INELIGIBLE_MESSAGE });
         return;
       }
     }
@@ -1749,15 +1763,6 @@ employeesRouter.patch(
       });
       return;
     }
-    if (
-      req.body &&
-      typeof req.body === "object" &&
-      Object.hasOwn(req.body, "taxIdentifier") &&
-      !String(parsed.data.taxIdentifier ?? "").trim()
-    ) {
-      res.status(400).json({ success: false, message: "PAN is required." });
-      return;
-    }
 
     const membership = await prisma.membership.findFirst({
       where: { organizationId: req.organizationId, userId: String(req.params.id) },
@@ -1765,6 +1770,17 @@ employeesRouter.patch(
     });
     if (!membership) {
       res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+
+    if (
+      req.body &&
+      typeof req.body === "object" &&
+      Object.hasOwn(req.body, "taxIdentifier") &&
+      !String(parsed.data.taxIdentifier ?? "").trim() &&
+      membership.profile?.taxIdentifier?.trim()
+    ) {
+      res.status(400).json({ success: false, message: "PAN cannot be removed once it is saved." });
       return;
     }
 
@@ -1854,6 +1870,13 @@ employeesRouter.patch(
       });
       if (!manager) {
         res.status(400).json({ success: false, message: "Reporting manager not found." });
+        return;
+      }
+      if (
+        nextReportsToMembershipId !== membership.reportsToMembershipId &&
+        !(await isEligibleReportingManager(req.organizationId!, manager.id))
+      ) {
+        res.status(400).json({ success: false, message: REPORTING_MANAGER_INELIGIBLE_MESSAGE });
         return;
       }
       if (

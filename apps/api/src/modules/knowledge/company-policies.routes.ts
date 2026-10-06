@@ -142,8 +142,10 @@ const dedupeTargets = (targets: AudienceTarget[]) => {
   return out;
 };
 
-const loadSubject = (organizationId: string, membershipId: string) =>
-  prisma.membership.findFirst({
+/** Without a membership id (Organization Superadmin) there is no subject; never query with an undefined id. */
+const loadSubject = async (organizationId: string, membershipId: string | undefined) => {
+  if (!membershipId) return null;
+  return prisma.membership.findFirst({
     where: { id: membershipId, organizationId },
     select: {
       id: true,
@@ -154,6 +156,7 @@ const loadSubject = (organizationId: string, membershipId: string) =>
       employmentStatus: true,
     },
   });
+};
 
 const storePolicyFile = async (
   organizationId: string,
@@ -248,16 +251,18 @@ router.get(
     }
 
     // Employees see policies that apply to them and have a published current version.
-    const subject = await loadSubject(req.organizationId!, req.membershipId!);
+    const subject = await loadSubject(req.organizationId!, req.membershipId);
     const policies = await prisma.companyPolicy.findMany({
       where: { organizationId: req.organizationId!, deletedAt: null, status: "active" },
       include: versionInclude,
       orderBy: { updatedAt: "desc" },
     });
-    const acks = await prisma.companyPolicyAcknowledgement.findMany({
-      where: { organizationId: req.organizationId!, membershipId: req.membershipId! },
-      select: { policyVersionId: true, status: true },
-    });
+    const acks = subject
+      ? await prisma.companyPolicyAcknowledgement.findMany({
+          where: { organizationId: req.organizationId!, membershipId: subject.id },
+          select: { policyVersionId: true, status: true },
+        })
+      : [];
     const ackByVersion = new Map(acks.map((row) => [row.policyVersionId, row.status]));
     const subjectAttrs = {
       departmentId: subject?.departmentId ?? null,
@@ -291,8 +296,12 @@ router.get(
   requireAuth,
   requirePermission("knowledge.view"),
   async (req: AuthedRequest, res) => {
+    if (!req.membershipId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
     const rows = await prisma.companyPolicyAcknowledgement.findMany({
-      where: { organizationId: req.organizationId!, membershipId: req.membershipId! },
+      where: { organizationId: req.organizationId!, membershipId: req.membershipId },
       orderBy: { updatedAt: "desc" },
     });
     res.json({ success: true, data: rows.map(serializeAcknowledgement) });
@@ -315,7 +324,7 @@ router.get(
       return;
     }
     if (!canManage(req)) {
-      const subject = await loadSubject(req.organizationId!, req.membershipId!);
+      const subject = await loadSubject(req.organizationId!, req.membershipId);
       const targets = policy.targets.map((row) => ({
         targetType: row.targetType,
         targetValue: row.targetValue,
@@ -330,14 +339,16 @@ router.get(
         res.status(404).json({ success: false, message: "Policy not found." });
         return;
       }
-      const ack = await prisma.companyPolicyAcknowledgement.findUnique({
-        where: {
-          membershipId_policyVersionId: {
-            membershipId: req.membershipId!,
-            policyVersionId: current.id,
-          },
-        },
-      });
+      const ack = subject
+        ? await prisma.companyPolicyAcknowledgement.findUnique({
+            where: {
+              membershipId_policyVersionId: {
+                membershipId: subject.id,
+                policyVersionId: current.id,
+              },
+            },
+          })
+        : null;
       res.json({
         success: true,
         data: {
@@ -852,7 +863,7 @@ router.post(
       feature: "knowledge_base",
       description: `Archived policy ${policy.title}.`,
     });
-    res.json({ success: true, message: "Policy archived." });
+    res.json({ success: true, message: "Policy deleted." });
   },
 );
 
@@ -871,7 +882,7 @@ router.get(
       return;
     }
     if (!canManage(req)) {
-      const subject = await loadSubject(req.organizationId!, req.membershipId!);
+      const subject = await loadSubject(req.organizationId!, req.membershipId);
       const targets = version.policy.targets.map((row) => ({
         targetType: row.targetType,
         targetValue: row.targetValue,
@@ -944,7 +955,7 @@ router.post(
       res.status(404).json({ success: false, message: "Version not available to acknowledge." });
       return;
     }
-    const subject = await loadSubject(req.organizationId!, req.membershipId!);
+    const subject = await loadSubject(req.organizationId!, req.membershipId);
     if (!subject || !subject.isEmployed || subject.employmentStatus === "exited") {
       res.status(403).json({
         success: false,

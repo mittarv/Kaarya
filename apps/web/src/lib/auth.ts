@@ -155,6 +155,20 @@ export const logout = () => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
+const SIGN_IN_NOTICE_KEY = "hrms-signin-notice";
+
+/** Sign out and show `message` on the sign-in page, e.g. after offboarding. */
+export const logoutWithNotice = (message: string) => {
+  sessionStorage.setItem(SIGN_IN_NOTICE_KEY, message);
+  logout();
+};
+
+export const takeSignInNotice = () => {
+  const message = sessionStorage.getItem(SIGN_IN_NOTICE_KEY) || "";
+  sessionStorage.removeItem(SIGN_IN_NOTICE_KEY);
+  return message;
+};
+
 export type AuthMethodsOrganization = {
   id: string;
   name: string;
