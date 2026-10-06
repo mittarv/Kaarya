@@ -319,6 +319,7 @@ export default function OrgHomePage() {
       }
       permissions={permissions}
       isEmployed={workspace.isEmployed !== false}
+      reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
       profilePath={navTo("profile")}
       onNavigate={allowNav}
@@ -714,8 +715,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
-  const [employmentType, setEmploymentType] = useState("User");
+  const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [shiftTypeId, setShiftTypeId] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
@@ -987,8 +989,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         if (optionsBody.data.employeeTypes?.length) {
           const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
           if (def) {
-            setEmploymentType((curr) => (!curr || curr === "User" ? def.name : curr));
+            setEmploymentType((curr) => {
+              const lower = curr?.trim().toLowerCase();
+              return !curr || lower === "user" || lower === "employee" ? def.name : curr;
+            });
           }
+        }
+        if (optionsBody.data.shiftTypes?.length) {
+          setShiftTypeId((curr) => curr || optionsBody.data.shiftTypes![0]?.id || "");
         }
       }
     } catch (err) {
@@ -1036,8 +1044,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           employeeNumber,
           departmentId,
           designationId,
-          employmentType: employmentType || "User",
+          employmentType:
+            employmentType && !["user", "employee"].includes(employmentType.trim().toLowerCase())
+              ? employmentType
+              : options?.employeeTypes?.find(
+                  (t) => !["user", "employee"].includes(t.name.trim().toLowerCase()),
+                )?.name || "Full-time",
           salaryGradeId: salaryGradeId || null,
+          shiftTypeId: shiftTypeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
         }),
       });
@@ -1049,7 +1063,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         lastName: lastName.trim(),
         employeeNumber: employeeNumber.trim(),
         department: department?.name ?? null,
-        roleName: jobRole?.name || "User",
+        roleName: jobRole?.name || "Member",
       };
       setRoster("onboarded");
       setPage(1);
@@ -1059,6 +1073,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setShiftTypeId("");
       setReportsToMembershipId("");
       void load().catch(() => undefined);
     } finally {
@@ -1903,11 +1918,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       value={employmentType}
                       onChange={setEmploymentType}
                       options={[
-                        ...(options?.employeeTypes?.map((t) => ({
-                          value: t.name,
-                          label: t.name,
-                        })) ?? [
-                          { value: "User", label: "User" },
+                        ...(options?.employeeTypes
+                          ?.filter((t) => {
+                            const lower = t.name.trim().toLowerCase();
+                            return lower !== "user" && lower !== "employee";
+                          })
+                          .map((t) => ({
+                            value: t.name,
+                            label: t.name,
+                          })) ?? [
                           { value: "Full-time", label: "Full time" },
                           { value: "Part-time", label: "Part time" },
                           { value: "Intern", label: "Intern" },
@@ -1917,6 +1936,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     />
                   </label>
                 </div>
+                <label>
+                  <FieldLabel>Shift</FieldLabel>
+                  <span className="field-help">Work schedule and attendance tracking shift.</span>
+                  <Select
+                    value={shiftTypeId}
+                    onChange={setShiftTypeId}
+                    placeholder="Select shift (optional)"
+                    options={[
+                      { value: "", label: "Standard / Default shift" },
+                      ...(options?.shiftTypes || []).map((s) => ({
+                        value: s.id,
+                        label: `${s.name} (${s.startTime} - ${s.endTime})`,
+                      })),
+                    ]}
+                  />
+                </label>
               </fieldset>
               <div className="form-save-actions">
                 <Button

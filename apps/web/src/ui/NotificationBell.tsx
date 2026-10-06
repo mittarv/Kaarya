@@ -153,7 +153,20 @@ export default function NotificationBell({ orgBase, onOpen }: Props) {
             ) : null}
           </div>
           <div className="notif-panel-body">
-            {items === null && loading ? <p className="notif-empty">Loading…</p> : null}
+            {items === null && loading ? (
+              <div className="notif-skeleton" role="status" aria-label="Loading notifications">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="notif-skeleton-row">
+                    <span className="notif-skeleton-icon" aria-hidden />
+                    <div className="notif-skeleton-copy">
+                      <span className="notif-skeleton-bar is-title" aria-hidden />
+                      <span className="notif-skeleton-bar is-body" aria-hidden />
+                      <span className="notif-skeleton-bar is-meta" aria-hidden />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             {items === null && failed ? (
               <p className="notif-empty">Could not load notifications.</p>
             ) : null}

@@ -6,34 +6,22 @@ const STORAGE_KEY = "hrms_theme";
 
 export const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; hint: string }> = [
   { id: "light", label: "Light", hint: "Bright workspace for daytime use." },
-  { id: "dark", label: "Dark", hint: "Lower glare for evening work." },
+  // { id: "dark", label: "Dark", hint: "Lower glare for evening work." },
 ];
 
 export const readThemePreference = (): ThemePreference => {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw === "dark") {
-    return "dark";
-  }
-  if (raw === "light") {
-    return "light";
-  }
   return "light";
 };
 
-export const resolvedTheme = (
-  preference: ThemePreference = readThemePreference(),
-): "light" | "dark" => {
-  if (preference === "dark") {
-    return "dark";
-  }
+export const resolvedTheme = (_preference: ThemePreference = "light"): "light" | "dark" => {
   return "light";
 };
 
-export const applyThemePreference = (preference: ThemePreference) => {
-  const resolved = preference === "dark" ? "dark" : "light";
-  localStorage.setItem(STORAGE_KEY, resolved);
-  document.documentElement.dataset.theme = resolved;
-  document.documentElement.dataset.themePref = resolved;
+export const applyThemePreference = (_preference?: ThemePreference) => {
+  const resolved = "light";
+  localStorage.setItem(STORAGE_KEY, "light");
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.themePref = "light";
   reapplyColorScheme();
   window.dispatchEvent(
     new CustomEvent("hrms-theme-change", { detail: { preference: resolved, resolved } }),
@@ -42,9 +30,6 @@ export const applyThemePreference = (preference: ThemePreference) => {
 };
 
 export const initTheme = () => {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "system") {
-    localStorage.setItem(STORAGE_KEY, "light");
-  }
-  applyThemePreference(readThemePreference());
+  localStorage.setItem(STORAGE_KEY, "light");
+  applyThemePreference("light");
 };

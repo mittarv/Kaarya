@@ -29,6 +29,7 @@ const relayTenantId = (instanceId: string, tenantCallback: string) => {
 
 export type InstanceGoogleStartInput = {
   organizationName?: string;
+  fallbackRelay?: boolean;
 };
 
 /** Org Admin Google start URL — own OAuth when configured, else shared relay. */
@@ -44,7 +45,7 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     await saveInstanceName(named.name);
   }
 
-  const mode = await getGoogleOAuthMode();
+  const mode = input.fallbackRelay ? "relay" : await getGoogleOAuthMode();
 
   if (mode === "own") {
     const creds = await getGoogleOAuthConfig();

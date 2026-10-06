@@ -32,7 +32,7 @@ import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { provisionInstanceDepartmentsForOrganization } from "../../lib/instance-departments.js";
 import { provisionInstanceStructureForOrganization } from "../../lib/instance-structure.js";
 import { purgeOrganization } from "../../lib/purge-organization.js";
-import { ensureDefaultCompany } from "./company.provision.js";
+import { ensureDefaultCompany, syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
 import {
   holidayCalendarAttachmentInclude,
   serializeAttachedHolidayCalendar,
@@ -44,6 +44,8 @@ import {
   serializeAttachedHandbookPolicy,
   syncOrganizationHandbookPolicies,
 } from "./org-handbook-policies.js";
+import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
+import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
 
 const organizationRouter = Router();
 
@@ -62,22 +64,25 @@ const createOrgSchema = z.object({
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
   handbookPolicyIds: z.array(z.string().min(1)).optional(),
+  logoUrl: z.string().nullable().optional(),
   ...authFields,
 });
 
 const updateOrgSchema = z
   .object({
     name: z.string().min(2).optional(),
+    logoUrl: z.string().nullable().optional(),
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
     handbookPolicyIds: z.array(z.string().min(1)).optional(),
   })
   .refine(
     (data) =>
       data.name !== undefined ||
+      data.logoUrl !== undefined ||
       data.holidayCalendarIds !== undefined ||
       data.handbookPolicyIds !== undefined,
     {
-      message: "Provide a name, holiday calendars, and/or handbook policies.",
+      message: "Provide a name, logo, holiday calendars, and/or handbook policies.",
     },
   );
 
@@ -296,14 +301,31 @@ organizationRouter.post(
                 employeeAccess: module.employeeDefault,
               })),
             },
+            logoUrl:
+              parsed.data.logoUrl && !parsed.data.logoUrl.startsWith("data:")
+                ? parsed.data.logoUrl
+                : null,
           },
         });
+
+        if (parsed.data.logoUrl && parsed.data.logoUrl.startsWith("data:")) {
+          try {
+            const savedLogo = await saveOrgLogoFromDataUrl(organization.id, parsed.data.logoUrl);
+            await tx.organization.update({
+              where: { id: organization.id },
+              data: { logoUrl: savedLogo },
+            });
+          } catch {
+            /* ignore logo parsing failure on create */
+          }
+        }
 
         await seedOrgRoles(tx, organization.id);
         await ensureDefaultCompany(tx, {
           organizationId: organization.id,
           name,
           createdByUserId: req.user!.id,
+          logoUrl: parsed.data.logoUrl || undefined,
         });
         await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
         await provisionInstanceStructureForOrganization(tx, organization.id, req.user!.id);
@@ -578,10 +600,19 @@ organizationRouter.patch(
           }
         }
 
+        let resolvedLogoUrl = parsed.data.logoUrl;
+        if (resolvedLogoUrl && resolvedLogoUrl.startsWith("data:")) {
+          try {
+            resolvedLogoUrl = await saveOrgLogoFromDataUrl(existing.id, resolvedLogoUrl);
+          } catch {
+            resolvedLogoUrl = null;
+          }
+        }
+
         return tx.organization.update({
           where: { id: existing.id },
-          data:
-            nextName !== undefined
+          data: {
+            ...(nextName !== undefined
               ? {
                   name: nextName,
                   ...(!existing.legalName?.trim() ||
@@ -589,7 +620,9 @@ organizationRouter.patch(
                     ? { legalName: nextName }
                     : {}),
                 }
-              : {},
+              : {}),
+            ...(parsed.data.logoUrl !== undefined ? { logoUrl: resolvedLogoUrl } : {}),
+          },
           include: orgAttachmentInclude,
         });
       });
@@ -599,7 +632,8 @@ organizationRouter.patch(
         success: true,
         message:
           parsed.data.holidayCalendarIds !== undefined ||
-          parsed.data.handbookPolicyIds !== undefined
+          parsed.data.handbookPolicyIds !== undefined ||
+          parsed.data.logoUrl !== undefined
             ? "Entity updated."
             : "Entity name updated.",
         data: exposeOrg(updated, instanceGoogleConfigured),
@@ -621,6 +655,74 @@ organizationRouter.patch(
       }
       throw error;
     }
+  },
+);
+
+organizationRouter.post(
+  "/:id/logo",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  parseLogoUpload,
+  async (req: LogoUploadRequest, res) => {
+    const upload = req.logoUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a logo image." });
+      return;
+    }
+    const org = await prisma.organization.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, name: true },
+    });
+    if (!org) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+    try {
+      const logoUrl = await saveOrgLogoBuffer(org.id, upload.buffer, upload.mime);
+      await prisma.organization.update({
+        where: { id: org.id },
+        data: { logoUrl },
+      });
+      await syncPrimaryCompanyFromOrgProfile(prisma, {
+        organizationId: org.id,
+        legalName: org.name,
+        logoUrl,
+      });
+      res.json({ success: true, message: "Logo updated.", data: { logoUrl } });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Could not save logo.",
+      });
+    }
+  },
+);
+
+organizationRouter.delete(
+  "/:id/logo",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  async (req: AuthedRequest, res) => {
+    const org = await prisma.organization.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, name: true },
+    });
+    if (!org) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+    await prisma.organization.update({
+      where: { id: org.id },
+      data: { logoUrl: null },
+    });
+    await syncPrimaryCompanyFromOrgProfile(prisma, {
+      organizationId: org.id,
+      legalName: org.name,
+      logoUrl: null,
+    });
+    res.json({ success: true, message: "Logo removed." });
   },
 );
 

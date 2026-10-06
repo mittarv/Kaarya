@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { acceptSession, completeInstanceGoogleLogin, completeRelayAuth } from "../lib/auth";
+import {
+  acceptSession,
+  completeInstanceGoogleLogin,
+  completeRelayAuth,
+  startInstanceGoogleLogin,
+} from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
@@ -116,6 +121,15 @@ export default function AuthCompletePage() {
     void run();
   }, [navigate, params]);
 
+  const onRetryRelay = async () => {
+    try {
+      const url = await startInstanceGoogleLogin({ fallbackRelay: true });
+      window.location.assign(url);
+    } catch {
+      navigate("/login", { replace: true });
+    }
+  };
+
   if (failedMessage) {
     const copy = friendlyFailure(failedMessage);
     return (
@@ -124,9 +138,26 @@ export default function AuthCompletePage() {
           <p className="auth-screen-hint auth-complete-detail" role="status">
             {copy.detail}
           </p>
-          <Button type="button" onClick={() => navigate("/login", { replace: true })}>
-            Back to sign in
-          </Button>
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              justifyContent: "center",
+              flexWrap: "wrap",
+              marginTop: "12px",
+            }}
+          >
+            <Button type="button" onClick={() => void onRetryRelay()}>
+              Sign in with Shared Relay
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => navigate("/login", { replace: true })}
+            >
+              Back to sign in
+            </Button>
+          </div>
         </div>
       </AuthScreen>
     );

@@ -195,6 +195,7 @@ export const memberInclude = {
   department: true,
   designation: true,
   salaryGrade: true,
+  shiftType: true,
   profile: true,
   moduleAccess: true,
   reportsTo: {
@@ -211,6 +212,7 @@ export const serializeMember = (
     departmentId: string | null;
     designationId: string | null;
     salaryGradeId: string | null;
+    shiftTypeId?: string | null;
     employmentType: string | null;
     employmentStatus: string;
     joinedOn: Date | null;
@@ -234,6 +236,13 @@ export const serializeMember = (
     } | null;
     designation: { id: string; name: string } | null;
     salaryGrade: { id: string; name: string } | null;
+    shiftType?: {
+      id: string;
+      name: string;
+      code: string;
+      startTime: string;
+      endTime: string;
+    } | null;
     profile: EmployeeProfileRow | null;
     moduleAccess: Array<{ moduleId: string; allowed: boolean }>;
     reportsToMembershipId?: string | null;
@@ -283,6 +292,25 @@ export const serializeMember = (
     departmentId: membership.departmentId,
     designationId: membership.designationId,
     salaryGradeId: membership.salaryGradeId,
+    shiftTypeId: membership.shiftTypeId ?? null,
+    shift: membership.shiftType
+      ? {
+          id: membership.shiftType.id,
+          name: membership.shiftType.name,
+          code: membership.shiftType.code,
+          startTime: membership.shiftType.startTime,
+          endTime: membership.shiftType.endTime,
+        }
+      : null,
+    shiftType: membership.shiftType
+      ? {
+          id: membership.shiftType.id,
+          name: membership.shiftType.name,
+          code: membership.shiftType.code,
+          startTime: membership.shiftType.startTime,
+          endTime: membership.shiftType.endTime,
+        }
+      : null,
     reportsToMembershipId: membership.reportsToMembershipId ?? null,
     reportsTo: manager,
     department: membership.department
@@ -291,7 +319,11 @@ export const serializeMember = (
     company: null as { id: string; name: string } | null,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
-    employmentType: membership.employmentType,
+    employmentType:
+      membership.employmentType &&
+      !["user", "employee"].includes(membership.employmentType.trim().toLowerCase())
+        ? membership.employmentType
+        : "Full-time",
     employmentStatus: membership.employmentStatus,
     joinedOn: fromDate(membership.joinedOn),
     confirmedOn: fromDate(membership.confirmedOn),

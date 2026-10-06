@@ -67,11 +67,7 @@ const selfProfileEdit = [
   requireOrgMember,
   requireAnyPermission("profile.edit", "people.edit"),
 ] as const;
-const selfDocumentsManage = [
-  requireAuth,
-  requireOrgMember,
-  requirePermission("profile.documents_manage"),
-] as const;
+const selfDocumentsManage = [requireAuth, requireOrgMember] as const;
 const grants = (req: AuthedRequest, permission: Permission) =>
   (req.permissions || []).includes(permission);
 
@@ -158,6 +154,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     peopleCount,
     membership,
     primaryCompany,
+    reimbursementCategoryCount,
   ] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId } }),
     prisma.organizationModule.findMany({ where: { organizationId } }),
@@ -177,6 +174,9 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       where: { organizationId },
       orderBy: { createdAt: "asc" },
       select: { name: true, logoUrl: true },
+    }),
+    prisma.reimbursementCategory.count({
+      where: { entityId: organizationId, status: "active" },
     }),
   ]);
   if (!organization) {
@@ -238,6 +238,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
         salaryGrades: gradeCount,
         designations: designationCount,
         people: peopleCount,
+        reimbursementCategories: reimbursementCategoryCount,
       },
     },
   });
@@ -490,7 +491,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
         canEditStatutory: grants(req, "profile.edit"),
-        canManageDocuments: grants(req, "profile.documents_manage"),
+        canManageDocuments: true,
         canRevealSensitive: true,
       },
     },
