@@ -224,7 +224,10 @@ export const buildMeDashboard = async (
   return {
     myUpdates: notifications.map((row) => ({
       id: row.id,
-      text: row.body?.trim() || row.title,
+      text: (row.body?.trim() || row.title).replace(
+        /Sign in to complete your profile\.?/i,
+        "Complete your profile to finish setup.",
+      ),
     })),
     organizationalUpdates: announcements
       .filter((row) => audienceApplies(row.targets, subject))
