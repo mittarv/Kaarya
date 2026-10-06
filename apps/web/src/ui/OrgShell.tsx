@@ -169,7 +169,7 @@ const buildSidebar = (
   if (entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
-  if (allows(permissions, "compensation.self.view")) {
+  if (isEmployed && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   const canManageReimbursement = allows(
@@ -181,6 +181,7 @@ const buildSidebar = (
     "reimbursement.reports.view",
   );
   if (
+    isEmployed &&
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
     (canManageReimbursement || reimbursementCategoriesCount > 0)
   ) {

@@ -225,7 +225,7 @@ export const currentAccess = async (req: AuthedRequest) => {
       },
       grants: permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
       enabledProductModuleIds: enabled,
-      navigation: buildNavigation(permissions, enabled),
+      navigation: filterEmployeeFacingNavigation(buildNavigation(permissions, enabled), false),
     });
   }
 
