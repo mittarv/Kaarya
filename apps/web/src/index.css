@@ -34583,3 +34583,1345 @@ html[data-theme="dark"] .people-btn-submit {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ==========================================================================
+   Reimbursement Redesign (Categories, Review, Disbursement)
+   ========================================================================== */
+
+.reim-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.reim-header {
+  margin-bottom: 0.25rem;
+}
+
+.reim-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.reim-subtitle {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Tabs Bar */
+.reim-tabs {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.35rem;
+  padding: 0.3rem 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+.reim-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0.45rem 1.15rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.reim-tab:hover {
+  color: var(--text);
+}
+
+.reim-tab.is-active {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Card Container */
+.reim-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  padding: 1.5rem 1.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.reim-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reim-card-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.reim-card-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Toolbar */
+.reim-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.reim-search-box {
+  position: relative;
+  min-width: 280px;
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+
+.reim-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.reim-page input.reim-search-input,
+.reim-search-box input.reim-search-input,
+.reim-card input.reim-search-input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 0.85rem 0 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.reim-page input.reim-search-input:focus,
+.reim-search-box input.reim-search-input:focus,
+.reim-search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+/* Threshold Section */
+.reim-threshold-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.reim-threshold-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reim-threshold-label svg {
+  color: var(--muted);
+}
+
+.reim-threshold-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.reim-threshold-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.reim-page input.reim-threshold-input,
+.reim-threshold-input-wrap input.reim-threshold-input,
+.reim-card input.reim-threshold-input {
+  height: 2.5rem;
+  width: 170px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.reim-page input.reim-threshold-input:focus,
+.reim-threshold-input-wrap input.reim-threshold-input:focus,
+.reim-threshold-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.reim-btn-save-threshold {
+  height: 2.5rem;
+  padding: 0 1.15rem;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  border: 1.5px solid var(--primary);
+  border-radius: 0.55rem;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reim-btn-save-threshold:hover {
+  background: var(--primary);
+  color: var(--on-primary, #ffffff);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+.reim-btn-primary {
+  height: 2.5rem;
+  padding: 0 1.25rem;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 0.55rem;
+  color: var(--on-primary, #ffffff);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.reim-btn-primary:hover {
+  background: color-mix(in srgb, var(--primary) 88%, #000000);
+  border-color: color-mix(in srgb, var(--primary) 88%, #000000);
+}
+
+/* Filter Controls */
+.reim-filters-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.reim-filter-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 140px;
+}
+
+.reim-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.reim-filter-unit .custom-select {
+  width: 100%;
+}
+
+.reim-filter-unit .custom-select-trigger {
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.reim-filter-unit .custom-select-trigger:hover {
+  border-color: var(--muted);
+}
+
+.reim-filter-unit .custom-select.is-open .custom-select-trigger,
+.reim-filter-unit .custom-select-trigger:focus,
+.reim-filter-unit .custom-select-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+/* Table Wrap */
+.reim-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  background: var(--surface);
+}
+
+.reim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.reim-table th {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.85rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.reim-table td {
+  padding: 1rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.reim-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.reim-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+/* Cell typography */
+.reim-cell-bold {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reim-cell-employee {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reim-employee-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reim-employee-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.reim-limit-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.reim-limit-val {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reim-limit-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Badges */
+.reim-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.reim-badge.is-green {
+  background: var(--success-surface, #ecfdf5);
+  color: var(--success, #059669);
+}
+
+.reim-badge.is-blue {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+}
+
+.reim-badge.is-amber {
+  background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+  color: #b45309;
+}
+
+.reim-badge.is-red {
+  background: var(--danger-surface, #fef2f2);
+  color: var(--danger, #b42318);
+}
+
+.reim-badge.is-gray {
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface));
+  color: var(--muted);
+}
+
+.reim-badge.is-status-active {
+  background: var(--success-surface, #ecfdf5);
+  color: var(--success, #059669);
+  border-radius: 9999px;
+  gap: 0.35rem;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+}
+
+.reim-badge.is-status-inactive {
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface));
+  color: var(--muted);
+  border-radius: 9999px;
+  gap: 0.35rem;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+}
+
+.reim-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.reim-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.reim-pill.is-pending {
+  background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+  color: #b45309;
+}
+
+.reim-pill.is-queued {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+}
+
+.reim-pill.is-failed {
+  background: var(--danger-surface, #fef2f2);
+  color: var(--danger, #b42318);
+}
+
+.reim-pill.is-paid {
+  background: var(--success-surface, #ecfdf5);
+  color: var(--success, #059669);
+}
+
+/* Row Action Buttons */
+.reim-actions-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.reim-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.reim-link-action:hover {
+  color: var(--primary);
+}
+
+.reim-link-action.is-danger {
+  color: var(--danger, #b42318);
+}
+
+.reim-link-action.is-danger:hover {
+  color: color-mix(in srgb, var(--danger, #b42318) 80%, #000000);
+}
+
+.reim-link-action.is-primary {
+  color: var(--primary);
+}
+
+.reim-link-action.is-primary:hover {
+  color: color-mix(in srgb, var(--primary) 80%, #000000);
+}
+
+/* Icon Buttons for Review (Check / Cross) */
+.reim-icon-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: transparent;
+}
+
+.reim-icon-btn.is-check {
+  border: 1px solid var(--success-line, #a7f3d0);
+  background: var(--success-surface, #ecfdf5);
+  color: var(--success, #059669);
+}
+
+.reim-icon-btn.is-check:hover {
+  background: color-mix(in srgb, var(--success) 20%, var(--surface));
+  border-color: var(--success);
+}
+
+.reim-icon-btn.is-cross {
+  border: 1px solid var(--danger-line, #fca5a5);
+  background: var(--danger-surface, #fef2f2);
+  color: var(--danger, #b42318);
+}
+
+.reim-icon-btn.is-cross:hover {
+  background: color-mix(in srgb, var(--danger) 20%, var(--surface));
+  border-color: var(--danger);
+}
+
+/* Dots dropdown */
+.reim-dropdown-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.reim-dots-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.reim-dots-btn:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
+}
+
+.reim-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 0.35rem;
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.15),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  padding: 0.35rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.reim-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.reim-menu-item:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
+}
+
+/* Pagination Footer */
+.reim-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.reim-pagination-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reim-page-btn {
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.reim-page-btn:hover:not(:disabled) {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+.reim-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.reim-page-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary, #ffffff);
+  font-weight: 600;
+}
+
+/* Mandatory Star */
+.reim-modal-card .reim-req,
+.reim-form-group .reim-req,
+.reim-form-label .reim-req,
+.reim-page .reim-req,
+.reim-req {
+  color: var(--danger, #b42318);
+  margin-left: 0.2rem;
+  font-weight: 700;
+  display: inline-block;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* Reimbursement Modal Backdrop & Centering */
+.reim-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+/* Modal adjustments */
+.reim-modal-card {
+  max-width: 480px;
+  width: 100%;
+  margin: auto;
+  border-radius: 1rem;
+  padding: 1.75rem;
+  background: var(--surface);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.15),
+    0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  position: relative;
+  z-index: 101;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+}
+
+.reim-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.reim-modal-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.reim-modal-sub {
+  margin: 0.3rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.reim-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.reim-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.reim-modal-card .reim-form-label,
+.reim-form-group .reim-form-label,
+.reim-form-label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.reim-modal-card .reim-form-input,
+.reim-form-group .reim-form-input,
+.reim-page .reim-form-input,
+.reim-form-input {
+  width: 100%;
+  height: 2.65rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  box-sizing: border-box;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.reim-modal-card .reim-form-input:focus,
+.reim-form-group .reim-form-input:focus,
+.reim-form-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+/* Input Addon Group for Policy Limit */
+.reim-input-addon-group {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  overflow: hidden;
+  background: var(--surface);
+  height: 2.65rem;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.reim-input-addon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.reim-modal-card .reim-input-addon-group input,
+.reim-input-addon-group input {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  padding: 0 0.85rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  height: 100%;
+}
+
+.reim-input-addon-group:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+/* Modal Custom Selects */
+.reim-form-group .custom-select {
+  width: 100%;
+}
+
+.reim-form-group .custom-select-trigger {
+  height: 2.65rem;
+  min-height: 2.65rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.reim-form-group .custom-select-trigger:hover {
+  border-color: var(--line);
+}
+
+.reim-form-group .custom-select.is-open .custom-select-trigger,
+.reim-form-group .custom-select-trigger:focus,
+.reim-form-group .custom-select-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+/* Switch Toggle Rows */
+.reim-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.reim-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.reim-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.reim-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: var(--line);
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 9999px;
+}
+
+.reim-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: var(--surface);
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.reim-switch input:checked + .reim-slider {
+  background-color: var(--primary);
+}
+
+.reim-switch input:checked + .reim-slider:before {
+  transform: translateX(20px);
+}
+
+.reim-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.reim-toggle-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.reim-toggle-sub {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* Modal Footer */
+.reim-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.reim-btn-modal-cancel {
+  height: 2.5rem;
+  padding: 0 1.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.reim-btn-modal-cancel:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  border-color: var(--line);
+}
+
+.reim-btn-modal-save {
+  height: 2.5rem;
+  padding: 0 1.6rem;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 0.55rem;
+  color: var(--on-primary, #ffffff);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.reim-btn-modal-save:hover {
+  background: color-mix(in srgb, var(--primary) 88%, #000000);
+  border-color: color-mix(in srgb, var(--primary) 88%, #000000);
+}
+
+.reim-btn-modal-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.reim-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  gap: 0.6rem;
+}
+
+.reim-empty-state h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--text);
+}
+
+.reim-empty-state p {
+  margin: 0;
+  font-size: 0.875rem;
+  max-width: 380px;
+}
+
+/* Modal: User Profile Header */
+.reim-modal-user-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 1rem;
+  margin-bottom: 1.15rem;
+}
+
+.reim-avatar-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.reim-modal-user-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.reim-modal-user-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.reim-modal-user-meta {
+  font-size: 0.825rem;
+  color: var(--muted);
+}
+
+/* Modal: Claim Detail Box */
+.reim-detail-box {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--surface);
+}
+
+.reim-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+
+.reim-detail-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.reim-btn-edit-claim {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 0.375rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.reim-btn-edit-claim:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+.reim-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1.5rem;
+}
+
+.reim-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.835rem;
+  line-height: 1.4;
+}
+
+.reim-detail-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.reim-detail-val {
+  color: var(--text);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reim-detail-desc {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.reim-detail-desc-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.reim-detail-desc-val {
+  font-size: 0.85rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+/* Modal: Receipt Section */
+.reim-receipt-section {
+  margin-top: 1.15rem;
+}
+
+.reim-receipt-heading {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 0.55rem 0;
+}
+
+.reim-receipt-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  gap: 1rem;
+}
+
+.reim-receipt-file-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.reim-receipt-file-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.reim-receipt-meta-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reim-receipt-filename {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reim-receipt-filesize {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+
+.reim-receipt-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.reim-btn-receipt-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: none;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+}
+
+.reim-btn-receipt-view:hover {
+  text-decoration: underline;
+}
+
+.reim-btn-receipt-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.35rem;
+  border-radius: 0.375rem;
+  transition: background 0.15s ease;
+}
+
+.reim-btn-receipt-download:hover {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+/* Modal: Mark as Paid Modal Specifics */
+.reim-paid-subtext {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 0.35rem 0 1.15rem 0;
+  line-height: 1.45;
+}
+
+.reim-paid-info-card {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--line));
+  border-radius: 0.75rem;
+  padding: 1.1rem;
+  margin-bottom: 1.25rem;
+}
+
+.reim-paid-user-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 0.95rem;
+}
+
+.reim-paid-stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.reim-paid-stat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.reim-paid-stat-label {
+  color: var(--muted);
+}
+
+.reim-paid-stat-value {
+  color: var(--text);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reim-date-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.reim-date-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.reim-modal-card .reim-date-input,
+.reim-date-input-wrap .reim-date-input,
+.reim-page .reim-date-input,
+.reim-date-input {
+  width: 100%;
+  height: 2.65rem;
+  padding: 0 0.85rem 0 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.reim-modal-card .reim-date-input:focus,
+.reim-date-input-wrap .reim-date-input:focus,
+.reim-date-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.reim-char-counter {
+  display: block;
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
