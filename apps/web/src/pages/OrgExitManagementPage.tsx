@@ -1223,7 +1223,7 @@ export default function OrgExitManagementPage({
                           : "Not applicable"}
                       </dd>
                       <dt>Initiated By</dt>
-                      <dd>{selectedCase.initiatedBy?.user?.email || "Self"}</dd>
+                      <dd>{exitOwnerName(selectedCase)}</dd>
                       {selectedCase.acknowledgedAt && (
                         <>
                           <dt>Acknowledged</dt>

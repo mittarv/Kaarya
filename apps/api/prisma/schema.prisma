@@ -1623,7 +1623,7 @@ model ExitCase {
   lastWorkingDay             DateTime? @db.Date
   noticeApplicable           Boolean   @default(true)
   noticeDays                 Int?
-  initiatedByMembershipId    String
+  initiatedByMembershipId    String?
   acknowledgedByMembershipId  String?
   acknowledgedAt             DateTime?
   closedByMembershipId       String?
@@ -1634,7 +1634,7 @@ model ExitCase {
 
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership     Membership          @relation("EmployeeExitCases", fields: [membershipId], references: [id], onDelete: Cascade)
-  initiatedBy    Membership          @relation("ExitCaseInitiator", fields: [initiatedByMembershipId], references: [id], onDelete: Restrict)
+  initiatedBy    Membership?         @relation("ExitCaseInitiator", fields: [initiatedByMembershipId], references: [id], onDelete: Restrict)
   acknowledgedBy Membership?         @relation("ExitCaseAcknowledger", fields: [acknowledgedByMembershipId], references: [id], onDelete: SetNull)
   closedBy       Membership?         @relation("ExitCaseCloser", fields: [closedByMembershipId], references: [id], onDelete: SetNull)
   fieldValues    ExitFieldValue[]
