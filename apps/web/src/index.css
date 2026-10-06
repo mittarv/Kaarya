@@ -687,6 +687,11 @@ legend {
   line-height: 1.4;
 }
 
+/* Required labels use a max-content first column for the marker; help text must span. */
+label > .field-help {
+  grid-column: 1 / -1;
+}
+
 label em {
   font-style: normal;
   font-weight: 500;
@@ -9614,6 +9619,10 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 .policies-card-title span {
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+.policies-card-title .lede {
+  margin: 0;
 }
 
 .policies-card-actions {
@@ -21512,6 +21521,86 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: start;
 }
 
+.att-reg-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.att-reg-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.att-reg-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.att-reg-card .la-status-pill {
+  white-space: nowrap;
+}
+
+.att-info-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.att-info-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.att-info-btn:hover,
+.att-info-btn:focus-visible {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 30%, var(--line));
+}
+
+.att-decision-summary {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--line) 18%, var(--surface));
+}
+
+.att-decision-summary > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  font-size: 0.88rem;
+}
+
+.att-decision-summary dt {
+  color: var(--muted);
+}
+
+.att-decision-summary dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.att-reg-note {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .att-cal-day.is-present {
   background: #d1fae5;
   color: #047857;
@@ -28246,6 +28335,14 @@ html[data-theme="dark"] .la-day-card-num {
   color: var(--text);
 }
 
+.la-adjusted-tag {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--success, #15803d);
+  white-space: nowrap;
+}
+
 .la-balance-v2-icon {
   color: var(--muted);
 }
@@ -28375,6 +28472,18 @@ html[data-theme="dark"] .la-day-card-num {
 .la-holiday-search-input:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.custom-select.la-holiday-year {
+  width: 7.5rem;
+}
+
+.custom-select.la-holiday-year .custom-select-trigger {
+  min-height: 38px;
+  height: 38px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .la-holiday-year-select {

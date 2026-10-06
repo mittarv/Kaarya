@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
-  Calendar,
   CalendarClock,
   CalendarDays,
   CalendarOff,
-  ChevronDown,
   CircleCheck,
   ClipboardList,
   Clock3,
@@ -21,6 +19,7 @@ import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
+import Select from "../ui/Select";
 
 type Tab = "leave" | "holidays" | "shifts";
 type PoliciesView =
@@ -457,7 +456,6 @@ export default function OrgPoliciesPage({
       {employeeHolidaysOnly ? (
         <header className="app-hero">
           <h1>Holidays</h1>
-          <p className="lede">Public and company holidays for your entity.</p>
         </header>
       ) : embedded ? null : (
         <header className="policies-hero">
@@ -620,10 +618,14 @@ export default function OrgPoliciesPage({
         <section className="card policies-card">
           <div className="policies-card-head">
             <div className="policies-card-title">
-              <h2>{employeeHolidaysOnly ? "Upcoming holidays" : "Holiday calendars"}</h2>
-              {!employeeHolidaysOnly ? (
-                <span>{configuredLabel(holidayCalendars.length)}</span>
-              ) : null}
+              {employeeHolidaysOnly ? (
+                <p className="lede">Public and company holidays for your entity.</p>
+              ) : (
+                <>
+                  <h2>Holiday calendars</h2>
+                  <span>{configuredLabel(holidayCalendars.length)}</span>
+                </>
+              )}
             </div>
 
             {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
@@ -639,21 +641,14 @@ export default function OrgPoliciesPage({
                     aria-label="Search holidays"
                   />
                 </div>
-                <div className="la-holiday-year-select">
-                  <Calendar size={15} className="la-holiday-year-icon" aria-hidden />
-                  <select
-                    value={holidayYear}
-                    onChange={(e) => setHolidayYear(e.target.value)}
-                    aria-label="Filter by Year"
-                  >
-                    {availableHolidayYears.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} className="la-holiday-year-chevron" aria-hidden />
-                </div>
+                <Select
+                  compact
+                  className="la-holiday-year"
+                  aria-label="Filter by year"
+                  value={holidayYear}
+                  onChange={setHolidayYear}
+                  options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
+                />
               </div>
             ) : null}
           </div>
@@ -738,9 +733,11 @@ export default function OrgPoliciesPage({
                 <div>
                   <h3>No holidays listed</h3>
                   <p>
-                    {holidaySearch || holidayYear
-                      ? "No holidays found matching the selected filters."
-                      : "Your entity has not published holiday dates yet."}
+                    {holidaySearch
+                      ? "No holidays match your search."
+                      : flatEmployeeHolidaysAll.length
+                        ? `No holidays in ${holidayYear}.`
+                        : "Your entity has not published holiday dates yet."}
                   </p>
                 </div>
               </div>

@@ -129,7 +129,7 @@ export const resolveAttendanceStatus = (input: ResolveAttendanceInput): ResolveA
   }
 
   if (!input.checkIn) {
-    return { status: "absent", leaveRequestId: null, statusSource: "engine" };
+    return { status: "on_leave", leaveRequestId: null, statusSource: "engine" };
   }
 
   const grace = input.shift?.lateMarkRule?.graceMinutes ?? 0;
@@ -154,6 +154,25 @@ const eachDateInclusive = (startDate: string, endDate: string): string[] => {
   }
   return out;
 };
+
+/** YYYY-MM-DD for "now" in an IANA timezone. */
+export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
+/**
+ * A working day with no check-in only counts as leave once it is over. Until then (today and
+ * later) there is nothing to record unless leave, a holiday or a weekly off applies.
+ */
+export const isUnrecordedDay = (
+  workDate: string,
+  today: string,
+  resolved: ResolveAttendanceResult,
+) => workDate >= today && resolved.status === "on_leave" && resolved.leaveRequestId === null;
 
 const approvedLeaveForDay = (leaves: DayEngineLeave[], workDate: string): DayEngineLeave | null =>
   leaves.find((leave) => leave.startDate <= workDate && leave.endDate >= workDate) ?? null;
@@ -220,6 +239,7 @@ export const recomputeAttendanceRange = async (
     ]);
 
   const timeZone = organization?.timezone?.trim() || "Asia/Kolkata";
+  const today = todayInTimeZone(timeZone);
   const byDate = new Map(existing.map((row) => [dateKey(row.workDate), row]));
   const leaveRows: DayEngineLeave[] = leaves.map((row) => ({
     id: row.id,
@@ -253,14 +273,33 @@ export const recomputeAttendanceRange = async (
       timeZone,
     });
 
+    if (isUnrecordedDay(workDate, today, resolved)) {
+      if (
+        current &&
+        !current.checkIn &&
+        current.statusSource !== "manual" &&
+        current.statusSource !== "regularization"
+      ) {
+        await db.attendanceRecord.deleteMany({
+          where: {
+            id: current.id,
+            checkIn: null,
+            segments: { none: {} },
+            regularizations: { none: {} },
+            correctionHistory: { none: {} },
+          },
+        });
+      }
+      continue;
+    }
+
     // Keep explicit manual/regularization status unless leave/holiday/weekly_off must win.
     const preserveManual =
       current &&
       (current.statusSource === "manual" || current.statusSource === "regularization") &&
       resolved.status !== "weekly_off" &&
       resolved.status !== "holiday" &&
-      resolved.status !== "on_leave" &&
-      resolved.status !== "half_day";
+      resolved.leaveRequestId === null;
 
     if (preserveManual) {
       if (current.leaveRequestId) {

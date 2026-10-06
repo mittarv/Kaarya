@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { parseCreateRegularization } from "./attendance.validation.js";
+
+describe("parseCreateRegularization", () => {
+  it("accepts a work date when the day has no attendance record yet", () => {
+    const result = parseCreateRegularization({
+      workDate: "2026-10-05",
+      proposedCheckIn: "2026-10-05T03:30:00.000Z",
+      reason: "Forgot to check in",
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("still accepts an existing record id", () => {
+    const result = parseCreateRegularization({
+      attendanceRecordId: "rec-1",
+      proposedStatus: "present",
+      reason: "Was in office",
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("only allows working-day statuses to be proposed", () => {
+    for (const proposedStatus of ["holiday", "weekly_off", "on_leave", "absent"]) {
+      const result = parseCreateRegularization({
+        workDate: "2026-10-05",
+        proposedStatus,
+        reason: "x",
+      });
+      expect(result.ok).toBe(false);
+    }
+    expect(
+      parseCreateRegularization({ workDate: "2026-10-05", proposedStatus: "half_day", reason: "x" })
+        .ok,
+    ).toBe(true);
+  });
+
+  it("requires a record id or a work date", () => {
+    const result = parseCreateRegularization({ proposedStatus: "present", reason: "x" });
+    expect(result).toEqual({ ok: false, message: "Pick the day you want to correct." });
+  });
+
+  it("rejects check-out at or before check-in", () => {
+    const result = parseCreateRegularization({
+      workDate: "2026-10-05",
+      proposedCheckIn: "2026-10-05T12:00:00.000Z",
+      proposedCheckOut: "2026-10-05T09:00:00.000Z",
+      reason: "x",
+    });
+    expect(result).toEqual({ ok: false, message: "Check-out must be after check-in." });
+  });
+});

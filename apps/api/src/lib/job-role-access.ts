@@ -46,7 +46,12 @@ export const combineMemberPermissions = (input: {
   designationName: string | null;
   designationPermissions: readonly string[];
 }): Permission[] => {
-  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
+  const granted = new Set<string>([
+    ...LOCKED_PERMISSION_IDS,
+    "people.read",
+    "knowledge.view",
+    "announcements.view",
+  ]);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     for (const permission of input.rolePermissions) granted.add(permission);

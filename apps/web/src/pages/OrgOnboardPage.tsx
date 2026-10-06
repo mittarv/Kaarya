@@ -10,6 +10,7 @@ import {
   refreshSession,
   userOrgPath,
   workspaceScheme,
+  writeStoredOrganizationId,
 } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { applyColorScheme } from "../lib/colors";
@@ -50,7 +51,7 @@ export default function OrgOnboardPage() {
     }
     applyColorScheme(workspaceScheme(user));
     if (org.id) {
-      localStorage.setItem("hrms_org", org.id);
+      writeStoredOrganizationId(org.id);
     }
   }, [orgId]);
 

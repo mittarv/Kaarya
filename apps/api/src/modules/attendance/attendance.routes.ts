@@ -214,7 +214,7 @@ router.post(
 router.post(
   "/regularizations",
   requireAuth,
-  requireAnyPermission("attendance.create", "attendance.view"),
+  requireAnyPermission("space.view", "attendance.create", "attendance.view"),
   runAsync(async (req, res) => {
     if (!req.membershipId) {
       res.status(403).json({
@@ -234,6 +234,7 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       attendanceRecordId: parsed.values.attendanceRecordId,
+      workDate: parsed.values.workDate,
       proposedCheckIn: parsed.values.proposedCheckIn,
       proposedCheckOut: parsed.values.proposedCheckOut,
       proposedStatus: parsed.values.proposedStatus,
@@ -241,6 +242,24 @@ router.post(
       payroll: payrollFromReq(req, parsed.values),
     });
     res.status(201).json({ success: true, data: serializeRegularization(row) });
+  }),
+);
+
+/** GET /api/org/attendance/regularizations/me */
+router.get(
+  "/regularizations/me",
+  requireAuth,
+  requireAnyPermission("space.view", "attendance.create", "attendance.view"),
+  runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+    const rows = await attendanceService.listMyRegularizations({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+    });
+    res.json({ success: true, data: rows.map(serializeRegularization) });
   }),
 );
 
