@@ -191,6 +191,8 @@ export default function OrgLeaveOpsPage({
   const showRequests = mode === "leave" || mode === "requests";
   const showHero = mode === "approvals" || mode === "leave";
   const showInlineApply = mode === "leave";
+  /** Own history and balances exist only for employees, and only these views show them. */
+  const needsOwnLeave = isEmployed && (showLeave || showRequests);
   const canAdjust =
     permissions.includes("leave.adjust") &&
     (mode === "leave" || mode === "adjust" || mode === "team");
@@ -274,18 +276,12 @@ export default function OrgLeaveOpsPage({
 
     const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all(
       [
-        api<{ success: true; data: LeaveRequest[] }>(
-          `/api/org/leave/requests?${historyParams}`,
-        ).catch((err) => {
-          if (mode === "adjust" || mode === "team")
-            return { success: true as const, data: [] as LeaveRequest[] };
-          throw err;
-        }),
-        api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch((err) => {
-          if (mode === "adjust" || mode === "team")
-            return { success: true as const, data: [] as LeaveBalance[] };
-          throw err;
-        }),
+        needsOwnLeave
+          ? api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`)
+          : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
+        needsOwnLeave
+          ? api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+          : Promise.resolve({ success: true as const, data: [] as LeaveBalance[] }),
         api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch((err) => {
           if (mode === "team" || mode === "adjust")
             return { success: true as const, data: [] as LeaveType[] };
@@ -327,7 +323,7 @@ export default function OrgLeaveOpsPage({
     setPendingRegs(pendingCombined.data.regularizations);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
-  }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, teamMonth]);
+  }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, needsOwnLeave, teamMonth]);
 
   useEffect(() => {
     setLoading(true);

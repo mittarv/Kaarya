@@ -320,7 +320,9 @@ export default function OrgHomePage() {
       isEmployed={workspace.isEmployed !== false}
       reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
-      profilePath={navTo("profile")}
+      profilePath={
+        membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")
+      }
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
