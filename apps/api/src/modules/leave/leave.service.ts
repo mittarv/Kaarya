@@ -443,6 +443,19 @@ export const createRequest = async (args: {
   if (leaveType.status !== "active") {
     throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
   }
+  if (leaveType.minNoticeDays && leaveType.minNoticeDays > 0) {
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const startMs = Date.parse(`${args.startDate}T00:00:00Z`);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+    const gapDays = Math.round((startMs - todayMs) / msPerDay);
+    if (gapDays < leaveType.minNoticeDays) {
+      throw new HttpError(
+        400,
+        `You must apply at least ${leaveType.minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, gapDays)} days.`,
+      );
+    }
+  }
   if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
     throw new HttpError(400, LEAVE_MESSAGES.halfDayNotAllowed);
   }
@@ -997,6 +1010,8 @@ export const listBalances = async (organizationId: string, membershipId: string)
       code: true,
       status: true,
       annualAllowance: true,
+      minNoticeDays: true,
+      paid: true,
     },
   });
   const balances = await Promise.all(
@@ -1048,6 +1063,8 @@ export const listBalances = async (organizationId: string, membershipId: string)
         leaveTypeName: leaveType.name,
         leaveTypeCode: leaveType.code,
         annualAllowance: leaveType.annualAllowance,
+        minNoticeDays: leaveType.minNoticeDays,
+        paid: leaveType.paid,
         balance,
         used: formatUnits(usedMinor),
         pending,
