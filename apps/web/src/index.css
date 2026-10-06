@@ -9211,6 +9211,10 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   color: var(--muted);
 }
 
+.policies-card-title .lede {
+  margin: 0;
+}
+
 .policies-card-actions {
   display: flex;
   align-items: center;

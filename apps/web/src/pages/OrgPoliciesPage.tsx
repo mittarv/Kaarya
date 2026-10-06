@@ -456,7 +456,6 @@ export default function OrgPoliciesPage({
       {employeeHolidaysOnly ? (
         <header className="app-hero">
           <h1>Holidays</h1>
-          <p className="lede">Public and company holidays for your entity.</p>
         </header>
       ) : embedded ? null : (
         <header className="policies-hero">
@@ -619,10 +618,14 @@ export default function OrgPoliciesPage({
         <section className="card policies-card">
           <div className="policies-card-head">
             <div className="policies-card-title">
-              <h2>{employeeHolidaysOnly ? "Holidays" : "Holiday calendars"}</h2>
-              {!employeeHolidaysOnly ? (
-                <span>{configuredLabel(holidayCalendars.length)}</span>
-              ) : null}
+              {employeeHolidaysOnly ? (
+                <p className="lede">Public and company holidays for your entity.</p>
+              ) : (
+                <>
+                  <h2>Holiday calendars</h2>
+                  <span>{configuredLabel(holidayCalendars.length)}</span>
+                </>
+              )}
             </div>
 
             {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
