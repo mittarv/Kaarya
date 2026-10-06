@@ -129,6 +129,13 @@ const ringPercent = (used: string | undefined, allotted: number | null | undefin
   return Math.min(100, Math.round((u / a) * 100));
 };
 
+const formatDays = (value: string | number | null | undefined): string => {
+  if (value === null || value === undefined || value === "") return "0.0";
+  const num = typeof value === "number" ? value : Number.parseFloat(String(value));
+  if (Number.isNaN(num)) return "0.0";
+  return num.toFixed(1);
+};
+
 function OrgMyLeavePage({
   permissions,
   onOpenAttendance,
@@ -535,14 +542,10 @@ function OrgMyLeavePage({
                   </div>
                   <div className="la-balance-v2-copy">
                     <p className="la-balance-v2-avail">
-                      <strong>
-                        {Number.parseFloat(row.available ?? row.balance ?? "0").toFixed(2)}
-                      </strong>{" "}
-                      days available
+                      <strong>{formatDays(row.available ?? row.balance ?? "0")}</strong> days
+                      available
                     </p>
-                    <p className="la-balance-v2-sub">
-                      Pending {Number.parseFloat(row.pending ?? "0").toFixed(2)}
-                    </p>
+                    <p className="la-balance-v2-sub">Pending {formatDays(row.pending ?? "0")}</p>
                   </div>
                 </article>
               );
@@ -576,12 +579,12 @@ function OrgMyLeavePage({
                             {row.leaveTypeName}
                             {row.leaveTypeCode ? ` (${row.leaveTypeCode})` : ""}
                           </td>
-                          <td>{row.annualAllowance ?? row.balance ?? "0"}</td>
-                          <td>{row.used ?? "0"}</td>
+                          <td>{formatDays(row.annualAllowance ?? row.balance ?? "0")}</td>
+                          <td>{formatDays(row.used ?? "0")}</td>
                           <td>
                             <div className="la-progress-cell">
                               <span>
-                                {row.available ?? row.balance ?? "0"} ({pct}%)
+                                {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
                               </span>
                               <div className="la-progress-bar">
                                 <div
@@ -1078,9 +1081,10 @@ function OrgMyLeavePage({
 
               {selectedBalance ? (
                 <p className="la-drawer-hint is-ok">
-                  Available balance: {selectedBalance.available ?? selectedBalance.balance} days
-                  {selectedBalance.pending && selectedBalance.pending !== "0.00"
-                    ? ` · ${selectedBalance.pending} pending`
+                  Available balance:{" "}
+                  {formatDays(selectedBalance.available ?? selectedBalance.balance)} days
+                  {selectedBalance.pending && Number.parseFloat(selectedBalance.pending) > 0
+                    ? ` · ${formatDays(selectedBalance.pending)} pending`
                     : ""}
                   . Weekends and holidays are excluded when your entity has them configured.
                 </p>
