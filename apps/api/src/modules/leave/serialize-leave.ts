@@ -75,6 +75,7 @@ export const serializeBalance = (row: {
   used?: string;
   pending?: string;
   available?: string;
+  entitlement?: string;
   annualAllowance?: number;
   minNoticeDays?: number;
   paid?: boolean;
@@ -87,6 +88,9 @@ export const serializeBalance = (row: {
   used: row.used ?? "0.00",
   pending: row.pending ?? "0.00",
   available: row.available ?? row.balance,
+  entitlement:
+    row.entitlement ??
+    (typeof row.annualAllowance === "number" ? String(row.annualAllowance) : row.balance),
   annualAllowance: row.annualAllowance ?? null,
   minNoticeDays: row.minNoticeDays ?? 0,
   paid: row.paid ?? true,
