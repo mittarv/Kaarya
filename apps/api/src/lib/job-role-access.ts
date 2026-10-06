@@ -19,15 +19,10 @@ import type { Prisma } from "./prisma.js";
 import { prisma } from "./prisma.js";
 
 /**
- * Default access for a new job role. Operations (leave, attendance, policies)
- * stay off until an administrator grants them on the job title.
+ * Default access for a new job role. All management and operations permissions
+ * stay off until an administrator explicitly grants them on the job title.
  */
-export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [
-  "people.read",
-  "structure.view",
-  "knowledge.view",
-  "announcements.view",
-];
+export const DEFAULT_JOB_ROLE_PERMISSIONS: Permission[] = [];
 
 const scopeForDefaultJobRolePermission = (permission: Permission) =>
   defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE;
@@ -51,13 +46,7 @@ export const combineMemberPermissions = (input: {
   designationName: string | null;
   designationPermissions: readonly string[];
 }): Permission[] => {
-  const granted = new Set<string>([
-    ...LOCKED_PERMISSION_IDS,
-    "people.read",
-    "structure.view",
-    "knowledge.view",
-    "announcements.view",
-  ]);
+  const granted = new Set<string>(LOCKED_PERMISSION_IDS);
 
   if (input.roleSlug !== MEMBER_ROLE_SLUG) {
     for (const permission of input.rolePermissions) granted.add(permission);
@@ -81,6 +70,7 @@ export const seedJobRolePermissions = async (
   tx: Pick<Prisma.TransactionClient, "designationPermission">,
   designationId: string,
 ) => {
+  if (DEFAULT_JOB_ROLE_PERMISSIONS.length === 0) return;
   await tx.designationPermission.createMany({
     data: DEFAULT_JOB_ROLE_PERMISSIONS.map((permission) => ({
       designationId,
