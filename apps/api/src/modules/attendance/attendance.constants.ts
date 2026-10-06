@@ -26,6 +26,7 @@ export const ATTENDANCE_MESSAGES = {
   punchComplete: "You have already checked in and out for today.",
   regularizationNotFound: "Regularization request not found.",
   regularizationNotPending: "Only pending regularizations can be decided.",
+  regularizationFutureDate: "You can only request a correction for today or an earlier day.",
   regularizationWindowClosed:
     "This day is outside the regularization correction window. Contact HR if you need a correction.",
   bulkConfirmRequired: "Set confirm to true to apply bulk corrections.",

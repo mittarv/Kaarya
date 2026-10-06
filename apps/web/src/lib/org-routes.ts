@@ -1,33 +1,23 @@
 import type { Organization, User } from "./types";
 import { orgPath, rewriteOrgRoute } from "./paths";
+import {
+  readSessionItem,
+  removeSessionItem,
+  SESSION_ORG_KEY,
+  writeSessionItem,
+} from "./session-store";
 
 export type UserMembership = NonNullable<User["memberships"]>[number];
 
 export const SELECT_ENTITY_PATH = "/select-entity";
 
-export const readStoredOrganizationId = () => {
-  try {
-    if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {
-      return null;
-    }
-    return localStorage.getItem("hrms_org");
-  } catch {
-    return null;
-  }
-};
+export const readStoredOrganizationId = () => readSessionItem(SESSION_ORG_KEY);
 
 export const writeStoredOrganizationId = (organizationId: string | null) => {
-  try {
-    if (typeof localStorage === "undefined" || typeof localStorage.setItem !== "function") {
-      return;
-    }
-    if (organizationId) {
-      localStorage.setItem("hrms_org", organizationId);
-    } else if (typeof localStorage.removeItem === "function") {
-      localStorage.removeItem("hrms_org");
-    }
-  } catch {
-    // Ignore missing or restricted storage (tests / private mode).
+  if (organizationId) {
+    writeSessionItem(SESSION_ORG_KEY, organizationId);
+  } else {
+    removeSessionItem(SESSION_ORG_KEY);
   }
 };
 

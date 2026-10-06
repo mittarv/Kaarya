@@ -17,6 +17,7 @@ import {
   orgSlugFromUser,
   readUser,
   saveSession,
+  saveTabScopedSession,
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
@@ -289,7 +290,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
           body: JSON.stringify({ enterToken: platformEnterToken }),
         });
         if (cancelled) return;
-        saveSession(body.data.token, body.data.user);
+        saveTabScopedSession(body.data.token, body.data.user);
         const orgId = body.data.user.memberships?.find(
           (row) => row.organization.slug.toLowerCase() === orgSlug.toLowerCase(),
         )?.organization.id;

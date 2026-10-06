@@ -20,6 +20,7 @@ import type {
   ShiftType,
 } from "../lib/types";
 import { getToken } from "../lib/api";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -310,7 +311,7 @@ export default function OrgAttendancePage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = localStorage.getItem("hrms_org");
+    const organizationId = readStoredOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     try {
       const response = await fetch(`/api/org/attendance/export?${params}`, { headers });

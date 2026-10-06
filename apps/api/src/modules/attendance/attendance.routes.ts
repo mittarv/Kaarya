@@ -214,7 +214,7 @@ router.post(
 router.post(
   "/regularizations",
   requireAuth,
-  requireAnyPermission("attendance.create", "attendance.view"),
+  requireAnyPermission("space.view", "attendance.create", "attendance.view"),
   runAsync(async (req, res) => {
     if (!req.membershipId) {
       res.status(403).json({
@@ -234,6 +234,7 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       attendanceRecordId: parsed.values.attendanceRecordId,
+      workDate: parsed.values.workDate,
       proposedCheckIn: parsed.values.proposedCheckIn,
       proposedCheckOut: parsed.values.proposedCheckOut,
       proposedStatus: parsed.values.proposedStatus,

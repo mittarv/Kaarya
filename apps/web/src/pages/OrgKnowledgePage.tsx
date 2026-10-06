@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions } from "../lib/types";
@@ -515,7 +516,7 @@ export default function OrgKnowledgePage({
       const token = getToken();
       const headers = new Headers();
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      const organizationId = localStorage.getItem("hrms_org");
+      const organizationId = readStoredOrganizationId();
       if (organizationId) headers.set("x-organization-id", organizationId);
       const res = await fetch(`/api/org/company-policies/versions/${versionId}/download`, {
         headers,
