@@ -335,11 +335,11 @@ export default function OrgEmployeeDocuments({
       className={`employee-education-toggle${educationVisible ? " is-open" : ""}`}
       onClick={() => setEducationVisible((visible) => !visible)}
       aria-expanded={educationVisible}
-      aria-label={educationVisible ? "Hide education documents" : "Show education documents"}
-      title={educationVisible ? "Hide education documents" : "Show education documents"}
     >
-      <BookOpen size={16} aria-hidden />
-      {nested ? (educationVisible ? "Hide education" : "Show education") : null}
+      <BookOpen size={15} aria-hidden />
+      <span>
+        {educationVisible ? "Hide certificates" : "Show certificates"} ({educationDocuments.length})
+      </span>
     </button>
   ) : null;
 
@@ -657,9 +657,11 @@ export default function OrgEmployeeDocuments({
           <div className="docs-empty-copy">
             <strong>{emptyLabel || "No additional documents uploaded"}</strong>
             <p className="hint">
-              {emptyLabel
-                ? "No documents on your employee record yet."
-                : "Additional files like tax forms, contracts, or offer letters will appear here."}
+              {educationDocuments.length && !educationVisible
+                ? "Education certificates are hidden. Use Show certificates to list them."
+                : emptyLabel
+                  ? "No documents on your employee record yet."
+                  : "Additional files like tax forms, contracts, or offer letters will appear here."}
             </p>
           </div>
         </div>
