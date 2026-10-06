@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isLateAgainstShift,
-  isUnrecordedFutureDay,
+  isUnrecordedDay,
   resolveAttendanceStatus,
   todayInTimeZone,
 } from "./attendance-day-engine.js";
@@ -88,7 +88,7 @@ describe("resolveAttendanceStatus", () => {
     expect(result.leaveRequestId).toBe("leave-3");
   });
 
-  it("marks absent when no punch on a working day", () => {
+  it("marks on leave, without a leave request, when no punch on a working day", () => {
     const result = resolveAttendanceStatus({
       workDate: "2026-09-23",
       workingDays: monFri,
@@ -98,7 +98,8 @@ describe("resolveAttendanceStatus", () => {
       checkOut: null,
       shift: null,
     });
-    expect(result.status).toBe("absent");
+    expect(result.status).toBe("on_leave");
+    expect(result.leaveRequestId).toBeNull();
   });
 
   it("applies shift lateMarkRule after grace", () => {
@@ -199,21 +200,26 @@ describe("todayInTimeZone", () => {
   });
 });
 
-describe("isUnrecordedFutureDay", () => {
-  const absent = { status: "absent" as const, leaveRequestId: null, statusSource: "engine" };
+describe("isUnrecordedDay", () => {
+  const noCheckIn = { status: "on_leave" as const, leaveRequestId: null, statusSource: "engine" };
 
-  it("drops absent for days after today, e.g. after leave on those days is withdrawn", () => {
-    expect(isUnrecordedFutureDay("2026-10-15", "2026-10-06", absent)).toBe(true);
+  it("records nothing for today or later without a check-in", () => {
+    expect(isUnrecordedDay("2026-10-15", "2026-10-06", noCheckIn)).toBe(true);
+    expect(isUnrecordedDay("2026-10-06", "2026-10-06", noCheckIn)).toBe(true);
   });
 
-  it("keeps absent for today and past days", () => {
-    expect(isUnrecordedFutureDay("2026-10-06", "2026-10-06", absent)).toBe(false);
-    expect(isUnrecordedFutureDay("2026-10-01", "2026-10-06", absent)).toBe(false);
+  it("records a past day without a check-in as on leave", () => {
+    expect(isUnrecordedDay("2026-10-01", "2026-10-06", noCheckIn)).toBe(false);
   });
 
-  it("keeps future leave, holidays and weekly offs", () => {
-    for (const status of ["on_leave", "half_day", "holiday", "weekly_off"] as const) {
-      expect(isUnrecordedFutureDay("2026-10-15", "2026-10-06", { ...absent, status })).toBe(false);
+  it("keeps approved leave, holidays and weekly offs on future days", () => {
+    const leave = { ...noCheckIn, leaveRequestId: "leave-1" };
+    expect(isUnrecordedDay("2026-10-15", "2026-10-06", leave)).toBe(false);
+    expect(isUnrecordedDay("2026-10-15", "2026-10-06", { ...leave, status: "half_day" })).toBe(
+      false,
+    );
+    for (const status of ["holiday", "weekly_off"] as const) {
+      expect(isUnrecordedDay("2026-10-15", "2026-10-06", { ...noCheckIn, status })).toBe(false);
     }
   });
 });

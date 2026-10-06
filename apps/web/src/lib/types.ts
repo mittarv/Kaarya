@@ -511,6 +511,7 @@ export type AttendanceRecord = {
   membershipId: string;
   workDate: string;
   shiftTypeId: string | null;
+  leaveRequestId?: string | null;
   checkIn: string | null;
   checkOut: string | null;
   segments?: AttendanceSegment[];

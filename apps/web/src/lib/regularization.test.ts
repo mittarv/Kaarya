@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   attendanceStatusLabel,
+  correctableDayLabel,
   correctableDays,
   describeAttendance,
   proposedInstant,
@@ -12,28 +13,28 @@ describe("correctableDays", () => {
   const today = "2026-10-06"; // Tuesday
   const monFri = [1, 2, 3, 4, 5];
 
-  it("leaves out holidays, weekly offs and leave days", () => {
+  it("leaves out holidays, weekly offs and approved leave, but not days with no check-in", () => {
     const days = correctableDays({
       today,
       workingDays: monFri,
-      statusByDate: new Map([
-        ["2026-10-02", "holiday"],
-        ["2026-10-05", "absent"],
-        ["2026-10-01", "on_leave"],
+      recordsByDate: new Map([
+        ["2026-10-02", { status: "holiday" }],
+        ["2026-10-05", { status: "on_leave", leaveRequestId: null }],
+        ["2026-10-01", { status: "on_leave", leaveRequestId: "leave-1" }],
       ]),
     });
     assert.deepEqual(
       days.map((d) => d.date),
       ["2026-10-06", "2026-10-05", "2026-09-30"],
     );
-    assert.equal(days[1]!.status, "absent");
+    assert.equal(correctableDayLabel(days[1]!), "Mon, 05 Oct 2026 · No check-in");
   });
 
   it("leaves out days that already have a pending request", () => {
     const days = correctableDays({
       today,
       workingDays: monFri,
-      statusByDate: new Map(),
+      recordsByDate: new Map(),
       pendingDates: new Set(["2026-10-05"]),
     });
     assert.ok(!days.some((d) => d.date === "2026-10-05"));
