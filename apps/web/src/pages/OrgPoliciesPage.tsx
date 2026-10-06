@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { localTodayIso } from "../lib/leave";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -179,18 +178,17 @@ export default function OrgPoliciesPage({
   const [holidaySearch, setHolidaySearch] = useState("");
   const [holidayYear, setHolidayYear] = useState(() => String(new Date().getFullYear()));
 
-  const holidayToday = localTodayIso();
   const availableHolidayYears = useMemo(() => {
-    const currentYear = holidayToday.slice(0, 4);
-    const years = new Set<string>([currentYear]);
+    const years = new Set<string>();
+    years.add(String(new Date().getFullYear()));
     for (const cal of holidayCalendars) {
-      if (cal.year && String(cal.year) >= currentYear) years.add(String(cal.year));
+      if (cal.year) years.add(String(cal.year));
       for (const h of cal.holidays ?? []) {
-        if (h.date && h.date >= holidayToday) years.add(h.date.slice(0, 4));
+        if (h.date) years.add(h.date.slice(0, 4));
       }
     }
-    return Array.from(years).toSorted();
-  }, [holidayCalendars, holidayToday]);
+    return Array.from(years).toSorted().toReversed();
+  }, [holidayCalendars]);
 
   const flatEmployeeHolidaysAll = useMemo(() => {
     return holidayCalendars.flatMap((calendar) =>
@@ -203,7 +201,6 @@ export default function OrgPoliciesPage({
   const flatEmployeeHolidays = useMemo(() => {
     return flatEmployeeHolidaysAll
       .filter((h) => {
-        if (h.date < holidayToday) return false;
         const matchesYear = !holidayYear || h.date.startsWith(holidayYear);
         const matchesQuery =
           !holidaySearch.trim() ||
@@ -212,7 +209,7 @@ export default function OrgPoliciesPage({
         return matchesYear && matchesQuery;
       })
       .toSorted((a, b) => a.date.localeCompare(b.date));
-  }, [flatEmployeeHolidaysAll, holidayYear, holidaySearch, holidayToday]);
+  }, [flatEmployeeHolidaysAll, holidayYear, holidaySearch]);
 
   const load = async () => {
     if (employeeHolidaysOnly) {
@@ -622,7 +619,7 @@ export default function OrgPoliciesPage({
         <section className="card policies-card">
           <div className="policies-card-head">
             <div className="policies-card-title">
-              <h2>{employeeHolidaysOnly ? "Upcoming holidays" : "Holiday calendars"}</h2>
+              <h2>{employeeHolidaysOnly ? "Holidays" : "Holiday calendars"}</h2>
               {!employeeHolidaysOnly ? (
                 <span>{configuredLabel(holidayCalendars.length)}</span>
               ) : null}
@@ -734,9 +731,9 @@ export default function OrgPoliciesPage({
                   <h3>No holidays listed</h3>
                   <p>
                     {holidaySearch
-                      ? "No upcoming holidays match your search."
+                      ? "No holidays match your search."
                       : flatEmployeeHolidaysAll.length
-                        ? `No more holidays in ${holidayYear}.`
+                        ? `No holidays in ${holidayYear}.`
                         : "Your entity has not published holiday dates yet."}
                   </p>
                 </div>
