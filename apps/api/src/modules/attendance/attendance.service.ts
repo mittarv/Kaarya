@@ -18,7 +18,7 @@ import {
   ATTENDANCE_STATUSES,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
-  NON_CORRECTABLE_STATUSES,
+  isCorrectableDay,
 } from "./attendance.constants.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -371,9 +371,20 @@ export const createRegularization = async (args: {
     record = await prisma.attendanceRecord.findUnique({ where: recordKey });
   }
   if (!record) {
-    throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+    // Today with no check-in yet: the engine keeps no row, so make one to hang the request on.
+    record = await prisma.attendanceRecord.upsert({
+      where: recordKey,
+      create: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        workDate: toDate(workDate),
+        status: "on_leave",
+        statusSource: "engine",
+      },
+      update: {},
+    });
   }
-  if (NON_CORRECTABLE_STATUSES.has(record.status)) {
+  if (!isCorrectableDay(record)) {
     throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
   }
 
@@ -498,7 +509,7 @@ export const decideRegularization = async (args: {
       if (reg.record.locked) {
         throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
       }
-      if (NON_CORRECTABLE_STATUSES.has(reg.record.status)) {
+      if (!isCorrectableDay(reg.record)) {
         throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
       }
 
@@ -524,7 +535,11 @@ export const decideRegularization = async (args: {
 
       const updatedRecord = await tx.attendanceRecord.update({
         where: { id: reg.record.id },
-        data: { ...data, statusSource: "regularization" },
+        // Without a proposed status the corrected times decide it, like a real punch would.
+        data: {
+          ...data,
+          statusSource: reg.proposedStatus ? "regularization" : ATTENDANCE_SOURCE_PUNCH,
+        },
       });
       if (changed.includes("checkIn") || changed.includes("checkOut")) {
         await replaceSegmentsFromPair(tx, {

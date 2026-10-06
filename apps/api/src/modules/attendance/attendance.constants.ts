@@ -5,10 +5,13 @@ export const COMP_OFF_SOURCE = "comp_off_credit";
 /** Days after a work date that an employee may still request regularization. */
 export const DEFAULT_REGULARIZATION_WINDOW_DAYS = 7;
 
+/**
+ * "absent" stays in the database enum for old rows but is never written: a working day
+ * that has passed without a check-in is recorded as on_leave with no leave request.
+ */
 export const ATTENDANCE_STATUSES = [
   "present",
   "late",
-  "absent",
   "on_leave",
   "weekly_off",
   "holiday",
@@ -23,8 +26,12 @@ export type AttendanceStatusValue = (typeof ATTENDANCE_STATUSES)[number];
  */
 export const REGULARIZATION_STATUSES = ["present", "late", "half_day"] as const;
 
-/** Days that never need a correction request. */
-export const NON_CORRECTABLE_STATUSES = new Set<string>(["holiday", "weekly_off", "on_leave"]);
+/**
+ * Holidays, weekly offs and days covered by an approved leave request never need a
+ * correction. A day marked on leave only because nobody checked in can be corrected.
+ */
+export const isCorrectableDay = (record: { status: string; leaveRequestId: string | null }) =>
+  record.status !== "holiday" && record.status !== "weekly_off" && !record.leaveRequestId;
 
 export const ATTENDANCE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",

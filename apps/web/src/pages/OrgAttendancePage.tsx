@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Info,
   LogIn,
   LogOut,
   Search,
@@ -26,9 +27,11 @@ import {
   describeAttendance,
   formatWorkDate,
   REGULARIZATION_STATUSES,
+  REGULARIZATION_WINDOW_DAYS,
 } from "../lib/regularization";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
+import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 
 type Tab = "team" | "regularizations" | "locks";
@@ -54,7 +57,6 @@ type PayrollLock = {
 const ATTENDANCE_STATUSES = [
   "present",
   "late",
-  "absent",
   "on_leave",
   "weekly_off",
   "holiday",
@@ -132,8 +134,16 @@ export default function OrgAttendancePage({
     endDate: "",
   });
   const [lockSaving, setLockSaving] = useState(false);
+  const [unlockTarget, setUnlockTarget] = useState<PayrollLock | null>(null);
   const [unlockReason, setUnlockReason] = useState("");
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const [decision, setDecision] = useState<{
+    reg: AttendanceRegularization;
+    action: "approve" | "reject";
+  } | null>(null);
+  const [decisionNote, setDecisionNote] = useState("");
+  const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [guide, setGuide] = useState<"regularizations" | "locks" | null>(null);
 
   const [regModal, setRegModal] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -233,21 +243,27 @@ export default function OrgAttendancePage({
     }
   };
 
-  const unlockPeriod = async (id: string) => {
-    const reason = unlockReason.trim() || window.prompt("Unlock reason (required):")?.trim();
+  const openUnlock = (row: PayrollLock) => {
+    setUnlockReason("");
+    setUnlockTarget(row);
+  };
+
+  const unlockPeriod = async () => {
+    if (!unlockTarget) return;
+    const reason = unlockReason.trim();
     if (!reason) {
       showError("An unlock reason is required.");
       return;
     }
-    setUnlockingId(id);
+    setUnlockingId(unlockTarget.id);
     try {
-      await api(`/api/org/attendance/payroll-locks/${id}`, {
+      await api(`/api/org/attendance/payroll-locks/${unlockTarget.id}`, {
         method: "PATCH",
         body: JSON.stringify({ unlockReason: reason }),
       });
-      showSuccess("Payroll period unlocked.");
-      setUnlockReason("");
       await loadLocks();
+      setUnlockTarget(null);
+      showSuccess(`${unlockTarget.periodName} unlocked.`);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not unlock period.");
     } finally {
@@ -255,27 +271,36 @@ export default function OrgAttendancePage({
     }
   };
 
-  const decideReg = async (id: string, decision: "approve" | "reject") => {
-    let decisionNote: string | null = null;
-    if (decision === "reject") {
-      const reason = window.prompt("Reason for rejection (required):");
-      if (reason === null) return;
-      const trimmed = reason.trim();
-      if (!trimmed) {
-        showError("A reason is required when rejecting.");
-        return;
-      }
-      decisionNote = trimmed;
+  const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
+    setDecisionNote("");
+    setDecision({ reg, action });
+  };
+
+  const decideReg = async () => {
+    if (!decision) return;
+    const note = decisionNote.trim();
+    if (decision.action === "reject" && !note) {
+      showError("Add a reason so the employee knows why it was rejected.");
+      return;
     }
+    setDecidingId(decision.reg.id);
     try {
-      await api(`/api/org/attendance/regularizations/${id}/decide`, {
+      await api(`/api/org/attendance/regularizations/${decision.reg.id}/decide`, {
         method: "POST",
-        body: JSON.stringify({ decision, decisionNote }),
+        body: JSON.stringify({ decision: decision.action, decisionNote: note || null }),
       });
-      showSuccess(decision === "approve" ? "Regularization approved." : "Regularization rejected.");
       await load();
+      setDecision(null);
+      const who = decision.reg.membership?.name ?? "the employee";
+      showSuccess(
+        decision.action === "approve"
+          ? `Correction approved. Attendance updated for ${who}.`
+          : `Correction rejected. ${who} can see your reason.`,
+      );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not decide regularization.");
+    } finally {
+      setDecidingId(null);
     }
   };
 
@@ -348,7 +373,7 @@ export default function OrgAttendancePage({
     const count = (status: string) => visibleRecords.filter((row) => row.status === status).length;
     return [
       { key: "present", label: "Present", value: count("present"), tone: "green", icon: UserCheck },
-      { key: "absent", label: "Absent", value: count("absent"), tone: "red", icon: UserX },
+      { key: "half", label: "Half Day", value: count("half_day"), tone: "red", icon: UserX },
       {
         key: "leave",
         label: "On Leave",
@@ -549,7 +574,7 @@ export default function OrgAttendancePage({
                       <tr key={row.id}>
                         <td className="is-strong">{row.membership?.name ?? "—"}</td>
                         <td>{row.membership?.employeeNumber ?? "—"}</td>
-                        <td>{row.workDate}</td>
+                        <td>{formatWorkDate(row.workDate)}</td>
                         <td>{formatClock(row.checkIn)}</td>
                         <td>{formatClock(row.checkOut)}</td>
                         <td>
@@ -618,7 +643,24 @@ export default function OrgAttendancePage({
 
       {tab === "regularizations" && canApprove ? (
         <section className="card card-compact">
-          <h2>Pending regularizations</h2>
+          <div className="section-head">
+            <div className="section-head-copy">
+              <h2 className="att-info-title">
+                Pending regularizations
+                <button
+                  type="button"
+                  className="att-info-btn"
+                  aria-label="What are regularizations?"
+                  onClick={() => setGuide("regularizations")}
+                >
+                  <Info size={15} aria-hidden />
+                </button>
+              </h2>
+              <p className="muted">
+                Correction requests from employees for missed or wrong check-ins.
+              </p>
+            </div>
+          </div>
           {pendingRegs.length ? (
             <div className="data-table-wrap">
               <table className="data-table">
@@ -653,22 +695,28 @@ export default function OrgAttendancePage({
                       </td>
                       <td className="muted">{row.reason}</td>
                       <td>
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="text-btn"
-                            onClick={() => void decideReg(row.id, "approve")}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            className="text-btn is-danger-text"
-                            onClick={() => void decideReg(row.id, "reject")}
-                          >
-                            Reject
-                          </button>
-                        </div>
+                        {decidingId === row.id ? (
+                          <span className="muted">Saving…</span>
+                        ) : (
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="text-btn"
+                              disabled={decidingId !== null}
+                              onClick={() => openDecision(row, "approve")}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="text-btn is-danger-text"
+                              disabled={decidingId !== null}
+                              onClick={() => openDecision(row, "reject")}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -685,7 +733,17 @@ export default function OrgAttendancePage({
         <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
-              <h2>Payroll period locks</h2>
+              <h2 className="att-info-title">
+                Payroll period locks
+                <button
+                  type="button"
+                  className="att-info-btn"
+                  aria-label="What are payroll locks?"
+                  onClick={() => setGuide("locks")}
+                >
+                  <Info size={15} aria-hidden />
+                </button>
+              </h2>
               <p className="muted">
                 Locked ranges block leave and attendance writes unless an exception permission is
                 used.
@@ -737,10 +795,14 @@ export default function OrgAttendancePage({
                     <tr key={row.id}>
                       <td className="is-strong">{row.periodName}</td>
                       <td>
-                        {row.startDate} → {row.endDate}
+                        {formatWorkDate(row.startDate)} – {formatWorkDate(row.endDate)}
                       </td>
                       <td>
-                        <span className="status-pill">{row.locked ? "locked" : "unlocked"}</span>
+                        <span
+                          className={`la-status-pill ${row.locked ? "is-rejected" : "is-approved"}`}
+                        >
+                          {row.locked ? "Locked" : "Unlocked"}
+                        </span>
                         {!row.locked && row.unlockReason ? (
                           <span className="muted"> — {row.unlockReason}</span>
                         ) : null}
@@ -751,7 +813,7 @@ export default function OrgAttendancePage({
                             type="button"
                             className="text-btn"
                             disabled={unlockingId === row.id}
-                            onClick={() => void unlockPeriod(row.id)}
+                            onClick={() => openUnlock(row)}
                           >
                             {unlockingId === row.id ? "Unlocking…" : "Unlock"}
                           </button>
@@ -773,6 +835,157 @@ export default function OrgAttendancePage({
       ) : null}
 
       <FormModal
+        open={decision !== null}
+        title={decision?.action === "reject" ? "Reject correction" : "Approve correction"}
+        description={
+          decision?.action === "reject"
+            ? "The employee sees your reason next to the request."
+            : "The employee's attendance for this day is updated straight away."
+        }
+        busy={decidingId !== null}
+        submitLabel={decision?.action === "reject" ? "Reject" : "Approve"}
+        onClose={() => setDecision(null)}
+        onSubmit={decideReg}
+      >
+        {decision ? (
+          <dl className="att-decision-summary">
+            <div>
+              <dt>Employee</dt>
+              <dd>{decision.reg.membership?.name ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Date</dt>
+              <dd>{formatWorkDate(decision.reg.record?.workDate)}</dd>
+            </div>
+            <div>
+              <dt>Recorded</dt>
+              <dd>
+                {describeAttendance({
+                  status: decision.reg.record?.status,
+                  checkIn: decision.reg.record?.checkIn,
+                  checkOut: decision.reg.record?.checkOut,
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt>Requested</dt>
+              <dd>
+                {describeAttendance({
+                  status: decision.reg.proposedStatus,
+                  checkIn: decision.reg.proposedCheckIn,
+                  checkOut: decision.reg.proposedCheckOut,
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt>Reason</dt>
+              <dd>{decision.reg.reason}</dd>
+            </div>
+          </dl>
+        ) : null}
+        <label>
+          {decision?.action === "reject" ? "Reason for rejecting" : "Note for the employee"}
+          <textarea
+            rows={3}
+            value={decisionNote}
+            placeholder={decision?.action === "reject" ? "" : "Optional"}
+            onChange={(e) => setDecisionNote(e.target.value)}
+            required={decision?.action === "reject"}
+          />
+        </label>
+      </FormModal>
+
+      <FormModal
+        open={unlockTarget !== null}
+        title={`Unlock ${unlockTarget?.periodName ?? "payroll period"}`}
+        description={
+          unlockTarget
+            ? `Leave and attendance between ${formatWorkDate(unlockTarget.startDate)} and ${formatWorkDate(unlockTarget.endDate)} can be changed again. The reason is kept in the audit log.`
+            : undefined
+        }
+        busy={unlockingId !== null}
+        submitLabel="Unlock"
+        onClose={() => setUnlockTarget(null)}
+        onSubmit={unlockPeriod}
+      >
+        <label>
+          Reason for unlocking
+          <textarea
+            rows={3}
+            value={unlockReason}
+            onChange={(e) => setUnlockReason(e.target.value)}
+            required
+          />
+        </label>
+      </FormModal>
+
+      {guide === "regularizations" ? (
+        <GuideModal title="Regularizations" onClose={() => setGuide(null)}>
+          <ol className="guide-steps">
+            <li>
+              <h3>What it is</h3>
+              <p>
+                A regularization is an employee asking to fix their attendance for a day, for
+                example a missed check-in or a wrong check-out time.
+              </p>
+            </li>
+            <li>
+              <h3>Who can request</h3>
+              <p>
+                Employees request it from My Attendance for any working day in the last{" "}
+                {REGULARIZATION_WINDOW_DAYS} days. Holidays, weekly offs and approved leave days
+                cannot be corrected here.
+              </p>
+            </li>
+            <li>
+              <h3>What approving does</h3>
+              <p>
+                The requested times and status replace what was recorded, and the change is saved in
+                the day's correction history. A day with no check-in shows as on leave until it is
+                corrected.
+              </p>
+            </li>
+            <li>
+              <h3>Rejecting</h3>
+              <p>
+                Give a reason. The employee sees it next to their request and the day stays as
+                recorded.
+              </p>
+            </li>
+          </ol>
+        </GuideModal>
+      ) : null}
+
+      {guide === "locks" ? (
+        <GuideModal title="Payroll locks" onClose={() => setGuide(null)}>
+          <ol className="guide-steps">
+            <li>
+              <h3>What it is</h3>
+              <p>
+                A payroll lock freezes leave and attendance for a date range once payroll for that
+                period has been run, so the numbers payroll used cannot change underneath it.
+              </p>
+            </li>
+            <li>
+              <h3>What is blocked</h3>
+              <p>
+                While a period is locked, nobody can apply, approve or withdraw leave, punch, or
+                approve corrections for dates inside it. Only people with a payroll exception
+                permission can make changes, and they must give a reason.
+              </p>
+            </li>
+            <li>
+              <h3>Unlocking</h3>
+              <p>
+                Unlock a period if something has to be fixed after payroll. The reason is kept in
+                the audit log. Lock it again once the fix is done.
+              </p>
+            </li>
+          </ol>
+        </GuideModal>
+      ) : null}
+
+      <FormModal
         open={regModal}
         title="Request regularization"
         description="Propose corrected times or status for a day you already have on record."
@@ -791,7 +1004,7 @@ export default function OrgAttendancePage({
             <option value="">Select day…</option>
             {records.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.workDate} ({row.status})
+                {formatWorkDate(row.workDate)} · {attendanceStatusLabel(row.status)}
               </option>
             ))}
           </select>
