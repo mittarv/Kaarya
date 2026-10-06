@@ -20,6 +20,21 @@ describe("parseCreateRegularization", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("only allows working-day statuses to be proposed", () => {
+    for (const proposedStatus of ["holiday", "weekly_off", "on_leave", "absent"]) {
+      const result = parseCreateRegularization({
+        workDate: "2026-10-05",
+        proposedStatus,
+        reason: "x",
+      });
+      expect(result.ok).toBe(false);
+    }
+    expect(
+      parseCreateRegularization({ workDate: "2026-10-05", proposedStatus: "half_day", reason: "x" })
+        .ok,
+    ).toBe(true);
+  });
+
   it("requires a record id or a work date", () => {
     const result = parseCreateRegularization({ proposedStatus: "present", reason: "x" });
     expect(result).toEqual({ ok: false, message: "Pick the day you want to correct." });

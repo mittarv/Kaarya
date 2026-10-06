@@ -537,6 +537,8 @@ export type AttendanceRegularization = {
   proposedStatus: string | null;
   reason: string;
   status: string;
+  decisionNote?: string | null;
+  createdAt?: string;
   record?: {
     id: string;
     workDate: string;

@@ -18,6 +18,7 @@ import {
   ATTENDANCE_STATUSES,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
+  NON_CORRECTABLE_STATUSES,
 } from "./attendance.constants.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -372,6 +373,9 @@ export const createRegularization = async (args: {
   if (!record) {
     throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
   }
+  if (NON_CORRECTABLE_STATUSES.has(record.status)) {
+    throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
+  }
 
   const pending = await prisma.attendanceRegularizationRequest.findFirst({
     where: {
@@ -493,6 +497,9 @@ export const decideRegularization = async (args: {
 
       if (reg.record.locked) {
         throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
+      }
+      if (NON_CORRECTABLE_STATUSES.has(reg.record.status)) {
+        throw new HttpError(409, ATTENDANCE_MESSAGES.regularizationNotNeeded);
       }
 
       const before = {
@@ -711,6 +718,15 @@ export const bulkCorrect = async (args: {
       });
       return result;
     });
+
+/** An employee's own recent correction requests, newest first. */
+export const listMyRegularizations = (args: { organizationId: string; membershipId: string }) =>
+  prisma.attendanceRegularizationRequest.findMany({
+    where: { organizationId: args.organizationId, membershipId: args.membershipId },
+    include: regInclude,
+    orderBy: [{ createdAt: "desc" }],
+    take: 20,
+  });
 
 export const listPendingRegularizations = (args: {
   organizationId: string;
