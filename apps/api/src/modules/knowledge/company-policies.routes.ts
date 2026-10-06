@@ -863,7 +863,7 @@ router.post(
       feature: "knowledge_base",
       description: `Archived policy ${policy.title}.`,
     });
-    res.json({ success: true, message: "Policy archived." });
+    res.json({ success: true, message: "Policy deleted." });
   },
 );
 

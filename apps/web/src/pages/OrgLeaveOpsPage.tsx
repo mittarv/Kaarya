@@ -382,6 +382,10 @@ export default function OrgLeaveOpsPage({
       showError("Leave can only be requested for today or a future date.");
       return;
     }
+    if (!form.reason.trim()) {
+      showError("Reason is required.");
+      return;
+    }
     if (isApplyNoticeViolated) {
       showError(applyNoticeMessage || "You do not meet the minimum advance notice requirement.");
       return;
@@ -2370,7 +2374,9 @@ export default function OrgLeaveOpsPage({
           <input
             value={form.reason}
             onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
-            placeholder="Optional"
+            placeholder="Add a reason for your leave"
+            maxLength={300}
+            required
           />
         </label>
         {isApplyNoticeViolated ? (

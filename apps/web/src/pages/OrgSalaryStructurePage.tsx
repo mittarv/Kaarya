@@ -1152,10 +1152,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         </span>
                       </div>
                     </div>
-                    <div
-                      className="salary-table-wrap"
-                      style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}
-                    >
+                    <div className="salary-table-wrap">
                       <table className="salary-table">
                         <thead>
                           <tr>

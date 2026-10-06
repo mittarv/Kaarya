@@ -119,6 +119,15 @@ router.post(
       });
       return;
     }
+    if (!parsed.values.reason) {
+      res.status(400).json({
+        success: false,
+        message: LEAVE_MESSAGES.reasonRequired,
+        fields: { reason: LEAVE_MESSAGES.reasonRequired },
+        code: "validation_error",
+      });
+      return;
+    }
 
     const targetMembershipId = parsed.values.membershipId || req.membershipId;
     if (!targetMembershipId) {
