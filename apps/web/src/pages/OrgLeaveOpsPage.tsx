@@ -83,6 +83,13 @@ function formatBalance(value: string | number | null | undefined) {
   return n >= 0 && n < 10 ? `0${n}` : String(n);
 }
 
+function formatDays(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = typeof value === "number" ? value : Number.parseFloat(String(value));
+  if (Number.isNaN(num)) return String(value);
+  return num.toFixed(1);
+}
+
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
   approved: "Approved",
@@ -347,9 +354,29 @@ export default function OrgLeaveOpsPage({
     }
   }, [applyOpen]);
 
+  const selectedApplyType = leaveTypes.find((row) => row.id === form.leaveTypeId);
+  const applyMinNotice = selectedApplyType?.minNoticeDays ?? 0;
+  const applyNoticeGap = useMemo(() => {
+    if (!form.startDate) return null;
+    const todayStr = new Date().toLocaleDateString("en-CA");
+    const startMs = Date.parse(`${form.startDate}T00:00:00Z`);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+    return Math.round((startMs - todayMs) / (24 * 60 * 60 * 1000));
+  }, [form.startDate]);
+  const isApplyNoticeViolated = Boolean(
+    applyMinNotice > 0 && applyNoticeGap !== null && applyNoticeGap < applyMinNotice,
+  );
+  const applyNoticeMessage = isApplyNoticeViolated
+    ? `You must apply at least ${applyMinNotice} days before the leave start date. Current gap: ${Math.max(0, applyNoticeGap!)} days.`
+    : null;
+
   const submitRequest = async () => {
     if (!form.leaveTypeId || !form.startDate || !form.endDate) {
       showError("Leave type and dates are required.");
+      return;
+    }
+    if (isApplyNoticeViolated) {
+      showError(applyNoticeMessage || "You do not meet the minimum advance notice requirement.");
       return;
     }
     setSaving(true);
@@ -771,13 +798,13 @@ export default function OrgLeaveOpsPage({
                           <td>{row.leaveTypeCode}</td>
                           <td>
                             {row.annualAllowance !== null && row.annualAllowance !== undefined
-                              ? `${row.annualAllowance}`
+                              ? formatDays(row.annualAllowance)
                               : "—"}
                           </td>
-                          <td>{row.used ?? "—"}</td>
-                          <td>{row.pending ?? "—"}</td>
-                          <td>{row.available ?? row.balance}</td>
-                          <td>{row.balance}</td>
+                          <td>{row.used ? formatDays(row.used) : "—"}</td>
+                          <td>{row.pending ? formatDays(row.pending) : "—"}</td>
+                          <td>{formatDays(row.available ?? row.balance)}</td>
+                          <td>{formatDays(row.balance)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1925,8 +1952,9 @@ export default function OrgLeaveOpsPage({
                     const today = new Date().toISOString().slice(0, 10);
                     const started = row.startDate <= today;
                     const canCancel =
-                      (row.status === "pending" || row.status === "approved") &&
-                      (!started || permissions.includes("leave.edit"));
+                      row.status === "pending" ||
+                      (row.status === "approved" &&
+                        (!started || permissions.includes("leave.edit")));
                     return (
                       <tr key={row.id}>
                         <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
@@ -1947,7 +1975,7 @@ export default function OrgLeaveOpsPage({
                               className="text-btn is-danger-text"
                               onClick={() => setPendingCancelId(row.id)}
                             >
-                              Cancel
+                              Withdraw
                             </button>
                           ) : null}
                         </td>
@@ -2330,6 +2358,11 @@ export default function OrgLeaveOpsPage({
             placeholder="Optional"
           />
         </label>
+        {isApplyNoticeViolated ? (
+          <p style={{ color: "#991b1b", fontWeight: 600, fontSize: "13.5px", margin: "8px 0" }}>
+            {applyNoticeMessage}
+          </p>
+        ) : null}
       </FormModal>
       <ConfirmDialog
         open={Boolean(pendingCancelId)}

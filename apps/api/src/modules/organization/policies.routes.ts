@@ -10,6 +10,7 @@ const router = Router();
 const readPolicies = [
   requireAuth,
   requireAnyPermission(
+    "space.view",
     "leave.view",
     "leave.create",
     "attendance.view",
@@ -46,6 +47,7 @@ const leaveTypeSchema = z.object({
   description: optionalText,
   paid: z.boolean(),
   annualAllowance: z.number().int().min(0).max(366),
+  minNoticeDays: z.number().int().min(0).max(366).optional().nullable(),
   carryForward: z.boolean(),
   maxCarryForward: z.number().int().min(0).max(366).optional().nullable(),
   negativeBalanceAllowed: z.boolean().optional(),
@@ -79,6 +81,7 @@ const serializeLeaveType = (row: {
   description: string | null;
   paid: boolean;
   annualAllowance: number;
+  minNoticeDays?: number;
   carryForward: boolean;
   maxCarryForward: number | null;
   negativeBalanceAllowed: boolean;
@@ -95,6 +98,7 @@ const serializeLeaveType = (row: {
   description: row.description,
   paid: row.paid,
   annualAllowance: row.annualAllowance,
+  minNoticeDays: row.minNoticeDays ?? 0,
   carryForward: row.carryForward,
   maxCarryForward: row.maxCarryForward,
   negativeBalanceAllowed: row.negativeBalanceAllowed,
@@ -182,6 +186,7 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
       description: parsed.data.description ?? null,
       paid: parsed.data.paid,
       annualAllowance: parsed.data.annualAllowance,
+      minNoticeDays: parsed.data.minNoticeDays ?? 0,
       carryForward: parsed.data.carryForward,
       maxCarryForward: parsed.data.maxCarryForward ?? null,
       negativeBalanceAllowed: parsed.data.negativeBalanceAllowed ?? false,
@@ -244,7 +249,7 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   }
   if (parsed.data.code) data.code = parsed.data.code.toUpperCase();
   if (parsed.data.description !== undefined) data.description = parsed.data.description;
-  if (parsed.data.paid !== undefined) {
+  if (parsed.data.paid !== undefined && parsed.data.paid !== existing.paid) {
     if (isReferenced) {
       res.status(409).json({
         success: false,
@@ -256,6 +261,7 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
     data.paid = parsed.data.paid;
   }
   if (parsed.data.annualAllowance !== undefined) data.annualAllowance = parsed.data.annualAllowance;
+  if (parsed.data.minNoticeDays !== undefined) data.minNoticeDays = parsed.data.minNoticeDays ?? 0;
   if (parsed.data.carryForward !== undefined) data.carryForward = parsed.data.carryForward;
   if (parsed.data.maxCarryForward !== undefined) data.maxCarryForward = parsed.data.maxCarryForward;
   if (parsed.data.negativeBalanceAllowed !== undefined) {

@@ -199,7 +199,6 @@ export default function PlatformOverviewPage() {
               >
                 <div>
                   <h2>Headcount by entity</h2>
-                  <p>Employees at the end of each point in the range.</p>
                 </div>
                 <div className="sa-seg" role="group" aria-label="Range">
                   {RANGE_OPTIONS.map((option) => (
