@@ -55,18 +55,25 @@ export const membershipBySlug = (
 /**
  * Prefer the stored org when still valid. With exactly one membership, use it.
  * With multiple and no valid store, return null so the picker can run.
+ *
+ * Synthetic platform-enter memberships (accessMode === "organization_superadmin")
+ * are excluded when the user also has real memberships, preventing cross-tab
+ * token overwrites from routing an employee session to the org_admin path.
  */
 export const activeMembership = (user: User | null | undefined): UserMembership | null => {
   const memberships = user?.memberships ?? [];
   if (!memberships.length) {
     return null;
   }
-  const stored = membershipByOrganizationId(user, readStoredOrganizationId());
+  // Prefer real memberships when they exist alongside synthetic platform ones.
+  const realMemberships = memberships.filter((m) => m.accessMode !== "organization_superadmin");
+  const candidates = realMemberships.length > 0 ? realMemberships : memberships;
+  const stored = candidates.find((m) => m.organization.id === readStoredOrganizationId()) ?? null;
   if (stored) {
     return stored;
   }
-  if (memberships.length === 1) {
-    return memberships[0] ?? null;
+  if (candidates.length === 1) {
+    return candidates[0] ?? null;
   }
   return null;
 };
