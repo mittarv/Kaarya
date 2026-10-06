@@ -1,4 +1,18 @@
-import { BookOpen, CircleAlert } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileCheck,
+  FileText,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
@@ -158,46 +172,49 @@ export default function OrgEmployeeDocuments({
     form.append("documentType", input.documentType);
     form.append("title", input.title);
     form.append("document", input.file);
-    if (input.expiresOn) form.append("expiresOn", input.expiresOn);
+    if (input.expiresOn) {
+      form.append("expiresOn", input.expiresOn);
+    }
     const response = await fetch(base, {
       method: "POST",
       headers: authHeaders(),
       body: form,
     });
-    const body = await response.json();
-    if (!response.ok || !body.success) {
-      throw new Error(body.message || "Upload failed.");
+    const body = (await response.json()) as {
+      success: boolean;
+      data?: EmployeeDocument;
+      error?: string;
+    };
+    if (!response.ok || !body.success || !body.data) {
+      throw new Error(body.error || "Upload failed.");
     }
-    return body.data as EmployeeDocument;
+    return body.data;
   };
 
-  const uploadRequired = async (key: "id_proof" | "education_certificate") => {
-    const file = key === "id_proof" ? idFile : educationFile;
-    const label = key === "id_proof" ? "ID proof" : "Education certificate";
+  const uploadRequired = async (typeKey: "id_proof" | "education_certificate") => {
+    const file = typeKey === "id_proof" ? idFile : educationFile;
     if (!file) {
-      showError(`Choose a file for ${label}.`);
+      showError("Choose a document file to upload.");
       return;
     }
-    if (key === "id_proof" && !idExpiry) {
-      showError("Expiry date is required for ID proof.");
-      return;
-    }
-    setRequiredUploading(key);
+    const label = typeKey === "id_proof" ? "ID proof" : "Education certificate";
+    setRequiredUploading(typeKey);
     try {
-      const uploaded = await uploadFile({
-        documentType: key,
+      const created = await uploadFile({
+        documentType: typeKey,
         title: label,
         file,
-        expiresOn: key === "id_proof" ? idExpiry : undefined,
+        expiresOn: typeKey === "id_proof" && idExpiry ? idExpiry : undefined,
       });
-      publishDocuments([uploaded, ...documents]);
-      if (key === "id_proof") {
+      const next = [created, ...documents.filter((row) => row.documentType !== typeKey)];
+      publishDocuments(next);
+      if (typeKey === "id_proof") {
         setIdFile(null);
         setIdExpiry("");
       } else {
         setEducationFile(null);
       }
-      showSuccess(`${label} uploaded.`);
+      showSuccess(`${label} uploaded successfully.`);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not upload document.");
     } finally {
@@ -236,11 +253,13 @@ export default function OrgEmployeeDocuments({
           }),
         );
       }
-      publishDocuments([...uploaded.reverse(), ...documents]);
+      publishDocuments([...uploaded.slice().reverse(), ...documents]);
       setUploadOpen(false);
       resetUploadForm();
       showSuccess(
-        uploaded.length > 1 ? `${uploaded.length} documents uploaded.` : "Document uploaded.",
+        uploaded.length > 1
+          ? `${uploaded.length} documents uploaded.`
+          : "Document uploaded successfully.",
       );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not upload document.");
@@ -325,7 +344,7 @@ export default function OrgEmployeeDocuments({
 
   const uploadButton = allowUpload ? (
     <Button type="button" variant="ghost" onClick={() => openUpload()}>
-      Upload document
+      <Upload size={14} /> Upload document
     </Button>
   ) : null;
 
@@ -337,63 +356,132 @@ export default function OrgEmployeeDocuments({
         const busy = requiredUploading === type.key;
         return (
           <div key={type.key} className="employee-required-doc">
-            <div>
-              <strong>{type.label}</strong>
-              <p className="hint">Required before this record is complete.</p>
+            <div className="employee-required-doc-head">
+              <div className="employee-required-doc-title-group">
+                <div className="employee-required-doc-icon">
+                  {type.key === "id_proof" ? <ShieldCheck size={20} /> : <BookOpen size={20} />}
+                </div>
+                <div className="employee-required-doc-copy">
+                  <strong>{type.label}</strong>
+                  <p className="hint">Required before this record is complete.</p>
+                </div>
+              </div>
+              {existing ? (
+                <span
+                  className="status-pill is-success"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
+                >
+                  <CheckCircle2 size={12} /> Uploaded
+                </span>
+              ) : (
+                <span
+                  className="status-pill is-attention"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
+                >
+                  <AlertCircle size={12} /> Pending
+                </span>
+              )}
             </div>
+
             {existing ? (
               <div className="employee-required-doc-file">
-                <span>{existing.title}</span>
-                <span className="row-actions">
+                <div className="doc-file-info">
+                  <div className="doc-file-icon">
+                    <FileCheck size={18} />
+                  </div>
+                  <div className="doc-file-details">
+                    <span className="doc-file-title" title={existing.title}>
+                      {existing.title}
+                    </span>
+                    <span className="doc-file-meta">
+                      Uploaded {displayDate(existing.uploadedAt.slice(0, 10))}
+                      {existing.expiresOn ? ` · Expires ${displayDate(existing.expiresOn)}` : ""}
+                    </span>
+                  </div>
+                </div>
+                <div className="doc-file-actions">
                   {canPreview(existing.mimeType) ? (
                     <button
                       type="button"
-                      className="text-btn"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => void onPreview(existing)}
                     >
-                      View
+                      <Eye size={14} /> View
                     </button>
                   ) : null}
                   <button
                     type="button"
-                    className="text-btn"
+                    className="btn btn-ghost btn-sm"
                     onClick={() => void onDownload(existing)}
                   >
-                    Download
+                    <Download size={14} /> Download
                   </button>
-                </span>
+                </div>
               </div>
             ) : allowUpload ? (
               <div className="employee-required-doc-form">
-                <label>
-                  File
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
-                    onChange={(event) => {
-                      const next = event.target.files?.[0] ?? null;
-                      if (type.key === "id_proof") setIdFile(next);
-                      else setEducationFile(next);
-                    }}
-                  />
-                </label>
-                <label>
-                  Expiry date
-                  <input
-                    className="employee-doc-expiry"
-                    type="date"
-                    value={type.hasExpiry ? idExpiry : ""}
-                    disabled={!type.hasExpiry}
-                    onChange={(event) => setIdExpiry(event.target.value)}
-                  />
-                </label>
-                <Button
-                  type="button"
-                  disabled={!file || busy || uploading}
-                  onClick={() => void uploadRequired(type.key)}
-                >
-                  {busy ? "Uploading…" : `Upload ${type.label.toLowerCase()}`}
-                </Button>
+                <div className="employee-required-doc-controls">
+                  <div className="custom-file-picker">
+                    <label className="custom-file-btn">
+                      <Upload size={14} />
+                      <span>{file ? "Change file" : "Choose file"}</span>
+                      <input
+                        type="file"
+                        className="sr-only-file-input"
+                        accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
+                        onChange={(event) => {
+                          const next = event.target.files?.[0] ?? null;
+                          if (type.key === "id_proof") setIdFile(next);
+                          else setEducationFile(next);
+                        }}
+                      />
+                    </label>
+                    {file ? (
+                      <span className="custom-file-selected" title={file.name}>
+                        <CheckCircle2
+                          size={13}
+                          style={{ color: "var(--success)", flexShrink: 0 }}
+                        />
+                        <span className="file-name-truncate">{file.name}</span>
+                        <button
+                          type="button"
+                          className="clear-file-btn"
+                          onClick={() => {
+                            if (type.key === "id_proof") setIdFile(null);
+                            else setEducationFile(null);
+                          }}
+                          title="Clear selected file"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="custom-file-empty">No file chosen</span>
+                    )}
+                  </div>
+
+                  {type.hasExpiry ? (
+                    <div className="custom-doc-date">
+                      <input
+                        className="employee-doc-expiry"
+                        type="date"
+                        value={idExpiry}
+                        placeholder="Expiry date"
+                        title="Document expiry date"
+                        onChange={(event) => setIdExpiry(event.target.value)}
+                      />
+                    </div>
+                  ) : null}
+
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={!file || busy || uploading}
+                    onClick={() => void uploadRequired(type.key)}
+                  >
+                    {busy ? "Uploading…" : `Upload ${type.label}`}
+                  </Button>
+                </div>
               </div>
             ) : (
               <p className="hint">Not uploaded yet.</p>
@@ -408,7 +496,11 @@ export default function OrgEmployeeDocuments({
     nested ? (
       <section className="employee-documents">{body}</section>
     ) : (
-      <SettingsFold title="Documents" hint="Upload and manage files on this employee record.">
+      <SettingsFold
+        icon={<FileText size={17} />}
+        title="Documents"
+        hint="Upload and manage files on this employee record."
+      >
         {body}
       </SettingsFold>
     );
@@ -428,20 +520,30 @@ export default function OrgEmployeeDocuments({
           </div>
         ) : null
       ) : (
-        <div className="employee-documents-actions">
-          {educationToggle}
-          {uploadButton}
+        <div className="employee-documents-toolbar">
+          <div className="docs-toolbar-left">
+            <h4>Additional Documents</h4>
+            <p className="hint">Upload extra credentials, certifications, or signed agreements.</p>
+          </div>
+          <div className="docs-toolbar-right">
+            {educationToggle}
+            {allowUpload ? (
+              <Button type="button" variant="primary" onClick={() => openUpload()}>
+                <Plus size={15} /> Upload document
+              </Button>
+            ) : null}
+          </div>
         </div>
       )}
       {!documents.some((row) => row.documentType === "id_proof") ||
       !documents.some((row) => row.documentType === "education_certificate") ? (
-        <p className="hint">
+        <p className="hint" style={{ marginTop: "0.5rem" }}>
           ID proof and an educational certificate are required before this record is complete.
         </p>
       ) : null}
       {visibleDocuments.length ? (
-        <div className="data-table-wrap">
-          <table className="data-table">
+        <div className="data-table-wrap employee-docs-table-wrap">
+          <table className="data-table employee-docs-table">
             <thead>
               <tr>
                 <th>Document</th>
@@ -450,26 +552,46 @@ export default function OrgEmployeeDocuments({
                 <th>Uploaded</th>
                 <th>Expiry</th>
                 <th>Status</th>
-                <th />
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {visibleDocuments.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.title}</td>
-                  <td>{row.documentTypeLabel}</td>
+                  <td>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                      <FileText size={15} style={{ color: "var(--primary)", flexShrink: 0 }} />
+                      <strong style={{ fontWeight: 600 }}>{row.title}</strong>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="status-pill is-neutral" style={{ fontSize: "0.76rem" }}>
+                      {row.documentTypeLabel}
+                    </span>
+                  </td>
                   <td>{row.category || "Other"}</td>
                   <td>{displayDate(row.uploadedAt.slice(0, 10))}</td>
                   <td className={row.expiresOn ? undefined : "is-empty-cell"}>
                     {row.expiresOn ? displayDate(row.expiresOn) : EMPTY_VALUE}
                   </td>
                   <td>
-                    {displayLabel(row.verificationStatus || "unverified", {
-                      unverified: "Unverified",
-                      pending: "Pending",
-                      verified: "Verified",
-                      rejected: "Rejected",
-                    })}
+                    <span
+                      className={`status-pill ${
+                        row.verificationStatus === "verified"
+                          ? "is-success"
+                          : row.verificationStatus === "rejected"
+                            ? "is-danger"
+                            : "is-attention"
+                      }`}
+                      style={{ fontSize: "0.76rem" }}
+                    >
+                      {displayLabel(row.verificationStatus || "unverified", {
+                        unverified: "Unverified",
+                        pending: "Pending",
+                        verified: "Verified",
+                        rejected: "Rejected",
+                      })}
+                    </span>
                   </td>
                   <td className="row-actions">
                     {canPreview(row.mimeType) ? (
@@ -477,25 +599,32 @@ export default function OrgEmployeeDocuments({
                         type="button"
                         className="text-btn"
                         onClick={() => void onPreview(row)}
+                        title="View document"
                       >
-                        View
+                        <Eye size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> View
                       </button>
                     ) : null}
-                    <button type="button" className="text-btn" onClick={() => void onDownload(row)}>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => void onDownload(row)}
+                      title="Download document"
+                    >
+                      <Download size={13} style={{ display: "inline", verticalAlign: "-2px" }} />{" "}
                       Download
                     </button>
                     {canEdit && row.verificationStatus === "pending" ? (
                       <>
                         <button
                           type="button"
-                          className="text-btn"
+                          className="text-btn text-success"
                           onClick={() => void decide(row.id, "approved")}
                         >
                           Approve
                         </button>
                         <button
                           type="button"
-                          className="text-btn"
+                          className="text-btn text-danger"
                           onClick={() => void decide(row.id, "rejected")}
                         >
                           Reject
@@ -505,9 +634,11 @@ export default function OrgEmployeeDocuments({
                     {allowDelete ? (
                       <button
                         type="button"
-                        className="text-btn"
+                        className="text-btn text-danger"
                         onClick={() => setPendingDeleteId(row.id)}
+                        title="Delete document"
                       >
+                        <Trash2 size={13} style={{ display: "inline", verticalAlign: "-2px" }} />{" "}
                         Delete
                       </button>
                     ) : null}
@@ -518,20 +649,19 @@ export default function OrgEmployeeDocuments({
           </table>
         </div>
       ) : (
-        <p className={emptyLabel ? "profile-documents-empty" : "hint"}>
-          {educationDocuments.length ? (
-            "Education documents are hidden. Click the book icon to view them."
-          ) : emptyLabel ? (
-            <>
-              <CircleAlert size={14} strokeWidth={2.2} aria-hidden />
-              {emptyLabel}
-            </>
-          ) : nested ? (
-            "No documents on your employee record yet."
-          ) : (
-            "No documents uploaded for this employee yet."
-          )}
-        </p>
+        <div className="employee-docs-empty-state">
+          <div className="docs-empty-icon-box">
+            <FileText size={24} />
+          </div>
+          <div className="docs-empty-copy">
+            <strong>{emptyLabel || "No additional documents uploaded"}</strong>
+            <p className="hint">
+              {emptyLabel
+                ? "No documents on your employee record yet."
+                : "Additional files like tax forms, contracts, or offer letters will appear here."}
+            </p>
+          </div>
+        </div>
       )}
     </>
   );
@@ -541,10 +671,13 @@ export default function OrgEmployeeDocuments({
       {wrapBody(list)}
       <FormModal
         open={uploadOpen}
-        title="Upload other documents"
-        description="Use this for files other than ID proof and the education certificate."
+        title="Upload Document"
+        description="Attach and upload files to this employee record."
         busy={uploading}
-        submitLabel="Upload"
+        submitLabel="Upload documents"
+        pinned
+        className="employee-doc-upload-modal"
+        icon={<UploadCloud size={20} />}
         onClose={() => {
           if (!uploading) {
             setUploadOpen(false);
@@ -553,31 +686,48 @@ export default function OrgEmployeeDocuments({
         }}
         onSubmit={onUpload}
       >
-        <label>
-          Document type
-          <Select
-            value={documentType}
-            onChange={setDocumentType}
-            options={documentTypes
-              .filter((type) => !OTHER_DOCUMENT_TYPE_KEYS.has(type.key))
-              .map((type) => ({ value: type.key, label: type.label }))}
-          />
-        </label>
-        <label>
-          Document name
-          <input
-            type="text"
-            value={title}
-            maxLength={191}
-            placeholder="e.g. Aadhaar card, Signed offer letter"
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <div style={{ display: "grid", gap: "0.35rem" }}>
-          <label>
-            Expiry date{expiryEnabled ? " (required)" : ""}
+        <div className="doc-modal-content">
+          <div className="doc-modal-field">
+            <span className="doc-modal-label">Document type</span>
+            <Select
+              value={documentType}
+              onChange={setDocumentType}
+              options={documentTypes
+                .filter((type) => !OTHER_DOCUMENT_TYPE_KEYS.has(type.key))
+                .map((type) => ({ value: type.key, label: type.label }))}
+            />
+          </div>
+
+          <div className="doc-modal-field">
+            <span className="doc-modal-label">Document name</span>
             <input
-              className="employee-doc-expiry"
+              type="text"
+              className="doc-modal-input"
+              value={title}
+              maxLength={191}
+              placeholder="e.g. Signed Offer Letter, Degree Certificate, NDA"
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </div>
+
+          <div className="doc-modal-field">
+            <div className="doc-modal-label-row">
+              <span className="doc-modal-label">Expiry date</span>
+              {expiryEnabled ? (
+                <span
+                  className="status-pill is-attention"
+                  style={{ fontSize: "0.72rem", padding: "0.1rem 0.45rem" }}
+                >
+                  Required
+                </span>
+              ) : (
+                <span className="hint" style={{ fontSize: "0.75rem" }}>
+                  Optional for this document type
+                </span>
+              )}
+            </div>
+            <input
+              className="doc-modal-input employee-doc-expiry"
               type="date"
               value={expiryEnabled ? expiresOn : ""}
               disabled={!expiryEnabled}
@@ -585,36 +735,55 @@ export default function OrgEmployeeDocuments({
               aria-disabled={!expiryEnabled}
               onChange={(event) => setExpiresOn(event.target.value)}
             />
-          </label>
-          {!expiryEnabled ? (
-            <small
-              style={{
-                color: "var(--muted)",
-                fontSize: "0.75rem",
-                lineHeight: 1.4,
-                display: "block",
-              }}
-            >
-              Expiry not required for this document type.
-            </small>
-          ) : null}
+          </div>
+
+          <div className="doc-modal-field">
+            <span className="doc-modal-label">Files</span>
+            <div className="doc-dropzone">
+              <div className="doc-dropzone-icon-box">
+                <UploadCloud size={22} />
+              </div>
+              <div className="doc-dropzone-text">
+                <span className="doc-dropzone-title">Click to choose or drag & drop files</span>
+                <span className="doc-dropzone-hint">
+                  PDF, Word, JPG, or PNG · 1 KB – 10 MB each
+                </span>
+              </div>
+              <input
+                type="file"
+                multiple
+                className="doc-dropzone-input"
+                accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
+                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+              />
+            </div>
+            {files.length ? (
+              <div className="doc-selected-files">
+                {files.map((item, index) => (
+                  <div key={index} className="doc-file-tag">
+                    <div className="doc-file-tag-left">
+                      <FileText size={15} style={{ color: "var(--primary)", flexShrink: 0 }} />
+                      <span className="doc-file-tag-name" title={item.name}>
+                        {item.name}
+                      </span>
+                      <span className="doc-file-tag-size">
+                        ({(item.size / 1024).toFixed(0)} KB)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="doc-file-tag-remove"
+                      onClick={() => setFiles(files.filter((_, i) => i !== index))}
+                      title="Remove file"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
-        <label>
-          Files
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
-            onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
-          />
-          <small className="hint">
-            PDF, Word, JPG, or PNG. 1 KB – 10 MB each. You can select more than one file for this
-            document type.
-          </small>
-          {files.length ? (
-            <small className="hint">{files.map((item) => item.name).join(", ")}</small>
-          ) : null}
-        </label>
       </FormModal>
       <ConfirmDialog
         open={Boolean(pendingDeleteId)}
