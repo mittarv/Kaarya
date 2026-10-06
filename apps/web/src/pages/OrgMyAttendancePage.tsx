@@ -45,6 +45,8 @@ const statusDot = (status: string) => {
   return "";
 };
 
+const statusLabel = (status: string) => status.replace(/_/g, " ");
+
 const greetingForHour = (hour: number) => {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
@@ -647,7 +649,7 @@ export default function OrgMyAttendancePage({
                       <tr key={row.id}>
                         <td>{row.workDate}</td>
                         <td>
-                          <span className="status-pill">{row.status}</span>
+                          <span className="status-pill">{statusLabel(row.status)}</span>
                         </td>
                         <td className="muted">{formatTime(row.checkIn)}</td>
                         <td className="muted">{formatTime(row.checkOut)}</td>
