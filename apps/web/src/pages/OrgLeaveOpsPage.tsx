@@ -83,6 +83,13 @@ function formatBalance(value: string | number | null | undefined) {
   return n >= 0 && n < 10 ? `0${n}` : String(n);
 }
 
+function formatDays(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = typeof value === "number" ? value : Number.parseFloat(String(value));
+  if (Number.isNaN(num)) return String(value);
+  return num.toFixed(1);
+}
+
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
   approved: "Approved",
@@ -771,13 +778,13 @@ export default function OrgLeaveOpsPage({
                           <td>{row.leaveTypeCode}</td>
                           <td>
                             {row.annualAllowance !== null && row.annualAllowance !== undefined
-                              ? `${row.annualAllowance}`
+                              ? formatDays(row.annualAllowance)
                               : "—"}
                           </td>
-                          <td>{row.used ?? "—"}</td>
-                          <td>{row.pending ?? "—"}</td>
-                          <td>{row.available ?? row.balance}</td>
-                          <td>{row.balance}</td>
+                          <td>{row.used ? formatDays(row.used) : "—"}</td>
+                          <td>{row.pending ? formatDays(row.pending) : "—"}</td>
+                          <td>{formatDays(row.available ?? row.balance)}</td>
+                          <td>{formatDays(row.balance)}</td>
                         </tr>
                       ))}
                     </tbody>
