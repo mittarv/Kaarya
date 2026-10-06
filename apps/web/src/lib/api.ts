@@ -12,6 +12,9 @@ export const setToken = (token: string) => writeSessionItem(SESSION_TOKEN_KEY, t
 
 export const clearToken = () => removeSessionItem(SESSION_TOKEN_KEY);
 
+/** Fired when the API reports the signed-in member was offboarded from the entity. */
+export const MEMBERSHIP_ENDED_EVENT = "hrms-membership-ended";
+
 type ApiErrorBody = {
   success?: false;
   message?: string;
@@ -123,6 +126,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? nested?.message || errorBody.message || "Something went wrong. Please try again."
           : errorBody.message || nested?.message || "Request failed.";
+    if (errorBody.code === "membership_ended") {
+      window.dispatchEvent(new CustomEvent(MEMBERSHIP_ENDED_EVENT, { detail: message }));
+    }
     throw new ApiError(
       message,
       response.status,

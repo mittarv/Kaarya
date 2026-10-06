@@ -126,6 +126,34 @@ export const activeEmploymentFilter = (): Prisma.MembershipWhereInput => ({
   employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
 });
 
+export const MEMBERSHIP_ENDED_CODE = "membership_ended";
+
+export const membershipEndedMessage = (organizationName: string, lastWorkingDay: Date | null) => {
+  const ended = lastWorkingDay
+    ? ` on ${lastWorkingDay.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })}`
+    : "";
+  return `Your access to ${organizationName} ended${ended}. Contact your HR team if you need your documents.`;
+};
+
+/** Sign-in message for someone whose only remaining memberships are offboarded ones. */
+export const endedMembershipMessage = async (userId: string, organizationId?: string) => {
+  const row = await prisma.membership.findFirst({
+    where: {
+      userId,
+      employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
+      ...(organizationId ? { organizationId } : {}),
+    },
+    select: { lastWorkingDay: true, organization: { select: { name: true } } },
+    orderBy: { updatedAt: "desc" },
+  });
+  return row ? membershipEndedMessage(row.organization.name, row.lastWorkingDay) : null;
+};
+
 const openExitCaseStatus: Prisma.StringFilter = { not: "closed" };
 
 export const openExitCaseFilter = (): Prisma.MembershipWhereInput => ({
