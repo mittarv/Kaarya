@@ -29212,6 +29212,14 @@ html[data-theme="dark"] .salary-action-deactivate {
   position: relative;
 }
 
+.dash-card-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  width: 100%;
+}
+
 .dash-card h2 {
   margin: 0;
   font-family: var(--sans);
