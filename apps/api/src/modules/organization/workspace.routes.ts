@@ -71,10 +71,24 @@ const selfDocumentsManage = [requireAuth, requireOrgMember] as const;
 const grants = (req: AuthedRequest, permission: Permission) =>
   (req.permissions || []).includes(permission);
 
+/** Organization Superadmin acts inside an entity without a membership, so has no personal profile. */
+const rejectWithoutMembership = (
+  req: AuthedRequest,
+  res: { status: (code: number) => { json: (body: unknown) => void } },
+) => {
+  if (req.membershipId) return false;
+  res.status(404).json({
+    success: false,
+    message: "You do not have an employee profile in this entity.",
+  });
+  return true;
+};
+
 const rejectUnlessEmployed = async (
   req: AuthedRequest,
   res: { status: (code: number) => { json: (body: unknown) => void } },
 ) => {
+  if (rejectWithoutMembership(req, res)) return false;
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
     select: { isEmployed: true },
@@ -267,6 +281,7 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
     });
     return;
   }
+  if (rejectWithoutMembership(req, res)) return;
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
   });
@@ -425,6 +440,7 @@ const selfProfileSnapshot = (input: {
 };
 
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  if (rejectWithoutMembership(req, res)) return;
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
     include: memberInclude,
@@ -905,6 +921,7 @@ workspaceRouter.post("/me/profile/reveal-field", ...member, async (req: AuthedRe
     res.status(400).json({ success: false, message: "That field cannot be revealed here." });
     return;
   }
+  if (rejectWithoutMembership(req, res)) return;
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
     include: memberInclude,
@@ -953,17 +970,20 @@ workspaceRouter.post("/me/profile/reveal-field", ...member, async (req: AuthedRe
 });
 
 const ownDocument = async (req: AuthedRequest, documentId: string) =>
-  prisma.employeeDocument.findFirst({
-    where: {
-      id: documentId,
-      organizationId: req.organizationId!,
-      membershipId: req.membershipId!,
-    },
-  });
+  req.membershipId
+    ? prisma.employeeDocument.findFirst({
+        where: {
+          id: documentId,
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId,
+        },
+      })
+    : null;
 
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
+  if (rejectWithoutMembership(req, res)) return;
   const rows = await prisma.employeeDocument.findMany({
-    where: { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    where: { organizationId: req.organizationId!, membershipId: req.membershipId },
     include: {
       uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
     },
