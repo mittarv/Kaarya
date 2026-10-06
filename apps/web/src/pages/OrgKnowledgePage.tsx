@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
-  Archive,
   ArrowRight,
   Calendar,
   Check,
@@ -18,6 +17,7 @@ import {
   Plus,
   Search,
   Shield,
+  Trash2,
   User,
   Users,
   X,
@@ -28,6 +28,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import {
   PolicyAckCompleteView,
@@ -251,6 +252,8 @@ export default function OrgKnowledgePage({
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [acks, setAcks] = useState<Acknowledgement[]>([]);
   const [selectedPolicy, setSelectedPolicy] = useState<Policy | null>(null);
+  const [pendingDeletePolicy, setPendingDeletePolicy] = useState<Policy | null>(null);
+  const [deletingPolicy, setDeletingPolicy] = useState(false);
   const [compliance, setCompliance] = useState<Compliance | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [unread, setUnread] = useState(0);
@@ -732,14 +735,21 @@ export default function OrgKnowledgePage({
     }
   };
 
-  const archivePolicy = async (policyId: string) => {
+  const deletePolicy = async () => {
+    if (!pendingDeletePolicy || deletingPolicy) return;
+    setDeletingPolicy(true);
     try {
-      await api(`/api/org/company-policies/${policyId}/archive`, { method: "POST" });
-      showSuccess("Policy archived.");
+      await api(`/api/org/company-policies/${pendingDeletePolicy.id}/archive`, {
+        method: "POST",
+      });
+      showSuccess("Policy deleted.");
+      setPendingDeletePolicy(null);
       setSelectedPolicy(null);
       await loadPolicies();
     } catch (err) {
-      showError(mapError(err, "Could not archive policy."));
+      showError(mapError(err, "Could not delete policy."));
+    } finally {
+      setDeletingPolicy(false);
     }
   };
 
@@ -1541,12 +1551,9 @@ export default function OrgKnowledgePage({
                       ) : null}
 
                       {/* Admin Controls Card */}
-                      {(canUpload || canConfigure || canArchive) &&
-                      ((selectedPolicy.inheritanceMode === "org_default" &&
+                      {(selectedPolicy.inheritanceMode === "org_default" &&
                         (canUpload || canConfigure)) ||
-                        (canArchive &&
-                          selectedPolicy.status !== "archived" &&
-                          selectedPolicy.inheritanceMode !== "org_default")) ? (
+                      (canArchive && selectedPolicy.status !== "archived") ? (
                         <div className="ep-detail-card ep-admin-controls-card">
                           <div className="ep-detail-card-head">
                             <div className="ep-icon-box is-slate">
@@ -1577,13 +1584,22 @@ export default function OrgKnowledgePage({
                               <button
                                 type="button"
                                 className="ep-btn-secondary ep-btn-danger"
-                                onClick={() => void archivePolicy(selectedPolicy.id)}
+                                onClick={() => setPendingDeletePolicy(selectedPolicy)}
                               >
-                                <Archive size={16} />
-                                <span>Archive policy</span>
+                                <Trash2 size={16} />
+                                <span>Delete policy</span>
                               </button>
                             ) : null}
                           </div>
+                          {canArchive &&
+                          selectedPolicy.status !== "archived" &&
+                          selectedPolicy.inheritanceMode === "org_default" ? (
+                            <p className="ep-detail-card-desc">
+                              This policy comes from the Organization, so it can't be deleted here.
+                              Mark it as an entity override first, then delete it, or remove it from
+                              Organization policies in superadmin.
+                            </p>
+                          ) : null}
                         </div>
                       ) : null}
 
@@ -2681,6 +2697,21 @@ export default function OrgKnowledgePage({
           onDownload={downloadPreviewFile}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeletePolicy)}
+        title="Delete policy?"
+        description={
+          pendingDeletePolicy
+            ? `"${pendingDeletePolicy.title}" will be removed for everyone in this entity. Its version and acknowledgement history is kept for audit, and you can add a new policy with the same name.`
+            : undefined
+        }
+        confirmLabel="Delete policy"
+        danger
+        busy={deletingPolicy}
+        onClose={() => !deletingPolicy && setPendingDeletePolicy(null)}
+        onConfirm={() => void deletePolicy()}
+      />
     </div>
   );
 }

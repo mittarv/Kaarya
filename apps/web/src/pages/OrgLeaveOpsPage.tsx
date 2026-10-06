@@ -191,6 +191,8 @@ export default function OrgLeaveOpsPage({
   const showRequests = mode === "leave" || mode === "requests";
   const showHero = mode === "approvals" || mode === "leave";
   const showInlineApply = mode === "leave";
+  /** Own history and balances exist only for employees, and only these views show them. */
+  const needsOwnLeave = isEmployed && (showLeave || showRequests);
   const canAdjust =
     permissions.includes("leave.adjust") &&
     (mode === "leave" || mode === "adjust" || mode === "team");
@@ -223,9 +225,11 @@ export default function OrgLeaveOpsPage({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
-  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
-    permissions.includes("leave.approve") ? "leave" : "regularization",
-  );
+  // Attendance regularization is not in use yet; restore the permission-based default to re-enable it.
+  // const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
+  //   permissions.includes("leave.approve") ? "leave" : "regularization",
+  // );
+  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">("leave");
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState("all");
@@ -274,18 +278,12 @@ export default function OrgLeaveOpsPage({
 
     const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all(
       [
-        api<{ success: true; data: LeaveRequest[] }>(
-          `/api/org/leave/requests?${historyParams}`,
-        ).catch((err) => {
-          if (mode === "adjust" || mode === "team")
-            return { success: true as const, data: [] as LeaveRequest[] };
-          throw err;
-        }),
-        api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch((err) => {
-          if (mode === "adjust" || mode === "team")
-            return { success: true as const, data: [] as LeaveBalance[] };
-          throw err;
-        }),
+        needsOwnLeave
+          ? api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`)
+          : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
+        needsOwnLeave
+          ? api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+          : Promise.resolve({ success: true as const, data: [] as LeaveBalance[] }),
         api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch((err) => {
           if (mode === "team" || mode === "adjust")
             return { success: true as const, data: [] as LeaveType[] };
@@ -327,7 +325,7 @@ export default function OrgLeaveOpsPage({
     setPendingRegs(pendingCombined.data.regularizations);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
-  }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, teamMonth]);
+  }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, needsOwnLeave, teamMonth]);
 
   useEffect(() => {
     setLoading(true);
@@ -384,6 +382,10 @@ export default function OrgLeaveOpsPage({
     }
     if (form.startDate < localTodayIso()) {
       showError("Leave can only be requested for today or a future date.");
+      return;
+    }
+    if (!form.reason.trim()) {
+      showError("Reason is required.");
       return;
     }
     if (isApplyNoticeViolated) {
@@ -741,7 +743,7 @@ export default function OrgLeaveOpsPage({
             <h1>{showApprovals ? "Approvals" : "Leave"}</h1>
             <p className="lede">
               {showApprovals
-                ? "Review pending leave requests and attendance regularizations."
+                ? "Review pending leave requests."
                 : "Submit time off requests, check balances, and track your leave."}
             </p>
           </div>
@@ -909,6 +911,7 @@ export default function OrgLeaveOpsPage({
                 Leave Requests({allLeaveList.length})
               </button>
             ) : null}
+            {/* Attendance regularization is not in use yet.
             {canApproveAttendance ? (
               <button
                 type="button"
@@ -923,6 +926,7 @@ export default function OrgLeaveOpsPage({
                 Attendance Regularization({pendingRegs.length})
               </button>
             ) : null}
+            */}
           </div>
 
           {!(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
@@ -2374,7 +2378,9 @@ export default function OrgLeaveOpsPage({
           <input
             value={form.reason}
             onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
-            placeholder="Optional"
+            placeholder="Add a reason for your leave"
+            maxLength={300}
+            required
           />
         </label>
         {isApplyNoticeViolated ? (

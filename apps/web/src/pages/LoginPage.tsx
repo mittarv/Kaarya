@@ -6,6 +6,7 @@ import {
   requestLoginOtp,
   startGoogleLogin,
   stashInstanceSession,
+  takeSignInNotice,
   verifyLoginOtp,
   type AuthMethodsOrganization,
 } from "../lib/auth";
@@ -94,6 +95,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     void applyPublicBranding();
+    const notice = takeSignInNotice();
+    if (notice) setAuthError(notice);
   }, []);
 
   useEffect(() => {
