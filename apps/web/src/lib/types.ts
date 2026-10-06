@@ -491,6 +491,7 @@ export type LeaveBalance = {
   used?: string;
   pending?: string;
   available?: string;
+  entitlement?: string;
   annualAllowance?: number | null;
   minNoticeDays?: number;
   paid?: boolean;

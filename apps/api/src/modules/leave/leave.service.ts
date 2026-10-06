@@ -1058,11 +1058,16 @@ export const listBalances = async (organizationId: string, membershipId: string)
         leaveTypeId: leaveType.id,
       });
       const available = addUnits(balance, `-${pending}`);
+      const entitlementMinor = parseUnits(balance) + usedMinor;
+      const entitlement = formatUnits(
+        entitlementMinor > 0 ? entitlementMinor : parseUnits(leaveType.annualAllowance || 0),
+      );
       return {
         leaveTypeId: leaveType.id,
         leaveTypeName: leaveType.name,
         leaveTypeCode: leaveType.code,
         annualAllowance: leaveType.annualAllowance,
+        entitlement,
         minNoticeDays: leaveType.minNoticeDays,
         paid: leaveType.paid,
         balance,
