@@ -245,6 +245,24 @@ router.post(
   }),
 );
 
+/** GET /api/org/attendance/regularizations/me */
+router.get(
+  "/regularizations/me",
+  requireAuth,
+  requireAnyPermission("space.view", "attendance.create", "attendance.view"),
+  runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+    const rows = await attendanceService.listMyRegularizations({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+    });
+    res.json({ success: true, data: rows.map(serializeRegularization) });
+  }),
+);
+
 /** GET /api/org/attendance/pending-approvals */
 router.get(
   "/pending-approvals",

@@ -20404,6 +20404,34 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: start;
 }
 
+.att-reg-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.att-reg-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.att-reg-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.att-reg-card .la-status-pill {
+  white-space: nowrap;
+}
+
+.att-reg-note {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .att-cal-day.is-present {
   background: #d1fae5;
   color: #047857;

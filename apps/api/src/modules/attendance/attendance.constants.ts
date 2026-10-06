@@ -17,6 +17,15 @@ export const ATTENDANCE_STATUSES = [
 
 export type AttendanceStatusValue = (typeof ATTENDANCE_STATUSES)[number];
 
+/**
+ * Statuses an employee may propose. Leave, holidays and weekly offs come from their own
+ * modules; approving them here would bypass leave balances and the holiday calendar.
+ */
+export const REGULARIZATION_STATUSES = ["present", "late", "half_day"] as const;
+
+/** Days that never need a correction request. */
+export const NON_CORRECTABLE_STATUSES = new Set<string>(["holiday", "weekly_off", "on_leave"]);
+
 export const ATTENDANCE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
   recordNotFound: "Attendance record not found.",
@@ -27,6 +36,8 @@ export const ATTENDANCE_MESSAGES = {
   regularizationNotFound: "Regularization request not found.",
   regularizationNotPending: "Only pending regularizations can be decided.",
   regularizationFutureDate: "You can only request a correction for today or an earlier day.",
+  regularizationNotNeeded:
+    "No correction is needed for a holiday, weekly off, or approved leave day.",
   regularizationWindowClosed:
     "This day is outside the regularization correction window. Contact HR if you need a correction.",
   bulkConfirmRequired: "Set confirm to true to apply bulk corrections.",

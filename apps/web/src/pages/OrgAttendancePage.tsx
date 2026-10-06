@@ -21,6 +21,12 @@ import type {
 } from "../lib/types";
 import { getToken } from "../lib/api";
 import { readStoredOrganizationId } from "../lib/org-routes";
+import {
+  attendanceStatusLabel,
+  describeAttendance,
+  formatWorkDate,
+  REGULARIZATION_STATUSES,
+} from "../lib/regularization";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -620,22 +626,32 @@ export default function OrgAttendancePage({
                   <tr>
                     <th>Employee</th>
                     <th>Date</th>
+                    <th>Recorded</th>
+                    <th>Requested</th>
                     <th>Reason</th>
-                    <th>Proposed</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {pendingRegs.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.membership?.name ?? "—"}</td>
-                      <td>{row.record?.workDate ?? "—"}</td>
-                      <td>{row.reason}</td>
+                      <td className="is-strong">{row.membership?.name ?? "—"}</td>
+                      <td>{formatWorkDate(row.record?.workDate)}</td>
                       <td className="muted">
-                        {[row.proposedStatus, row.proposedCheckIn, row.proposedCheckOut]
-                          .filter(Boolean)
-                          .join(" · ") || "—"}
+                        {describeAttendance({
+                          status: row.record?.status,
+                          checkIn: row.record?.checkIn,
+                          checkOut: row.record?.checkOut,
+                        })}
                       </td>
+                      <td>
+                        {describeAttendance({
+                          status: row.proposedStatus,
+                          checkIn: row.proposedCheckIn,
+                          checkOut: row.proposedCheckOut,
+                        })}
+                      </td>
+                      <td className="muted">{row.reason}</td>
                       <td>
                         <div className="row-actions">
                           <button
@@ -787,9 +803,9 @@ export default function OrgAttendancePage({
             onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
           >
             <option value="">No change</option>
-            {ATTENDANCE_STATUSES.map((s) => (
+            {REGULARIZATION_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {attendanceStatusLabel(s)}
               </option>
             ))}
           </select>
