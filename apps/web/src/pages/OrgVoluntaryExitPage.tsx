@@ -208,12 +208,12 @@ export default function OrgVoluntaryExitPage() {
                     padding: "0.75rem",
                     borderRadius: "8px",
                     border: isCurrent
-                      ? "2px solid var(--color-primary, #2563eb)"
-                      : "1px solid var(--border-color, #e5e7eb)",
+                      ? "2px solid var(--primary)"
+                      : "1px solid var(--line)",
                     backgroundColor: isCurrent
-                      ? "var(--color-primary-bg, #eff6ff)"
+                      ? "color-mix(in srgb, var(--primary) 8%, var(--surface))"
                       : isPast
-                        ? "var(--color-success-bg, #f0fdf4)"
+                        ? "var(--success-surface)"
                         : "transparent",
                   }}
                 >
@@ -226,16 +226,16 @@ export default function OrgVoluntaryExitPage() {
                     }}
                   >
                     {isPast ? (
-                      <CheckCircle2 size={18} color="#16a34a" />
+                      <CheckCircle2 size={18} style={{ color: "var(--success)" }} />
                     ) : isCurrent ? (
-                      <Clock size={18} color="#2563eb" />
+                      <Clock size={18} style={{ color: "var(--primary)" }} />
                     ) : (
                       <div
                         style={{
                           width: 18,
                           height: 18,
                           borderRadius: "50%",
-                          border: "1px solid var(--border-color, #9ca3af)",
+                          border: "1px solid var(--line)",
                         }}
                       />
                     )}
@@ -243,14 +243,14 @@ export default function OrgVoluntaryExitPage() {
                       style={{
                         fontWeight: isCurrent ? 600 : 500,
                         fontSize: "0.875rem",
-                        color: isCurrent ? "var(--color-primary, #2563eb)" : "inherit",
+                        color: isCurrent ? "var(--primary)" : "inherit",
                       }}
                     >
                       {stage.label}
                     </span>
                   </div>
                   <p
-                    style={{ margin: 0, fontSize: "0.75rem", color: "var(--text-muted, #6b7280)" }}
+                    style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted)" }}
                   >
                     {isPast ? "Completed" : isCurrent ? "In Progress" : "Upcoming"}
                   </p>
@@ -315,14 +315,14 @@ export default function OrgVoluntaryExitPage() {
                 <div
                   key={fv.id}
                   style={{
-                    borderBottom: "1px solid var(--border-color, #f3f4f6)",
+                    borderBottom: "1px solid var(--line)",
                     paddingBottom: "0.5rem",
                   }}
                 >
                   <span
                     style={{
                       fontSize: "0.8rem",
-                      color: "var(--text-muted, #6b7280)",
+                      color: "var(--muted)",
                       display: "block",
                     }}
                   >
@@ -370,8 +370,8 @@ export default function OrgVoluntaryExitPage() {
                     justifyContent: "space-between",
                     padding: "0.75rem",
                     borderRadius: "6px",
-                    background: "var(--bg-card-hover, #fafafa)",
-                    border: "1px solid var(--border-color, #f3f4f6)",
+                    background: "color-mix(in srgb, var(--line) 15%, var(--surface))",
+                    border: "1px solid var(--line)",
                   }}
                 >
                   <div>
@@ -384,7 +384,7 @@ export default function OrgVoluntaryExitPage() {
                         style={{
                           margin: "0.25rem 0 0",
                           fontSize: "0.8rem",
-                          color: "var(--text-muted, #6b7280)",
+                          color: "var(--muted)",
                         }}
                       >
                         {item.description}
@@ -395,7 +395,7 @@ export default function OrgVoluntaryExitPage() {
                         style={{
                           margin: "0.25rem 0 0",
                           fontSize: "0.75rem",
-                          color: "var(--text-muted, #6b7280)",
+                          color: "var(--muted)",
                           fontStyle: "italic",
                         }}
                       >
@@ -442,7 +442,7 @@ export default function OrgVoluntaryExitPage() {
             </div>
             {settlement.amounts && settlement.amounts.netPayable !== undefined && (
               <div style={{ padding: "0.5rem 0" }}>
-                <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}>
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted)" }}>
                   Net Payable
                 </p>
                 <p style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700 }}>
@@ -473,17 +473,17 @@ export default function OrgVoluntaryExitPage() {
           style={{
             padding: "1rem",
             borderRadius: "8px",
-            background: "var(--color-primary-bg, #eff6ff)",
-            border: "1px solid var(--color-primary-border, #bfdbfe)",
+            background: "color-mix(in srgb, var(--teal) 10%, var(--surface))",
+            border: "1px solid color-mix(in srgb, var(--teal) 25%, var(--line))",
             display: "flex",
             alignItems: "flex-start",
             gap: "0.75rem",
           }}
         >
-          <Info size={20} color="#2563eb" style={{ flexShrink: 0, marginTop: 2 }} />
+          <Info size={20} style={{ color: "var(--teal-deep)", flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong style={{ color: "#1e40af" }}>Notice Policy Calculation</strong>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.875rem", color: "#1e3a8a" }}>
+            <strong style={{ color: "var(--navy)" }}>Notice Policy Calculation</strong>
+            <p style={{ margin: "0.25rem 0 0", fontSize: "0.875rem", color: "var(--text)" }}>
               Based on your employment designation, your applicable notice period is{" "}
               <strong>{noticePreview.applicableNoticeDays} days</strong>. If submitted today, your
               calculated last working day is{" "}
@@ -662,8 +662,8 @@ export default function OrgVoluntaryExitPage() {
                 style={{
                   padding: "0.5rem",
                   borderRadius: "50%",
-                  background: "#fee2e2",
-                  color: "#dc2626",
+                  background: "var(--danger-surface)",
+                  color: "var(--danger)",
                 }}
               >
                 <AlertCircle size={24} />
@@ -674,7 +674,7 @@ export default function OrgVoluntaryExitPage() {
                   style={{
                     margin: "0.5rem 0 1rem",
                     fontSize: "0.875rem",
-                    color: "var(--text-muted, #6b7280)",
+                    color: "var(--muted)",
                   }}
                 >
                   Are you sure you want to submit your voluntary resignation with proposed last
@@ -717,7 +717,7 @@ export default function OrgVoluntaryExitPage() {
                   justifyContent: "space-between",
                   padding: "0.75rem",
                   borderRadius: "6px",
-                  border: "1px solid var(--border-color, #f3f4f6)",
+                  border: "1px solid var(--line)",
                 }}
               >
                 <div>
@@ -726,7 +726,7 @@ export default function OrgVoluntaryExitPage() {
                     style={{
                       margin: "0.25rem 0 0",
                       fontSize: "0.8rem",
-                      color: "var(--text-muted, #6b7280)",
+                      color: "var(--muted)",
                     }}
                   >
                     Closed on: {c.closedAt ? new Date(c.closedAt).toLocaleDateString() : "—"}
