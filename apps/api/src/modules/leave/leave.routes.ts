@@ -119,6 +119,15 @@ router.post(
       });
       return;
     }
+    if (!parsed.values.reason) {
+      res.status(400).json({
+        success: false,
+        message: LEAVE_MESSAGES.reasonRequired,
+        fields: { reason: LEAVE_MESSAGES.reasonRequired },
+        code: "validation_error",
+      });
+      return;
+    }
 
     const targetMembershipId = parsed.values.membershipId || req.membershipId;
     if (!targetMembershipId) {
@@ -167,6 +176,75 @@ router.post(
       },
     });
     res.status(201).json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** POST /api/org/leave/requests/record — HR records leave for an employee; approved immediately. */
+router.post(
+  "/requests/record",
+  requireAuth,
+  requirePermission("leave.edit", "leave.approve"),
+  runAsync(async (req, res) => {
+    const parsed = parseCreateLeaveRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({
+        success: false,
+        message: parsed.message,
+        fields: "fields" in parsed ? parsed.fields : undefined,
+        code: "validation_error",
+      });
+      return;
+    }
+    const targetMembershipId = parsed.values.membershipId;
+    if (!targetMembershipId) {
+      res.status(400).json({
+        success: false,
+        message: LEAVE_MESSAGES.membershipRequired,
+        fields: { membershipId: LEAVE_MESSAGES.membershipRequired },
+        code: "validation_error",
+      });
+      return;
+    }
+    if (targetMembershipId === req.membershipId) {
+      res.status(400).json({
+        success: false,
+        message: LEAVE_MESSAGES.recordForSelf,
+        fields: { membershipId: LEAVE_MESSAGES.recordForSelf },
+        code: "validation_error",
+      });
+      return;
+    }
+    const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+    if (membershipIds && !membershipIds.includes(targetMembershipId)) {
+      res.status(403).json({ success: false, message: "Outside your leave access scope." });
+      return;
+    }
+
+    const row = await leaveService.recordLeave({
+      organizationId: req.organizationId!,
+      actorMembershipId: actorMembershipId(req),
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      membershipId: targetMembershipId,
+      leaveTypeId: parsed.values.leaveTypeId,
+      startDate: parsed.values.startDate,
+      endDate: parsed.values.endDate,
+      startHalfDay: parsed.values.startHalfDay,
+      endHalfDay: parsed.values.endHalfDay,
+      dayCount: parsed.values.dayCount,
+      reason: parsed.values.reason,
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason: parsed.values.payrollOverrideReason,
+        actorUserId: req.user?.id,
+        actorName: actorDisplayName(req.user),
+      },
+    });
+    res.status(201).json({
+      success: true,
+      message: "Leave recorded and approved.",
+      data: serializeLeaveRequest(row),
+    });
   }),
 );
 

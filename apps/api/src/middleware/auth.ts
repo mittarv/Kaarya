@@ -10,6 +10,11 @@ import {
 } from "../lib/instance-panels.js";
 import { prisma } from "../lib/prisma.js";
 import { organizationStatusMessage } from "../lib/org-status.js";
+import {
+  DEACTIVATED_EMPLOYMENT_STATUS,
+  MEMBERSHIP_ENDED_CODE,
+  membershipEndedMessage,
+} from "../lib/employee-offboard.js";
 import { permissionsForRole } from "../modules/employees/provision.js";
 
 export type AuthedRequest = Request & {
@@ -207,6 +212,15 @@ const attachMembership = async (req: AuthedRequest, res: Response) => {
       success: false,
       code: "organization_stopped",
       message: blockedMessage,
+    });
+    return null;
+  }
+
+  if (membership.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) {
+    res.status(403).json({
+      success: false,
+      code: MEMBERSHIP_ENDED_CODE,
+      message: membershipEndedMessage(membership.organization.name, membership.lastWorkingDay),
     });
     return null;
   }

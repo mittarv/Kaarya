@@ -104,8 +104,11 @@ export default function OrgAttendancePage({
     permissions.includes("payroll.edit") ||
     permissions.includes("policies.configure");
 
+  // Attendance regularization is not in use yet.
+  // const defaultTab: Tab =
+  //   initialTab ?? (canView ? "team" : canApprove ? "regularizations" : "locks");
   const defaultTab: Tab =
-    initialTab ?? (canView ? "team" : canApprove ? "regularizations" : "locks");
+    initialTab && initialTab !== "regularizations" ? initialTab : canView ? "team" : "locks";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -402,7 +405,8 @@ export default function OrgAttendancePage({
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
-    if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
+    // Attendance regularization is not in use yet.
+    // if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
     if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
     return tabs;
   }, [canView, canApprove, canManageLocks]);
