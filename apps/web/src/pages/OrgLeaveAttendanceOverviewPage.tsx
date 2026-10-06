@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, CalendarDays, FileText, Users } from "lucide-react";
+import { CalendarDays, FileText, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { AttendanceRegularization, LeaveRequest } from "../lib/types";
+import type { LeaveRequest } from "../lib/types";
+// Attendance regularization is not in use yet.
+// import type { AttendanceRegularization } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 
@@ -19,10 +21,11 @@ const formatShort = (iso: string) => {
   return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
 };
 
-const formatCompact = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "2-digit" });
-};
+// Attendance regularization is not in use yet.
+// const formatCompact = (iso: string) => {
+//   const d = new Date(`${iso}T00:00:00`);
+//   return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "2-digit" });
+// };
 
 function MetricCard({
   label,
@@ -79,14 +82,15 @@ type Props = {
 export default function OrgLeaveAttendanceOverviewPage({
   permissions,
   onOpenLeave,
-  onOpenAttendance,
+  onOpenAttendance: _onOpenAttendance,
   onOpenApprovals,
   variant = "overview",
 }: Props) {
   const { showError } = useAppSnackbar();
   const canViewLeave = permissions.includes("leave.view") || permissions.includes("leave.approve");
-  const canViewAttendance =
-    permissions.includes("attendance.view") || permissions.includes("attendance.approve");
+  // Attendance regularization is not in use yet.
+  // const canViewAttendance =
+  //   permissions.includes("attendance.view") || permissions.includes("attendance.approve");
   const canSeeHolidays =
     permissions.includes("leave.edit") ||
     permissions.includes("policies.configure") ||
@@ -95,7 +99,8 @@ export default function OrgLeaveAttendanceOverviewPage({
   const [loading, setLoading] = useState(true);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [pendingLeave, setPendingLeave] = useState<LeaveRequest[]>([]);
-  const [exceptions, setExceptions] = useState<AttendanceRegularization[]>([]);
+  // Attendance regularization is not in use yet.
+  // const [exceptions, setExceptions] = useState<AttendanceRegularization[]>([]);
 
   const load = useCallback(async () => {
     const today = todayIso();
@@ -112,22 +117,19 @@ export default function OrgLeaveAttendanceOverviewPage({
         ).catch(() => ({ success: true as const, data: [] as LeaveRequest[] }))
       : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] });
 
-    const regsPromise = canViewAttendance
-      ? api<{ success: true; data: AttendanceRegularization[] }>(
-          "/api/org/attendance/pending-approvals",
-        ).catch(() => ({ success: true as const, data: [] as AttendanceRegularization[] }))
-      : Promise.resolve({ success: true as const, data: [] as AttendanceRegularization[] });
+    // Attendance regularization is not in use yet.
+    // const regsPromise = canViewAttendance
+    //   ? api<{ success: true; data: AttendanceRegularization[] }>(
+    //       "/api/org/attendance/pending-approvals",
+    //     ).catch(() => ({ success: true as const, data: [] as AttendanceRegularization[] }))
+    //   : Promise.resolve({ success: true as const, data: [] as AttendanceRegularization[] });
 
-    const [leaveBody, pendingBody, regsBody] = await Promise.all([
-      leavePromise,
-      pendingPromise,
-      regsPromise,
-    ]);
+    const [leaveBody, pendingBody] = await Promise.all([leavePromise, pendingPromise]);
 
     setLeaveRequests(leaveBody.data);
     setPendingLeave(pendingBody.data);
-    setExceptions(regsBody.data);
-  }, [canViewAttendance, canViewLeave]);
+    // setExceptions(regsBody.data);
+  }, [canViewLeave]);
 
   useEffect(() => {
     setLoading(true);
@@ -252,7 +254,7 @@ export default function OrgLeaveAttendanceOverviewPage({
         </div>
       </header>
 
-      <section className="la-overview-metrics" aria-label="Summary metrics">
+      <section className="la-overview-metrics is-three" aria-label="Summary metrics">
         <MetricCard
           label="Pending Leave Requests"
           value={pendingLeave.length}
@@ -277,6 +279,7 @@ export default function OrgLeaveAttendanceOverviewPage({
           icon={<CalendarDays size={28} strokeWidth={1.75} />}
           onClick={onOpenLeave}
         />
+        {/* Attendance regularization is not in use yet.
         <MetricCard
           label="Flagged Exceptions"
           value={exceptions.length}
@@ -285,6 +288,7 @@ export default function OrgLeaveAttendanceOverviewPage({
           icon={<AlertTriangle size={28} strokeWidth={1.75} />}
           onClick={onOpenAttendance ?? onOpenApprovals}
         />
+        */}
       </section>
 
       {canSeeHolidays ? (
@@ -293,7 +297,7 @@ export default function OrgLeaveAttendanceOverviewPage({
         </section>
       ) : null}
 
-      <div className="la-overview-tables">
+      <div className="la-overview-tables is-single">
         <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
@@ -330,6 +334,7 @@ export default function OrgLeaveAttendanceOverviewPage({
           )}
         </section>
 
+        {/* Attendance regularization is not in use yet.
         <section className="card card-compact">
           <div className="section-head">
             <div className="section-head-copy">
@@ -375,6 +380,7 @@ export default function OrgLeaveAttendanceOverviewPage({
             <p className="muted">No open attendance exceptions.</p>
           )}
         </section>
+        */}
       </div>
     </div>
   );

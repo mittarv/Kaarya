@@ -225,9 +225,11 @@ export default function OrgLeaveOpsPage({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
-  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
-    permissions.includes("leave.approve") ? "leave" : "regularization",
-  );
+  // Attendance regularization is not in use yet; restore the permission-based default to re-enable it.
+  // const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
+  //   permissions.includes("leave.approve") ? "leave" : "regularization",
+  // );
+  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">("leave");
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState("all");
@@ -741,7 +743,7 @@ export default function OrgLeaveOpsPage({
             <h1>{showApprovals ? "Approvals" : "Leave"}</h1>
             <p className="lede">
               {showApprovals
-                ? "Review pending leave requests and attendance regularizations."
+                ? "Review pending leave requests."
                 : "Submit time off requests, check balances, and track your leave."}
             </p>
           </div>
@@ -909,6 +911,7 @@ export default function OrgLeaveOpsPage({
                 Leave Requests({allLeaveList.length})
               </button>
             ) : null}
+            {/* Attendance regularization is not in use yet.
             {canApproveAttendance ? (
               <button
                 type="button"
@@ -923,6 +926,7 @@ export default function OrgLeaveOpsPage({
                 Attendance Regularization({pendingRegs.length})
               </button>
             ) : null}
+            */}
           </div>
 
           {!(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
