@@ -10,7 +10,7 @@ import {
 } from "../notifications/events/attendance.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
-import { recomputeAttendanceRange } from "./attendance-day-engine.js";
+import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
 import { parentClocksFromSegments } from "./attendance-segments.js";
 import {
   ATTENDANCE_MESSAGES,
@@ -314,7 +314,8 @@ export const createRegularization = async (args: {
   membershipId: string;
   actorUserId: string;
   actorName: string | null;
-  attendanceRecordId: string;
+  attendanceRecordId?: string;
+  workDate?: string;
   proposedCheckIn?: string | null;
   proposedCheckOut?: string | null;
   proposedStatus?: string | null;
@@ -322,16 +323,26 @@ export const createRegularization = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const record = await prisma.attendanceRecord.findFirst({
-    where: { id: args.attendanceRecordId, organizationId: args.organizationId },
-  });
-  if (!record) {
+  const existing = args.attendanceRecordId
+    ? await prisma.attendanceRecord.findFirst({
+        where: { id: args.attendanceRecordId, organizationId: args.organizationId },
+      })
+    : null;
+  if (args.attendanceRecordId && !existing) {
     throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
   }
-  if (record.membershipId !== args.membershipId) {
+  if (existing && existing.membershipId !== args.membershipId) {
     throw new HttpError(403, "You can only regularize your own attendance.");
   }
-  const workDate = dateKey(record.workDate);
+  const workDate = existing ? dateKey(existing.workDate) : args.workDate!;
+
+  const organization = await prisma.organization.findFirst({
+    where: { id: args.organizationId },
+    select: { timezone: true },
+  });
+  if (workDate > todayInTimeZone(organization?.timezone?.trim() || "Asia/Kolkata")) {
+    throw new HttpError(400, ATTENDANCE_MESSAGES.regularizationFutureDate);
+  }
   const windowEnd = new Date(`${workDate}T00:00:00.000Z`);
   windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
   if (new Date() > windowEnd) {
@@ -344,6 +355,23 @@ export const createRegularization = async (args: {
     workDate,
     payrollCtx(args.payroll),
   );
+
+  const recordKey = {
+    membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
+  };
+  let record = existing ?? (await prisma.attendanceRecord.findUnique({ where: recordKey }));
+  if (!record) {
+    await recomputeAttendanceRange(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: workDate,
+      endDate: workDate,
+    });
+    record = await prisma.attendanceRecord.findUnique({ where: recordKey });
+  }
+  if (!record) {
+    throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+  }
 
   const pending = await prisma.attendanceRegularizationRequest.findFirst({
     where: {

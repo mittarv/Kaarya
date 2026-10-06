@@ -2,6 +2,7 @@ import { BookOpen, CircleAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { displayDate, displayLabel, EMPTY_VALUE } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
@@ -19,7 +20,7 @@ const downloadName = (row: EmployeeDocument) => {
 
 const authHeaders = () => {
   const token = getToken();
-  const orgId = localStorage.getItem("hrms_org");
+  const orgId = readStoredOrganizationId();
   const headers: Record<string, string> = {};
   if (token) {
     headers.Authorization = `Bearer ${token}`;

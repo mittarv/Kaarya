@@ -1,10 +1,16 @@
-const TOKEN_KEY = "hrms_token";
+import {
+  readSessionItem,
+  removeSessionItem,
+  SESSION_ORG_KEY,
+  SESSION_TOKEN_KEY,
+  writeSessionItem,
+} from "./session-store";
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const getToken = () => readSessionItem(SESSION_TOKEN_KEY);
 
-export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
+export const setToken = (token: string) => writeSessionItem(SESSION_TOKEN_KEY, token);
 
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+export const clearToken = () => removeSessionItem(SESSION_TOKEN_KEY);
 
 type ApiErrorBody = {
   success?: false;
@@ -68,7 +74,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = localStorage.getItem("hrms_org");
+  const organizationId = readSessionItem(SESSION_ORG_KEY);
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }
