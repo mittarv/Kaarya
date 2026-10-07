@@ -118,7 +118,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
 
-  if (parsed.data.policyLimit == null) {
+  if (parsed.data.policyLimit === undefined || parsed.data.policyLimit === null) {
     res.status(400).json({ success: false, message: "Policy limit is required." });
     return;
   }

@@ -38426,7 +38426,9 @@ html[data-theme="dark"] .people-btn-submit {
     box-shadow 0.15s ease;
 }
 
-.reim-modal-card .reim-form-group input.reim-date-input[type="date"]::-webkit-calendar-picker-indicator {
+.reim-modal-card
+  .reim-form-group
+  input.reim-date-input[type="date"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
   opacity: 0.7;
   margin: 0;
