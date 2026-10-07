@@ -1011,13 +1011,12 @@ export default function OrgMyLeavePage({
                     setReasonMissing(false);
                     setForm((c) => ({ ...c, reason: e.target.value }));
                   }}
-                  placeholder="Add a reason (optional)"
+                  placeholder="Add a reason for your leave"
+                  aria-invalid={reasonMissing}
+                  aria-describedby={reasonMissing ? "apply-reason-error" : undefined}
                 />
                 {reasonMissing ? (
-                  <span
-                    className="la-field-error"
-                    style={{ color: "#ef4444", fontSize: "0.75rem" }}
-                  >
+                  <span id="apply-reason-error" className="la-field-error" role="alert">
                     Reason is required.
                   </span>
                 ) : null}
