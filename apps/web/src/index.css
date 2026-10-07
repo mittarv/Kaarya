@@ -14759,6 +14759,10 @@ html[data-theme="dark"] .overview-action-desc {
   box-shadow: 0 12px 32px color-mix(in srgb, var(--navy) 16%, transparent);
 }
 
+.custom-select-menu.is-portaled {
+  z-index: 9999;
+}
+
 .custom-select.is-open-above .custom-select-menu {
   top: auto;
   bottom: calc(100% + 0.3rem);

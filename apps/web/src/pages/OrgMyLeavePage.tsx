@@ -214,11 +214,20 @@ export default function OrgMyLeavePage({
     if (filters.to) historyParams.set("to", filters.to);
 
     const [balBody, typesBody, reqBody, profBody, allReqBody] = await Promise.all([
-      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
-      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
+      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
+        success: true as const,
+        data: [] as LeaveBalance[],
+      })),
+      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch(() => ({
+        success: true as const,
+        data: [] as LeaveType[],
+      })),
       api<{ success: true; data: LeaveRequestWithTimestamps[] }>(
         `/api/org/leave/requests?${historyParams}`,
-      ),
+      ).catch(() => ({
+        success: true as const,
+        data: [] as LeaveRequestWithTimestamps[],
+      })),
       api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile").catch(() => null),
       api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
         () => ({
@@ -229,7 +238,9 @@ export default function OrgMyLeavePage({
     ]);
 
     setBalances(balBody.data.filter((row) => row.status !== "inactive"));
-    setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
+    setLeaveTypes(
+      typesBody.data.filter((row) => !row.status || row.status.toLowerCase() === "active"),
+    );
     setRequests(reqBody.data);
     setTotalUnfilteredCount(allReqBody.data.length);
     if (profBody?.data) {
@@ -322,7 +333,34 @@ export default function OrgMyLeavePage({
       .slice(0, 10);
   }, [teamQuery, teamRequests]);
 
-  const selectedType = leaveTypes.find((t) => t.id === form.leaveTypeId);
+  const leaveTypeOptions = useMemo(() => {
+    if (leaveTypes.length > 0) {
+      return leaveTypes.map((t) => ({ value: t.id, label: t.name }));
+    }
+    return balances.map((b) => ({ value: b.leaveTypeId, label: b.leaveTypeName }));
+  }, [leaveTypes, balances]);
+
+  const selectedType =
+    leaveTypes.find((t) => t.id === form.leaveTypeId) ??
+    (balances.find((b) => b.leaveTypeId === form.leaveTypeId)
+      ? {
+          id: form.leaveTypeId,
+          name: balances.find((b) => b.leaveTypeId === form.leaveTypeId)!.leaveTypeName,
+          code: balances.find((b) => b.leaveTypeId === form.leaveTypeId)!.leaveTypeCode,
+          paid: balances.find((b) => b.leaveTypeId === form.leaveTypeId)!.paid ?? true,
+          annualAllowance:
+            balances.find((b) => b.leaveTypeId === form.leaveTypeId)!.annualAllowance ?? 0,
+          minNoticeDays:
+            balances.find((b) => b.leaveTypeId === form.leaveTypeId)!.minNoticeDays ?? 0,
+          carryForward: false,
+          maxCarryForward: null,
+          negativeBalanceAllowed: false,
+          halfDayAllowed: true,
+          accrualFrequency: null,
+          effectiveOn: null,
+          status: "active",
+        }
+      : undefined);
   const selectedBalance = balances.find((b) => b.leaveTypeId === form.leaveTypeId);
   const minNoticeDays = selectedType?.minNoticeDays ?? selectedBalance?.minNoticeDays ?? 0;
 
@@ -903,9 +941,14 @@ export default function OrgMyLeavePage({
                 <Select
                   id="apply-leave-type"
                   value={form.leaveTypeId}
-                  placeholder="Select Leave Type"
+                  placeholder={
+                    loading && leaveTypeOptions.length === 0
+                      ? "Loading leave types…"
+                      : "Select Leave Type"
+                  }
                   onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
-                  options={leaveTypes.map((t) => ({ value: t.id, label: t.name }))}
+                  options={leaveTypeOptions}
+                  disabled={loading && leaveTypeOptions.length === 0}
                 />
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
