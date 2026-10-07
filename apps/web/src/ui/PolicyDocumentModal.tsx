@@ -29,11 +29,16 @@ const canInlinePreview = (mimeType: string | null, fileName: string | null) => {
 
 export default function PolicyDocumentModal({ document, onClose, onDownload }: Props) {
   useEffect(() => {
+    const prevOverflow = window.document.body.style.overflow;
+    window.document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
 
   const previewable =

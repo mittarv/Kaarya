@@ -607,14 +607,22 @@ export default function HandbookPoliciesPage() {
           title="Add organization policy"
           subtitle="Publishes to every active entity. Entities can customize later for local rules only."
           size="lg"
-          onClose={() => !busy && setShowCreate(false)}
+          onClose={() => {
+            if (!busy) {
+              setError("");
+              setShowCreate(false);
+            }
+          }}
           footer={
             <>
               <Button
                 type="button"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => setShowCreate(false)}
+                onClick={() => {
+                  setError("");
+                  setShowCreate(false);
+                }}
               >
                 Cancel
               </Button>
@@ -733,14 +741,22 @@ export default function HandbookPoliciesPage() {
           title="Publish new version"
           subtitle={`${detail.title} · updates entities still on Organization default; overrides stay local.`}
           size="lg"
-          onClose={() => !busy && setShowVersion(false)}
+          onClose={() => {
+            if (!busy) {
+              setError("");
+              setShowVersion(false);
+            }
+          }}
           footer={
             <>
               <Button
                 type="button"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => setShowVersion(false)}
+                onClick={() => {
+                  setError("");
+                  setShowVersion(false);
+                }}
               >
                 Cancel
               </Button>
