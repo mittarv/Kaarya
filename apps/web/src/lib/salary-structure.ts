@@ -115,6 +115,22 @@ export const COMPONENT_TYPE_INFO: Record<
   },
 };
 
+const titleCase = (value: string) =>
+  value
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(" ");
+
+/** Type details for display; types the UI does not know yet get a readable name. */
+export const componentTypeInfo = (type: string) =>
+  COMPONENT_TYPE_INFO[type as ComponentType] ?? {
+    label: titleCase(type),
+    plural: titleCase(type),
+    hint: "",
+    examples: "",
+  };
+
 export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = {
   percent_of_ctc: {
     label: "Percentage of CTC",
