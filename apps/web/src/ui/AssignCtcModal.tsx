@@ -246,7 +246,7 @@ export default function AssignCtcModal({
                 </div>
               </div>
               {personLocked ? (
-                <div className="sal-person">
+                <div className="sal-person-card">
                   <strong>{employee?.name ?? current?.employee?.name ?? "Employee"}</strong>
                   <span>
                     {[
