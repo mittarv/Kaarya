@@ -40362,6 +40362,88 @@ label.sal-check-input {
   color: var(--text);
 }
 
+.sal-periodic {
+  padding: 0.65rem 0.75rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+
+.sal-periodic p {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.sal-periodic ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sal-periodic li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.sal-periodic li > span {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+.sal-periodic em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.sal-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--primary);
+  border-radius: 0.55rem;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.sal-preview-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.sal-preview-btn:disabled {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.sal-template-changed {
+  align-self: flex-start;
+  margin-top: 0.15rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: var(--warning-surface);
+  color: var(--warning-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Assign CTC */
 .sal-current {
   display: flex;
@@ -40459,30 +40541,6 @@ label.sal-template-option.is-selected {
 
 .sal-amount-row .sal-chip-row {
   margin-top: 0;
-}
-
-.sal-segment {
-  display: inline-flex;
-  padding: 0.2rem;
-  border: 1px solid var(--line);
-  border-radius: 0.55rem;
-  background: var(--surface);
-}
-
-.sal-segment button {
-  padding: 0.4rem 0.8rem;
-  border: none;
-  border-radius: 0.4rem;
-  background: none;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.sal-segment button.is-active {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  color: var(--primary);
 }
 
 .salary-structure-page input.salary-form-input.sal-date {

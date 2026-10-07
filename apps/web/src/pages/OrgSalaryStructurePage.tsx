@@ -20,6 +20,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
+import Select from "../ui/Select";
 import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
@@ -27,13 +28,15 @@ import {
   componentTypeInfo,
   formatAmount,
   formatDisplayDate,
-  formatMonthly,
   formatPlainNumber,
   linesToPreviewInputs,
   mapTemplateLinesToForm,
   METHOD_INFO,
   METHOD_ORDER,
+  PAY_FREQUENCY_INFO,
+  PAY_FREQUENCY_ORDER,
   type CalcMethod,
+  type PayFrequency,
   type Compensation,
   type ComponentType,
   type EmployeeOption,
@@ -87,6 +90,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     defaultPercent: "",
     defaultAmount: "",
     taxable: true,
+    payFrequency: "monthly" as PayFrequency,
     description: "",
   });
   const [componentBusy, setComponentBusy] = useState(false);
@@ -172,6 +176,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => (components ?? []).filter((c) => c.status === "active"),
     [components],
   );
+  const templateVersions = useMemo(
+    () => new Map((templates ?? []).map((t) => [t.id, t.version])),
+    [templates],
+  );
+  const templateChanged = (row: Compensation) => {
+    const latest = templateVersions.get(row.templateId);
+    return (
+      typeof row.templateVersion === "number" &&
+      latest !== undefined &&
+      latest > row.templateVersion
+    );
+  };
+
   const activeTemplates = useMemo(
     () => (templates ?? []).filter((t) => t.status === "active"),
     [templates],
@@ -310,6 +327,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultPercent: "",
       defaultAmount: "",
       taxable: type === "earning",
+      payFrequency: "monthly",
       description: "",
     });
     setComponentModal("create");
@@ -324,6 +342,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultPercent: row.defaultPercent ?? "",
       defaultAmount: row.defaultAmount ?? "",
       taxable: row.taxable,
+      payFrequency: row.payFrequency ?? "monthly",
       description: row.description ?? "",
     });
     setComponentModal(row);
@@ -348,6 +367,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             ? Number(componentForm.defaultAmount)
             : null,
         taxable: componentForm.taxable,
+        payFrequency: componentForm.payFrequency,
         description: componentForm.description.trim() || null,
       };
       if (componentModal === "create") {
@@ -696,6 +716,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       <tr>
                         <th>Name</th>
                         <th>How it&apos;s calculated</th>
+                        <th>Paid</th>
                         <th>Taxable</th>
                         <th>Status</th>
                         {canComponents ? <th>Actions</th> : null}
@@ -717,6 +738,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                               {describeComponentRule(row)}
                             </span>
                           </td>
+                          <td>{PAY_FREQUENCY_INFO[row.payFrequency ?? "monthly"].label}</td>
                           <td className="salary-td-taxable">{row.taxable ? "Yes" : "No"}</td>
                           <td>
                             <span
@@ -1029,17 +1051,24 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             </div>
                           </div>
                         </td>
-                        <td>{row.templateName}</td>
                         <td>
                           <div className="salary-td-template-name">
-                            <span className="salary-template-title">
-                              {formatAmount(row.annualCtc, row.currency)}
-                              <span className="sal-per"> / year</span>
-                            </span>
-                            <span className="salary-template-desc">
-                              {formatMonthly(row.annualCtc, row.currency)} / month
-                            </span>
+                            <span className="salary-template-title">{row.templateName}</span>
+                            {templateChanged(row) ? (
+                              <span
+                                className="sal-template-changed"
+                                title="The template was edited after this CTC was assigned. Revise the CTC to use the latest version."
+                              >
+                                Template updated since
+                              </span>
+                            ) : null}
                           </div>
+                        </td>
+                        <td>
+                          <span className="salary-template-title">
+                            {formatAmount(row.annualCtc, row.currency)}
+                            <span className="sal-per"> / year</span>
+                          </span>
                         </td>
                         <td>{formatDisplayDate(row.effectiveFrom)}</td>
                         <td>
@@ -1103,43 +1132,51 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </button>
             </div>
             <form className="salary-modal-form" onSubmit={(e) => void saveComponent(e)}>
-              <fieldset className="sal-fieldset">
-                <legend className="sal-label">
-                  Type <span className="salary-required-star">*</span>
-                </legend>
-                <div className="sal-type-options">
-                  {COMPONENT_TAB_ORDER.map((type) => (
-                    <label
-                      key={type}
-                      className={`sal-type-option${componentForm.componentType === type ? " is-selected" : ""}`}
-                    >
-                      <input
-                        type="radio"
-                        name="component-type"
-                        value={type}
-                        checked={componentForm.componentType === type}
-                        onChange={() =>
-                          setComponentForm((f) => ({
-                            ...f,
-                            componentType: type,
-                            calculationMethod:
-                              type !== "earning" && f.calculationMethod === "remaining_of_ctc"
-                                ? "fixed"
-                                : f.calculationMethod,
-                          }))
-                        }
-                      />
-                      <strong>
-                        <span
-                          className={`sal-dot is-${type === "employer_contribution" ? "employer" : type}`}
-                        />
-                        {COMPONENT_TYPE_INFO[type].label}
-                      </strong>
-                      <span>{COMPONENT_TYPE_INFO[type].hint}</span>
-                    </label>
-                  ))}
+              <div className="sal-basics-grid">
+                <div className="sal-field">
+                  <span className="sal-label">
+                    Type <span className="salary-required-star">*</span>
+                  </span>
+                  <Select
+                    value={componentForm.componentType}
+                    aria-label="Type"
+                    options={COMPONENT_TAB_ORDER.map((type) => ({
+                      value: type,
+                      label: COMPONENT_TYPE_INFO[type].label,
+                    }))}
+                    onChange={(value) => {
+                      const type = asComponentType(value) ?? "earning";
+                      setComponentForm((f) => ({
+                        ...f,
+                        componentType: type,
+                        calculationMethod:
+                          type !== "earning" && f.calculationMethod === "remaining_of_ctc"
+                            ? "fixed"
+                            : f.calculationMethod,
+                      }));
+                    }}
+                  />
                 </div>
-              </fieldset>
+                <div className="sal-field">
+                  <span className="sal-label">
+                    Paid <span className="salary-required-star">*</span>
+                  </span>
+                  <Select
+                    value={componentForm.payFrequency}
+                    aria-label="Paid"
+                    options={PAY_FREQUENCY_ORDER.map((frequency) => ({
+                      value: frequency,
+                      label: PAY_FREQUENCY_INFO[frequency].label,
+                    }))}
+                    onChange={(value) =>
+                      setComponentForm((f) => ({ ...f, payFrequency: value as PayFrequency }))
+                    }
+                  />
+                  <span className="sal-field-note">
+                    For example, a bonus paid once a year. Amounts are still set per year.
+                  </span>
+                </div>
+              </div>
 
               <div className="sal-basics-grid">
                 <label className="sal-field">
@@ -1354,9 +1391,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           <div className="salary-td-template-name">
                             <span className="salary-template-title">
                               {formatAmount(row.annualCtc, row.currency)}
-                            </span>
-                            <span className="salary-template-desc">
-                              {formatMonthly(row.annualCtc, row.currency)} / month
                             </span>
                           </div>
                         </td>

@@ -2,6 +2,7 @@ import type { PreviewLineInput } from "./salary-structure-preview";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
 export type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
+export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly";
 
 export type SalaryComponent = {
   id: string;
@@ -12,6 +13,7 @@ export type SalaryComponent = {
   defaultPercent: string | null;
   defaultAmount: string | null;
   taxable: boolean;
+  payFrequency: PayFrequency;
   status: string;
   sortOrder: number;
   description: string | null;
@@ -25,7 +27,13 @@ export type TemplateLine = {
   amount: string | null;
   referenceComponentId: string | null;
   sortOrder: number;
-  component?: { id: string; name: string; componentType: string; status: string };
+  component?: {
+    id: string;
+    name: string;
+    componentType: string;
+    status: string;
+    payFrequency?: string;
+  };
 };
 
 export type SalaryTemplate = {
@@ -44,6 +52,7 @@ export type CompensationLine = {
   componentType: string;
   annualAmount: string | number;
   taxable: boolean;
+  payFrequency?: string;
 };
 
 export type Compensation = {
@@ -51,6 +60,7 @@ export type Compensation = {
   membershipId: string;
   templateId: string;
   templateName: string;
+  templateVersion?: number | null;
   annualCtc: string;
   currency: string;
   effectiveFrom: string;
@@ -82,6 +92,7 @@ export type FormTemplateLine = {
   componentName?: string;
   componentType?: ComponentType;
   componentStatus?: string;
+  payFrequency?: PayFrequency;
 };
 
 /** Display order: what makes up CTC first, then what is taken out of pay. */
@@ -98,7 +109,7 @@ export const COMPONENT_TYPE_INFO: Record<
   earning: {
     label: "Earning",
     plural: "Earnings",
-    hint: "Paid to the employee every month. Counts towards CTC.",
+    hint: "Paid to the employee. Counts towards CTC.",
     examples: "Basic, HRA, Special allowance",
   },
   employer_contribution: {
@@ -150,6 +161,26 @@ export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = 
   },
 };
 
+export const PAY_FREQUENCY_INFO: Record<
+  PayFrequency,
+  { label: string; per: string; perYear: number }
+> = {
+  monthly: { label: "Every month", per: "a month", perYear: 12 },
+  quarterly: { label: "Every quarter", per: "a quarter", perYear: 4 },
+  half_yearly: { label: "Every 6 months", per: "every 6 months", perYear: 2 },
+  yearly: { label: "Once a year", per: "a year", perYear: 1 },
+};
+
+export const PAY_FREQUENCY_ORDER: PayFrequency[] = [
+  "monthly",
+  "quarterly",
+  "half_yearly",
+  "yearly",
+];
+
+export const asPayFrequency = (value: string | null | undefined): PayFrequency =>
+  value === "quarterly" || value === "half_yearly" || value === "yearly" ? value : "monthly";
+
 export const METHOD_ORDER: CalcMethod[] = [
   "percent_of_ctc",
   "percent_of_component",
@@ -194,6 +225,18 @@ export const formatAmount = (
   } catch {
     return `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: fractionDigits })}`;
   }
+};
+
+/** What one payout comes to, e.g. "₹20,000 a month" or "₹1,00,000 a year". */
+export const formatPayout = (
+  annual: string | number | null | undefined,
+  frequency: string | null | undefined,
+  currency: string,
+) => {
+  const n = toNumber(annual);
+  if (n === null) return annual === null || annual === undefined ? "—" : String(annual);
+  const info = PAY_FREQUENCY_INFO[asPayFrequency(frequency)];
+  return `${formatAmount(n / info.perYear, currency, { whole: true })} ${info.per}`;
 };
 
 export const formatMonthly = (annual: string | number | null | undefined, currency: string) => {
@@ -316,6 +359,7 @@ export const mapTemplateLinesToForm = (lines: TemplateLine[] | undefined): FormT
     componentName: line.component?.name,
     componentType: asComponentType(line.component?.componentType),
     componentStatus: line.component?.status,
+    payFrequency: asPayFrequency(line.component?.payFrequency),
   }));
 
 export const linesToPreviewInputs = (
@@ -338,9 +382,17 @@ export const linesToPreviewInputs = (
         percent: line.percent ? Number(line.percent) : null,
         amount: line.amount ? Number(line.amount) : null,
         referenceComponentId: line.referenceComponentId || null,
+        payFrequency: component?.payFrequency ?? line.payFrequency ?? "monthly",
         sortOrder: index,
       };
     });
+};
+
+export type PeriodicPayout = {
+  componentName: string;
+  componentType: string;
+  annualAmount: number;
+  payFrequency: PayFrequency;
 };
 
 export type BreakupTotals = {
@@ -349,26 +401,56 @@ export type BreakupTotals = {
   deductions: number;
   ctc: number;
   takeHome: number;
+  /** Paid every month: the yearly amounts of monthly components divided by 12. */
+  monthly: { earnings: number; employer: number; deductions: number; takeHome: number };
+  /** Components paid less often than monthly, such as a yearly bonus. */
+  periodic: PeriodicPayout[];
 };
 
 export const breakupTotals = (
-  lines: Array<{ componentType: string; annualAmount: string | number }>,
+  lines: Array<{
+    componentType: string;
+    annualAmount: string | number;
+    componentName?: string;
+    payFrequency?: string | null;
+  }>,
 ): BreakupTotals | null => {
   let earnings = 0;
   let employer = 0;
   let deductions = 0;
+  const monthly = { earnings: 0, employer: 0, deductions: 0, takeHome: 0 };
+  const periodic: PeriodicPayout[] = [];
   for (const line of lines) {
     const amount = toNumber(line.annualAmount);
     if (amount === null) return null;
-    if (line.componentType === "earning") earnings += amount;
-    else if (line.componentType === "employer_contribution") employer += amount;
+    const frequency = asPayFrequency(line.payFrequency);
+    const key =
+      line.componentType === "earning"
+        ? "earnings"
+        : line.componentType === "employer_contribution"
+          ? "employer"
+          : "deductions";
+    if (key === "earnings") earnings += amount;
+    else if (key === "employer") employer += amount;
     else deductions += amount;
+    if (frequency === "monthly") monthly[key] += amount / 12;
+    else if (amount > 0) {
+      periodic.push({
+        componentName: line.componentName ?? "Component",
+        componentType: line.componentType,
+        annualAmount: amount,
+        payFrequency: frequency,
+      });
+    }
   }
+  monthly.takeHome = monthly.earnings - monthly.deductions;
   return {
     earnings,
     employer,
     deductions,
     ctc: earnings + employer,
     takeHome: earnings - deductions,
+    monthly,
+    periodic,
   };
 };

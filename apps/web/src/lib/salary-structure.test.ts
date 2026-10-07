@@ -7,6 +7,7 @@ import {
   firstOfNextMonthIso,
   formatAmount,
   formatMonthly,
+  formatPayout,
   formatPlainNumber,
 } from "./salary-structure";
 
@@ -71,8 +72,45 @@ describe("salary-structure helpers", () => {
       deductions: 21_600,
       ctc: 621_600,
       takeHome: 578_400,
+      monthly: { earnings: 50_000, employer: 1_800, deductions: 1_800, takeHome: 48_200 },
+      periodic: [],
     });
     assert.equal(breakupTotals([{ componentType: "earning", annualAmount: "••••" }]), null);
+  });
+
+  it("keeps components paid less often than monthly out of the monthly figures", () => {
+    const totals = breakupTotals([
+      { componentName: "Basic", componentType: "earning", annualAmount: 600_000 },
+      {
+        componentName: "Annual bonus",
+        componentType: "earning",
+        annualAmount: 120_000,
+        payFrequency: "yearly",
+      },
+      {
+        componentName: "Retention",
+        componentType: "earning",
+        annualAmount: 40_000,
+        payFrequency: "quarterly",
+      },
+    ]);
+    assert.equal(totals?.earnings, 760_000);
+    assert.equal(totals?.monthly.earnings, 50_000);
+    assert.deepEqual(
+      totals?.periodic.map((p) => [p.componentName, p.payFrequency]),
+      [
+        ["Annual bonus", "yearly"],
+        ["Retention", "quarterly"],
+      ],
+    );
+  });
+
+  it("formats one payout for each frequency", () => {
+    assert.equal(formatPayout(240_000, "monthly", "INR"), "₹20,000 a month");
+    assert.equal(formatPayout(240_000, "quarterly", "INR"), "₹60,000 a quarter");
+    assert.equal(formatPayout(240_000, "half_yearly", "INR"), "₹1,20,000 every 6 months");
+    assert.equal(formatPayout(240_000, "yearly", "INR"), "₹2,40,000 a year");
+    assert.equal(formatPayout(240_000, undefined, "INR"), "₹20,000 a month");
   });
 
   it("finds the first of next month, including across a year end", () => {

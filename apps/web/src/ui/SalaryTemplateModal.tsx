@@ -12,13 +12,15 @@ import {
   currencySymbol,
   describeRule,
   formatAmount,
-  formatMonthly,
+  formatPayout,
   formatPlainNumber,
   linesToPreviewInputs,
   mapTemplateLinesToForm,
   METHOD_INFO,
   METHOD_ORDER,
+  PAY_FREQUENCY_INFO,
   sampleCtcSuggestions,
+  type PayFrequency,
   type CalcMethod,
   type ComponentType,
   type FormTemplateLine,
@@ -78,6 +80,7 @@ export function SampleCtcCheck({
   const usingExample = sample === EXAMPLE_CTC && Number(sampleCtc) !== EXAMPLE_CTC;
   const totals = preview.ok ? breakupTotals(preview.lines) : null;
   const words = amountInWords(sample, currency);
+  const money = (value: number) => formatAmount(value, currency, { whole: true });
 
   return (
     <div className="sal-check">
@@ -94,10 +97,7 @@ export function SampleCtcCheck({
         <div className="sal-fixed-ctc">
           <span className="sal-label">Yearly CTC</span>
           <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
-          <span>
-            {formatMonthly(fixedCtc, currency)} a month
-            {words ? ` · ${words}` : ""}
-          </span>
+          {words ? <span>{words} a year</span> : null}
           <p>
             Worked out from the fixed amounts, so everyone on this template gets this CTC. To make
             it work for any CTC, use “Percentage of CTC” or “Balance of CTC” for a component.
@@ -215,7 +215,7 @@ export function SampleCtcCheck({
                   <td>
                     <span className="sal-dot is-earning" /> Earnings
                   </td>
-                  <td>{formatMonthly(totals.earnings, currency)}</td>
+                  <td>{money(totals.monthly.earnings)}</td>
                   <td>{formatAmount(totals.earnings, currency, { whole: true })}</td>
                 </tr>
                 {totals.employer > 0 ? (
@@ -223,13 +223,13 @@ export function SampleCtcCheck({
                     <td>
                       <span className="sal-dot is-employer" /> Employer contributions
                     </td>
-                    <td>{formatMonthly(totals.employer, currency)}</td>
+                    <td>{money(totals.monthly.employer)}</td>
                     <td>{formatAmount(totals.employer, currency, { whole: true })}</td>
                   </tr>
                 ) : null}
                 <tr className="is-total">
                   <td>CTC</td>
-                  <td>{formatMonthly(totals.ctc, currency)}</td>
+                  <td>{money(totals.monthly.earnings + totals.monthly.employer)}</td>
                   <td>{formatAmount(totals.ctc, currency, { whole: true })}</td>
                 </tr>
                 {totals.deductions > 0 ? (
@@ -237,17 +237,37 @@ export function SampleCtcCheck({
                     <td>
                       <span className="sal-dot is-deduction" /> Deductions
                     </td>
-                    <td>− {formatMonthly(totals.deductions, currency)}</td>
+                    <td>− {money(totals.monthly.deductions)}</td>
                     <td>− {formatAmount(totals.deductions, currency, { whole: true })}</td>
                   </tr>
                 ) : null}
                 <tr className="is-takehome">
                   <td>Take-home (before tax)</td>
-                  <td>{formatMonthly(totals.takeHome, currency)}</td>
+                  <td>{money(totals.monthly.takeHome)}</td>
                   <td>{formatAmount(totals.takeHome, currency, { whole: true })}</td>
                 </tr>
               </tbody>
             </table>
+          ) : null}
+
+          {totals?.periodic.length ? (
+            <div className="sal-periodic">
+              <p>Paid separately, not included in the monthly figures:</p>
+              <ul>
+                {totals.periodic.map((p) => (
+                  <li key={p.componentName}>
+                    <span>
+                      {p.componentName}
+                      <em>{PAY_FREQUENCY_INFO[p.payFrequency].label}</em>
+                    </span>
+                    <strong>
+                      {p.componentType === "deduction" ? "− " : ""}
+                      {formatPayout(p.annualAmount, p.payFrequency, currency)}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {showLines ? (
@@ -258,7 +278,7 @@ export function SampleCtcCheck({
                     <span className={`sal-dot is-${dotClass(line.componentType)}`} />
                     {line.componentName}
                   </span>
-                  <strong>{formatMonthly(line.annualAmount, currency)} / month</strong>
+                  <strong>{formatPayout(line.annualAmount, line.payFrequency, currency)}</strong>
                 </li>
               ))}
             </ul>
@@ -578,6 +598,11 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                             hasRemaining={hasRemaining}
                             nameOf={nameOf}
                             annual={annualById.get(line.componentId)}
+                            frequency={
+                              catalogById.get(line.componentId)?.payFrequency ??
+                              line.payFrequency ??
+                              "monthly"
+                            }
                             onChange={(patch) => updateLine(index, patch)}
                             onRemove={() => removeLine(index)}
                           />
@@ -691,6 +716,7 @@ function TemplateLineRow({
   hasRemaining,
   nameOf,
   annual,
+  frequency,
   onChange,
   onRemove,
 }: {
@@ -704,6 +730,7 @@ function TemplateLineRow({
   hasRemaining: boolean;
   nameOf: (componentId: string) => string | undefined;
   annual: number | undefined;
+  frequency: PayFrequency;
   onChange: (patch: Partial<FormTemplateLine>) => void;
   onRemove: () => void;
 }) {
@@ -820,8 +847,14 @@ function TemplateLineRow({
       </div>
 
       <div className="sal-line-result">
-        <strong>{annual !== undefined ? formatMonthly(annual, currency) : "—"}</strong>
-        <span>per month</span>
+        <strong>
+          {annual !== undefined
+            ? formatAmount(annual / PAY_FREQUENCY_INFO[frequency].perYear, currency, {
+                whole: true,
+              })
+            : "—"}
+        </strong>
+        <span>{PAY_FREQUENCY_INFO[frequency].per}</span>
       </div>
 
       <button
