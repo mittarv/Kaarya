@@ -77,6 +77,7 @@ type NavBlock = {
 const ICON_BY_ID: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   time: Clock3,
+  time_leave: Clock3,
   attendance: Clock3,
   entity_policies_self: BookOpen,
   leave_requests: CalendarDays,
@@ -141,9 +142,7 @@ const buildSidebar = (
 
   if (isEmployed) {
     const timeChildren: NavItem[] = [
-      link("attendance", "Attendance", `${path("time-leave")}?pane=attendance`),
-      link("leave_requests", "Leave Requests", `${path("time-leave")}?pane=requests`),
-      link("leave_balance", "Leave Balance", `${path("time-leave")}?pane=balance`),
+      link("time_leave", "Attendance & Leave", path("time-leave")),
       link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
     ];
     const time = group("time", "Time & Attendance", timeChildren);
@@ -294,7 +293,7 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
   if (!query) {
     if (path.endsWith("/time-leave")) {
       const pane = new URLSearchParams(search).get("pane");
-      return pane !== "requests" && pane !== "balance" && pane !== "holidays";
+      return pane !== "holidays";
     }
     return true;
   }
