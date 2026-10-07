@@ -334,10 +334,11 @@ export default function OrgMyLeavePage({
   }, [teamQuery, teamRequests]);
 
   const leaveTypeOptions = useMemo(() => {
-    if (leaveTypes.length > 0) {
-      return leaveTypes.map((t) => ({ value: t.id, label: t.name }));
-    }
-    return balances.map((b) => ({ value: b.leaveTypeId, label: b.leaveTypeName }));
+    const list =
+      leaveTypes.length > 0
+        ? leaveTypes.map((t) => ({ value: t.id, label: t.name }))
+        : balances.map((b) => ({ value: b.leaveTypeId, label: b.leaveTypeName }));
+    return [{ value: "", label: "Select Leave Type" }, ...list];
   }, [leaveTypes, balances]);
 
   const selectedType =
@@ -942,13 +943,13 @@ export default function OrgMyLeavePage({
                   id="apply-leave-type"
                   value={form.leaveTypeId}
                   placeholder={
-                    loading && leaveTypeOptions.length === 0
+                    loading && leaveTypeOptions.length <= 1
                       ? "Loading leave types…"
                       : "Select Leave Type"
                   }
                   onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
                   options={leaveTypeOptions}
-                  disabled={loading && leaveTypeOptions.length === 0}
+                  disabled={loading && leaveTypeOptions.length <= 1}
                 />
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
