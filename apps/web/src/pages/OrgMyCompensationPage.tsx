@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Calendar, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { formatPayout } from "../lib/salary-structure";
 import LoadingMark from "../ui/LoadingMark";
 
 type Compensation = {
@@ -15,6 +16,7 @@ type Compensation = {
     componentName: string;
     componentType: string;
     annualAmount: string;
+    payFrequency?: string;
     taxable: boolean;
   }>;
 };
@@ -223,13 +225,12 @@ export default function OrgMyCompensationPage() {
                   <tr>
                     <th className="mycomp-th-component">Component</th>
                     <th className="mycomp-th-annual">Annual amount</th>
-                    <th className="mycomp-th-monthly">Monthly (helper)</th>
+                    <th className="mycomp-th-monthly">Paid</th>
                     <th className="mycomp-th-taxable">Taxable</th>
                   </tr>
                 </thead>
                 <tbody>
                   {groupLines.map((line, index) => {
-                    const monthlyVal = monthlyFromAnnual(line.annualAmount);
                     return (
                       <tr key={`${type}-${index}`}>
                         <td className="mycomp-td-component">{line.componentName}</td>
@@ -237,8 +238,7 @@ export default function OrgMyCompensationPage() {
                           {data.currency} {money(line.annualAmount)}
                         </td>
                         <td className="mycomp-td-monthly">
-                          {data.currency}{" "}
-                          {monthlyVal !== null ? money(monthlyVal) : money(line.annualAmount)}
+                          {formatPayout(line.annualAmount, line.payFrequency, data.currency)}
                         </td>
                         <td>
                           <span
