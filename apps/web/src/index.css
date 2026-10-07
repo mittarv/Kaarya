@@ -32898,6 +32898,17 @@ html[data-theme="dark"] .myreim-empty-badge,
 }
 
 /* Toolbar & Filters (When claims exist) */
+.myreim-filter-unit {
+  width: 12.5rem;
+  flex: 0 0 12.5rem;
+}
+
+.myreim-filter-unit .custom-select,
+.myreim-filter-unit .custom-select-trigger {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .myreim-toolbar {
   display: flex;
   align-items: center;
@@ -32973,8 +32984,8 @@ html[data-theme="dark"] .myreim-table-wrap,
 
 .myreim-table th {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
-  color: var(--muted);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
   font-size: 0.8125rem;
   padding: 0.85rem 1.15rem;
   border-bottom: 1px solid var(--line);
@@ -32985,6 +32996,7 @@ html[data-theme="dark"] .myreim-table th,
 [data-theme="dark"] .myreim-table th {
   background: color-mix(in srgb, var(--surface) 60%, var(--bg)) !important;
   color: var(--text, #f8fafc) !important;
+  font-weight: 700;
   border-bottom: 1px solid var(--line, #475569) !important;
 }
 
@@ -33473,17 +33485,24 @@ html[data-theme="dark"] .myreim-upload-box,
 }
 
 .myreim-choose-btn {
-  height: 2.1rem;
-  padding: 0 0.85rem;
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 0.9rem;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 0.45rem;
+  border-radius: 0.5rem;
   color: var(--text);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 
@@ -33516,7 +33535,9 @@ html[data-theme="dark"] .myreim-choose-btn:hover,
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  margin-left: auto;
   font-size: 0.75rem;
+  font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -37080,6 +37101,13 @@ html[data-theme="dark"] .people-btn-submit {
   gap: 0.2rem;
 }
 
+.reim-card-head.is-split {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .reim-card-title {
   margin: 0;
   font-size: 1.2rem;
@@ -37118,9 +37146,9 @@ html[data-theme="dark"] .people-btn-submit {
   pointer-events: none;
 }
 
-.reim-page input.reim-search-input,
-.reim-search-box input.reim-search-input,
-.reim-card input.reim-search-input {
+.reim-page input.reim-search-input[type="search"],
+.reim-search-box input.reim-search-input[type="search"],
+.reim-card input.reim-search-input[type="search"] {
   width: 100%;
   height: 2.5rem;
   padding: 0 0.85rem 0 2.75rem;
@@ -37151,6 +37179,12 @@ html[data-theme="dark"] .people-btn-submit {
   gap: 0.35rem;
 }
 
+.reim-threshold-group.is-corner {
+  align-items: flex-end;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .reim-threshold-label {
   display: inline-flex;
   align-items: center;
@@ -37178,10 +37212,14 @@ html[data-theme="dark"] .people-btn-submit {
 
 .reim-page input.reim-threshold-input,
 .reim-threshold-input-wrap input.reim-threshold-input,
-.reim-card input.reim-threshold-input {
+.reim-card input.reim-threshold-input,
+.reim-threshold-group.is-corner input.reim-threshold-input {
   height: 2.5rem;
-  width: 170px;
-  padding: 0 0.75rem;
+  min-height: 2.5rem;
+  width: 6.5rem;
+  min-width: 6.5rem;
+  max-width: 6.5rem;
+  padding: 0 0.65rem;
   border: 1px solid var(--line);
   border-radius: 0.55rem;
   background: var(--surface);
@@ -37197,6 +37235,38 @@ html[data-theme="dark"] .people-btn-submit {
 .reim-threshold-input:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.reim-page input.reim-threshold-input[readonly],
+.reim-threshold-input-wrap input.reim-threshold-input[readonly],
+.reim-threshold-input[readonly] {
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  cursor: default;
+}
+
+.reim-threshold-input[readonly]:focus {
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.reim-threshold-edit {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.reim-threshold-edit:hover,
+.reim-threshold-edit.is-active {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .reim-btn-save-threshold {
@@ -37258,7 +37328,9 @@ html[data-theme="dark"] .people-btn-submit {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  min-width: 140px;
+  width: 11.5rem;
+  min-width: 11.5rem;
+  flex: 0 0 11.5rem;
 }
 
 .reim-filter-label {
@@ -37316,8 +37388,8 @@ html[data-theme="dark"] .people-btn-submit {
 
 .reim-table th {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
-  color: var(--muted);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
   font-size: 0.8125rem;
   padding: 0.85rem 1.15rem;
   border-bottom: 1px solid var(--line);
@@ -37577,7 +37649,7 @@ html[data-theme="dark"] .people-btn-submit {
   right: 0;
   top: 100%;
   margin-top: 0.35rem;
-  min-width: 160px;
+  min-width: 180px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 0.65rem;
@@ -37612,6 +37684,26 @@ html[data-theme="dark"] .people-btn-submit {
 .reim-menu-item:hover {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
   color: var(--text);
+}
+
+.reim-dropdown-menu.is-overlay {
+  position: fixed;
+  right: auto;
+  top: auto;
+  margin-top: 0;
+  z-index: 1000;
+}
+
+.reim-row-toggle {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  gap: 0;
+  font-weight: 500;
+}
+
+.reim-row-toggle .reim-switch {
+  margin-top: 0;
 }
 
 /* Pagination Footer */
@@ -37810,11 +37902,14 @@ html[data-theme="dark"] .people-btn-submit {
   flex-shrink: 0;
 }
 
+.reim-modal-card .reim-form-group .reim-input-addon-group input.reim-form-input,
+.reim-form-group .reim-input-addon-group input.reim-form-input,
 .reim-modal-card .reim-input-addon-group input,
 .reim-input-addon-group input {
   flex: 1;
   border: 0;
   border-radius: 0;
+  box-shadow: none;
   padding: 0 0.85rem;
   background: transparent;
   color: var(--text);
@@ -37975,6 +38070,13 @@ html[data-theme="dark"] .people-btn-submit {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.reim-btn-modal-save.is-danger,
+.reim-btn-modal-save.is-danger:hover {
+  background: var(--danger, #b42318);
+  border-color: var(--danger, #b42318);
+  color: #ffffff;
 }
 
 .reim-btn-modal-save:hover {
@@ -38290,32 +38392,21 @@ html[data-theme="dark"] .people-btn-submit {
   gap: 0.35rem;
 }
 
-.reim-date-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.reim-date-icon {
-  position: absolute;
-  left: 0.85rem;
-  color: var(--muted);
-  pointer-events: none;
-}
-
+.reim-modal-card .reim-form-group input.reim-date-input[type="date"],
 .reim-modal-card .reim-date-input,
-.reim-date-input-wrap .reim-date-input,
 .reim-page .reim-date-input,
 .reim-date-input {
   width: 100%;
   height: 2.65rem;
-  padding: 0 0.85rem 0 2.5rem;
+  min-height: 2.65rem;
+  padding: 0 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.55rem;
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 0.875rem;
+  line-height: 2.65rem;
   outline: none;
   box-sizing: border-box;
   transition:
@@ -38323,8 +38414,15 @@ html[data-theme="dark"] .people-btn-submit {
     box-shadow 0.15s ease;
 }
 
+.reim-modal-card
+  .reim-form-group
+  input.reim-date-input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+  margin: 0;
+}
+
 .reim-modal-card .reim-date-input:focus,
-.reim-date-input-wrap .reim-date-input:focus,
 .reim-date-input:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);

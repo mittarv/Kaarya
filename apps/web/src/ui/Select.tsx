@@ -21,6 +21,8 @@ type Props = {
   required?: boolean;
   searchable?: boolean;
   compact?: boolean;
+  /** Keep the menu the same width and left edge as the trigger. */
+  matchTrigger?: boolean;
   id?: string;
   "aria-label"?: string;
   name?: string;
@@ -36,6 +38,7 @@ export default function Select({
   required = false,
   searchable = false,
   compact = false,
+  matchTrigger = false,
   id,
   "aria-label": ariaLabel,
   name,
@@ -81,8 +84,10 @@ export default function Select({
       const spaceAbove = trigger.top - 12;
       const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
       const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
-      const width = Math.max(trigger.width, 168);
-      const left = Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
+      const width = matchTrigger ? Math.max(trigger.width, 120) : Math.max(trigger.width, 168);
+      const left = matchTrigger
+        ? trigger.left
+        : Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
       const top = openAbove
         ? Math.max(8, trigger.top - maxHeight - 6)
         : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
@@ -103,7 +108,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, visible.length, query]);
+  }, [open, visible.length, query, matchTrigger]);
 
   useEffect(() => {
     if (!open) return;
