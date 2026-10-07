@@ -12,6 +12,7 @@ export type PreviewLineInput = {
   percent?: number | null;
   amount?: number | null;
   referenceComponentId?: string | null;
+  payFrequency?: string;
   sortOrder: number;
 };
 

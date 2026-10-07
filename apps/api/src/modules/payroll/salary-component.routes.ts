@@ -9,7 +9,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { CALCULATION_METHODS, COMPONENT_TYPES } from "./calculation-engine.js";
+import { CALCULATION_METHODS, COMPONENT_TYPES, PAY_FREQUENCIES } from "./calculation-engine.js";
 import { COMPONENT_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
@@ -32,6 +32,7 @@ const componentSchema = z.object({
   defaultPercent: z.number().min(0).max(100).optional().nullable(),
   defaultAmount: z.number().min(0).optional().nullable(),
   taxable: z.boolean().optional(),
+  payFrequency: z.enum(PAY_FREQUENCIES).optional(),
   status: z.enum(COMPONENT_STATUSES).optional(),
   sortOrder: z.number().int().min(0).max(10_000).optional(),
   description: z.string().trim().max(500).optional().nullable(),
@@ -95,6 +96,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       defaultPercent: parsed.data.defaultPercent ?? null,
       defaultAmount: parsed.data.defaultAmount ?? null,
       taxable: parsed.data.taxable ?? parsed.data.componentType === "earning",
+      payFrequency: parsed.data.payFrequency ?? "monthly",
       status: parsed.data.status ?? "active",
       sortOrder: parsed.data.sortOrder ?? 0,
       description: parsed.data.description ?? null,
@@ -171,6 +173,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
       defaultPercent: parsed.data.defaultPercent ?? null,
       defaultAmount: parsed.data.defaultAmount ?? null,
       taxable: parsed.data.taxable ?? existing.taxable,
+      payFrequency: parsed.data.payFrequency ?? existing.payFrequency,
       status: parsed.data.status ?? existing.status,
       sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
       description: parsed.data.description ?? null,
