@@ -198,7 +198,10 @@ export default function OrgMyCompensationPage() {
             <span className="mycomp-summary-label">Effective From</span>
             <span className="mycomp-date-val">{formatDisplayDate(data.effectiveFrom)}</span>
             {data.templateName ? (
-              <span className="mycomp-template-pill">{data.templateName}</span>
+              <span className="mycomp-template-pill">
+                <Layers size={11} aria-hidden />
+                <span>{data.templateName}</span>
+              </span>
             ) : null}
           </div>
         </div>
@@ -238,7 +241,13 @@ export default function OrgMyCompensationPage() {
                           {monthlyVal !== null ? money(monthlyVal) : money(line.annualAmount)}
                         </td>
                         <td>
-                          <span className="mycomp-tax-badge">{line.taxable ? "Yes" : "No"}</span>
+                          <span
+                            className={`mycomp-tax-badge ${
+                              line.taxable ? "is-taxable" : "is-exempt"
+                            }`}
+                          >
+                            {line.taxable ? "Yes" : "No"}
+                          </span>
                         </td>
                       </tr>
                     );
