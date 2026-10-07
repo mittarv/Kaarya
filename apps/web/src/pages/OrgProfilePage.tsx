@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
+  Check,
   CircleAlert,
   FileText,
   Landmark,
@@ -10,9 +11,11 @@ import {
   PencilLine,
   Phone,
   RotateCcw,
+  Send,
   ShieldCheck,
   UserRound,
   UsersRound,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
@@ -37,7 +40,7 @@ import {
 } from "../lib/profile-display";
 import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
-import type { EmployeeDocument, EmployeeDocumentType, PersonRecord } from "../lib/types";
+import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
@@ -139,6 +142,45 @@ function ReadField({
 
 const missing = (value: string | null | undefined) => !value?.trim();
 
+const formatRequestId = (id?: string | null) => {
+  if (!id) return "EX-000123";
+  if (id.startsWith("EX-")) return id;
+  const digits = id
+    .replace(/[^0-9a-fA-F]/g, "")
+    .slice(0, 6)
+    .toUpperCase();
+  return `EX-${digits.padStart(6, "0")}`;
+};
+
+const formatExitDate = (dateStr?: string | null) => {
+  if (!dateStr) return "—";
+  const parsed = new Date(dateStr.includes("T") ? dateStr : `${dateStr.slice(0, 10)}T00:00:00`);
+  if (isNaN(parsed.getTime())) return dateStr;
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const month = parsed.toLocaleDateString("en-US", { month: "short" });
+  const year = parsed.getFullYear();
+  return `${day} ${month} ${year}`;
+};
+
+const formatExitStatusLabel = (status?: string | null) => {
+  switch (status) {
+    case "draft":
+      return "Pending Approval";
+    case "acknowledged":
+      return "Acknowledged";
+    case "notice":
+      return "Notice Period";
+    case "clearance":
+      return "Clearance";
+    case "settlement":
+      return "Settlement";
+    case "closed":
+      return "Closed";
+    default:
+      return "Pending Approval";
+  }
+};
+
 export default function OrgProfilePage({
   roleName,
   onUserNameChange,
@@ -179,6 +221,98 @@ export default function OrgProfilePage({
 
   const onCountryChange = (next: string) => {
     setForm((current) => ({ ...current, country: next }));
+  };
+
+  // Exit Case & Handover States
+  const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
+  const [showExitModal, setShowExitModal] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [submittedExitCase, setSubmittedExitCase] = useState<ExitCase | null>(null);
+  const [exitSubmitting, setExitSubmitting] = useState(false);
+
+  // Voluntary Exit Form State
+  const [proposedLwd, setProposedLwd] = useState("");
+  const [exitReason, setExitReason] = useState("");
+  const [personalEmail, setPersonalEmail] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
+  const [resignationDoc, setResignationDoc] = useState("");
+
+  useEffect(() => {
+    void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true")
+      .then((res) => {
+        const cases = res.data || [];
+        const current = cases.find((c) => c.status !== "closed") || null;
+        setActiveExitCase(current);
+      })
+      .catch(() => {
+        // Silently ignore if not authorized or not available
+      });
+  }, []);
+
+  const openExitModal = async () => {
+    if (!personalEmail && (form.personalEmail || meta?.profile?.personalEmail)) {
+      setPersonalEmail(form.personalEmail || meta?.profile?.personalEmail || "");
+    }
+    if (!contactNumber && (form.phone || form.alternatePhone || meta?.profile?.phone)) {
+      setContactNumber(form.phone || form.alternatePhone || meta?.profile?.phone || "");
+    }
+    try {
+      const previewRes = await api<{
+        success: true;
+        data: { applicableNoticeDays: number; earliestRelievingDate: string };
+      }>("/api/org/exit/notice-preview");
+      if (previewRes.data?.earliestRelievingDate) {
+        setProposedLwd(previewRes.data.earliestRelievingDate);
+      }
+    } catch {
+      if (!proposedLwd) {
+        const d = new Date();
+        d.setDate(d.getDate() + 30);
+        setProposedLwd(d.toISOString().slice(0, 10));
+      }
+    }
+    setShowExitModal(true);
+  };
+
+  const handleExitSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!proposedLwd) {
+      showError("Please specify your proposed last working day.");
+      return;
+    }
+    if (!exitReason) {
+      showError("Please select the primary reason for leaving.");
+      return;
+    }
+
+    setExitSubmitting(true);
+    try {
+      const res = await api<{ success: true; message: string; data: ExitCase }>(
+        "/api/org/exit/cases/voluntary",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            lastWorkingDay: proposedLwd,
+            values: {
+              reason_for_leaving: exitReason,
+              personal_email: personalEmail,
+              contact_number: contactNumber,
+              resignation_letter: resignationDoc,
+            },
+          }),
+        },
+      );
+      const created = res.data;
+      setActiveExitCase(created);
+      setSubmittedExitCase(created);
+      setShowExitModal(false);
+      setShowSuccessModal(true);
+      showSuccess("Your voluntary exit request has been submitted.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Failed to submit resignation request.");
+    } finally {
+      setExitSubmitting(false);
+    }
   };
 
   useEffect(() => {
@@ -905,35 +1039,295 @@ export default function OrgProfilePage({
             </div>
           </div>
 
-          <div
-            className="card"
-            style={{
-              marginTop: "1.25rem",
-              padding: "1.25rem 1.5rem",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "1.25rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <h3 style={{ margin: "0 0 0.35rem 0", fontSize: "1rem", fontWeight: 600 }}>
-                Resignation & Exit
-              </h3>
-              <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--muted, #64748b)" }}>
-                Submit a voluntary resignation request, view your notice period policy, or track
-                your exit handover status.
-              </p>
+          {activeExitCase ? (
+            <div className="profile-exit-card">
+              <div className="profile-exit-card-header">
+                <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+                <p className="profile-exit-subtitle">
+                  Track the status of your exit request and complete pending handover activities.
+                </p>
+              </div>
+              <div className="profile-exit-status-box">
+                <div className="profile-exit-status-left">
+                  <div className="profile-exit-doc-icon" aria-hidden>
+                    <FileText size={22} />
+                  </div>
+                  <div className="profile-exit-status-content">
+                    <h4 className="profile-exit-request-title">Voluntary Exit Request</h4>
+                    <p className="profile-exit-request-desc">
+                      Your exit request has been submitted and is awaiting approval.
+                    </p>
+                    <div className="profile-exit-meta-grid">
+                      <div className="profile-exit-meta-cell">
+                        <span className="profile-exit-meta-label">Request ID</span>
+                        <span className="profile-exit-meta-value">
+                          {formatRequestId(activeExitCase.id)}
+                        </span>
+                      </div>
+                      <div className="profile-exit-meta-cell">
+                        <span className="profile-exit-meta-label">Requested Last Working Date</span>
+                        <span className="profile-exit-meta-value">
+                          {formatExitDate(activeExitCase.lastWorkingDay)}
+                        </span>
+                      </div>
+                      <div className="profile-exit-meta-cell">
+                        <span className="profile-exit-meta-label">Submitted on</span>
+                        <span className="profile-exit-meta-value">
+                          {formatExitDate(activeExitCase.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="profile-exit-status-right">
+                  <span className="profile-exit-badge-pending">
+                    {formatExitStatusLabel(activeExitCase.status)}
+                  </span>
+                  <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
+                    View Details &rarr;
+                  </Link>
+                </div>
+              </div>
             </div>
-            <Link
-              to={orgPath(slug, "exit")}
-              className="button button--secondary"
-              style={{ textDecoration: "none", whiteSpace: "nowrap" }}
+          ) : (
+            <div className="profile-exit-card profile-exit-initial-card">
+              <div>
+                <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+                <p className="profile-exit-subtitle">
+                  Submit a voluntary resignation request, view your notice period policy, or track
+                  your exit handover status.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void openExitModal()}
+                className="profile-exit-action-btn"
+              >
+                <Send size={15} />
+                Exit Request &amp; Handover
+              </button>
+            </div>
+          )}
+
+          {showExitModal && (
+            <div
+              className="profile-exit-modal-overlay"
+              role="presentation"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowExitModal(false);
+              }}
             >
-              Exit Requests & Handover →
-            </Link>
-          </div>
+              <div
+                className="profile-exit-modal-card"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="profile-exit-modal-title"
+              >
+                <div className="profile-exit-modal-head">
+                  <div className="profile-exit-modal-title-row">
+                    <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
+                      Voluntary Exit Details
+                    </h2>
+                    <button
+                      type="button"
+                      className="profile-exit-modal-close"
+                      aria-label="Close"
+                      onClick={() => setShowExitModal(false)}
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+                  <p className="profile-exit-modal-subtitle">
+                    Please provide proposed dates and handover information.
+                  </p>
+                </div>
+
+                <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
+                  <div className="profile-exit-form-group">
+                    <label htmlFor="exit-lwd" className="profile-exit-label">
+                      Proposed Last Working Day <span className="profile-exit-req">*</span>
+                    </label>
+                    <input
+                      id="exit-lwd"
+                      type="date"
+                      required
+                      value={proposedLwd}
+                      onChange={(e) => setProposedLwd(e.target.value)}
+                      className="profile-exit-input"
+                    />
+                    <span className="profile-exit-help">
+                      Select your expected last working day.
+                    </span>
+                  </div>
+
+                  <div className="profile-exit-form-group">
+                    <label htmlFor="exit-reason" className="profile-exit-label">
+                      Reason for Leaving <span className="profile-exit-req">*</span>
+                    </label>
+                    <select
+                      id="exit-reason"
+                      required
+                      value={exitReason}
+                      onChange={(e) => setExitReason(e.target.value)}
+                      className="profile-exit-select"
+                    >
+                      <option value="">Select option...</option>
+                      <option value="Better Opportunity">Better Opportunity</option>
+                      <option value="Career Change">Career Change</option>
+                      <option value="Relocation">Relocation</option>
+                      <option value="Personal / Family Reasons">Personal / Family Reasons</option>
+                      <option value="Higher Education">Higher Education</option>
+                      <option value="Health Reasons">Health Reasons</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <span className="profile-exit-help">
+                      Please select the primary reason for leaving.
+                    </span>
+                  </div>
+
+                  <div className="profile-exit-form-group">
+                    <label htmlFor="exit-personal-email" className="profile-exit-label">
+                      Personal Email Address
+                    </label>
+                    <input
+                      id="exit-personal-email"
+                      type="email"
+                      value={personalEmail}
+                      onChange={(e) => setPersonalEmail(e.target.value)}
+                      placeholder="Enter personal email address..."
+                      className="profile-exit-input"
+                    />
+                    <span className="profile-exit-help">
+                      We will use this email for further communication after your exit.
+                    </span>
+                  </div>
+
+                  <div className="profile-exit-form-group">
+                    <label htmlFor="exit-contact-number" className="profile-exit-label">
+                      Personal Contact Number
+                    </label>
+                    <input
+                      id="exit-contact-number"
+                      type="tel"
+                      value={contactNumber}
+                      onChange={(e) => setContactNumber(e.target.value)}
+                      placeholder="Enter personal contact number..."
+                      className="profile-exit-input"
+                    />
+                    <span className="profile-exit-help">
+                      Please provide an alternate contact number.
+                    </span>
+                  </div>
+
+                  <div className="profile-exit-form-group">
+                    <label htmlFor="exit-resignation-letter" className="profile-exit-label">
+                      Resignation Letter / Supporting Document
+                    </label>
+                    <input
+                      id="exit-resignation-letter"
+                      type="text"
+                      value={resignationDoc}
+                      onChange={(e) => setResignationDoc(e.target.value)}
+                      placeholder="Enter resignation letter / supporting document..."
+                      className="profile-exit-input"
+                    />
+                    <span className="profile-exit-help">
+                      Upload or provide a reference to your resignation letter or any supporting
+                      documents.
+                    </span>
+                  </div>
+
+                  <div className="profile-exit-modal-actions">
+                    <button
+                      type="button"
+                      className="profile-exit-btn-cancel"
+                      onClick={() => setShowExitModal(false)}
+                      disabled={exitSubmitting}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="profile-exit-btn-submit"
+                      disabled={exitSubmitting}
+                    >
+                      {exitSubmitting ? "Submitting..." : "Submit"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {showSuccessModal && (
+            <div
+              className="profile-exit-modal-overlay"
+              role="presentation"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowSuccessModal(false);
+              }}
+            >
+              <div
+                className="profile-exit-modal-card profile-exit-success-modal-card"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="profile-exit-success-title"
+              >
+                <button
+                  type="button"
+                  className="profile-exit-modal-close profile-exit-success-close"
+                  aria-label="Close"
+                  onClick={() => setShowSuccessModal(false)}
+                >
+                  <X size={20} />
+                </button>
+
+                <div className="profile-exit-success-badge" aria-hidden>
+                  <Check size={32} strokeWidth={2.8} />
+                </div>
+
+                <h2 id="profile-exit-success-title" className="profile-exit-success-title">
+                  Exit Request Submitted
+                </h2>
+                <p className="profile-exit-success-desc">
+                  Your voluntary exit request has been submitted successfully. Your request will be
+                  reviewed by your manager/HR. You can track the status from Exit Request &amp;
+                  Handover.
+                </p>
+
+                <div className="profile-exit-success-box">
+                  <div className="profile-exit-success-row">
+                    <span className="profile-exit-success-label">Request ID</span>
+                    <span className="profile-exit-success-val">
+                      {formatRequestId(submittedExitCase?.id)}
+                    </span>
+                  </div>
+                  <div className="profile-exit-success-row">
+                    <span className="profile-exit-success-label">Exit Type</span>
+                    <span className="profile-exit-success-val">Voluntary Exit</span>
+                  </div>
+                  <div className="profile-exit-success-row">
+                    <span className="profile-exit-success-label">Requested Last Working Date</span>
+                    <span className="profile-exit-success-val">
+                      {formatExitDate(submittedExitCase?.lastWorkingDay)}
+                    </span>
+                  </div>
+                  <div className="profile-exit-success-row">
+                    <span className="profile-exit-success-label">Submitted on</span>
+                    <span className="profile-exit-success-val">
+                      {formatExitDate(submittedExitCase?.createdAt)}
+                    </span>
+                  </div>
+                  <div className="profile-exit-success-row">
+                    <span className="profile-exit-success-label">Status</span>
+                    <span className="profile-exit-badge-pending">
+                      {formatExitStatusLabel(submittedExitCase?.status)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <>
