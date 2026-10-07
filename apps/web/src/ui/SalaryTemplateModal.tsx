@@ -159,17 +159,23 @@ export function SampleCtcCheck({
             <div className="sal-status is-ok" role="status">
               <CheckCircle2 size={16} aria-hidden />
               <span>
-                Your components add up to the full{" "}
-                <strong>{formatAmount(sample, currency, { whole: true })}</strong> CTC.
+                {fixedCtc !== null ? (
+                  "Your components add up to the full CTC."
+                ) : (
+                  <>
+                    If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>
+                    , your components add up to the full amount.
+                  </>
+                )}
               </span>
             </div>
           ) : preview.status === "under" ? (
             <div className="sal-status is-warn" role="status">
               <Info size={16} aria-hidden />
               <span>
-                Your components add up to{" "}
-                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>{" "}
-                of the <strong>{formatAmount(sample, currency, { whole: true })}</strong> CTC.{" "}
+                If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>,
+                your components add up to{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>.{" "}
                 <strong>{formatAmount(preview.gap, currency, { whole: true })}</strong> (
                 {formatPlainNumber(Math.round((100 - preview.allocatedPct) * 10) / 10, currency)}
                 %) is still left to assign.
@@ -179,12 +185,12 @@ export function SampleCtcCheck({
             <div className="sal-status is-error" role="status">
               <AlertTriangle size={16} aria-hidden />
               <span>
-                Your components add up to{" "}
-                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>,
-                which is{" "}
+                If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>,
+                your components add up to{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>—
+                that is{" "}
                 <strong>{formatAmount(Math.abs(preview.gap), currency, { whole: true })}</strong>{" "}
-                more than the <strong>{formatAmount(sample, currency, { whole: true })}</strong>{" "}
-                CTC. Lower a percentage or amount.
+                too much. Lower a percentage or amount.
               </span>
             </div>
           )}
