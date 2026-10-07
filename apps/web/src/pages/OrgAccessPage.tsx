@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import {
-  BriefcaseBusiness,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Search,
-  Shield,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, Copy, Search, Shield, Users, Wallet } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -1105,20 +1096,17 @@ export default function OrgAccessPage({
   return (
     <div className="org-stack access-page">
       <header className="access-page-head">
-        <p className="access-breadcrumb">
-          <span>Admin</span>
-          <ChevronRight size={16} aria-hidden />
-          <span>Access & Permissions</span>
-        </p>
         <div className="access-page-title-row">
           <div>
-            <h1>Access & Permissions</h1>
-            <p className="lede">Assign permissions to job titles across your entity</p>
+            <h1>Access &amp; Permissions</h1>
+            <p className="access-page-subtitle">
+              Assign permissions to job titles across your entity
+            </p>
           </div>
           {structureReady && hasJobTitles ? (
-            <p className="access-page-meta">
+            <span className="access-page-meta-badge">
               {roleCount} {roleCount === 1 ? "job title" : "job titles"}
-            </p>
+            </span>
           ) : null}
         </div>
       </header>

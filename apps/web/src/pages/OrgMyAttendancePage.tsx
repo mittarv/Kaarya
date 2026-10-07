@@ -1,27 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Clock,
+  Calendar,
+  Coffee,
+  Timer,
+  MapPin,
+  LogIn,
+  LogOut,
+  ArrowUpRight,
+  Laptop,
+  Plus,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { attendanceWorkedMinutes, openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
-// Attendance regularization is not in use yet.
-// import {
-//   attendanceStatusLabel,
-//   correctableDayLabel,
-//   correctableDays,
-//   describeAttendance,
-//   proposedInstant,
-//   regularizationDateBounds,
-//   REGULARIZATION_STATUSES,
-//   REGULARIZATION_WINDOW_DAYS,
-//   type CorrectableDay,
-// } from "../lib/regularization";
-// import type { AttendanceRegularization } from "../lib/types";
-// import FormModal from "../ui/FormModal";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
-import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
-
 import OrgMyLeavePage from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
@@ -38,7 +34,7 @@ const utcDateKey = (value: Date = new Date()) => value.toISOString().slice(0, 10
 
 const formatTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 };
 
 const formatHours = (record: AttendanceRecord | null, nowMs: number) => {
@@ -46,18 +42,15 @@ const formatHours = (record: AttendanceRecord | null, nowMs: number) => {
   if (mins === null) return "—";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  return `${h}h ${m}m`;
 };
 
-const statusDot = (status: string) => {
-  if (status === "present" || status === "late" || status === "half_day") return "is-present";
-  if (status === "on_leave") return "is-leave";
-  if (status === "holiday") return "is-holiday";
-  if (status === "weekly_off") return "is-off";
-  return "";
+const statusLabel = (status: string) => {
+  if (status === "on_leave") return "Leave";
+  if (status === "weekly_off") return "Weekly off";
+  const clean = status.replace(/_/g, " ");
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
 };
-
-const statusLabel = (status: string) => status.replace(/_/g, " ");
 
 const greetingForHour = (hour: number) => {
   if (hour < 12) return "Good morning";
@@ -97,6 +90,7 @@ export default function OrgMyAttendancePage({
   const [pane, setPane] = useState<"attendance" | "requests">(
     initialPane === "requests" && canLeave ? "requests" : "attendance",
   );
+  const [applyLeaveModalOpen, setApplyLeaveModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -107,7 +101,12 @@ export default function OrgMyAttendancePage({
     const n = new Date();
     return { year: n.getFullYear(), month: n.getMonth() };
   });
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useState<{
+    from: string;
+    to: string;
+    status: string;
+    shiftTypeId: string;
+  }>({
     from: "",
     to: "",
     status: "",
@@ -115,64 +114,56 @@ export default function OrgMyAttendancePage({
   });
   const [initialDone, setInitialDone] = useState(false);
   const initialDoneRef = useRef(false);
+
   // Attendance regularization is not in use yet.
   // const [regModal, setRegModal] = useState(false);
   // const [regSaving, setRegSaving] = useState(false);
   // const [regForm, setRegForm] = useState({
-  // workDate: "",
-  // checkInTime: "",
-  // checkOutTime: "",
-  // proposedStatus: "",
-  // reason: "",
+  //   workDate: "",
+  //   checkInTime: "09:00",
+  //   checkOutTime: "18:00",
+  //   proposedStatus: "",
+  //   reason: "",
   // });
   // const [myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
   // const [regDays, setRegDays] = useState<CorrectableDay[] | null>(null);
 
   // const loadMyRegs = useCallback(async () => {
-  // const body = await api<{ success: true; data: AttendanceRegularization[] }>(
-  // "/api/org/attendance/regularizations/me",
-  // );
-  // setMyRegs(body.data);
-  // return body.data;
+  //   const body = await api<{ success: true; data: AttendanceRegularization[] }>(
+  //     "/api/org/attendance/regularizations/me",
+  //   );
+  //   setMyRegs(body.data);
+  //   return body.data;
   // }, []);
 
   // useEffect(() => {
-  // if (!isEmployed) return;
-  // void loadMyRegs().catch(() => {
-  // /* the card simply shows no history */
-  // });
+  //   if (!isEmployed) return;
+  //   void loadMyRegs().catch(() => {});
   // }, [isEmployed, loadMyRegs]);
 
   // const openRegModal = async () => {
-  // setRegDays(null);
-  // setRegModal(true);
-  // try {
-  // const { min, max } = regularizationDateBounds();
-  // const [windowBody, regs] = await Promise.all([
-  // api<{ success: true; data: AttendanceRecord[] }>(
-  // `/api/org/attendance/me?${new URLSearchParams({ from: min, to: max, perPage: "100" })}`,
-  // ),
-  // loadMyRegs(),
-  // ]);
-  // const days = correctableDays({
-  // recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
-  // workingDays: shifts[0]?.workingDays,
-  // pendingDates: new Set(
-  // regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
-  // ),
-  // });
-  // setRegDays(days);
-  // setRegForm({
-  // workDate: days[0]?.date ?? "",
-  // checkInTime: "",
-  // checkOutTime: "",
-  // proposedStatus: "",
-  // reason: "",
-  // });
-  // } catch (err) {
-  // setRegDays([]);
-  // showError(err instanceof Error ? err.message : "Could not load your recent days.");
-  // }
+  //   setRegDays(null);
+  //   setRegModal(true);
+  //   try {
+  //     const { min, max } = regularizationDateBounds();
+  //     const [windowBody, regs] = await Promise.all([
+  //       api<{ success: true; data: AttendanceRecord[] }>(
+  //         `/api/org/attendance/me?${new URLSearchParams({ from: min, to: max, perPage: "100" })}`,
+  //       ),
+  //       loadMyRegs(),
+  //     ]);
+  //     const days = correctableDays({
+  //       recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
+  //       workingDays: shifts[0]?.workingDays,
+  //       pendingDates: new Set(
+  //         regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
+  //       ),
+  //     });
+  //     setRegDays(days);
+  //   } catch (err) {
+  //     setRegDays([]);
+  //     showError(err instanceof Error ? err.message : "Could not load your recent days.");
+  //   }
   // };
 
   const loadMonth = useCallback(async () => {
@@ -253,6 +244,7 @@ export default function OrgMyAttendancePage({
 
   const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
   const firstWeekday = new Date(calMonth.year, calMonth.month, 1).getDay();
+  const prevMonthDaysCount = new Date(calMonth.year, calMonth.month, 0).getDate();
 
   const punch = async (action?: "check_in" | "check_out") => {
     if (!isEmployed) {
@@ -271,7 +263,6 @@ export default function OrgMyAttendancePage({
       );
       setRecords((current) => upsertRecord(current, body.data));
       showSuccess(resolved === "check_out" ? "Checked out." : "Checked in.");
-      // Keep history/calendar in sync with server.
       await loadMonth().catch(() => {
         /* local punch state already applied */
       });
@@ -290,40 +281,40 @@ export default function OrgMyAttendancePage({
 
   // Attendance regularization is not in use yet.
   // const submitRegularization = async () => {
-  // if (!regForm.workDate || !regForm.reason.trim()) {
-  // showError("Pick a day and enter a reason.");
-  // return;
-  // }
-  // const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
-  // const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
-  // if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
-  // showError("Enter a corrected check-in, check-out, or status.");
-  // return;
-  // }
-  // if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
-  // showError("Check-out must be after check-in.");
-  // return;
-  // }
-  // setRegSaving(true);
-  // try {
-  // await api("/api/org/attendance/regularizations", {
-  // method: "POST",
-  // body: JSON.stringify({
-  // workDate: regForm.workDate,
-  // proposedCheckIn,
-  // proposedCheckOut,
-  // proposedStatus: regForm.proposedStatus || null,
-  // reason: regForm.reason.trim(),
-  // }),
-  // });
-  // showSuccess("Correction request sent for approval.");
-  // setRegModal(false);
-  // await Promise.all([loadMonth(), loadMyRegs()]);
-  // } catch (err) {
-  // showError(err instanceof Error ? err.message : "Could not submit regularization.");
-  // } finally {
-  // setRegSaving(false);
-  // }
+  //   if (!regForm.workDate || !regForm.reason.trim()) {
+  //     showError("Pick a day and enter a reason.");
+  //     return;
+  //   }
+  //   const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
+  //   const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
+  //   if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
+  //     showError("Enter a corrected check-in, check-out, or status.");
+  //     return;
+  //   }
+  //   if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
+  //     showError("Check-out must be after check-in.");
+  //     return;
+  //   }
+  //   setRegSaving(true);
+  //   try {
+  //     await api("/api/org/attendance/regularizations", {
+  //       method: "POST",
+  //       body: JSON.stringify({
+  //         workDate: regForm.workDate,
+  //         proposedCheckIn,
+  //         proposedCheckOut,
+  //         proposedStatus: regForm.proposedStatus || null,
+  //         reason: regForm.reason.trim(),
+  //       }),
+  //     });
+  //     showSuccess("Correction request sent for approval.");
+  //     setRegModal(false);
+  //     await Promise.all([loadMonth(), loadMyRegs()]);
+  //   } catch (err) {
+  //     showError(err instanceof Error ? err.message : "Could not submit regularization.");
+  //   } finally {
+  //     setRegSaving(false);
+  //   }
   // };
 
   if (loading && !initialDone && pane === "attendance") {
@@ -334,10 +325,10 @@ export default function OrgMyAttendancePage({
     <div className="la-page att-page">
       <header className="la-page-head">
         <div>
-          <h1>Time & Leave</h1>
+          <h1>{pane === "requests" ? "Leave" : "Attendance"}</h1>
           <p className="lede">
             {pane === "requests"
-              ? "Submit time off and track your leave requests."
+              ? "Plan time off and keep track of your balance."
               : "Review your workday and attendance records."}
           </p>
         </div>
@@ -367,6 +358,19 @@ export default function OrgMyAttendancePage({
               </button>
             ) : null}
           </div>
+          {canLeave && pane === "requests" ? (
+            <button
+              type="button"
+              className="la-btn-primary"
+              onClick={() => {
+                setPane("requests");
+                setApplyLeaveModalOpen(true);
+              }}
+            >
+              <Plus size={16} strokeWidth={2.4} aria-hidden />
+              <span>Apply for a leave</span>
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -375,6 +379,8 @@ export default function OrgMyAttendancePage({
           permissions={permissions}
           isEmployed={isEmployed}
           embedded
+          initialApplyOpen={applyLeaveModalOpen}
+          onClearInitialApply={() => setApplyLeaveModalOpen(false)}
           onOpenAttendance={() => setPane("attendance")}
         />
       ) : null}
@@ -388,178 +394,202 @@ export default function OrgMyAttendancePage({
             </div>
           ) : null}
 
-          <section className="att-hero">
-            <div className="att-hero-main">
-              <p className="muted">
-                {now.toLocaleDateString(undefined, {
+          {/* Hero Clock Card */}
+          <section className="att-hero-card">
+            <span className="att-hero-eyebrow">
+              {now
+                .toLocaleDateString("en-US", {
                   weekday: "long",
-                  day: "numeric",
                   month: "long",
+                  day: "numeric",
                   year: "numeric",
-                })}
-              </p>
-              <h2>
-                {greetingForHour(now.getHours())}, {firstName}
-              </h2>
-              <div className="att-hero-clock">
+                })
+                .toUpperCase()}
+            </span>
+            <h2 className="att-hero-greeting">
+              {greetingForHour(now.getHours())}, {firstName}
+            </h2>
+            <div className="att-hero-clock-row">
+              <div className="att-hero-clock-time">
+                <Clock size={24} aria-hidden />
                 <strong>
-                  {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                  {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
                 </strong>
-                <span
-                  className={`la-status ${inProgress ? "is-pending" : checkedOut ? "is-approved" : "is-muted"}`}
-                >
-                  {inProgress ? "In progress" : checkedOut ? "Checked out" : "Not checked in"}
-                </span>
               </div>
-              <div className="att-hero-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={punchBusy || !isEmployed || inProgress}
-                  onClick={() => void punch("check_in")}
-                >
-                  {punchBusy && !inProgress ? "Saving…" : "Check In"}
-                </Button>
-                <Button
-                  type="button"
-                  disabled={punchBusy || !isEmployed || !inProgress}
-                  onClick={() => void punch("check_out")}
-                >
-                  {punchBusy && inProgress ? "Saving…" : "Check Out"}
-                </Button>
-              </div>
+              <span
+                className={`att-status-badge ${
+                  inProgress
+                    ? "is-in-progress"
+                    : checkedOut
+                      ? "is-checked-out"
+                      : "is-not-checked-in"
+                }`}
+              >
+                {inProgress ? "In Progress" : checkedOut ? "Checked Out" : "Not Checked In"}
+              </span>
             </div>
-            <div className="att-hero-panel">
-              <div>
-                <span className="muted">Check-in</span>
-                <strong>{formatTime(todayRecord?.checkIn)}</strong>
-              </div>
-              <div>
-                <span className="muted">Check-out</span>
-                <strong>{formatTime(todayRecord?.checkOut)}</strong>
-              </div>
-              <div>
-                <span className="muted">Total hours</span>
-                <strong>{formatHours(todayRecord, now.getTime())}</strong>
-              </div>
-              <div>
-                <span className="muted">Status</span>
-                <strong>
-                  <span className="la-source-pill">
-                    {todayRecord?.status?.replace(/_/g, " ") ?? "Not recorded"}
-                  </span>
-                </strong>
-              </div>
+            <div className="att-hero-buttons">
+              <button
+                type="button"
+                className="att-btn-checkin"
+                disabled={punchBusy || !isEmployed || inProgress}
+                onClick={() => void punch("check_in")}
+              >
+                <LogIn size={16} aria-hidden />
+                <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
+              </button>
+              <button
+                type="button"
+                className="att-btn-checkout"
+                disabled={punchBusy || !isEmployed || !inProgress}
+                onClick={() => void punch("check_out")}
+              >
+                <LogOut size={16} aria-hidden />
+                <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
+              </button>
             </div>
           </section>
 
-          <section className="att-glance">
-            <h2 className="la-section-title">Today at a glance</h2>
-            <div className="att-glance-grid">
-              <article className="card card-compact">
-                <span className="muted">First check-in</span>
-                <strong>{formatTime(todayRecord?.checkIn)}</strong>
+          {/* Today at a glance (5 Cards) */}
+          <section className="att-glance-section">
+            <h3 className="att-section-title">Today at a glance</h3>
+            <div className="att-glance-cards">
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-blue">
+                  <LogIn size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">Check-in</span>
+                  <strong className="att-glance-value">{formatTime(todayRecord?.checkIn)}</strong>
+                </div>
               </article>
-              <article className="card card-compact">
-                <span className="muted">Latest check-out</span>
-                <strong>{formatTime(todayRecord?.checkOut)}</strong>
+
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-purple">
+                  <LogOut size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">Check-out</span>
+                  <strong className="att-glance-value">{formatTime(todayRecord?.checkOut)}</strong>
+                </div>
               </article>
-              <article className="card card-compact">
-                <span className="muted">Total hours worked</span>
-                <strong>{formatHours(todayRecord, now.getTime())}</strong>
+
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-green">
+                  <Clock size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">Total hours</span>
+                  <strong className="att-glance-value">
+                    {formatHours(todayRecord, now.getTime())}
+                  </strong>
+                </div>
               </article>
-              <article className="card card-compact">
-                <span className="muted">Sessions today</span>
-                <strong>{todayRecord?.segments?.length ?? (todayRecord?.checkIn ? 1 : 0)}</strong>
+
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-amber">
+                  <ArrowUpRight size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">Late / Early</span>
+                  <strong className="att-glance-value">
+                    {todayRecord?.status === "late"
+                      ? "Late"
+                      : todayRecord?.checkIn
+                        ? "On time"
+                        : "--"}
+                  </strong>
+                </div>
+              </article>
+
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-teal">
+                  <Laptop size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">Source</span>
+                  <strong className="att-glance-value">
+                    {todayRecord?.statusSource
+                      ? todayRecord.statusSource.charAt(0).toUpperCase() +
+                        todayRecord.statusSource.slice(1)
+                      : todayRecord?.checkIn
+                        ? "Biometric"
+                        : "--"}
+                  </strong>
+                </div>
               </article>
             </div>
+          </section>
 
-            {todayRecord && (todayRecord.segments?.length || todayRecord.checkIn) ? (
-              <div className="att-sessions-card card card-compact" style={{ marginTop: "0.85rem" }}>
-                <div className="section-head" style={{ marginBottom: "0.5rem" }}>
-                  <div className="section-head-copy">
-                    <h3 style={{ fontSize: "1rem", fontWeight: 600 }}>
-                      Today&apos;s Punch History &amp; Intervals
-                    </h3>
-                    <p className="muted" style={{ fontSize: "0.8125rem", margin: 0 }}>
-                      All check-in and check-out switches recorded for today.
-                    </p>
-                  </div>
+          {/* Today intervals if recorded */}
+          {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
+            <div className="card card-compact" style={{ marginTop: "-0.5rem" }}>
+              <div className="section-head" style={{ marginBottom: "0.5rem" }}>
+                <div className="section-head-copy">
+                  <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
+                    Today&apos;s Punch Intervals
+                  </h4>
                 </div>
-                <div className="data-table-wrap">
-                  <table className="data-table" style={{ fontSize: "0.875rem" }}>
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Check In</th>
-                        <th>Check Out</th>
-                        <th>Session Duration</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {todayRecord.segments && todayRecord.segments.length > 0 ? (
-                        todayRecord.segments.map((seg, idx) => {
-                          const start = new Date(seg.checkIn).getTime();
-                          const end = seg.checkOut
-                            ? new Date(seg.checkOut).getTime()
-                            : now.getTime();
-                          const diffMins = Math.max(0, Math.floor((end - start) / 60000));
-                          const hrs = Math.floor(diffMins / 60);
-                          const mins = diffMins % 60;
-                          const durText = `${hrs}h ${mins}m`;
-                          const isOpen = !seg.checkOut;
-
-                          return (
-                            <tr key={seg.id || idx}>
-                              <td>{idx + 1}</td>
-                              <td className="is-strong">{formatTime(seg.checkIn)}</td>
-                              <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
-                              <td>{durText}</td>
-                              <td>
-                                <span
-                                  className={`la-status ${isOpen ? "is-pending" : "is-approved"}`}
-                                >
-                                  {isOpen ? "Active now" : "Completed"}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td>1</td>
-                          <td className="is-strong">{formatTime(todayRecord.checkIn)}</td>
-                          <td>{todayRecord.checkOut ? formatTime(todayRecord.checkOut) : "—"}</td>
-                          <td>{formatHours(todayRecord, now.getTime())}</td>
+              </div>
+              <div className="data-table-wrap">
+                <table className="data-table" style={{ fontSize: "0.85rem" }}>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Check In</th>
+                      <th>Check Out</th>
+                      <th>Duration</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {todayRecord.segments.map((seg, idx) => {
+                      const start = new Date(seg.checkIn).getTime();
+                      const end = seg.checkOut ? new Date(seg.checkOut).getTime() : now.getTime();
+                      const diffMins = Math.max(0, Math.floor((end - start) / 60000));
+                      const hrs = Math.floor(diffMins / 60);
+                      const mins = diffMins % 60;
+                      const isOpen = !seg.checkOut;
+                      return (
+                        <tr key={seg.id || idx}>
+                          <td>{idx + 1}</td>
+                          <td className="is-strong">{formatTime(seg.checkIn)}</td>
+                          <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
+                          <td>{`${hrs}h ${mins}m`}</td>
                           <td>
                             <span
-                              className={`la-status ${inProgress ? "is-pending" : "is-approved"}`}
+                              className={`att-badge-pill ${isOpen ? "is-pending" : "is-approved"}`}
                             >
-                              {inProgress ? "Active now" : "Completed"}
+                              {isOpen ? "Active" : "Completed"}
                             </span>
                           </td>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            ) : null}
-          </section>
+            </div>
+          ) : null}
 
-          <div className="att-mid-grid">
-            <section className="card card-compact">
-              <div className="section-head">
-                <div className="section-head-copy">
-                  <h2>Attendance calendar</h2>
+          {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
+          <div className="att-middle-grid">
+            {/* Monthly Calendar Card */}
+            <div className={`att-card-box${calBusy ? " is-busy" : ""}`}>
+              <div className="att-cal-header">
+                <div className="att-cal-header-title">
+                  <span className="att-cal-month-name">
+                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
+                      month: "short",
+                    })}
+                  </span>
+                  <span className="att-cal-year">{calMonth.year}</span>
                 </div>
-              </div>
-              <div className={`att-cal-wrap${calBusy ? " is-busy" : ""}`}>
-                <div className="la-mini-cal-head">
+                <div className="att-cal-nav">
                   <button
                     type="button"
-                    className="text-btn"
+                    className="att-cal-nav-btn"
+                    aria-label="Previous month"
                     onClick={() =>
                       setCalMonth((c) => {
                         const d = new Date(c.year, c.month - 1, 1);
@@ -569,15 +599,10 @@ export default function OrgMyAttendancePage({
                   >
                     ‹
                   </button>
-                  <strong>
-                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString(undefined, {
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </strong>
                   <button
                     type="button"
-                    className="text-btn"
+                    className="att-cal-nav-btn"
+                    aria-label="Next month"
                     onClick={() =>
                       setCalMonth((c) => {
                         const d = new Date(c.year, c.month + 1, 1);
@@ -588,148 +613,263 @@ export default function OrgMyAttendancePage({
                     ›
                   </button>
                 </div>
-                <div className="att-cal-grid">
-                  {["S", "M", "T", "W", "T", "F", "S"].map((d) => (
-                    <span key={d} className="la-mini-cal-dow">
-                      {d}
-                    </span>
-                  ))}
-                  {Array.from({ length: firstWeekday }).map((_, i) => (
-                    <span key={`pad-${i}`} />
-                  ))}
-                  {Array.from({ length: daysInMonth }).map((_, i) => {
-                    const day = i + 1;
-                    const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                    const rec = monthRecordsByDate.get(iso);
-                    const isToday = iso === todayKey;
-                    return (
-                      <span
-                        key={iso}
-                        className={`att-cal-day ${rec ? statusDot(rec.status) : ""}${isToday ? " is-today" : ""}`}
-                      >
-                        {day}
-                      </span>
-                    );
-                  })}
-                </div>
               </div>
-              <ul className="att-cal-legend">
-                <li>
-                  <span className="dot is-present" /> Present
-                </li>
-                <li>
-                  <span className="dot is-leave" /> Leave
-                </li>
-                <li>
-                  <span className="dot is-holiday" /> Holiday
-                </li>
-                <li>
-                  <span className="dot is-off" /> Weekly off
-                </li>
-              </ul>
-            </section>
 
-            {primaryShift ? (
-              <section className="card card-compact">
-                <div className="section-head">
-                  <div className="section-head-copy">
-                    <h2>Shifts</h2>
+              <div className="att-cal-grid-new">
+                {/* Weekday column headers */}
+                {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
+                  <div key={`dow-${idx}`} className="att-cal-dow">
+                    {dow}
+                  </div>
+                ))}
+
+                {/* Previous month padding days */}
+                {Array.from({ length: firstWeekday }).map((_, i) => {
+                  const dayNum = prevMonthDaysCount - firstWeekday + 1 + i;
+                  return (
+                    <div key={`prev-${dayNum}`} className="att-cal-cell is-other-month">
+                      <span>{dayNum}</span>
+                      <span className="att-cal-dot-spacer" />
+                    </div>
+                  );
+                })}
+
+                {/* Current month days */}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const day = i + 1;
+                  const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                  const rec = monthRecordsByDate.get(iso);
+                  const isToday = iso === todayKey;
+
+                  let dotClass = "";
+                  if (rec) {
+                    if (rec.status === "absent") dotClass = "dot-absent";
+                    else if (rec.status === "on_leave" || rec.status === "leave")
+                      dotClass = "dot-leave";
+                    else if (rec.status === "holiday") dotClass = "dot-holiday";
+                    else if (rec.status === "weekly_off") dotClass = "dot-off";
+                  }
+
+                  return (
+                    <div key={iso} className={`att-cal-cell${isToday ? " is-today" : ""}`}>
+                      <span>{day}</span>
+                      {dotClass ? (
+                        <span className={`att-cal-dot ${dotClass}`} />
+                      ) : (
+                        <span className="att-cal-dot-spacer" />
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Next month padding days to complete grid */}
+                {Array.from({
+                  length: (7 - ((firstWeekday + daysInMonth) % 7)) % 7,
+                }).map((_, i) => (
+                  <div key={`next-${i + 1}`} className="att-cal-cell is-other-month">
+                    <span>{i + 1}</span>
+                    <span className="att-cal-dot-spacer" />
+                  </div>
+                ))}
+              </div>
+
+              <div className="att-cal-legend-row">
+                <span className="att-legend-item">
+                  <span className="att-cal-dot dot-absent" /> Absent
+                </span>
+                <span className="att-legend-item">
+                  <span className="att-cal-dot dot-leave" /> Leave
+                </span>
+                <span className="att-legend-item">
+                  <span className="att-cal-dot dot-holiday" /> Holiday
+                </span>
+                <span className="att-legend-item">
+                  <span className="att-cal-dot dot-off" /> Weekly Off
+                </span>
+              </div>
+            </div>
+
+            {/* Shift & Roster Card */}
+            <div className="att-card-box">
+              <div className="att-roster-header">
+                <h3>Shift & roster</h3>
+              </div>
+              <div className="att-roster-grid-layout">
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-blue">
+                    <Clock size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
+                    <strong className="att-roster-val">
+                      {primaryShift
+                        ? `${primaryShift.name} (${primaryShift.startTime} – ${primaryShift.endTime})`
+                        : "General Shift (09:00 AM – 06:00 PM)"}
+                    </strong>
                   </div>
                 </div>
-                <div className="att-shift-box">
-                  <strong>{primaryShift.name}</strong>
-                  <p>
-                    {primaryShift.startTime} – {primaryShift.endTime}
-                  </p>
-                  <p className="muted">
-                    Break · {primaryShift.breakMinutes} minutes · Code {primaryShift.code}
-                  </p>
-                </div>
-              </section>
-            ) : null}
-          </div>
 
-          <section className="card card-compact">
-            <div className="section-head">
-              <div className="section-head-copy">
-                <h2>Attendance history</h2>
-                <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.2rem" }}>
-                  Daily attendance status (Present, Late, Half-day) is determined by your daily
-                  check-in and check-out punches.
-                </p>
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WORK DAYS</span>
+                    <strong className="att-roster-val">Monday – Friday</strong>
+                  </div>
+                </div>
+
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-orange">
+                    <Coffee size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WEEKLY OFFS</span>
+                    <strong className="att-roster-val">Saturday, Sunday</strong>
+                  </div>
+                </div>
+
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-purple">
+                    <Timer size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">GRACE PERIOD</span>
+                    <strong className="att-roster-val">15 minutes allowed for late check-in</strong>
+                  </div>
+                </div>
+
+                <div className="att-roster-item is-full-width">
+                  <div className="att-roster-icon is-teal">
+                    <MapPin size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">CONFIGURED LOCATIONS</span>
+                    <strong className="att-roster-val">Headquarters Office, Remote</strong>
+                  </div>
+                </div>
               </div>
             </div>
-            <div className="la-filter-row">
-              <input
-                type="date"
-                value={filters.from}
-                onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-                aria-label="From"
-              />
-              <input
-                type="date"
-                value={filters.to}
-                onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-                aria-label="To"
-              />
-              <select
-                value={filters.status}
-                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-                aria-label="Status"
-              >
-                <option value="">All statuses</option>
-                {ATTENDANCE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filters.shiftTypeId}
-                onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-                aria-label="Shift"
-              >
-                <option value="">All shifts</option>
-                {shifts.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+          </div>
+
+          {/* Attendance History Card & Table */}
+          <section className="att-history-card">
+            <div className="att-history-header-row">
+              <h3>Attendance history</h3>
+              <div className="att-filters-group">
+                <div className="att-filter-pill-field">
+                  <span className="att-filter-pill-label">From:</span>
+                  <input
+                    type="date"
+                    className="att-filter-pill-date"
+                    value={filters.from}
+                    onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                    aria-label="From"
+                  />
+                </div>
+
+                <div className="att-filter-pill-field">
+                  <span className="att-filter-pill-label">To:</span>
+                  <input
+                    type="date"
+                    className="att-filter-pill-date"
+                    value={filters.to}
+                    onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                    aria-label="To"
+                  />
+                </div>
+
+                <select
+                  className="att-filter-dropdown"
+                  value={filters.status}
+                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                  aria-label="Status"
+                >
+                  <option value="">Status: All</option>
+                  {ATTENDANCE_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {statusLabel(s)}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="att-filter-dropdown"
+                  value={filters.shiftTypeId}
+                  onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
+                  aria-label="Shift"
+                >
+                  <option value="">Shift: All</option>
+                  {shifts.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
             {records.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table">
+              <div className="att-table-container">
+                <table className="att-custom-table">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Day status</th>
-                      <th>Check-in</th>
-                      <th>Check-out</th>
-                      <th>Total hours</th>
-                      <th>Shift</th>
+                      <th>DATE</th>
+                      <th>CHECK-IN</th>
+                      <th>CHECK-OUT</th>
+                      <th>TOTAL HOURS</th>
+                      <th>STATUS</th>
+                      <th>SHIFT</th>
+                      <th>SOURCE</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {records.map((row) => (
-                      <tr key={row.id}>
-                        <td>{formatWorkDate(row.workDate)}</td>
-                        <td>
-                          <span className="status-pill">{statusLabel(row.status)}</span>
-                        </td>
-                        <td className="muted">{formatTime(row.checkIn)}</td>
-                        <td className="muted">{formatTime(row.checkOut)}</td>
-                        <td>{formatHours(row, now.getTime())}</td>
-                        <td>{row.shiftType?.code ?? "—"}</td>
-                      </tr>
-                    ))}
+                    {records.map((row) => {
+                      const statusClass =
+                        row.status === "present" ||
+                        row.status === "late" ||
+                        row.status === "half_day"
+                          ? "is-present"
+                          : row.status === "absent"
+                            ? "is-absent"
+                            : row.status === "holiday"
+                              ? "is-holiday"
+                              : row.status === "weekly_off"
+                                ? "is-off"
+                                : "is-leave";
+
+                      return (
+                        <tr key={row.id}>
+                          <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
+                          <td>{formatTime(row.checkIn)}</td>
+                          <td>{formatTime(row.checkOut)}</td>
+                          <td>{formatHours(row, now.getTime())}</td>
+                          <td>
+                            <span className={`att-badge-pill ${statusClass}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          </td>
+                          <td>{row.shiftType?.name || row.shiftType?.code || "—"}</td>
+                          <td>
+                            {row.statusSource
+                              ? row.statusSource === "punch"
+                                ? "Biometric"
+                                : row.statusSource.charAt(0).toUpperCase() +
+                                  row.statusSource.slice(1)
+                              : row.checkIn
+                                ? "Biometric"
+                                : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             ) : (
-              <div className="la-empty-panel">
-                <h3>No attendance records yet</h3>
-                <p>
+              <div className="att-empty-state">
+                <p className="att-empty-title">No attendance records yet</p>
+                <p className="att-empty-desc">
                   Your check-in and check-out history for this period will show here after you punch
                   for the day using the Check-In button above.
                 </p>
@@ -737,162 +877,7 @@ export default function OrgMyAttendancePage({
             )}
           </section>
 
-          {/* Attendance regularization is not in use yet.
-          <section className="card card-compact att-reg-card">
-            <div className="section-head">
-              <div className="section-head-copy">
-                <h2>
-                  Attendance regularization
-                  {myRegs.some((r) => r.status === "pending") ? (
-                    <span className="la-status-pill is-pending att-reg-count">
-                      {myRegs.filter((r) => r.status === "pending").length} pending
-                    </span>
-                  ) : null}
-                </h2>
-                <p className="muted">
-                  Missed a punch or checked in at the wrong time? Request a correction for any
-                  working day in the last {REGULARIZATION_WINDOW_DAYS} days. Your manager or HR
-                  approves it.
-                </p>
-              </div>
-              {canRequestCorrection ? (
-                <div className="section-head-actions">
-                  <Button type="button" onClick={() => void openRegModal()}>
-                    Request correction
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            {myRegs.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Recorded</th>
-                      <th>Requested</th>
-                      <th>Reason</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {myRegs.map((row) => (
-                      <tr key={row.id}>
-                        <td className="is-strong">{formatWorkDate(row.record?.workDate)}</td>
-                        <td className="muted">
-                          {describeAttendance({
-                            status: row.record?.status,
-                            checkIn: row.record?.checkIn,
-                            checkOut: row.record?.checkOut,
-                          })}
-                        </td>
-                        <td>
-                          {describeAttendance({
-                            status: row.proposedStatus,
-                            checkIn: row.proposedCheckIn,
-                            checkOut: row.proposedCheckOut,
-                          })}
-                        </td>
-                        <td className="muted">{row.reason}</td>
-                        <td>
-                          <span className={`la-status-pill is-${row.status}`}>
-                            {row.status === "pending"
-                              ? "Pending approval"
-                              : attendanceStatusLabel(row.status)}
-                          </span>
-                          {row.status === "rejected" && row.decisionNote ? (
-                            <span className="att-reg-note">{row.decisionNote}</span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : canRequestCorrection ? (
-              <p className="muted">You have not requested any corrections yet.</p>
-            ) : (
-              <p className="muted">
-                Contact your manager or HR administrator to request an attendance correction.
-              </p>
-            )}
-          </section>
-          */}
-
-          {/* Attendance regularization is not in use yet.
-          <FormModal
-            open={regModal}
-            title="Request attendance correction"
-            description={`Pick a working day from the last ${REGULARIZATION_WINDOW_DAYS} days. Your manager or HR approves the change.`}
-            onClose={() => !regSaving && setRegModal(false)}
-            onSubmit={() => void submitRegularization()}
-            busy={regSaving}
-            submitLabel="Submit"
-          >
-            <label>
-              Attendance day
-              <select
-                value={regForm.workDate}
-                onChange={(e) => setRegForm((c) => ({ ...c, workDate: e.target.value }))}
-                disabled={!regDays?.length}
-                required
-              >
-                {regDays === null ? <option value="">Loading your recent days…</option> : null}
-                {regDays?.length === 0 ? <option value="">No days to correct</option> : null}
-                {regDays?.map((day) => (
-                  <option key={day.date} value={day.date}>
-                    {correctableDayLabel(day)}
-                  </option>
-                ))}
-              </select>
-              <span className="field-help">
-                Holidays, weekly offs, approved leave and days already waiting for approval are not
-                listed.
-              </span>
-            </label>
-            <div className="grid-2">
-              <label>
-                Corrected check-in
-                <input
-                  type="time"
-                  value={regForm.checkInTime}
-                  onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
-                />
-              </label>
-              <label>
-                Corrected check-out
-                <input
-                  type="time"
-                  value={regForm.checkOutTime}
-                  onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
-                />
-              </label>
-            </div>
-            <label>
-              Proposed status
-              <select
-                value={regForm.proposedStatus}
-                onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
-              >
-                <option value="">Keep current</option>
-                {REGULARIZATION_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {attendanceStatusLabel(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Reason
-              <textarea
-                rows={3}
-                value={regForm.reason}
-                onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
-                required
-              />
-            </label>
-          </FormModal>
-          */}
+          {/* Attendance regularization is not in use yet. */}
         </>
       ) : null}
     </div>
