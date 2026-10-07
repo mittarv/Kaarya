@@ -259,6 +259,7 @@ export default function AssignCtcModal({
                   options={employeeOptions}
                   placeholder={employees.length ? "Search employee by name" : "Loading employees…"}
                   searchable
+                  zIndex={1100}
                   aria-label="Employee"
                 />
               )}

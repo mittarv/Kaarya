@@ -3427,13 +3427,13 @@ html[data-theme="dark"] .progress-done-pill {
    component such as the password reveal control. */
 label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
-  ):not(:has(.req)) {
+  ):not(:has(.req, .salary-required-star)) {
   grid-template-columns: max-content minmax(0, 1fr);
 }
 
 label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
-  ):not(:has(.req))::after {
+  ):not(:has(.req, .salary-required-star))::after {
   content: "*";
   color: #b42346;
   font-weight: 700;
@@ -3444,7 +3444,7 @@ label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
 
 label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
     :is(input, textarea, select)[required]
-  ):not(:has(.req))
+  ):not(:has(.req, .salary-required-star))
   > :is(input, textarea, select, .custom-select, .password-field) {
   grid-column: 1 / -1;
 }
@@ -39862,6 +39862,27 @@ html[data-theme="dark"] .badge.is-danger,
   margin: 0.3rem 0 0;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+.sal-basics-grid > .sal-field-note {
+  margin-top: -0.35rem;
+  line-height: 1.45;
+}
+
+.salary-modal-dialog .custom-select-trigger {
+  min-height: 0;
+  padding: 0.48rem 2.25rem 0.48rem 0.75rem;
+  border-color: var(--line, #e2e8f0);
+  border-radius: 0.45rem;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.salary-modal-dialog .custom-select.is-open .custom-select-trigger,
+.salary-modal-dialog .custom-select-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 /* Template builder groups and lines */
