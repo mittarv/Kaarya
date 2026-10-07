@@ -1133,52 +1133,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <form className="salary-modal-form" onSubmit={(e) => void saveComponent(e)}>
               <div className="sal-basics-grid">
-                <div className="sal-field">
-                  <span className="sal-label">
-                    Type <span className="salary-required-star">*</span>
-                  </span>
-                  <Select
-                    value={componentForm.componentType}
-                    aria-label="Type"
-                    options={COMPONENT_TAB_ORDER.map((type) => ({
-                      value: type,
-                      label: COMPONENT_TYPE_INFO[type].label,
-                    }))}
-                    onChange={(value) => {
-                      const type = asComponentType(value) ?? "earning";
-                      setComponentForm((f) => ({
-                        ...f,
-                        componentType: type,
-                        calculationMethod:
-                          type !== "earning" && f.calculationMethod === "remaining_of_ctc"
-                            ? "fixed"
-                            : f.calculationMethod,
-                      }));
-                    }}
-                  />
-                </div>
-                <div className="sal-field">
-                  <span className="sal-label">
-                    Paid <span className="salary-required-star">*</span>
-                  </span>
-                  <Select
-                    value={componentForm.payFrequency}
-                    aria-label="Paid"
-                    options={PAY_FREQUENCY_ORDER.map((frequency) => ({
-                      value: frequency,
-                      label: PAY_FREQUENCY_INFO[frequency].label,
-                    }))}
-                    onChange={(value) =>
-                      setComponentForm((f) => ({ ...f, payFrequency: value as PayFrequency }))
-                    }
-                  />
-                  <span className="sal-field-note">
-                    For example, a bonus paid once a year. Amounts are still set per year.
-                  </span>
-                </div>
-              </div>
-
-              <div className="sal-basics-grid">
                 <label className="sal-field">
                   <span className="sal-label">
                     Name <span className="salary-required-star">*</span>
@@ -1214,6 +1168,57 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     onChange={(e) => setComponentForm((f) => ({ ...f, code: e.target.value }))}
                   />
                 </label>
+              </div>
+
+              <div className="sal-basics-grid">
+                <div className="sal-field">
+                  <span className="sal-label">
+                    Type <span className="salary-required-star">*</span>
+                  </span>
+                  <Select
+                    value={componentForm.componentType}
+                    aria-label="Type"
+                    zIndex={1100}
+                    matchTrigger
+                    options={COMPONENT_TAB_ORDER.map((type) => ({
+                      value: type,
+                      label: COMPONENT_TYPE_INFO[type].label,
+                    }))}
+                    onChange={(value) => {
+                      const type = asComponentType(value) ?? "earning";
+                      setComponentForm((f) => ({
+                        ...f,
+                        componentType: type,
+                        calculationMethod:
+                          type !== "earning" && f.calculationMethod === "remaining_of_ctc"
+                            ? "fixed"
+                            : f.calculationMethod,
+                      }));
+                    }}
+                  />
+                </div>
+                <div className="sal-field">
+                  <span className="sal-label">
+                    Paid <span className="salary-required-star">*</span>
+                  </span>
+                  <Select
+                    value={componentForm.payFrequency}
+                    aria-label="Paid"
+                    zIndex={1100}
+                    matchTrigger
+                    options={PAY_FREQUENCY_ORDER.map((frequency) => ({
+                      value: frequency,
+                      label: PAY_FREQUENCY_INFO[frequency].label,
+                    }))}
+                    onChange={(value) =>
+                      setComponentForm((f) => ({ ...f, payFrequency: value as PayFrequency }))
+                    }
+                  />
+                </div>
+                <p className="sal-field-note sal-field-wide">
+                  Amounts are always entered per year. "Paid" only sets how often the employee
+                  receives it, for example a bonus paid once a year.
+                </p>
               </div>
 
               <fieldset className="sal-fieldset">
