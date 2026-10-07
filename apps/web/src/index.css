@@ -31628,7 +31628,129 @@ span.salary-form-label {
 }
 
 /* History Modal */
+.salary-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.salary-modal-dialog {
+  background: var(--surface, #ffffff);
+  border-radius: 0.85rem;
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.18);
+  width: 100%;
+  max-width: 490px;
+  max-height: 88vh;
+  overflow-y: auto;
+  border: 1px solid var(--line, #e2e8f0);
+  animation: salaryModalIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes salaryModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.salary-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: capitalize;
+}
+
+.salary-status-badge.is-active {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.salary-status-badge.is-inactive {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.salary-status-badge.is-draft {
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.salary-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.mycomp-header {
+  margin-bottom: 0;
+}
+
+.mycomp-th-component {
+  width: 28%;
+}
+
+.mycomp-th-annual {
+  width: 26%;
+}
+
+.mycomp-th-monthly {
+  width: 26%;
+}
+
+.mycomp-th-taxable {
+  width: 20%;
+}
+
+.mycomp-th-status {
+  width: 18%;
+}
+
+.mycomp-th-ctc {
+  width: 38%;
+}
+
+.mycomp-th-effective {
+  width: 24%;
+}
+
+.mycomp-th-tmpl {
+  width: 20%;
+}
+
+.mycomp-modal-loading {
+  padding: 2.5rem 1rem;
+  display: grid;
+  place-items: center;
+}
+
+.mycomp-modal-empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.mycomp-modal-table-wrap {
+  margin: 1rem;
+}
+
 .mycomp-history-modal {
+  background: var(--surface, #ffffff);
   max-width: 600px;
   padding: 0;
   overflow: hidden;
@@ -31726,6 +31848,36 @@ html[data-theme="dark"] .mycomp-template-badge {
   background: rgba(59, 130, 246, 0.15);
   border-color: rgba(59, 130, 246, 0.3);
   color: #93c5fd;
+}
+
+html[data-theme="dark"] .salary-modal-overlay {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="dark"] .salary-modal-dialog,
+html[data-theme="dark"] .mycomp-history-modal {
+  background: var(--surface, #1e293b);
+  border-color: var(--line, #334155);
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] .mycomp-modal-head {
+  border-bottom-color: var(--line, #334155);
+}
+
+html[data-theme="dark"] .salary-status-badge.is-active {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+html[data-theme="dark"] .salary-status-badge.is-inactive {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .salary-status-badge.is-draft {
+  background: rgba(225, 29, 72, 0.2);
+  color: #fb7185;
 }
 
 @media (max-width: 768px) {
