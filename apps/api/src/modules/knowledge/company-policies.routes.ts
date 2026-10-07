@@ -204,6 +204,8 @@ router.get(
     await promoteDuePolicyVersions(req.organizationId!);
     const manager = canManage(req);
 
+    let rawList: any[] = [];
+
     if (manager) {
       const policies = await prisma.companyPolicy.findMany({
         where: { organizationId: req.organizationId!, deletedAt: null },
@@ -222,71 +224,129 @@ router.get(
         });
         ackByVersion = new Map(acks.map((row) => [row.policyVersionId, row.status]));
       }
-      res.json({
-        success: true,
-        data: policies.map((policy) => {
-          const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          const targets = policy.targets.map((row) => ({
-            targetType: row.targetType,
-            targetValue: row.targetValue,
-          }));
-          const applies =
-            canSelfAck &&
-            subject &&
-            audienceApplies(targets, {
-              departmentId: subject.departmentId,
-              designationId: subject.designationId,
-              workLocation: subject.workLocation,
-            });
-          return {
-            ...serializePolicy(policy),
-            canAcknowledge: Boolean(
-              applies && current?.status === "published" && current.requiresAcknowledgement,
-            ),
-            acknowledged: current ? ackByVersion.get(current.id) === "acknowledged" : false,
-          };
-        }),
-      });
-      return;
-    }
-
-    // Employees see policies that apply to them and have a published current version.
-    const subject = await loadSubject(req.organizationId!, req.membershipId);
-    const policies = await prisma.companyPolicy.findMany({
-      where: { organizationId: req.organizationId!, deletedAt: null, status: "active" },
-      include: versionInclude,
-      orderBy: { updatedAt: "desc" },
-    });
-    const acks = subject
-      ? await prisma.companyPolicyAcknowledgement.findMany({
-          where: { organizationId: req.organizationId!, membershipId: subject.id },
-          select: { policyVersionId: true, status: true },
-        })
-      : [];
-    const ackByVersion = new Map(acks.map((row) => [row.policyVersionId, row.status]));
-    const subjectAttrs = {
-      departmentId: subject?.departmentId ?? null,
-      designationId: subject?.designationId ?? null,
-      workLocation: subject?.workLocation ?? null,
-    };
-    const visible = policies
-      .filter((policy) => {
+      rawList = policies.map((policy) => {
+        const current = policy.versions.find((v) => v.id === policy.currentVersionId);
         const targets = policy.targets.map((row) => ({
           targetType: row.targetType,
           targetValue: row.targetValue,
         }));
-        if (!audienceApplies(targets, subjectAttrs)) return false;
-        const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-        return current?.status === "published";
-      })
-      .map((policy) => {
-        const current = policy.versions.find((v) => v.id === policy.currentVersionId);
+        const applies =
+          canSelfAck &&
+          subject &&
+          audienceApplies(targets, {
+            departmentId: subject.departmentId,
+            designationId: subject.designationId,
+            workLocation: subject.workLocation,
+          });
         return {
-          ...serializePolicy({ ...policy, versions: current ? [current] : [] }),
+          ...serializePolicy(policy),
+          canAcknowledge: Boolean(
+            applies && current?.status === "published" && current.requiresAcknowledgement,
+          ),
           acknowledged: current ? ackByVersion.get(current.id) === "acknowledged" : false,
         };
       });
-    res.json({ success: true, data: visible });
+    } else {
+      // Employees see policies that apply to them and have a published current version.
+      const subject = await loadSubject(req.organizationId!, req.membershipId);
+      const policies = await prisma.companyPolicy.findMany({
+        where: { organizationId: req.organizationId!, deletedAt: null, status: "active" },
+        include: versionInclude,
+        orderBy: { updatedAt: "desc" },
+      });
+      const acks = subject
+        ? await prisma.companyPolicyAcknowledgement.findMany({
+            where: { organizationId: req.organizationId!, membershipId: subject.id },
+            select: { policyVersionId: true, status: true },
+          })
+        : [];
+      const ackByVersion = new Map(acks.map((row) => [row.policyVersionId, row.status]));
+      const subjectAttrs = {
+        departmentId: subject?.departmentId ?? null,
+        designationId: subject?.designationId ?? null,
+        workLocation: subject?.workLocation ?? null,
+      };
+      rawList = policies
+        .filter((policy) => {
+          const targets = policy.targets.map((row) => ({
+            targetType: row.targetType,
+            targetValue: row.targetValue,
+          }));
+          if (!audienceApplies(targets, subjectAttrs)) return false;
+          const current = policy.versions.find((v) => v.id === policy.currentVersionId);
+          return current?.status === "published";
+        })
+        .map((policy) => {
+          const current = policy.versions.find((v) => v.id === policy.currentVersionId);
+          const publishedVersions = policy.versions.filter(
+            (v) => v.status === "published" || v.status === "archived",
+          );
+          return {
+            ...serializePolicy({ ...policy, versions: publishedVersions }),
+            canAcknowledge: Boolean(
+              current?.status === "published" && current.requiresAcknowledgement,
+            ),
+            acknowledged: current ? ackByVersion.get(current.id) === "acknowledged" : false,
+          };
+        });
+    }
+
+    const pageParam =
+      req.query.page !== undefined ? Math.max(1, Number(req.query.page) || 1) : null;
+    const pageSize = Math.max(
+      1,
+      Math.min(100, Number(req.query.pageSize || req.query.limit || req.query.perPage) || 10),
+    );
+    const searchQuery =
+      typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
+    const statusParam =
+      typeof req.query.status === "string" ? req.query.status.trim().toLowerCase() : "all";
+    const categoryParam = typeof req.query.category === "string" ? req.query.category.trim() : "";
+
+    const filtered = rawList.filter((item) => {
+      if (searchQuery) {
+        const matchesTitle = item.title.toLowerCase().includes(searchQuery);
+        const matchesCategory = item.category?.toLowerCase().includes(searchQuery);
+        if (!matchesTitle && !matchesCategory) return false;
+      }
+      if (categoryParam && item.category !== categoryParam) {
+        return false;
+      }
+      if (statusParam === "pending") {
+        if (item.acknowledged || item.canAcknowledge === false) return false;
+      } else if (statusParam === "acknowledged") {
+        if (!item.acknowledged && item.canAcknowledge) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = pageParam ?? 1;
+    const paged =
+      pageParam !== null ? filtered.slice((page - 1) * pageSize, page * pageSize) : filtered;
+
+    const summary = {
+      total: rawList.length,
+      pending: rawList.filter((item) => !item.acknowledged && item.canAcknowledge !== false).length,
+      acknowledged: rawList.filter((item) => item.acknowledged || item.canAcknowledge === false)
+        .length,
+      categories: Array.from(
+        new Set(rawList.map((item) => item.category?.trim()).filter(Boolean)),
+      ).sort(),
+    };
+
+    res.json({
+      success: true,
+      data: paged,
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages,
+      },
+      summary,
+    });
   },
 );
 
@@ -349,10 +409,13 @@ router.get(
             },
           })
         : null;
+      const publishedVersions = policy.versions.filter(
+        (v) => v.status === "published" || v.status === "archived",
+      );
       res.json({
         success: true,
         data: {
-          ...serializePolicy({ ...policy, versions: [current] }),
+          ...serializePolicy({ ...policy, versions: publishedVersions }),
           acknowledged: ack?.status === "acknowledged",
           canAcknowledge: true,
         },
