@@ -14,15 +14,14 @@ describe("evaluateClaimLimits", () => {
     status: "active",
   };
 
-  it("blocks when receipt missing", () => {
+  it("allows a claim when the receipt is missing", () => {
     const result = evaluateClaimLimits({
       category: base,
       amount: 100,
       monthOtherTotal: 0,
       hasReceipt: false,
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe("receipt_required");
+    expect(result.ok).toBe(true);
   });
 
   it("blocks when per-claim limit exceeded", () => {

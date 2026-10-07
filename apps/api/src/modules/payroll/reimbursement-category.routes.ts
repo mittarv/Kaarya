@@ -118,12 +118,17 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
 
+  if (parsed.data.policyLimit == null) {
+    res.status(400).json({ success: false, message: "Policy limit is required." });
+    return;
+  }
+
   const row = await prisma.reimbursementCategory.create({
     data: {
       entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
-      policyLimit: parsed.data.policyLimit ?? null,
+      policyLimit: parsed.data.policyLimit,
       limitType: parsed.data.limitType ?? "per_claim",
       excessPolicy: parsed.data.excessPolicy ?? "block",
       receiptRequired: parsed.data.receiptRequired ?? true,
@@ -227,6 +232,42 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   });
 
   res.json({ success: true, data: serializeReimbursementCategory(row) });
+});
+
+router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
+  const existing = await prisma.reimbursementCategory.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+  });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Category not found." });
+    return;
+  }
+
+  const claimCount = await prisma.reimbursementClaim.count({
+    where: { categoryId: existing.id, entityId: req.organizationId! },
+  });
+  if (claimCount > 0) {
+    res.status(409).json({
+      success: false,
+      code: "category_in_use",
+      message: "This category has claims and cannot be deleted. Deactivate it instead.",
+    });
+    return;
+  }
+
+  await prisma.reimbursementCategory.delete({ where: { id: existing.id } });
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "DELETE",
+    entityType: "reimbursement_category",
+    entityId: existing.id,
+    module: "payroll",
+    feature: "reimbursement",
+    description: `Deleted reimbursement category ${existing.name}.`,
+  });
+  res.json({ success: true });
 });
 
 export default router;

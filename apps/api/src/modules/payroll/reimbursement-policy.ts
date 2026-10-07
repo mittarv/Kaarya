@@ -70,13 +70,6 @@ export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult =>
       message: "This category is not accepting claims.",
     };
   }
-  if (input.category.receiptRequired && !input.hasReceipt) {
-    return {
-      ok: false,
-      code: "receipt_required",
-      message: "A receipt is required for this category.",
-    };
-  }
 
   const limit = decimalToNumber(input.category.policyLimit);
   if (limit === null) {
