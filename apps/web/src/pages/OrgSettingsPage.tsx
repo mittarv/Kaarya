@@ -9,16 +9,14 @@ export default function OrgSettingsPage({
   permissions?: string[];
 }) {
   return (
-    <div className="org-stack org-stack-compact">
-      <header className="app-hero">
-        <h1>Settings</h1>
-        <p className="lede">Field-sensitivity rules used across this entity.</p>
-      </header>
-
+    <div className="settings-page-layout">
       {permissions.includes("people.read") ? (
         <OrgFieldSensitivityPanel canManage={permissions.includes("sensitivity.manage")} />
       ) : (
-        <p className="hint">Ask an administrator if you need to change these rules.</p>
+        <div className="settings-main-card" style={{ padding: "2rem" }}>
+          <h1 className="settings-page-title">Settings</h1>
+          <p className="hint">Ask an administrator if you need to change these rules.</p>
+        </div>
       )}
     </div>
   );

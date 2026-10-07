@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   ArrowUpDown,
   Calendar,
   CalendarOff,
-  ChevronLeft,
-  ChevronRight,
+  FileText,
+  Info,
+  Layers,
   Palmtree,
   Plus,
-  Sparkles,
+  RefreshCw,
+  Search,
   Star,
   X,
   Zap,
@@ -70,6 +73,13 @@ const formatShort = (iso: string | null | undefined) => {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 };
 
+const formatTableDates = (startIso: string, endIso: string) => {
+  const s = formatShort(startIso);
+  if (!endIso || endIso === startIso) return s;
+  const e = formatShort(endIso);
+  return `${s} – ${e}`;
+};
+
 const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -116,16 +126,6 @@ const statusClass = (status: string) => {
   return "is-muted";
 };
 
-const balanceTone = (index: number) => {
-  const tones = ["is-accent-0", "is-accent-1", "is-accent-2", "is-accent-3"];
-  return tones[index % tones.length]!;
-};
-
-const balanceIconFor = (index: number) => {
-  const icons = [Calendar, Zap, Star, Sparkles];
-  return icons[index % icons.length]!;
-};
-
 const ringPercent = (used: string | undefined, allotted: number | null | undefined) => {
   const u = Number.parseFloat(used || "0");
   const a = allotted && allotted > 0 ? allotted : 0;
@@ -134,13 +134,13 @@ const ringPercent = (used: string | undefined, allotted: number | null | undefin
 };
 
 const formatDays = (value: string | number | null | undefined): string => {
-  if (value === null || value === undefined || value === "") return "0.0";
+  if (value === null || value === undefined || value === "") return "0.00";
   const num = typeof value === "number" ? value : Number.parseFloat(String(value));
-  if (Number.isNaN(num)) return "0.0";
-  return num.toFixed(1);
+  if (Number.isNaN(num)) return "0.00";
+  return num.toFixed(2);
 };
 
-function OrgMyLeavePage({
+export default function OrgMyLeavePage({
   permissions,
   onOpenAttendance,
   initialApplyOpen,
@@ -154,9 +154,7 @@ function OrgMyLeavePage({
   initialApplyOpen?: boolean;
   onClearInitialApply?: () => void;
   isEmployed?: boolean;
-  /** When true, hide page chrome — parent (My attendance) owns the Attendance | Requests tabs. */
   embedded?: boolean;
-  /** Sidebar panes show requests or balances on their own. */
   focus?: "all" | "requests" | "balance";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -167,13 +165,16 @@ function OrgMyLeavePage({
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [requests, setRequests] = useState<LeaveRequestWithTimestamps[]>([]);
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
+  const [_totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
 
+  const currentYearNum = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState(() => String(currentYearNum));
   const [filters, setFilters] = useState({
     status: "",
     leaveTypeId: "",
-    from: `${new Date().getFullYear()}-01-01`,
-    to: `${new Date().getFullYear()}-12-31`,
+    from: `${currentYearNum}-01-01`,
+    to: `${currentYearNum}-12-31`,
   });
 
   const [sortField, setSortField] = useState<
@@ -183,10 +184,10 @@ function OrgMyLeavePage({
   const [page, setPage] = useState(1);
   const perPage = 5;
 
-  const calMonth = useMemo(() => {
+  const [calMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
-  }, []);
+  });
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reasonMissing, setReasonMissing] = useState(false);
@@ -204,18 +205,6 @@ function OrgMyLeavePage({
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
-
-  const [totalUnfilteredCount, setTotalUnfilteredCount] = useState<number | null>(null);
-
-  const resetFilters = useCallback(() => {
-    setFilters({
-      status: "",
-      leaveTypeId: "",
-      from: `${new Date().getFullYear()}-01-01`,
-      to: `${new Date().getFullYear()}-12-31`,
-    });
-    setPage(1);
-  }, []);
 
   const loadCore = useCallback(async () => {
     const historyParams = new URLSearchParams({ mine: "true" });
@@ -272,7 +261,7 @@ function OrgMyLeavePage({
 
   useEffect(() => {
     void loadTeamMonth().catch((err) =>
-      showError(err instanceof Error ? err.message : "Could not load leave."),
+      showError(err instanceof Error ? err.message : "Could not load team leave."),
     );
   }, [loadTeamMonth, showError]);
 
@@ -316,43 +305,25 @@ function OrgMyLeavePage({
     return sortedRequests.slice(start, start + perPage);
   }, [sortedRequests, page, perPage]);
 
-  const leaveUtilization = useMemo(() => {
-    let entitlement = 0;
-    let used = 0;
-    let balance = 0;
-    for (const row of balances) {
-      const allotted = Number.parseFloat(
-        row.entitlement ??
-          (row.annualAllowance !== null && row.annualAllowance !== undefined
-            ? String(row.annualAllowance)
-            : row.balance || "0"),
-      );
-      const usedVal = Number.parseFloat(row.used || "0");
-      const balVal = Number.parseFloat(row.balance || "0");
-      entitlement += Number.isFinite(allotted) ? allotted : 0;
-      used += Number.isFinite(usedVal) ? usedVal : 0;
-      balance += Number.isFinite(balVal) ? balVal : 0;
+  const totalAvailableDays = useMemo(() => {
+    let sum = 0;
+    for (const b of balances) {
+      const avail = Number.parseFloat(b.available ?? b.balance ?? "0");
+      if (Number.isFinite(avail)) sum += avail;
     }
-    const pct = entitlement > 0 ? Math.min(100, Math.round((used / entitlement) * 100)) : 0;
-    return {
-      entitlement: Math.round(entitlement),
-      used: Math.round(used),
-      balance: Math.round(balance),
-      pct,
-    };
+    return Math.round(sum);
   }, [balances]);
 
   const filteredTeam = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
-    if (!q) return teamRequests.slice(0, 12);
+    if (!q) return teamRequests.slice(0, 10);
     return teamRequests
       .filter((row) => (row.membership?.name || "").toLowerCase().includes(q))
-      .slice(0, 12);
+      .slice(0, 10);
   }, [teamQuery, teamRequests]);
 
   const selectedType = leaveTypes.find((t) => t.id === form.leaveTypeId);
   const selectedBalance = balances.find((b) => b.leaveTypeId === form.leaveTypeId);
-
   const minNoticeDays = selectedType?.minNoticeDays ?? selectedBalance?.minNoticeDays ?? 0;
 
   const currentNoticeGap = useMemo(() => {
@@ -371,33 +342,6 @@ function OrgMyLeavePage({
   const noticeViolationMessage = isNoticeViolated
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
-
-  const estimatedDays = useMemo(() => {
-    if (!form.startDate || !form.endDate) return 1;
-    if (form.startDate === form.endDate && form.halfDay) return 0.5;
-    const startMs = Date.parse(`${form.startDate}T00:00:00Z`);
-    const endMs = Date.parse(`${form.endDate}T00:00:00Z`);
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const count = Math.max(1, Math.round((endMs - startMs) / msPerDay) + 1);
-    return count;
-  }, [form.startDate, form.endDate, form.halfDay]);
-
-  const formatLeaveStat = (val: number | string | undefined | null) => {
-    const n = Number(val) || 0;
-    return Number.isInteger(n) ? String(n) : n.toFixed(1);
-  };
-
-  const statTotal =
-    selectedBalance?.entitlement ??
-    selectedType?.annualAllowance ??
-    selectedBalance?.annualAllowance ??
-    0;
-  const statAccrued = selectedBalance?.annualAllowance ?? selectedType?.annualAllowance ?? 0;
-  const statUsed = Number.parseFloat(selectedBalance?.used || "0");
-  const statAvailable = Number.parseFloat(
-    selectedBalance?.available ?? selectedBalance?.balance ?? String(statTotal),
-  );
-  const isPaidLeave = selectedType?.paid ?? selectedBalance?.paid ?? true;
 
   const openApply = () => {
     setForm(emptyForm());
@@ -484,12 +428,6 @@ function OrgMyLeavePage({
   const showBalances = focus !== "requests";
   const showRequests = focus !== "balance";
   const showExtras = focus === "all";
-  const hasRecords = (totalUnfilteredCount ?? requests.length) > 0;
-  const pageTitle = focus === "balance" ? "Leave Balance" : "Leave Requests";
-  const pageLede =
-    focus === "balance"
-      ? "Days available across your leave types."
-      : "Submit time off and track your leave requests.";
 
   const currentUser = readUser();
   const employeeFullName =
@@ -504,8 +442,8 @@ function OrgMyLeavePage({
       {embedded ? null : (
         <header className="la-page-head">
           <div>
-            <h1>{pageTitle}</h1>
-            <p className="lede">{pageLede}</p>
+            <h1>Leave</h1>
+            <p className="lede">Plan time off and keep track of your balance.</p>
           </div>
           <div className="la-page-head-actions">
             {showExtras ? (
@@ -527,399 +465,219 @@ function OrgMyLeavePage({
             ) : null}
             {canCreate && showRequests ? (
               <button type="button" className="la-btn-primary" onClick={openApply}>
-                <Plus size={16} strokeWidth={2.2} aria-hidden />
-                <span>Apply for leave</span>
+                <Plus size={16} strokeWidth={2.4} aria-hidden />
+                <span>Apply for a leave</span>
               </button>
             ) : null}
           </div>
         </header>
       )}
 
-      {embedded && canCreate && showRequests ? (
-        <div className="section-head" style={{ marginBottom: "1rem" }}>
-          <div className="section-head-copy" />
-          <div className="section-head-actions">
-            <button type="button" className="la-btn-primary" onClick={openApply}>
-              <Plus size={16} strokeWidth={2.2} aria-hidden />
-              <span>Apply for leave</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Leave Balance Views */}
+      {/* Row of 4 Leave Balance Cards (Figma Image 4) */}
       {showBalances ? (
-        <>
-          <div className="la-balance-hero">
-            {/* Overall Leave Utilization Card */}
-            <article className="la-util-card">
-              <h2 className="la-util-title">Overall Leave Utilization</h2>
-              <div className="la-util-body">
-                <div className="la-donut-wrap" aria-label={`${leaveUtilization.pct}% used`}>
-                  <svg className="la-donut-svg" viewBox="0 0 36 36">
-                    <path
-                      className="la-donut-bg"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                    <path
-                      className="la-donut-val"
-                      strokeDasharray={`${leaveUtilization.pct}, 100`}
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                  </svg>
-                  <div className="la-donut-center">
-                    <strong>{leaveUtilization.pct}%</strong>
-                    <span>Used</span>
+        <section className="la-balance-four-grid">
+          {balances.slice(0, 3).map((row, index) => {
+            const totalAllotted = Number.parseFloat(
+              row.entitlement ??
+                (row.annualAllowance !== null && row.annualAllowance !== undefined
+                  ? String(row.annualAllowance)
+                  : row.balance || "0"),
+            );
+            const pct = ringPercent(row.used || "0", totalAllotted);
+            const adjusted = adjustmentLabel(row);
+
+            const stripeClass =
+              index === 0
+                ? "stripe-blue"
+                : index === 1
+                  ? "stripe-orange"
+                  : index === 2
+                    ? "stripe-purple"
+                    : "stripe-green";
+
+            const IconComp =
+              index === 0 ? Calendar : index === 1 ? Activity : index === 2 ? Star : Zap;
+
+            return (
+              <article key={row.leaveTypeId} className={`la-card-stripe ${stripeClass}`}>
+                <div className="la-stripe-top">
+                  <div className="la-stripe-title-row">
+                    <IconComp size={16} />
+                    <span className="la-stripe-title">{row.leaveTypeName}</span>
+                    {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
+                  </div>
+                  <div className="la-stripe-circle-gauge">
+                    <span>{pct}%</span>
                   </div>
                 </div>
-                <dl className="la-util-stats">
-                  <div>
-                    <dt>Total Entitlement</dt>
-                    <dd>{leaveUtilization.entitlement} days</dd>
-                  </div>
-                  <div>
-                    <dt>Total Used</dt>
-                    <dd>{leaveUtilization.used} days</dd>
-                  </div>
-                  <div>
-                    <dt>Balance</dt>
-                    <dd>{leaveUtilization.balance} days</dd>
-                  </div>
-                </dl>
-              </div>
-            </article>
+                <div className="la-stripe-body">
+                  <p className="la-stripe-avail">
+                    <strong>{formatDays(row.available ?? row.balance ?? "0")}</strong> days
+                    available
+                  </p>
+                  <p className="la-stripe-pending">Pending {formatDays(row.pending ?? "0")}</p>
+                </div>
+              </article>
+            );
+          })}
 
-            {/* Individual Leave Type Cards */}
-            {balances.map((row, index) => {
-              const totalAllotted = Number.parseFloat(
-                row.entitlement ??
-                  (row.annualAllowance !== null && row.annualAllowance !== undefined
-                    ? String(row.annualAllowance)
-                    : row.balance || "0"),
-              );
-              const pct = ringPercent(row.used || "0", totalAllotted);
-              const IconComp = balanceIconFor(index);
-              const adjusted = adjustmentLabel(row);
-              return (
-                <article
-                  key={row.leaveTypeId}
-                  className={`la-balance-card-v2 ${balanceTone(index)}`}
-                >
-                  <div className="la-balance-v2-top">
-                    <div className="la-balance-v2-head">
-                      <IconComp size={16} className="la-balance-v2-icon" />
-                      <h3>{row.leaveTypeName}</h3>
-                      {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
-                    </div>
-                    <div className="la-balance-v2-gauge" aria-hidden>
-                      <svg className="la-gauge-svg" viewBox="0 0 36 36">
-                        <path
-                          className="la-gauge-bg"
-                          d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                        />
-                        <path
-                          className="la-gauge-val"
-                          strokeDasharray={`${pct}, 100`}
-                          d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                        />
-                      </svg>
-                      <span>{pct}%</span>
-                    </div>
-                  </div>
-                  <div className="la-balance-v2-copy">
-                    <p className="la-balance-v2-avail">
-                      <strong>{formatDays(row.available ?? row.balance ?? "0")}</strong> days
-                      available
-                    </p>
-                    <p className="la-balance-v2-sub">Pending {formatDays(row.pending ?? "0")}</p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Leave balance details table */}
-          <section className="la-table-card">
-            <div className="la-table-card-head">
-              <h2>Leave balance details</h2>
-            </div>
-            {balances.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Leave type ⇅</th>
-                      <th>Entitlement (days) ⇅</th>
-                      <th>Used (days) ⇅</th>
-                      <th>Balance (days) ⇅</th>
-                      <th>Validity period ⇅</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {balances.map((row) => {
-                      const totalAllotted = Number.parseFloat(
-                        row.entitlement ??
-                          (row.annualAllowance !== null && row.annualAllowance !== undefined
-                            ? String(row.annualAllowance)
-                            : row.balance || "0"),
-                      );
-                      const pct = ringPercent(row.used || "0", totalAllotted);
-                      const currentYear = new Date().getFullYear();
-                      const pendingVal = Number.parseFloat(row.pending ?? "0");
-                      const adjusted = adjustmentLabel(row);
-                      return (
-                        <tr key={row.leaveTypeId}>
-                          <td className="is-strong">
-                            {row.leaveTypeName}
-                            {row.leaveTypeCode ? ` (${row.leaveTypeCode})` : ""}
-                          </td>
-                          <td>
-                            {formatDays(
-                              row.entitlement ??
-                                (row.annualAllowance !== null && row.annualAllowance !== undefined
-                                  ? String(row.annualAllowance)
-                                  : (row.balance ?? "0")),
-                            )}
-                            {adjusted ? (
-                              <span className="la-adjusted-tag">({adjusted})</span>
-                            ) : null}
-                          </td>
-                          <td>{formatDays(row.used ?? "0")}</td>
-                          <td>
-                            <span>
-                              {formatDays(row.available ?? row.balance ?? "0")} ({pct}%)
-                            </span>
-                            {pendingVal > 0 ? (
-                              <span
-                                style={{
-                                  display: "block",
-                                  fontSize: "0.8rem",
-                                  color: "var(--muted)",
-                                }}
-                              >
-                                {formatDays(row.pending ?? "0")} pending
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="is-muted-cell">
-                            01 Jan {currentYear} – 31 Dec {currentYear}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="la-empty-panel">
-                <p>No leave balances available for your profile.</p>
-              </div>
-            )}
-          </section>
-        </>
+          {/* 4th Card: Total Available */}
+          <article className="la-total-card">
+            <span className="la-total-label">Total Available</span>
+            <p className="la-total-value">
+              <strong>{totalAvailableDays}</strong> days
+            </p>
+          </article>
+        </section>
       ) : null}
 
-      {/* Leave Requests View */}
+      {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
       {showRequests ? (
-        <>
-          {/* Top Filter Card - only rendered when user has leave request records */}
-          {hasRecords ? (
-            <section className="la-filters-card">
-              <div className="la-filter-col">
-                <label htmlFor="la-filter-leave-type">Leave type</label>
-                <Select
-                  id="la-filter-leave-type"
+        <section className="la-middle-row">
+          {/* Left: Leave History Card */}
+          <div className="att-history-card">
+            <div className="att-history-header-row">
+              <h3>Leave history</h3>
+              <div className="att-filters-group">
+                <select
+                  className="att-filter-dropdown"
+                  value={selectedYear}
+                  onChange={(e) => {
+                    const y = e.target.value;
+                    setSelectedYear(y);
+                    setFilters((c) => ({
+                      ...c,
+                      from: `${y}-01-01`,
+                      to: `${y}-12-31`,
+                    }));
+                    setPage(1);
+                  }}
+                  aria-label="Year"
+                >
+                  <option value={String(currentYearNum)}>{currentYearNum}</option>
+                  <option value={String(currentYearNum - 1)}>{currentYearNum - 1}</option>
+                  <option value={String(currentYearNum + 1)}>{currentYearNum + 1}</option>
+                </select>
+
+                <select
+                  className="att-filter-dropdown"
                   value={filters.leaveTypeId}
-                  placeholder="All leave types"
-                  onChange={(val) => {
-                    setFilters((c) => ({ ...c, leaveTypeId: val }));
+                  onChange={(e) => {
+                    setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
                     setPage(1);
                   }}
-                  options={[
-                    { value: "", label: "All leave types" },
-                    ...leaveTypes.map((t) => ({ value: t.id, label: t.name })),
-                  ]}
-                />
-              </div>
+                  aria-label="Leave Type"
+                >
+                  <option value="">All leave types</option>
+                  {leaveTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
 
-              <div className="la-filter-col">
-                <label htmlFor="la-filter-status">Status</label>
-                <Select
-                  id="la-filter-status"
+                <select
+                  className="att-filter-dropdown"
                   value={filters.status}
-                  placeholder="All statuses"
-                  onChange={(val) => {
-                    setFilters((c) => ({ ...c, status: val }));
+                  onChange={(e) => {
+                    setFilters((c) => ({ ...c, status: e.target.value }));
                     setPage(1);
                   }}
-                  options={[
-                    { value: "", label: "All statuses" },
-                    { value: "approved", label: "Approved" },
-                    { value: "pending", label: "Pending" },
-                    { value: "rejected", label: "Rejected" },
-                    { value: "cancelled", label: "Cancelled" },
-                  ]}
-                />
-              </div>
+                  aria-label="Status"
+                >
+                  <option value="">All statuses</option>
+                  <option value="approved">Approved</option>
+                  <option value="pending">Pending</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
 
-              <div className="la-filter-col">
-                <label htmlFor="la-filter-from">From date</label>
-                <div className="la-date-input-wrap">
-                  <input
-                    id="la-filter-from"
-                    type="date"
-                    value={filters.from}
-                    onChange={(e) => {
-                      setFilters((c) => ({ ...c, from: e.target.value }));
-                      setPage(1);
-                    }}
-                    aria-label="From date"
-                  />
-                </div>
+                <span
+                  style={{
+                    fontSize: "0.78rem",
+                    color: "#64748b",
+                    padding: "0.35rem 0.65rem",
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "0.45rem",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {`01-01-${selectedYear} to 31-12-${selectedYear}`}
+                </span>
               </div>
-
-              <div className="la-filter-col">
-                <label htmlFor="la-filter-to">To date</label>
-                <div className="la-date-input-wrap">
-                  <input
-                    id="la-filter-to"
-                    type="date"
-                    value={filters.to}
-                    onChange={(e) => {
-                      setFilters((c) => ({ ...c, to: e.target.value }));
-                      setPage(1);
-                    }}
-                    aria-label="To date"
-                  />
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {/* Main Requests Table Card */}
-          <section className="la-table-card">
-            <div className="la-table-card-head">
-              <h2>My requests</h2>
-              <span className="la-badge-count">{totalRequestsCount}</span>
             </div>
 
-            {!hasRecords ? (
-              <div className="la-empty-panel">
-                <div className="la-empty-icon-wrap">
-                  <CalendarOff size={36} />
-                </div>
-                <h3>No leave requests yet</h3>
-                <p>Your personal leave history will appear here once you submit a request.</p>
-                {canCreate ? (
-                  <button type="button" className="la-btn-primary" onClick={openApply}>
-                    <Plus size={16} strokeWidth={2.2} aria-hidden />
-                    <span>Apply for leave</span>
-                  </button>
-                ) : null}
-              </div>
-            ) : totalRequestsCount > 0 ? (
-              <div className="data-table-wrap">
-                <table className="data-table">
+            {totalRequestsCount > 0 ? (
+              <div className="att-table-container">
+                <table className="att-custom-table">
                   <thead>
                     <tr>
                       <th>Leave type</th>
-                      <th
-                        className="la-sortable-th"
-                        onClick={() => handleSort("dates")}
-                        tabIndex={0}
-                        role="button"
-                        aria-label="Sort by Dates"
-                      >
-                        <span>Dates</span>
-                        <ArrowUpDown size={14} className="la-sort-icon" />
+                      <th style={{ cursor: "pointer" }} onClick={() => handleSort("dates")}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          Dates <ArrowUpDown size={12} />
+                        </span>
                       </th>
-                      <th
-                        className="la-sortable-th"
-                        onClick={() => handleSort("duration")}
-                        tabIndex={0}
-                        role="button"
-                        aria-label="Sort by Duration"
-                      >
-                        <span>Duration</span>
-                        <ArrowUpDown size={14} className="la-sort-icon" />
-                      </th>
-                      <th
-                        className="la-sortable-th"
-                        onClick={() => handleSort("reason")}
-                        tabIndex={0}
-                        role="button"
-                        aria-label="Sort by Reason"
-                      >
-                        <span>Reason</span>
-                        <ArrowUpDown size={14} className="la-sort-icon" />
-                      </th>
-                      <th
-                        className="la-sortable-th"
-                        onClick={() => handleSort("status")}
-                        tabIndex={0}
-                        role="button"
-                        aria-label="Sort by Status"
-                      >
-                        <span>Status</span>
-                        <ArrowUpDown size={14} className="la-sort-icon" />
-                      </th>
-                      <th
-                        className="la-sortable-th"
-                        onClick={() => handleSort("appliedOn")}
-                        tabIndex={0}
-                        role="button"
-                        aria-label="Sort by Applied on"
-                      >
-                        <span>Applied on</span>
-                        <ArrowUpDown size={14} className="la-sort-icon" />
-                      </th>
-                      <th className="is-actions">Actions</th>
+                      <th>Duration</th>
+                      <th>Reason</th>
+                      <th>Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedRequests.map((row) => {
                       const canWithdraw = canWithdrawOwnLeave(row);
                       const daysVal = Number.parseFloat(row.dayCount || "0");
+                      const isApproved = row.status === "approved";
+                      const isPending = row.status === "pending";
+                      const isRejected = row.status === "rejected";
 
                       return (
                         <tr key={row.id}>
-                          <td className="is-strong">{row.leaveType?.name ?? row.leaveTypeId}</td>
+                          <td className="att-td-date">{row.leaveType?.name ?? row.leaveTypeId}</td>
+                          <td>{formatTableDates(row.startDate, row.endDate)}</td>
                           <td>
-                            {formatShort(row.startDate)}
-                            {row.endDate !== row.startDate ? ` – ${formatShort(row.endDate)}` : ""}
+                            {daysVal.toFixed(2)} day{daysVal === 1 ? "" : "s"}
                           </td>
+                          <td style={{ color: "#64748b" }}>{row.reason?.trim() || "—"}</td>
                           <td>
-                            {daysVal} day{daysVal === 1 ? "" : "s"}
-                          </td>
-                          <td className="muted">{row.reason?.trim() || "—"}</td>
-                          <td>
-                            <span className={`la-status-pill ${statusClass(row.status)}`}>
-                              {row.status}
+                            <span
+                              className={`att-badge-pill ${
+                                isApproved
+                                  ? "is-approved"
+                                  : isPending
+                                    ? "is-pending"
+                                    : isRejected
+                                      ? "is-absent"
+                                      : "is-leave"
+                              }`}
+                            >
+                              {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
                             </span>
                           </td>
-                          <td className="is-muted-cell">{formatShort(row.createdAt)}</td>
-                          <td className="is-actions">
-                            <div className="la-actions-cell">
+                          <td>
+                            {canWithdraw ? (
                               <button
                                 type="button"
-                                className="la-btn-view"
+                                className="la-btn-withdraw-outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPendingCancelId(row.id);
+                                }}
+                              >
+                                Withdraw
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="text-btn"
+                                style={{ fontSize: "0.8rem" }}
                                 onClick={() => setViewingRequest(row)}
                               >
                                 View
                               </button>
-                              {canWithdraw && (
-                                <button
-                                  type="button"
-                                  className="la-btn-withdraw"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setPendingCancelId(row.id);
-                                  }}
-                                >
-                                  Withdraw
-                                </button>
-                              )}
-                            </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -929,135 +687,191 @@ function OrgMyLeavePage({
               </div>
             ) : (
               <div className="la-empty-panel">
-                <div className="la-empty-icon-wrap">
-                  <CalendarOff size={36} />
-                </div>
-                <h3>No requests found</h3>
-                <p>No leave requests match the selected filters.</p>
-                <button type="button" className="la-btn-cancel" onClick={resetFilters}>
-                  Reset filters
-                </button>
+                <CalendarOff size={32} style={{ color: "#94a3b8" }} />
+                <h3>No leave requests found</h3>
+                <p>No leave requests match the selected filters for this year.</p>
               </div>
             )}
 
-            {/* Pagination Controls */}
-            <div className="la-pagination-wrap">
-              <span className="la-pagination-info">
-                {totalRequestsCount === 0
-                  ? "Showing 0–0 of 0"
-                  : `Showing ${(page - 1) * perPage + 1}-${Math.min(page * perPage, totalRequestsCount)} of ${totalRequestsCount} requests`}
-              </span>
-              {hasRecords && totalRequestsCount > 0 ? (
-                <div className="la-pager">
+            {/* Pagination */}
+            {totalPages > 1 ? (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingTop: "0.75rem",
+                  borderTop: "1px solid #f1f5f9",
+                  fontSize: "0.8rem",
+                  color: "#64748b",
+                }}
+              >
+                <span>
+                  Showing {(page - 1) * perPage + 1}–{Math.min(page * perPage, totalRequestsCount)}{" "}
+                  of {totalRequestsCount}
+                </span>
+                <div style={{ display: "flex", gap: "0.35rem" }}>
                   <button
                     type="button"
-                    className="la-pager-btn"
-                    aria-label="Previous page"
+                    className="att-cal-nav-btn"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
-                    <ChevronLeft size={16} />
+                    ‹
                   </button>
-                  {Array.from({ length: totalPages }).map((_, i) => (
-                    <button
-                      key={i + 1}
-                      type="button"
-                      className={`la-pager-btn${page === i + 1 ? " is-active" : ""}`}
-                      onClick={() => setPage(i + 1)}
-                    >
-                      {i + 1}
-                    </button>
-                  ))}
                   <button
                     type="button"
-                    className="la-pager-btn"
-                    aria-label="Next page"
+                    className="att-cal-nav-btn"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   >
-                    <ChevronRight size={16} />
+                    ›
                   </button>
                 </div>
-              ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Right: Leave Policy Card (Figma Image 4) */}
+          <div className="la-policy-card">
+            <div className="la-policy-head">
+              <div className="la-policy-icon-square">
+                <FileText size={18} />
+              </div>
+              <div className="la-policy-head-text">
+                <h3>Leave policy</h3>
+                <p>View active leave types and rules</p>
+              </div>
             </div>
-          </section>
-        </>
+
+            <div className="la-policy-list">
+              <div className="la-policy-row">
+                <div className="la-policy-item-left">
+                  <div className="la-policy-item-icon is-green">
+                    <Layers size={16} />
+                  </div>
+                  <div className="la-policy-item-info">
+                    <span className="la-policy-item-title">Leave types</span>
+                    <span className="la-policy-item-desc">Number of active leave types</span>
+                  </div>
+                </div>
+                <span className="la-policy-badge is-green">{leaveTypes.length} active</span>
+              </div>
+
+              <div className="la-policy-row">
+                <div className="la-policy-item-left">
+                  <div className="la-policy-item-icon is-orange">
+                    <RefreshCw size={16} />
+                  </div>
+                  <div className="la-policy-item-info">
+                    <span className="la-policy-item-title">Carry forward</span>
+                    <span className="la-policy-item-desc">Balance carry-forward</span>
+                  </div>
+                </div>
+                <span className="la-policy-badge is-orange">
+                  {leaveTypes.some((t) => t.carryForward) ? "Enabled" : "Not enabled"}
+                </span>
+              </div>
+            </div>
+
+            <div className="la-policy-notice">
+              <Info size={15} />
+              <span>Balances and rules come from your entity leave types.</span>
+            </div>
+          </div>
+        </section>
       ) : null}
 
-      {/* Team / Extras View (When focus === "all") */}
+      {/* Bottom Row: Team Leave Calendar (50%) + Upcoming Holidays (50%) */}
       {showExtras ? (
-        <div className="la-bottom-grid">
-          {canViewTeam ? (
-            <section className="card card-compact">
-              <div className="section-head">
-                <div className="section-head-copy">
-                  <h2>Team leave calendar</h2>
-                </div>
-                <input
-                  className="la-team-search"
-                  value={teamQuery}
-                  onChange={(e) => setTeamQuery(e.target.value)}
-                  placeholder="Search team"
-                  aria-label="Search team"
-                />
-              </div>
-              {filteredTeam.length ? (
-                <ul className="la-team-list">
-                  {filteredTeam.map((row) => (
-                    <li key={row.id}>
-                      <span className="la-team-bar" aria-hidden />
-                      <div>
-                        <strong>{row.membership?.name ?? "Teammate"}</strong>
-                        <span className="muted">
-                          {formatShort(row.startDate)}
-                          {row.endDate !== row.startDate
-                            ? ` – ${formatShort(row.endDate)}`
-                            : ""} · {row.leaveType?.name ?? "Leave"}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No approved team leave this month in your scope.</p>
-              )}
-            </section>
-          ) : null}
+        <section className="la-bottom-split-row">
+          {/* Left: Team leave calendar */}
+          <div className="att-card-box">
+            <div style={{ margin: "0 0 1rem" }}>
+              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#0f172a" }}>
+                Team leave calendar
+              </h3>
+            </div>
 
-          <section className="card card-compact">
-            <h2>Comp-Off</h2>
-            <p className="lede">Credits appear after HR verifies holiday work or overtime.</p>
-            <p className="muted">
+            <div className="la-team-search-box">
+              <Search size={15} className="la-team-search-icon" />
+              <input
+                className="la-team-search-input"
+                value={teamQuery}
+                onChange={(e) => setTeamQuery(e.target.value)}
+                placeholder="Search team members…"
+                aria-label="Search team members"
+              />
+            </div>
+
+            {filteredTeam.length ? (
+              <div className="la-team-members-list">
+                {filteredTeam.map((row) => {
+                  const today = localTodayIso();
+                  const isOngoing =
+                    row.startDate <= today && (!row.endDate || row.endDate >= today);
+                  const name = row.membership?.name || "Teammate";
+                  const initials = name
+                    .split(" ")
+                    .map((w) => w[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase();
+
+                  return (
+                    <div key={row.id} className="la-team-member-item">
+                      <div className="la-team-member-left">
+                        <div className="la-team-avatar-dark">{initials}</div>
+                        <div className="la-team-member-info">
+                          <span className="la-team-member-name">{name}</span>
+                          <span className="la-team-member-sub">
+                            {formatShort(row.startDate)} • {row.leaveType?.name ?? "Leave"}
+                          </span>
+                        </div>
+                      </div>
+                      <span className={`att-badge-pill ${isOngoing ? "is-absent" : "is-leave"}`}>
+                        {isOngoing ? "On Leave" : "Upcoming"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p style={{ margin: "1rem 0", color: "#64748b", fontSize: "0.85rem" }}>
+                No approved team leave this month in your scope.
+              </p>
+            )}
+          </div>
+
+          {/* Right: Comp-Off (dev) */}
+          <div className="att-card-box">
+            <div style={{ margin: "0 0 0.85rem" }}>
+              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#0f172a" }}>
+                Comp-Off
+              </h3>
+            </div>
+            <p
+              style={{
+                margin: "0 0 0.5rem",
+                fontSize: "0.95rem",
+                color: "#1e293b",
+                fontWeight: 500,
+              }}
+            >
+              Credits appear after HR verifies holiday work or overtime.
+            </p>
+            <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b", lineHeight: 1.5 }}>
               Use Apply Leave with a Comp-Off leave type when your entity has one configured.
             </p>
-          </section>
-
-          <section className="card card-compact">
-            <h2>Leave policy</h2>
-            <dl className="la-policy-dl">
-              <div>
-                <dt>Leave types</dt>
-                <dd>{leaveTypes.length} active</dd>
-              </div>
-              <div>
-                <dt>Carry-forward</dt>
-                <dd>
-                  {leaveTypes.some((t) => t.carryForward)
-                    ? "Enabled on one or more types"
-                    : "Not enabled"}
-                </dd>
-              </div>
-            </dl>
-            <p className="muted">Balances and rules come from your entity leave types.</p>
-          </section>
-        </div>
+          </div>
+        </section>
       ) : null}
 
-      {/* Modal 1: Apply for a leave */}
+      {/* Modal 1: Apply for a leave (Figma Image 5) */}
       {drawerOpen ? (
-        <div className="la-modal-overlay" role="presentation">
+        <div className="att-modal-overlay" role="presentation">
           <form
-            className="la-modal-card"
+            className="att-modal-card"
             role="dialog"
             aria-modal="true"
             aria-labelledby="apply-leave-title"
@@ -1066,11 +880,13 @@ function OrgMyLeavePage({
               void submitRequest();
             }}
           >
-            <div className="la-apply-header">
-              <h2 id="apply-leave-title">Apply for a leave</h2>
+            <div className="att-modal-header">
+              <div>
+                <h3 id="apply-leave-title">Apply for a leave</h3>
+              </div>
               <button
                 type="button"
-                className="guide-modal-close"
+                className="att-modal-close-btn"
                 aria-label="Close"
                 disabled={saving}
                 onClick={() => setDrawerOpen(false)}
@@ -1079,9 +895,9 @@ function OrgMyLeavePage({
               </button>
             </div>
 
-            <div className="la-apply-body">
-              <div className="la-form-group">
-                <label htmlFor="apply-leave-type">
+            <div className="att-form-grid">
+              <div className="att-form-field">
+                <label className="att-form-label" htmlFor="apply-leave-type">
                   Leave type <span className="req">*</span>
                 </label>
                 <Select
@@ -1091,19 +907,20 @@ function OrgMyLeavePage({
                   onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
                   options={leaveTypes.map((t) => ({ value: t.id, label: t.name }))}
                 />
-                <span className="la-field-hint">
+                <span className="att-form-help">
                   Choose the type of leave you want to apply for.
                 </span>
               </div>
 
-              <div className="la-dates-row">
-                <div className="la-form-group">
-                  <label htmlFor="apply-start-date">
+              <div className="att-two-col">
+                <div className="att-form-field">
+                  <label className="att-form-label" htmlFor="apply-start-date">
                     Start date <span className="req">*</span>
                   </label>
                   <input
                     id="apply-start-date"
                     type="date"
+                    className="att-text-input"
                     value={form.startDate}
                     min={localTodayIso()}
                     onChange={(e) =>
@@ -1118,13 +935,14 @@ function OrgMyLeavePage({
                   />
                 </div>
 
-                <div className="la-form-group">
-                  <label htmlFor="apply-end-date">
+                <div className="att-form-field">
+                  <label className="att-form-label" htmlFor="apply-end-date">
                     End date <span className="req">*</span>
                   </label>
                   <input
                     id="apply-end-date"
                     type="date"
+                    className="att-text-input"
                     value={form.endDate}
                     min={form.startDate || localTodayIso()}
                     onChange={(e) => setForm((c) => ({ ...c, endDate: e.target.value }))}
@@ -1133,35 +951,42 @@ function OrgMyLeavePage({
                 </div>
               </div>
 
-              <div className="la-form-group">
-                <label>
+              {/* Duration: 3 radio cards (Figma Image 5) */}
+              <div className="att-form-field">
+                <span className="att-form-label">
                   Duration <span className="req">*</span>
-                </label>
-                <div className="la-duration-cards">
+                </span>
+                <div className="la-duration-radio-group">
                   <button
                     type="button"
-                    className={`la-duration-card${form.halfDay === "" ? " is-selected" : ""}`}
+                    className={`la-duration-radio-card${form.halfDay === "" ? " is-checked" : ""}`}
                     onClick={() => setForm((c) => ({ ...c, halfDay: "" }))}
                   >
-                    <span className="la-radio-dot" />
+                    <span className="la-radio-circle">
+                      {form.halfDay === "" ? <span className="la-radio-circle-dot" /> : null}
+                    </span>
                     <span>Full day</span>
                   </button>
                   {selectedType?.halfDayAllowed !== false ? (
                     <>
                       <button
                         type="button"
-                        className={`la-duration-card${form.halfDay === "am" ? " is-selected" : ""}`}
+                        className={`la-duration-radio-card${form.halfDay === "am" ? " is-checked" : ""}`}
                         onClick={() => setForm((c) => ({ ...c, halfDay: "am" }))}
                       >
-                        <span className="la-radio-dot" />
+                        <span className="la-radio-circle">
+                          {form.halfDay === "am" ? <span className="la-radio-circle-dot" /> : null}
+                        </span>
                         <span>Half day (AM)</span>
                       </button>
                       <button
                         type="button"
-                        className={`la-duration-card${form.halfDay === "pm" ? " is-selected" : ""}`}
+                        className={`la-duration-radio-card${form.halfDay === "pm" ? " is-checked" : ""}`}
                         onClick={() => setForm((c) => ({ ...c, halfDay: "pm" }))}
                       >
-                        <span className="la-radio-dot" />
+                        <span className="la-radio-circle">
+                          {form.halfDay === "pm" ? <span className="la-radio-circle-dot" /> : null}
+                        </span>
                         <span>Half day (PM)</span>
                       </button>
                     </>
@@ -1169,14 +994,18 @@ function OrgMyLeavePage({
                 </div>
               </div>
 
-              <div className="la-form-group">
-                <label htmlFor="apply-reason">
-                  Reason <span className="req">*</span>
-                </label>
+              <div className="att-form-field">
+                <div className="att-field-label-row">
+                  <label className="att-form-label" htmlFor="apply-reason">
+                    Reason <span className="req">*</span>
+                  </label>
+                  <span className="att-form-counter">{form.reason.length}/300</span>
+                </div>
                 <textarea
                   id="apply-reason"
                   rows={4}
                   maxLength={300}
+                  className="att-textarea"
                   value={form.reason}
                   onChange={(e) => {
                     setReasonMissing(false);
@@ -1191,41 +1020,33 @@ function OrgMyLeavePage({
                     Reason is required.
                   </span>
                 ) : null}
-                <span className="la-char-counter">{form.reason.length}/300</span>
               </div>
 
-              {selectedType ? (
-                <div className="la-application-summary">
-                  <div className="la-application-summary-title">
-                    Application for {selectedType.name}: {estimatedDays}{" "}
-                    {estimatedDays === 1 ? "day" : "days"}
-                  </div>
-                  <div className="la-application-summary-meta">
-                    Total: {formatLeaveStat(statTotal)} days | Accrued:{" "}
-                    {formatLeaveStat(statAccrued)} days | Used: {formatLeaveStat(statUsed)} days |
-                    Available: {formatLeaveStat(statAvailable)} days
-                  </div>
-                  <div className="la-application-summary-paid">
-                    {estimatedDays} {estimatedDays === 1 ? "day" : "days"} will be as{" "}
-                    {isPaidLeave ? "paid" : "unpaid"} leave.
-                  </div>
-                  {isNoticeViolated ? (
-                    <div className="la-application-summary-error">{noticeViolationMessage}</div>
-                  ) : null}
+              {isNoticeViolated ? (
+                <div
+                  className="att-info-notice-box"
+                  style={{ borderColor: "#fca5a5", background: "#fef2f2" }}
+                >
+                  <Info size={16} style={{ color: "#dc2626" }} />
+                  <p style={{ color: "#b91c1c" }}>{noticeViolationMessage}</p>
                 </div>
               ) : null}
             </div>
 
-            <div className="la-modal-actions">
+            <div className="att-modal-actions">
               <button
                 type="button"
-                className="la-btn-cancel"
+                className="att-modal-cancel"
                 disabled={saving}
                 onClick={() => setDrawerOpen(false)}
               >
                 Cancel
               </button>
-              <button type="submit" className="la-btn-submit" disabled={saving || isNoticeViolated}>
+              <button
+                type="submit"
+                className="att-modal-submit"
+                disabled={saving || isNoticeViolated}
+              >
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
             </div>
@@ -1235,32 +1056,32 @@ function OrgMyLeavePage({
 
       {/* Modal 2: Leave Request Details */}
       {viewingRequest ? (
-        <div className="la-modal-overlay" role="presentation">
+        <div className="att-modal-overlay" role="presentation">
           <div
-            className="la-modal-card la-details-modal"
+            className="att-modal-card la-details-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="details-leave-title"
           >
-            <div className="la-apply-header">
-              <div className="la-details-head-left">
+            <div className="att-modal-header">
+              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                 <div className="la-details-icon-box">
                   <Palmtree size={22} />
                 </div>
                 <div>
-                  <h2 id="details-leave-title">
+                  <h3 id="details-leave-title">
                     {viewingRequest.leaveType?.name ?? "Leave Request"}
-                  </h2>
+                  </h3>
                   <span className="la-details-req-id">{getRequestId(viewingRequest)}</span>
                 </div>
               </div>
-              <div className="la-details-head-right">
-                <span className={`la-status-pill ${statusClass(viewingRequest.status)}`}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span className={`att-badge-pill ${statusClass(viewingRequest.status)}`}>
                   {viewingRequest.status}
                 </span>
                 <button
                   type="button"
-                  className="guide-modal-close"
+                  className="att-modal-close-btn"
                   aria-label="Close"
                   onClick={() => setViewingRequest(null)}
                 >
@@ -1269,7 +1090,7 @@ function OrgMyLeavePage({
               </div>
             </div>
 
-            {/* 3x3 Employee & Request Info Grid */}
+            {/* Employee & Request Info Grid */}
             <div className="la-details-grid">
               <div className="la-details-cell">
                 <dt>EMPLOYEE</dt>
@@ -1305,12 +1126,7 @@ function OrgMyLeavePage({
               </div>
               <div className="la-details-cell">
                 <dt>DATES</dt>
-                <dd>
-                  {formatShort(viewingRequest.startDate)}
-                  {viewingRequest.endDate !== viewingRequest.startDate
-                    ? ` – ${formatShort(viewingRequest.endDate)}`
-                    : ""}
-                </dd>
+                <dd>{formatTableDates(viewingRequest.startDate, viewingRequest.endDate)}</dd>
               </div>
 
               <div className="la-details-cell">
@@ -1329,7 +1145,9 @@ function OrgMyLeavePage({
 
             {/* Leave dates individual cards */}
             <div className="la-details-section">
-              <h3>Leave dates</h3>
+              <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.9rem", color: "#0f172a" }}>
+                Leave dates
+              </h4>
               <div className="la-day-cards">
                 {getDaysBetween(viewingRequest.startDate, viewingRequest.endDate).map((d, i) => (
                   <div key={i} className="la-day-card">
@@ -1349,7 +1167,9 @@ function OrgMyLeavePage({
 
             {/* Reason for leave */}
             <div className="la-details-section">
-              <h3>Reason for leave</h3>
+              <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.9rem", color: "#0f172a" }}>
+                Reason for leave
+              </h4>
               <div className="la-reason-box">
                 {viewingRequest.reason?.trim() || "No reason provided."}
               </div>
@@ -1357,7 +1177,9 @@ function OrgMyLeavePage({
 
             {/* Request timeline */}
             <div className="la-details-section">
-              <h3>Request timeline</h3>
+              <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.9rem", color: "#0f172a" }}>
+                Request timeline
+              </h4>
               <div className="la-timeline">
                 {viewingRequest.status === "approved" ? (
                   <div className="la-timeline-item">
@@ -1417,7 +1239,6 @@ function OrgMyLeavePage({
                   </div>
                 ) : null}
 
-                {/* Initial Request step */}
                 <div className="la-timeline-item">
                   <span className="la-timeline-dot is-gray" />
                   <div className="la-timeline-content">
@@ -1433,10 +1254,10 @@ function OrgMyLeavePage({
               </div>
             </div>
 
-            <div className="la-modal-actions">
+            <div className="att-modal-actions">
               <button
                 type="button"
-                className="la-btn-cancel"
+                className="att-modal-cancel"
                 onClick={() => setViewingRequest(null)}
               >
                 Close
@@ -1444,7 +1265,7 @@ function OrgMyLeavePage({
               {canWithdrawOwnLeave(viewingRequest) && (
                 <button
                   type="button"
-                  className="la-btn-withdraw"
+                  className="la-btn-withdraw-outline"
                   onClick={() => {
                     setPendingCancelId(viewingRequest.id);
                   }}
@@ -1470,5 +1291,3 @@ function OrgMyLeavePage({
     </div>
   );
 }
-
-export default OrgMyLeavePage;
