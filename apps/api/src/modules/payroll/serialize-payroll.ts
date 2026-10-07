@@ -9,6 +9,7 @@ export const serializeSalaryComponent = (row: {
   defaultPercent: { toString(): string } | null;
   defaultAmount: { toString(): string } | null;
   taxable: boolean;
+  payFrequency: string;
   status: string;
   sortOrder: number;
   description: string | null;
@@ -23,6 +24,7 @@ export const serializeSalaryComponent = (row: {
   defaultPercent: decimalToString(row.defaultPercent),
   defaultAmount: decimalToString(row.defaultAmount),
   taxable: row.taxable,
+  payFrequency: row.payFrequency,
   status: row.status,
   sortOrder: row.sortOrder,
   description: row.description,
@@ -38,7 +40,14 @@ export const serializeTemplateLine = (row: {
   amount: { toString(): string } | null;
   referenceComponentId: string | null;
   sortOrder: number;
-  component?: { id: string; name: string; componentType: string; status: string; taxable: boolean };
+  component?: {
+    id: string;
+    name: string;
+    componentType: string;
+    status: string;
+    taxable: boolean;
+    payFrequency?: string;
+  };
 }) => ({
   id: row.id,
   componentId: row.componentId,
@@ -54,6 +63,7 @@ export const serializeTemplateLine = (row: {
         componentType: row.component.componentType,
         status: row.component.status,
         taxable: row.component.taxable,
+        payFrequency: row.component.payFrequency ?? "monthly",
       }
     : undefined,
 });
@@ -96,6 +106,7 @@ export const serializeCompensationLine = (row: {
   referenceComponentId: string | null;
   annualAmount: { toString(): string };
   taxable: boolean;
+  payFrequency?: string;
   sortOrder: number;
 }) => ({
   id: row.id,
@@ -107,14 +118,23 @@ export const serializeCompensationLine = (row: {
   referenceComponentId: row.referenceComponentId,
   annualAmount: decimalToString(row.annualAmount),
   taxable: row.taxable,
+  payFrequency: row.payFrequency ?? "monthly",
   sortOrder: row.sortOrder,
 });
+
+/** Template version a compensation was calculated from, when the snapshot records it. */
+const snapshotVersion = (snapshot: unknown): number | null => {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const version = (snapshot as { version?: unknown }).version;
+  return typeof version === "number" ? version : null;
+};
 
 export const serializeCompensation = (row: {
   id: string;
   membershipId: string;
   templateId: string;
   templateNameSnapshot: string;
+  templateSnapshot?: unknown;
   annualCtc: { toString(): string };
   currency: string;
   effectiveFrom: Date;
@@ -136,6 +156,7 @@ export const serializeCompensation = (row: {
   membershipId: row.membershipId,
   templateId: row.templateId,
   templateName: row.templateNameSnapshot,
+  templateVersion: snapshotVersion(row.templateSnapshot),
   annualCtc: decimalToString(row.annualCtc),
   currency: row.currency,
   effectiveFrom: toDateOnly(row.effectiveFrom),
