@@ -25,17 +25,11 @@ const money = (value: string) => {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
-/** Display-only monthly helper; annual CTC remains the stored source of truth. */
-const monthlyFromAnnual = (value: string) => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return n / 12;
-};
-
 const formatCtc = (currency: string, annual: string) => {
-  const monthly = monthlyFromAnnual(annual);
-  if (monthly === null) return `${currency} ${money(annual)}`;
-  return `${currency} ${money(annual)} / Year · ${currency} ${money(String(monthly))} / Month`;
+  const n = Number(annual);
+  return Number.isFinite(n)
+    ? `${currency} ${money(annual)} / Year`
+    : `${currency} ${money(annual)}`;
 };
 
 const groupLabel = (type: string) => {
@@ -139,7 +133,6 @@ export default function OrgMyCompensationPage() {
                     <tr>
                       <th>Component</th>
                       <th>Annual amount</th>
-                      <th>Monthly (helper)</th>
                       <th>Taxable</th>
                     </tr>
                   </thead>
@@ -149,10 +142,6 @@ export default function OrgMyCompensationPage() {
                         <td>{line.componentName}</td>
                         <td>
                           {data.currency} {money(line.annualAmount)}
-                        </td>
-                        <td>
-                          {data.currency}{" "}
-                          {money(String(monthlyFromAnnual(line.annualAmount) ?? line.annualAmount))}
                         </td>
                         <td>{line.taxable ? "Yes" : "No"}</td>
                       </tr>
