@@ -62,6 +62,30 @@ export type LimitCheckResult =
   | { ok: true; exceededLimit: boolean; warn?: string }
   | { ok: false; message: string; code: string };
 
+export const POLICY_LIMIT_MESSAGE = "Policy limit must be a positive number.";
+
+export const CATEGORY_IN_USE_MESSAGE =
+  "This category has claims and cannot be deleted. Deactivate it instead.";
+
+/** Rejects missing, zero, and negative limits. Omitted values are handled by the caller. */
+export const readPositivePolicyLimit = (
+  value: number | null | undefined,
+): { ok: true; value: number } | { ok: false; message: string } => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return { ok: false, message: POLICY_LIMIT_MESSAGE };
+  }
+  return { ok: true, value };
+};
+
+export const categoryDeleteDecision = (
+  claimCount: number,
+): { ok: true } | { ok: false; code: "category_in_use"; message: string } => {
+  if (claimCount > 0) {
+    return { ok: false, code: "category_in_use", message: CATEGORY_IN_USE_MESSAGE };
+  }
+  return { ok: true };
+};
+
 export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult => {
   if (input.category.status !== "active") {
     return {

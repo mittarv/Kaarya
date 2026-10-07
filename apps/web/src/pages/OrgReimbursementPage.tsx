@@ -255,6 +255,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [thresholdEditing, setThresholdEditing] = useState(false);
   const [categoryPendingDelete, setCategoryPendingDelete] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const user = readUser();
   const orgCurrency =
@@ -641,10 +642,13 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         method: "DELETE",
       });
       showSuccess("Category deleted.");
+      setDeleteError(null);
       setCategoryPendingDelete(null);
       await load();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not delete category.");
+      const message = err instanceof Error ? err.message : "Could not delete category.";
+      setDeleteError(message);
+      showError(message);
     } finally {
       setDeletingCategory(false);
     }
@@ -990,7 +994,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <input
                   type="search"
                   className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
                   placeholder="Search categories..."
                   value={categorySearch}
                   onChange={(e) => {
@@ -1026,7 +1029,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     <th>Category</th>
                     <th>Policy Limit</th>
                     <th>Limit Type</th>
-                    <th>Receipt Required</th>
+                    <th>Receipt</th>
                     <th>Taxable</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -1042,7 +1045,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         <span
                           className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}
                         >
-                          {row.receiptRequired ? "Required" : "Optional"}
+                          {row.receiptRequired ? "Expected" : "Optional"}
                         </span>
                       </td>
                       <td>
@@ -1090,7 +1093,10 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                           <button
                             type="button"
                             className="reim-link-action is-danger"
-                            onClick={() => setCategoryPendingDelete(row)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setCategoryPendingDelete(row);
+                            }}
                           >
                             <Trash2 size={14} /> Delete
                           </button>
@@ -1163,7 +1169,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <input
                   type="search"
                   className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
                   placeholder="Search by employee, category, or description..."
                   value={reviewSearch}
                   onChange={(e) => {
@@ -1435,7 +1440,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <input
                   type="search"
                   className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
                   placeholder="Search by employee or category..."
                   value={disburseSearch}
                   onChange={(e) => {
@@ -1781,9 +1785,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   <span className="reim-slider" />
                 </div>
                 <div className="reim-toggle-text">
-                  <span className="reim-toggle-title">Receipt required</span>
+                  <span className="reim-toggle-title">Receipt expected</span>
                   <span className="reim-toggle-sub">
-                    Receipts stay optional. This only marks the category as expecting one.
+                    Informational only. Employees can submit a claim without a receipt.
                   </span>
                 </div>
               </label>
@@ -1830,6 +1834,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   Delete {categoryPendingDelete.name}? Categories that already have claims cannot be
                   deleted.
                 </p>
+                {deleteError ? <p className="field-error">{deleteError}</p> : null}
               </div>
               <button
                 type="button"

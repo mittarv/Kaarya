@@ -10,7 +10,13 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { decimalToNumber } from "./payroll.helpers.js";
-import { CATEGORY_STATUSES, EXCESS_POLICIES, LIMIT_TYPES } from "./reimbursement-policy.js";
+import {
+  CATEGORY_STATUSES,
+  EXCESS_POLICIES,
+  LIMIT_TYPES,
+  categoryDeleteDecision,
+  readPositivePolicyLimit,
+} from "./reimbursement-policy.js";
 import { serializeReimbursementCategory } from "./serialize-reimbursement.js";
 
 const router = Router();
@@ -28,7 +34,7 @@ const manage = [requireAuth, requirePermission("reimbursement.categories.manage"
 
 const categorySchema = z.object({
   name: z.string().trim().min(1).max(120),
-  policyLimit: z.number().positive().optional().nullable(),
+  policyLimit: z.number().finite().optional().nullable(),
   limitType: z.enum(LIMIT_TYPES).optional(),
   excessPolicy: z.enum(EXCESS_POLICIES).optional(),
   receiptRequired: z.boolean().optional(),
@@ -118,8 +124,9 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
 
-  if (parsed.data.policyLimit === undefined || parsed.data.policyLimit === null) {
-    res.status(400).json({ success: false, message: "Policy limit is required." });
+  const policyLimit = readPositivePolicyLimit(parsed.data.policyLimit);
+  if (!policyLimit.ok) {
+    res.status(400).json({ success: false, message: policyLimit.message });
     return;
   }
 
@@ -128,7 +135,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
-      policyLimit: parsed.data.policyLimit,
+      policyLimit: policyLimit.value,
       limitType: parsed.data.limitType ?? "per_claim",
       excessPolicy: parsed.data.excessPolicy ?? "block",
       receiptRequired: parsed.data.receiptRequired ?? true,
@@ -201,12 +208,22 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     }
   }
 
+  let policyLimit: number | undefined;
+  if (parsed.data.policyLimit !== undefined) {
+    const checked = readPositivePolicyLimit(parsed.data.policyLimit);
+    if (!checked.ok) {
+      res.status(400).json({ success: false, message: checked.message });
+      return;
+    }
+    policyLimit = checked.value;
+  }
+
   const row = await prisma.reimbursementCategory.update({
     where: { id: existing.id },
     data: {
       name,
       nameKey,
-      ...(parsed.data.policyLimit !== undefined ? { policyLimit: parsed.data.policyLimit } : {}),
+      ...(policyLimit !== undefined ? { policyLimit } : {}),
       ...(parsed.data.limitType !== undefined ? { limitType: parsed.data.limitType } : {}),
       ...(parsed.data.excessPolicy !== undefined ? { excessPolicy: parsed.data.excessPolicy } : {}),
       ...(parsed.data.receiptRequired !== undefined
@@ -246,11 +263,12 @@ router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
   const claimCount = await prisma.reimbursementClaim.count({
     where: { categoryId: existing.id, entityId: req.organizationId! },
   });
-  if (claimCount > 0) {
+  const decision = categoryDeleteDecision(claimCount);
+  if (!decision.ok) {
     res.status(409).json({
       success: false,
-      code: "category_in_use",
-      message: "This category has claims and cannot be deleted. Deactivate it instead.",
+      code: decision.code,
+      message: decision.message,
     });
     return;
   }
