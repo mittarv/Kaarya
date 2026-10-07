@@ -27,7 +27,9 @@ import {
 } from "../lib/salary-structure";
 import {
   DEFAULT_SAMPLE_CTC,
+  fixedTemplateCtc,
   previewCompensation,
+  type PreviewLineInput,
   type PreviewResult,
 } from "../lib/salary-structure-preview";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
@@ -41,11 +43,23 @@ export const effectiveSampleCtc = (value: string) => {
   return value.trim() !== "" && Number.isFinite(n) && n > 0 ? n : EXAMPLE_CTC;
 };
 
+/**
+ * Preview CTC for a template: the total of its fixed amounts when nothing
+ * depends on CTC, otherwise the typed sample (or the example CTC).
+ */
+export const useCtcPreview = (sampleCtc: string, inputs: PreviewLineInput[]) =>
+  useMemo(() => {
+    const fixedCtc = fixedTemplateCtc(inputs);
+    const ctc = fixedCtc ?? effectiveSampleCtc(sampleCtc);
+    return { fixedCtc, ctc, preview: previewCompensation(ctc, inputs) };
+  }, [sampleCtc, inputs]);
+
 export function SampleCtcCheck({
   currency,
   sampleCtc,
   onSampleCtcChange,
   preview,
+  fixedCtc = null,
   onFillRemaining,
   showLines = false,
   loading = false,
@@ -54,12 +68,13 @@ export function SampleCtcCheck({
   sampleCtc: string;
   onSampleCtcChange: (value: string) => void;
   preview: PreviewResult;
+  fixedCtc?: number | null;
   onFillRemaining?: () => void;
   showLines?: boolean;
   loading?: boolean;
 }) {
   const inputId = useId();
-  const sample = effectiveSampleCtc(sampleCtc);
+  const sample = fixedCtc ?? effectiveSampleCtc(sampleCtc);
   const usingExample = sample === EXAMPLE_CTC && Number(sampleCtc) !== EXAMPLE_CTC;
   const totals = preview.ok ? breakupTotals(preview.lines) : null;
   const words = amountInWords(sample, currency);
@@ -68,43 +83,66 @@ export function SampleCtcCheck({
     <div className="sal-check">
       <div className="sal-check-head">
         <h3>Preview</h3>
-        <p>See how a yearly CTC is split each month. Try any amount — nothing here is saved.</p>
+        {loading ? null : fixedCtc !== null ? (
+          <span className="sal-mode is-fixed">Fixed CTC</span>
+        ) : preview.ok ? (
+          <span className="sal-mode">Works for any CTC</span>
+        ) : null}
       </div>
 
-      <label className="sal-check-input" htmlFor={inputId}>
-        <span className="sal-label">Yearly CTC</span>
-        <span className="sal-money-field">
-          <span className="sal-money-prefix">{currencySymbol(currency)}</span>
-          <input
-            id={inputId}
-            type="number"
-            inputMode="decimal"
-            min={1}
-            step="1"
-            value={sampleCtc}
-            onChange={(e) => onSampleCtcChange(e.target.value)}
-            placeholder={formatPlainNumber(EXAMPLE_CTC, currency)}
-            disabled={loading}
-          />
-        </span>
-      </label>
-      <p className="sal-field-note">
-        {usingExample ? `Showing an example of ${words}. Type to change it.` : `${words} a year`}
-      </p>
+      {fixedCtc !== null && !loading ? (
+        <div className="sal-fixed-ctc">
+          <span className="sal-label">Yearly CTC</span>
+          <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
+          <span>
+            {formatMonthly(fixedCtc, currency)} a month
+            {words ? ` · ${words}` : ""}
+          </span>
+          <p>
+            Worked out from the fixed amounts, so everyone on this template gets this CTC. To make
+            it work for any CTC, use “Percentage of CTC” or “Balance of CTC” for a component.
+          </p>
+        </div>
+      ) : (
+        <>
+          <label className="sal-check-input" htmlFor={inputId}>
+            <span className="sal-label">Try a yearly CTC</span>
+            <span className="sal-money-field">
+              <span className="sal-money-prefix">{currencySymbol(currency)}</span>
+              <input
+                id={inputId}
+                type="number"
+                inputMode="decimal"
+                min={1}
+                step="1"
+                value={sampleCtc}
+                onChange={(e) => onSampleCtcChange(e.target.value)}
+                placeholder={formatPlainNumber(EXAMPLE_CTC, currency)}
+                disabled={loading}
+              />
+            </span>
+          </label>
+          <p className="sal-field-note">
+            {usingExample
+              ? `Showing an example of ${words}. Type any amount — nothing here is saved.`
+              : `${words} a year`}
+          </p>
 
-      <div className="sal-chip-row" aria-label="Quick amounts">
-        {sampleCtcSuggestions(currency).map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={`sal-chip${!usingExample && sample === value ? " is-selected" : ""}`}
-            onClick={() => onSampleCtcChange(String(value))}
-            disabled={loading}
-          >
-            {compactAmount(value, currency)}
-          </button>
-        ))}
-      </div>
+          <div className="sal-chip-row" aria-label="Quick amounts">
+            {sampleCtcSuggestions(currency).map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`sal-chip${!usingExample && sample === value ? " is-selected" : ""}`}
+                onClick={() => onSampleCtcChange(String(value))}
+                disabled={loading}
+              >
+                {compactAmount(value, currency)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {loading ? (
         <p className="sal-check-empty">Loading template…</p>
@@ -256,12 +294,8 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
     catalogById.get(componentId)?.name ??
     lines.find((l) => l.componentId === componentId)?.componentName;
 
-  const sample = effectiveSampleCtc(sampleCtc);
   const previewInputs = useMemo(() => linesToPreviewInputs(lines, components), [lines, components]);
-  const preview = useMemo(
-    () => previewCompensation(sample, previewInputs),
-    [sample, previewInputs],
-  );
+  const { fixedCtc, ctc: sample, preview } = useCtcPreview(sampleCtc, previewInputs);
   const annualById = useMemo(() => {
     const map = new Map<string, number>();
     if (preview.ok) for (const line of preview.lines) map.set(line.componentId, line.annualAmount);
@@ -575,6 +609,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
               sampleCtc={sampleCtc}
               onSampleCtcChange={setSampleCtc}
               preview={preview}
+              fixedCtc={fixedCtc}
               onFillRemaining={hasRemaining ? undefined : fillRemaining}
             />
           </aside>
