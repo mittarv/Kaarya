@@ -40965,7 +40965,22 @@ label.sal-check-input {
 .sal-periodic li > span {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--text);
+}
+
+.sal-upcoming-ctc {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.sal-periodic li > strong {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .sal-periodic em {

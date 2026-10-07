@@ -261,7 +261,7 @@ export function SampleCtcCheck({
                     </span>
                     <strong>
                       {p.componentType === "deduction" ? "− " : ""}
-                      {formatPayout(p.annualAmount, p.payFrequency, currency)}
+                      {money(p.annualAmount / PAY_FREQUENCY_INFO[p.payFrequency].perYear)}
                     </strong>
                   </li>
                 ))}

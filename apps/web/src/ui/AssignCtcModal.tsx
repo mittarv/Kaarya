@@ -578,7 +578,7 @@ export default function AssignCtcModal({
                             </span>
                             <strong>
                               {p.componentType === "deduction" ? "− " : ""}
-                              {formatPayout(p.annualAmount, p.payFrequency, preview.currency)}
+                              {money(p.annualAmount / PAY_FREQUENCY_INFO[p.payFrequency].perYear)}
                             </strong>
                           </li>
                         ))}

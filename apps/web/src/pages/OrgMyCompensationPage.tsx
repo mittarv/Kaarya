@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Calendar, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { formatPayout } from "../lib/salary-structure";
+import { breakupTotals, formatPayout } from "../lib/salary-structure";
 import LoadingMark from "../ui/LoadingMark";
 
 type Compensation = {
@@ -44,14 +44,6 @@ const getCurrencySymbol = (currencyCode: string) => {
   } catch {
     return code;
   }
-};
-
-/** Display-only monthly helper; annual CTC remains the stored source of truth. */
-const monthlyFromAnnual = (value: string | number | null | undefined) => {
-  if (value === null || value === undefined || value === "") return null;
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return n / 12;
 };
 
 const formatDisplayDate = (dateStr: string) => {
@@ -151,7 +143,9 @@ export default function OrgMyCompensationPage() {
   const groups = ["earning", "employer_contribution", "deduction"] as const;
   const lines = data.lines ?? [];
   const sym = getCurrencySymbol(data.currency);
-  const monthlyGross = monthlyFromAnnual(data.annualCtc);
+  const totals = breakupTotals(lines);
+  const monthlyGross = totals ? totals.monthly.earnings : null;
+  const monthlyDeductions = totals ? totals.monthly.deductions : 0;
 
   return (
     <div className="mycomp-page">
@@ -187,9 +181,16 @@ export default function OrgMyCompensationPage() {
           <div className="mycomp-summary-val-wrap">
             <span className="mycomp-summary-val">
               {sym}
-              {monthlyGross !== null ? money(monthlyGross) : "—"}
+              {monthlyGross !== null ? money(Math.round(monthlyGross)) : "—"}
             </span>
           </div>
+          {totals && monthlyDeductions > 0 ? (
+            <span className="mycomp-summary-period">
+              Take-home {sym}
+              {money(Math.round(totals.monthly.takeHome))} after {sym}
+              {money(Math.round(monthlyDeductions))} deductions
+            </span>
+          ) : null}
         </div>
 
         <div className="mycomp-summary-date">
@@ -307,7 +308,6 @@ export default function OrgMyCompensationPage() {
                   </thead>
                   <tbody>
                     {history.map((row) => {
-                      const monthly = monthlyFromAnnual(row.annualCtc);
                       return (
                         <tr key={row.id}>
                           <td>
@@ -326,11 +326,6 @@ export default function OrgMyCompensationPage() {
                                 {row.currency} {money(row.annualCtc)}
                                 <span className="mycomp-ctc-freq"> / yr</span>
                               </span>
-                              {monthly !== null && (
-                                <span className="mycomp-ctc-sub">
-                                  ≈ {row.currency} {money(monthly)} / mo
-                                </span>
-                              )}
                             </div>
                           </td>
                           <td className="mycomp-td-date">{formatDisplayDate(row.effectiveFrom)}</td>
