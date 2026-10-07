@@ -27,6 +27,7 @@ type Props = {
   "aria-label"?: string;
   name?: string;
   className?: string;
+  zIndex?: number;
 };
 
 export default function Select({
@@ -43,6 +44,7 @@ export default function Select({
   "aria-label": ariaLabel,
   name,
   className,
+  zIndex = 400,
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
@@ -51,7 +53,11 @@ export default function Select({
   const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({
+    position: "fixed",
+    visibility: "hidden",
+    zIndex,
+  });
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
@@ -69,7 +75,10 @@ export default function Select({
   }, [options, query]);
 
   useEffect(() => {
-    if (!open) setQuery("");
+    if (!open) {
+      setQuery("");
+      setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
+    }
   }, [open]);
 
   useLayoutEffect(() => {
@@ -98,7 +107,8 @@ export default function Select({
         width,
         maxHeight,
         right: "auto",
-        zIndex: 400,
+        zIndex,
+        visibility: "visible",
       });
     };
     place();
@@ -108,7 +118,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, visible.length, query, matchTrigger]);
+  }, [open, visible.length, query, matchTrigger, zIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -180,6 +190,7 @@ export default function Select({
               id={listId}
               aria-labelledby={fieldId}
               style={menuStyle}
+              onMouseDown={(e) => e.stopPropagation()}
             >
               {showSearch ? (
                 <li>
