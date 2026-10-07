@@ -31398,316 +31398,6 @@ span.salary-form-label {
 }
 
 /* ==========================================================================
-   Employee CTC Assignments & Compensation History Modals
-   ========================================================================== */
-
-.salary-assign-dialog {
-  max-width: 540px;
-  max-height: 88vh;
-  overflow-y: auto;
-}
-
-.salary-history-dialog {
-  max-width: 680px;
-  max-height: 88vh;
-  overflow-y: auto;
-}
-
-.salary-emp-cell {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.salary-emp-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.salary-emp-name {
-  font-weight: 600;
-  color: var(--text, #0f172a);
-  font-size: 0.84rem;
-  line-height: 1.25;
-}
-
-.salary-emp-email {
-  font-size: 0.75rem;
-  color: var(--muted, #64748b);
-  line-height: 1.25;
-}
-
-.salary-template-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.6rem;
-  border-radius: 0.375rem;
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface, #ffffff));
-  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
-  color: var(--primary);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.salary-ctc-display {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.salary-ctc-main {
-  font-weight: 700;
-  color: var(--text, #0f172a);
-  font-size: 0.85rem;
-  line-height: 1.25;
-}
-
-.salary-ctc-freq {
-  font-weight: 500;
-  font-size: 0.75rem;
-  color: var(--muted, #64748b);
-}
-
-.salary-ctc-sub {
-  font-size: 0.76rem;
-  color: var(--muted, #64748b);
-  font-weight: 500;
-  line-height: 1.25;
-}
-
-.salary-date-badge {
-  font-size: 0.82rem;
-  color: var(--text, #334155);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.salary-action-history-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  background: transparent;
-  border: 1px solid var(--line, #cbd5e1);
-  color: var(--text, #0f172a);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.32rem 0.68rem;
-  border-radius: 0.4rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.salary-action-history-btn:hover {
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface, #ffffff));
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-.salary-modal-secondary-btn {
-  background: transparent;
-  border: 1px solid var(--line, #cbd5e1);
-  color: var(--text, #0f172a);
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0.45rem 1.15rem;
-  border-radius: 0.45rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.salary-modal-secondary-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text, #0f172a) 6%, var(--surface, #ffffff));
-  border-color: var(--text, #0f172a);
-}
-
-.salary-modal-secondary-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.salary-calc-helper {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-  margin-top: 0.4rem;
-  font-size: 0.78rem;
-  color: var(--muted, #64748b);
-  background: color-mix(in srgb, var(--primary) 6%, var(--surface, #ffffff));
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.4rem;
-  border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
-}
-
-.salary-calc-helper strong {
-  color: var(--primary);
-  font-weight: 700;
-}
-
-.salary-calc-label {
-  font-weight: 600;
-  color: var(--text, #0f172a);
-}
-
-.salary-calc-note {
-  font-size: 0.73rem;
-  color: var(--muted, #94a3b8);
-}
-
-.salary-optional-tag {
-  font-size: 0.74rem;
-  font-weight: 400;
-  color: var(--muted, #64748b);
-  margin-left: 0.35rem;
-}
-
-.salary-preview-section {
-  margin-top: 1rem;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.55rem;
-  overflow: hidden;
-  background: var(--surface-raised, #f8fafc);
-}
-
-.salary-preview-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.55rem 0.85rem;
-  background: color-mix(in srgb, var(--text, #0f172a) 4%, var(--surface, #ffffff));
-  border-bottom: 1px solid var(--line, #e2e8f0);
-}
-
-.salary-preview-title {
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text, #0f172a);
-}
-
-.salary-preview-badge {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
-}
-
-.salary-preview-table-wrap {
-  margin-top: 0 !important;
-  border: none !important;
-  border-radius: 0 !important;
-}
-
-.salary-preview-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.salary-preview-table th {
-  padding: 0.55rem 0.85rem;
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--muted, #64748b);
-  border-bottom: 1px solid var(--line, #e2e8f0);
-  background: transparent;
-}
-
-.salary-preview-table td {
-  padding: 0.65rem 0.85rem;
-  font-size: 0.8rem;
-  border-bottom: 1px solid var(--line, #e2e8f0);
-  color: var(--text, #0f172a);
-}
-
-.salary-preview-table tr:last-child td {
-  border-bottom: none;
-}
-
-.salary-comp-type-pill {
-  display: inline-block;
-  padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.salary-comp-type-pill.earning {
-  background: #ecfdf5;
-  color: #059669;
-}
-
-.salary-comp-type-pill.deduction {
-  background: #fff7ed;
-  color: #c2410c;
-}
-
-.salary-comp-type-pill.employer_contribution {
-  background: #f5f3ff;
-  color: #7c3aed;
-}
-
-.salary-history-table-wrap {
-  margin-top: 0.5rem;
-}
-
-.salary-history-table {
-  width: 100%;
-}
-
-/* Dark mode adjustments for new salary classes */
-html[data-theme="dark"] .salary-action-history-btn {
-  border-color: rgba(255, 255, 255, 0.15);
-  color: #f1f5f9;
-}
-
-html[data-theme="dark"] .salary-action-history-btn:hover {
-  background: rgba(59, 130, 246, 0.2);
-  border-color: #60a5fa;
-  color: #93c5fd;
-}
-
-html[data-theme="dark"] .salary-modal-secondary-btn {
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #f1f5f9;
-}
-
-html[data-theme="dark"] .salary-modal-secondary-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: #ffffff;
-}
-
-html[data-theme="dark"] .salary-template-badge {
-  background: rgba(59, 130, 246, 0.15);
-  border-color: rgba(59, 130, 246, 0.3);
-  color: #93c5fd;
-}
-
-html[data-theme="dark"] .salary-preview-section {
-  background: rgba(15, 23, 42, 0.5);
-  border-color: var(--line, #334155);
-}
-
-html[data-theme="dark"] .salary-preview-head {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--line, #334155);
-}
-
-html[data-theme="dark"] .salary-calc-helper {
-  background: rgba(59, 130, 246, 0.1);
-  border-color: rgba(59, 130, 246, 0.25);
-}
-
-/* ==========================================================================
    My Compensation Page (Employee Self-Service)
    ========================================================================== */
 
@@ -31960,6 +31650,46 @@ html[data-theme="dark"] .salary-calc-helper {
   background: color-mix(in srgb, var(--text, #0f172a) 7%, var(--surface, #ffffff));
 }
 
+.mycomp-template-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mycomp-ctc-display {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mycomp-ctc-main {
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.mycomp-ctc-freq {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: var(--muted, #64748b);
+}
+
+.mycomp-ctc-sub {
+  font-size: 0.76rem;
+  color: var(--muted, #64748b);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
 /* Dark mode adjustments */
 html[data-theme="dark"] .mycomp-calendar-icon {
   background: rgba(255, 255, 255, 0.05);
@@ -31973,6 +31703,12 @@ html[data-theme="dark"] .mycomp-summary-divider {
 
 html[data-theme="dark"] .mycomp-table th {
   background: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .mycomp-template-badge {
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
 }
 
 @media (max-width: 768px) {

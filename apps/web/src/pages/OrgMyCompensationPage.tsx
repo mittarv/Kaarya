@@ -300,13 +300,13 @@ export default function OrgMyCompensationPage() {
                           </span>
                         </td>
                         <td>
-                          <div className="salary-ctc-display">
-                            <span className="salary-ctc-main">
+                          <div className="mycomp-ctc-display">
+                            <span className="mycomp-ctc-main">
                               {row.currency} {money(row.annualCtc)}
-                              <span className="salary-ctc-freq"> / yr</span>
+                              <span className="mycomp-ctc-freq"> / yr</span>
                             </span>
                             {monthlyFromAnnual(row.annualCtc) !== null && (
-                              <span className="salary-ctc-sub">
+                              <span className="mycomp-ctc-sub">
                                 ≈ {row.currency} {money(monthlyFromAnnual(row.annualCtc))} / mo
                               </span>
                             )}
@@ -314,7 +314,7 @@ export default function OrgMyCompensationPage() {
                         </td>
                         <td className="mycomp-td-date">{formatDisplayDate(row.effectiveFrom)}</td>
                         <td>
-                          <span className="salary-template-badge">
+                          <span className="mycomp-template-badge">
                             <Layers size={13} aria-hidden />
                             {row.templateName}
                           </span>
