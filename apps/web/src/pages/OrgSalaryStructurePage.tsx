@@ -22,7 +22,9 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import SalaryTemplateModal, { SampleCtcCheck } from "../ui/SalaryTemplateModal";
 import {
+  asComponentType,
   COMPONENT_TYPE_INFO,
+  componentTypeInfo,
   formatAmount,
   formatDisplayDate,
   formatMonthly,
@@ -89,7 +91,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     description: "",
   });
   const [componentBusy, setComponentBusy] = useState(false);
-  const [componentTypeTab, setComponentTypeTab] = useState<ComponentType>("earning");
+  const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
 
   const [templateEditor, setTemplateEditor] = useState<{ template: SalaryTemplate | null } | null>(
     null,
@@ -131,13 +133,28 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     });
   }, [components, componentSearch, statusFilter]);
 
+  /** One tab per type that has components: known types in a fixed order, then any others. */
+  const componentTypeTabs = useMemo(() => {
+    const present = new Set<string>((components ?? []).map((c) => c.componentType));
+    const known: string[] = COMPONENT_TAB_ORDER.filter((type) => present.has(type));
+    const others = [...present].filter((type) => !known.includes(type)).toSorted();
+    const tabs = [...known, ...others];
+    return tabs.length ? tabs : ["earning"];
+  }, [components]);
+
   const componentsByType = useMemo(() => {
-    const map = new Map<ComponentType, SalaryComponent[]>(
-      COMPONENT_TAB_ORDER.map((type) => [type, []]),
-    );
-    for (const c of filteredComponents) map.get(c.componentType)?.push(c);
+    const map = new Map<string, SalaryComponent[]>();
+    for (const c of filteredComponents) {
+      const list = map.get(c.componentType) ?? [];
+      list.push(c);
+      map.set(c.componentType, list);
+    }
     return map;
   }, [filteredComponents]);
+
+  const activeTypeTab = componentTypeTabs.includes(componentTypeTab)
+    ? componentTypeTab
+    : componentTypeTabs[0]!;
 
   const filteredTemplates = useMemo(() => {
     if (!templates) return [];
@@ -281,7 +298,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     );
   }
 
-  const openCreateComponent = (type: ComponentType = componentTypeTab) => {
+  const openCreateComponent = (
+    type: ComponentType = asComponentType(activeTypeTab) ?? "earning",
+  ) => {
     setComponentForm({
       name: "",
       code: "",
@@ -464,8 +483,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const typeTabItems = componentsByType.get(componentTypeTab) ?? [];
-  const typeInfo = COMPONENT_TYPE_INFO[componentTypeTab];
+  const typeTabItems = componentsByType.get(activeTypeTab) ?? [];
+  const typeInfo = componentTypeInfo(activeTypeTab);
   const missingPreview = employeesWithoutCtc.slice(0, 3).map((e) => e.name);
   const employeesComplete = employees !== null && employees.length >= employeesTotal;
 
@@ -626,28 +645,30 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           ) : (
             <>
               <div className="sal-type-tabs" role="tablist" aria-label="Component type">
-                {COMPONENT_TAB_ORDER.map((type) => (
+                {componentTypeTabs.map((type) => (
                   <button
                     key={type}
                     type="button"
                     role="tab"
-                    aria-selected={componentTypeTab === type}
-                    className={`sal-type-tab is-${type}${componentTypeTab === type ? " is-active" : ""}`}
+                    aria-selected={activeTypeTab === type}
+                    className={`sal-type-tab is-${type}${activeTypeTab === type ? " is-active" : ""}`}
                     onClick={() => setComponentTypeTab(type)}
                   >
                     <span
                       className={`sal-dot is-${type === "employer_contribution" ? "employer" : type}`}
                     />
-                    {COMPONENT_TYPE_INFO[type].plural}
+                    {componentTypeInfo(type).plural}
                     <span className="sal-type-count">
                       {componentsByType.get(type)?.length ?? 0}
                     </span>
                   </button>
                 ))}
               </div>
-              <p className="sal-type-hint">
-                {typeInfo.hint} <span>Examples: {typeInfo.examples}.</span>
-              </p>
+              {typeInfo.hint ? (
+                <p className="sal-type-hint">
+                  {typeInfo.hint} <span>Examples: {typeInfo.examples}.</span>
+                </p>
+              ) : null}
 
               {typeTabItems.length === 0 ? (
                 <div className="sal-type-empty">
@@ -660,7 +681,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     <button
                       type="button"
                       className="sal-btn-secondary"
-                      onClick={() => openCreateComponent(componentTypeTab)}
+                      onClick={() => openCreateComponent()}
                     >
                       <Plus size={15} /> Add {typeInfo.label.toLowerCase()}
                     </button>
