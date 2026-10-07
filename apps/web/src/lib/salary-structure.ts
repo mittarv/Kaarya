@@ -134,19 +134,19 @@ export const componentTypeInfo = (type: string) =>
 export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = {
   percent_of_ctc: {
     label: "Percentage of CTC",
-    hint: "Grows with the CTC. Example: Basic is 50% of CTC.",
+    hint: "e.g. Basic is 50% of CTC",
   },
   percent_of_component: {
-    label: "Percentage of another item",
-    hint: "Based on another item in the template. Example: HRA is 40% of Basic.",
+    label: "Percentage of another component",
+    hint: "e.g. HRA is 40% of Basic",
   },
   fixed: {
     label: "Fixed amount per year",
-    hint: "The same yearly amount for everyone on the template.",
+    hint: "e.g. Professional tax is 2,400 a year",
   },
   remaining_of_ctc: {
-    label: "Whatever is left of CTC",
-    hint: "Takes the balance so the total always equals CTC. Earnings only, one per template.",
+    label: "Balance of CTC",
+    hint: "e.g. Special allowance gets whatever is left",
   },
 };
 
@@ -271,15 +271,16 @@ export const describeRule = (
       return line.percent ? `${line.percent}% of CTC` : "A percentage of CTC";
     case "percent_of_component": {
       const base = line.referenceComponentId ? nameOf(line.referenceComponentId) : undefined;
-      if (!line.percent) return base ? `A percentage of ${base}` : "A percentage of another item";
-      return `${line.percent}% of ${base ?? "another item"}`;
+      if (!line.percent)
+        return base ? `A percentage of ${base}` : "A percentage of another component";
+      return `${line.percent}% of ${base ?? "another component"}`;
     }
     case "fixed":
       return line.amount
         ? `${formatAmount(line.amount, currency)} a year`
         : "A fixed yearly amount";
     case "remaining_of_ctc":
-      return "Whatever is left of CTC";
+      return "Balance of CTC";
     default:
       return line.calculationMethod;
   }
