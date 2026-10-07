@@ -20,7 +20,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
-import SalaryTemplateModal, { effectiveSampleCtc, SampleCtcCheck } from "../ui/SalaryTemplateModal";
+import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
   COMPONENT_TYPE_INFO,
@@ -41,7 +41,6 @@ import {
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
-import { previewCompensation } from "../lib/salary-structure-preview";
 
 /** Components tab order: the two everyday types first. */
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
@@ -200,14 +199,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     return employees.filter((e) => !withCtc.has(e.membershipId));
   }, [employees, compensations]);
 
-  const activatePreview = useMemo(
-    () =>
-      previewCompensation(
-        effectiveSampleCtc(activateSampleCtc),
-        linesToPreviewInputs(activateLines, components ?? []),
-      ),
-    [activateSampleCtc, activateLines, components],
+  const activateInputs = useMemo(
+    () => linesToPreviewInputs(activateLines, components ?? []),
+    [activateLines, components],
   );
+  const {
+    fixedCtc: activateFixedCtc,
+    ctc: activateCtc,
+    preview: activatePreview,
+  } = useCtcPreview(activateSampleCtc, activateInputs);
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -431,7 +431,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
   const confirmActivate = async () => {
     if (!activateFor) return;
-    const sampleCtc = effectiveSampleCtc(activateSampleCtc);
+    const sampleCtc = activateCtc;
     if (!activatePreview.ok || activatePreview.status !== "balanced") return;
     setActivateBusy(true);
     try {
@@ -1412,6 +1412,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               sampleCtc={activateSampleCtc}
               onSampleCtcChange={setActivateSampleCtc}
               preview={activatePreview}
+              fixedCtc={activateFixedCtc}
               loading={activateLoading}
               showLines
             />

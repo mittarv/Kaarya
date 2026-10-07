@@ -39950,6 +39950,61 @@ label.sal-add-field {
   background: color-mix(in srgb, var(--primary) 3%, var(--surface));
 }
 
+.sal-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sal-mode {
+  align-self: flex-start;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: var(--success);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sal-mode.is-fixed {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+}
+
+.sal-fixed-ctc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line));
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+
+.sal-fixed-ctc strong {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sal-fixed-ctc span:not(.sal-label) {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.sal-fixed-ctc p {
+  margin: 0.4rem 0 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.sal-amount-row[hidden] {
+  display: none;
+}
+
 .sal-check-head h3 {
   margin: 0;
   font-size: 0.95rem;
