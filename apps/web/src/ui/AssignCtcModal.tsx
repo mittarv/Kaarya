@@ -1,0 +1,529 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ArrowRight, CheckCircle2, X } from "lucide-react";
+import { api, ApiError } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  amountInWords,
+  breakupTotals,
+  COMPONENT_TYPE_INFO,
+  COMPONENT_TYPE_ORDER,
+  currencySymbol,
+  firstOfNextMonthIso,
+  formatAmount,
+  formatDisplayDate,
+  formatMonthly,
+  formatPlainNumber,
+  localIsoDate,
+  type Compensation,
+  type CompensationLine,
+  type EmployeeOption,
+  type SalaryTemplate,
+} from "../lib/salary-structure";
+import Select from "./Select";
+
+const HIKE_SUGGESTIONS = [5, 10, 15, 20];
+const REASON_SUGGESTIONS = ["New joiner", "Annual appraisal", "Promotion", "Correction"];
+
+type PreviewState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ok"; lines: CompensationLine[]; currency: string }
+  | { status: "error"; message: string };
+
+type Props = {
+  employees: EmployeeOption[];
+  templates: SalaryTemplate[];
+  compensations: Compensation[];
+  initialMembershipId?: string;
+  onClose: () => void;
+  onAssigned: () => Promise<void>;
+};
+
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+export default function AssignCtcModal({
+  employees,
+  templates,
+  compensations,
+  initialMembershipId,
+  onClose,
+  onAssigned,
+}: Props) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const today = localIsoDate(new Date());
+
+  const currentFor = (membershipId: string) =>
+    compensations.find((c) => c.membershipId === membershipId && c.status === "current");
+  const defaultTemplateFor = (membershipId: string) => {
+    const current = currentFor(membershipId);
+    return (
+      templates.find((t) => t.id === current?.templateId)?.id ??
+      (templates.length === 1 ? templates[0]!.id : "")
+    );
+  };
+
+  const [membershipId, setMembershipId] = useState(initialMembershipId ?? "");
+  const [templateId, setTemplateId] = useState(() => defaultTemplateFor(initialMembershipId ?? ""));
+  const [amount, setAmount] = useState("");
+  const [period, setPeriod] = useState<"year" | "month">("year");
+  const [effectiveFrom, setEffectiveFrom] = useState(today);
+  const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+  const [busy, setBusy] = useState(false);
+  const requestId = useRef(0);
+
+  const employee = employees.find((e) => e.membershipId === membershipId);
+  const current = membershipId ? currentFor(membershipId) : undefined;
+  const currentCtc = current ? Number(current.annualCtc) : NaN;
+  const currentKnown = Number.isFinite(currentCtc) && currentCtc > 0;
+  const template = templates.find((t) => t.id === templateId);
+  const currency = template?.currency ?? current?.currency ?? "INR";
+
+  const typed = Number(amount);
+  const annualCtc =
+    amount.trim() !== "" && Number.isFinite(typed) && typed > 0
+      ? roundMoney(period === "year" ? typed : typed * 12)
+      : 0;
+
+  const employeeOptions = useMemo(
+    () =>
+      employees.map((e) => {
+        const detail = [e.designation, e.employeeNumber ? `#${e.employeeNumber}` : null]
+          .filter(Boolean)
+          .join(" · ");
+        const hasCtc = compensations.some((c) => c.membershipId === e.membershipId);
+        return {
+          value: e.membershipId,
+          label: `${e.name}${detail ? ` — ${detail}` : ""}${hasCtc ? "" : " (no CTC yet)"}`,
+        };
+      }),
+    [employees, compensations],
+  );
+
+  useEffect(() => {
+    if (!membershipId || !templateId || annualCtc <= 0 || !effectiveFrom) {
+      requestId.current += 1;
+      setPreview({ status: "idle" });
+      return;
+    }
+    const id = ++requestId.current;
+    setPreview({ status: "loading" });
+    const timer = window.setTimeout(() => {
+      void api<{ success: true; data: { currency: string; lines: CompensationLine[] } }>(
+        "/api/org/payroll/compensations/preview",
+        {
+          method: "POST",
+          body: JSON.stringify({ membershipId, templateId, annualCtc, effectiveFrom }),
+        },
+      )
+        .then((res) => {
+          if (id !== requestId.current) return;
+          setPreview({ status: "ok", lines: res.data.lines, currency: res.data.currency });
+        })
+        .catch((err: unknown) => {
+          if (id !== requestId.current) return;
+          setPreview({
+            status: "error",
+            message: err instanceof Error ? err.message : "Could not calculate the breakup.",
+          });
+        });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [membershipId, templateId, annualCtc, effectiveFrom]);
+
+  const pickEmployee = (value: string) => {
+    setMembershipId(value);
+    setTemplateId(defaultTemplateFor(value));
+    setReason((r) => r || (currentFor(value) ? "" : "New joiner"));
+  };
+
+  const applyHike = (percent: number) => {
+    setPeriod("year");
+    setAmount(String(Math.round(currentCtc * (1 + percent / 100))));
+  };
+
+  const switchPeriod = (next: "year" | "month") => {
+    if (next === period) return;
+    if (annualCtc > 0) {
+      setAmount(String(next === "year" ? annualCtc : Math.round((annualCtc / 12) * 100) / 100));
+    }
+    setPeriod(next);
+  };
+
+  const submit = async () => {
+    if (preview.status !== "ok") return;
+    setBusy(true);
+    try {
+      await api("/api/org/payroll/compensations", {
+        method: "POST",
+        body: JSON.stringify({
+          membershipId,
+          templateId,
+          annualCtc,
+          effectiveFrom,
+          changeReason: reason.trim() || null,
+          confirm: true,
+        }),
+      });
+      showSuccess(
+        effectiveFrom > today
+          ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
+          : `CTC saved for ${employee?.name ?? "the employee"}.`,
+      );
+      await onAssigned();
+      onClose();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not save CTC.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const totals = preview.status === "ok" ? breakupTotals(preview.lines) : null;
+  const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
+  const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
+  const nextMonth = firstOfNextMonthIso();
+
+  return (
+    <div className="salary-modal-overlay" role="presentation">
+      <div
+        className="salary-modal-dialog sal-builder sal-assign"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sal-assign-title"
+      >
+        <div className="salary-modal-header">
+          <div>
+            <h2 id="sal-assign-title">
+              {current && employee ? `Revise CTC for ${employee.name}` : "Assign CTC"}
+            </h2>
+            <p className="salary-modal-subtitle">
+              Pick the person, a salary template and their yearly CTC. The breakup on the right
+              updates as you type.
+            </p>
+          </div>
+          <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="sal-builder-body">
+          <div className="sal-builder-main">
+            <section className="sal-step">
+              <div className="sal-step-head">
+                <span className="sal-step-num">1</span>
+                <div>
+                  <h3>Who is this for?</h3>
+                </div>
+              </div>
+              <Select
+                value={membershipId}
+                onChange={pickEmployee}
+                options={employeeOptions}
+                placeholder={employees.length ? "Search employee by name" : "Loading employees…"}
+                searchable
+                aria-label="Employee"
+              />
+              {employee ? (
+                current ? (
+                  <div className="sal-current">
+                    <span>Current CTC</span>
+                    <strong>{formatAmount(current.annualCtc, current.currency)} a year</strong>
+                    <em>
+                      {formatMonthly(current.annualCtc, current.currency)} a month ·{" "}
+                      {current.templateName} · since {formatDisplayDate(current.effectiveFrom)}
+                    </em>
+                  </div>
+                ) : (
+                  <p className="sal-field-note">
+                    No CTC on record yet. This will be their first one.
+                  </p>
+                )
+              ) : null}
+            </section>
+
+            <section className="sal-step">
+              <div className="sal-step-head">
+                <span className="sal-step-num">2</span>
+                <div>
+                  <h3>Choose a salary template</h3>
+                  <p>The template decides how the CTC is split into Basic, HRA and the rest.</p>
+                </div>
+              </div>
+              {templates.length === 0 ? (
+                <p className="sal-field-note">
+                  No active templates. Create and activate one under Templates first.
+                </p>
+              ) : (
+                <div className="sal-template-options" role="radiogroup" aria-label="Template">
+                  {templates.map((t) => (
+                    <label
+                      key={t.id}
+                      className={`sal-template-option${t.id === templateId ? " is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="assign-template"
+                        value={t.id}
+                        checked={t.id === templateId}
+                        onChange={() => setTemplateId(t.id)}
+                      />
+                      <span className="sal-template-option-name">
+                        {t.name}
+                        {current?.templateId === t.id ? <em>current</em> : null}
+                      </span>
+                      <span className="sal-template-option-meta">
+                        {t.lineCount} item{t.lineCount === 1 ? "" : "s"} · {t.currency}
+                        {t.description ? ` · ${t.description}` : ""}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="sal-step">
+              <div className="sal-step-head">
+                <span className="sal-step-num">3</span>
+                <div>
+                  <h3>How much?</h3>
+                  <p>Enter the cost to company. You can type it per year or per month.</p>
+                </div>
+              </div>
+              <div className="sal-amount-row">
+                <label className="sal-money-field">
+                  <span className="sal-money-prefix">{currencySymbol(currency)}</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={1}
+                    step="1"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder={period === "year" ? "e.g. 600000" : "e.g. 50000"}
+                    aria-label={period === "year" ? "Annual CTC" : "Monthly CTC"}
+                  />
+                </label>
+                <div className="sal-segment" role="group" aria-label="Amount period">
+                  <button
+                    type="button"
+                    className={period === "year" ? "is-active" : ""}
+                    onClick={() => switchPeriod("year")}
+                  >
+                    Per year
+                  </button>
+                  <button
+                    type="button"
+                    className={period === "month" ? "is-active" : ""}
+                    onClick={() => switchPeriod("month")}
+                  >
+                    Per month
+                  </button>
+                </div>
+              </div>
+              {annualCtc > 0 ? (
+                <p className="sal-field-note">
+                  {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""} ·{" "}
+                  {formatMonthly(annualCtc, currency)} a month
+                  {change !== null && change !== 0 ? (
+                    <span className={change > 0 ? "sal-up" : "sal-down"}>
+                      {" "}
+                      · {change > 0 ? "+" : "−"}
+                      {formatAmount(Math.abs(change), currency, { whole: true })} (
+                      {change > 0 ? "+" : "−"}
+                      {formatPlainNumber(
+                        Math.abs(Math.round((change / currentCtc) * 1000) / 10),
+                        currency,
+                      )}
+                      %) vs current
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              {currentKnown ? (
+                <div className="sal-chip-row" aria-label="Suggested raises">
+                  <span className="sal-chip-label">Quick raise:</span>
+                  {HIKE_SUGGESTIONS.map((pct) => {
+                    const value = Math.round(currentCtc * (1 + pct / 100));
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        className={`sal-chip${annualCtc === value ? " is-selected" : ""}`}
+                        onClick={() => applyHike(pct)}
+                        title={`${formatAmount(value, currency)} a year`}
+                      >
+                        +{pct}%
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </section>
+
+            <section className="sal-step">
+              <div className="sal-step-head">
+                <span className="sal-step-num">4</span>
+                <div>
+                  <h3>Starting from</h3>
+                  <p>
+                    Payroll uses this CTC from this date.
+                    {current ? " Their current CTC stays in history." : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="sal-amount-row">
+                <input
+                  type="date"
+                  className="salary-form-input sal-date"
+                  value={effectiveFrom}
+                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                  aria-label="Effective from"
+                />
+                <div className="sal-chip-row">
+                  <button
+                    type="button"
+                    className={`sal-chip${effectiveFrom === today ? " is-selected" : ""}`}
+                    onClick={() => setEffectiveFrom(today)}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    className={`sal-chip${effectiveFrom === nextMonth ? " is-selected" : ""}`}
+                    onClick={() => setEffectiveFrom(nextMonth)}
+                  >
+                    1st of next month
+                  </button>
+                </div>
+              </div>
+              {effectiveFrom > today ? (
+                <p className="sal-field-note">
+                  Scheduled: it starts on {formatDisplayDate(effectiveFrom)}.
+                </p>
+              ) : null}
+            </section>
+
+            <section className="sal-step">
+              <div className="sal-step-head">
+                <span className="sal-step-num">5</span>
+                <div>
+                  <h3>Reason (optional)</h3>
+                </div>
+              </div>
+              <input
+                className="salary-form-input"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Annual appraisal 2026"
+                aria-label="Reason"
+              />
+              <div className="sal-chip-row">
+                {REASON_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className={`sal-chip${reason === suggestion ? " is-selected" : ""}`}
+                    onClick={() => setReason(suggestion)}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <aside className="sal-builder-side">
+            <div className="sal-check">
+              <div className="sal-check-head">
+                <h3>Salary breakup</h3>
+                <p>
+                  {employee ? `${employee.name}` : "The employee"}
+                  {template ? ` on ${template.name}` : ""}
+                </p>
+              </div>
+
+              {preview.status === "idle" ? (
+                <ol className="sal-todo">
+                  <li className={membershipId ? "is-done" : ""}>Pick an employee</li>
+                  <li className={templateId ? "is-done" : ""}>Choose a template</li>
+                  <li className={annualCtc > 0 ? "is-done" : ""}>Enter the CTC</li>
+                </ol>
+              ) : preview.status === "loading" ? (
+                <p className="sal-check-empty">Calculating…</p>
+              ) : preview.status === "error" ? (
+                <div className="sal-status is-error" role="status">
+                  <AlertTriangle size={16} aria-hidden />
+                  <span>{preview.message}</span>
+                </div>
+              ) : (
+                <>
+                  <div className="sal-status is-ok" role="status">
+                    <CheckCircle2 size={16} aria-hidden />
+                    <span>Breakup adds up to {formatAmount(annualCtc, currency)}.</span>
+                  </div>
+                  {COMPONENT_TYPE_ORDER.map((type) => {
+                    const group = preview.lines.filter((l) => l.componentType === type);
+                    if (!group.length) return null;
+                    return (
+                      <div key={type} className="sal-breakup-group">
+                        <h4>{COMPONENT_TYPE_INFO[type].plural}</h4>
+                        <ul>
+                          {group.map((line) => (
+                            <li key={line.componentName}>
+                              <span>{line.componentName}</span>
+                              <strong>{formatMonthly(line.annualAmount, preview.currency)}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                  {totals ? (
+                    <div className="sal-takehome">
+                      <div>
+                        <span>Gross pay</span>
+                        <strong>{formatMonthly(totals.earnings, preview.currency)}</strong>
+                      </div>
+                      {totals.deductions > 0 ? (
+                        <div>
+                          <span>Deductions</span>
+                          <strong>− {formatMonthly(totals.deductions, preview.currency)}</strong>
+                        </div>
+                      ) : null}
+                      <div className="is-net">
+                        <span>
+                          Est. take-home <ArrowRight size={13} aria-hidden />
+                        </span>
+                        <strong>{formatMonthly(totals.takeHome, preview.currency)}</strong>
+                      </div>
+                      <p className="sal-field-note">Per month, before income tax.</p>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        <div className="sal-builder-foot">
+          <div className="sal-foot-hints" />
+          <div className="salary-modal-actions">
+            <button type="button" className="salary-modal-cancel-btn" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="salary-modal-save-btn"
+              disabled={busy || preview.status !== "ok"}
+              onClick={() => void submit()}
+            >
+              {busy ? "Saving…" : current ? "Save new CTC" : "Assign CTC"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
