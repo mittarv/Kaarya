@@ -21,10 +21,13 @@ type Props = {
   required?: boolean;
   searchable?: boolean;
   compact?: boolean;
+  /** Keep the menu the same width and left edge as the trigger. */
+  matchTrigger?: boolean;
   id?: string;
   "aria-label"?: string;
   name?: string;
   className?: string;
+  zIndex?: number;
 };
 
 export default function Select({
@@ -36,10 +39,12 @@ export default function Select({
   required = false,
   searchable = false,
   compact = false,
+  matchTrigger = false,
   id,
   "aria-label": ariaLabel,
   name,
   className,
+  zIndex = 400,
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
@@ -48,7 +53,11 @@ export default function Select({
   const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({
+    position: "fixed",
+    visibility: "hidden",
+    zIndex,
+  });
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
@@ -66,7 +75,10 @@ export default function Select({
   }, [options, query]);
 
   useEffect(() => {
-    if (!open) setQuery("");
+    if (!open) {
+      setQuery("");
+      setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
+    }
   }, [open]);
 
   useLayoutEffect(() => {
@@ -81,8 +93,10 @@ export default function Select({
       const spaceAbove = trigger.top - 12;
       const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
       const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
-      const width = Math.max(trigger.width, 168);
-      const left = Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
+      const width = matchTrigger ? Math.max(trigger.width, 120) : Math.max(trigger.width, 168);
+      const left = matchTrigger
+        ? trigger.left
+        : Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
       const top = openAbove
         ? Math.max(8, trigger.top - maxHeight - 6)
         : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
@@ -93,7 +107,8 @@ export default function Select({
         width,
         maxHeight,
         right: "auto",
-        zIndex: 400,
+        zIndex,
+        visibility: "visible",
       });
     };
     place();
@@ -103,7 +118,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, visible.length, query]);
+  }, [open, visible.length, query, matchTrigger, zIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -175,6 +190,7 @@ export default function Select({
               id={listId}
               aria-labelledby={fieldId}
               style={menuStyle}
+              onMouseDown={(e) => e.stopPropagation()}
             >
               {showSearch ? (
                 <li>

@@ -13,7 +13,11 @@ import { requireAuth, requirePermission, type AuthedRequest } from "../../middle
 import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockOpenCompensations, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
-import { type CalculationMethod, type ComponentType } from "./calculation-engine.js";
+import {
+  asPayFrequency,
+  type CalculationMethod,
+  type ComponentType,
+} from "./calculation-engine.js";
 import { addDays, decimalToNumber, parseDateOnly, toDateOnly } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
@@ -81,6 +85,7 @@ const calcLinesFromTemplate = (
     amount: decimalToNumber(line.amount),
     referenceComponentId: line.referenceComponentId,
     taxable: line.component.taxable,
+    payFrequency: asPayFrequency(line.component.payFrequency),
     sortOrder: line.sortOrder,
   }));
 
@@ -250,6 +255,7 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
           componentType: line.componentType,
           annualAmount: masked.lines?.[index]?.annualAmount ?? String(line.annualAmount),
           taxable: line.taxable,
+          payFrequency: line.payFrequency,
         })),
       };
     }),
@@ -461,6 +467,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
           amount: line.amount,
           referenceComponentId: line.referenceComponentId,
           taxable: line.taxable,
+          payFrequency: line.payFrequency ?? "monthly",
           sortOrder: line.sortOrder,
           annualAmount: line.annualAmount,
         })),
@@ -491,6 +498,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
               referenceComponentId: line.referenceComponentId,
               annualAmount: line.annualAmount,
               taxable: line.taxable,
+              payFrequency: line.payFrequency ?? "monthly",
               sortOrder: line.sortOrder,
             })),
           },
