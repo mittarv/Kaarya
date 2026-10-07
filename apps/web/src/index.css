@@ -31415,6 +31415,555 @@ span.salary-form-label {
 }
 
 /* ==========================================================================
+   My Compensation Page (Employee Self-Service)
+   ========================================================================== */
+
+.mycomp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.mycomp-page-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin: 0;
+  letter-spacing: -0.015em;
+}
+
+/* Top Summary Card */
+.mycomp-summary-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.85rem;
+  padding: 1.5rem 2rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  flex-wrap: wrap;
+}
+
+.mycomp-summary-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mycomp-summary-label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted, #64748b);
+  line-height: 1.2;
+}
+
+.mycomp-summary-val-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.mycomp-summary-val {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.mycomp-summary-period {
+  font-size: 0.84rem;
+  font-weight: 400;
+  color: var(--muted, #64748b);
+}
+
+.mycomp-summary-divider {
+  width: 1px;
+  height: 48px;
+  background: var(--line, #e2e8f0);
+  align-self: center;
+}
+
+.mycomp-summary-date {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.85rem;
+  margin-left: auto;
+}
+
+.mycomp-calendar-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--text, #0f172a) 4%, var(--surface, #ffffff));
+  border: 1px solid var(--line, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text, #0f172a);
+  flex-shrink: 0;
+}
+
+.mycomp-date-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.mycomp-date-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  line-height: 1.2;
+}
+
+.mycomp-template-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.55rem;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1d4ed8;
+  margin-top: 0.2rem;
+  width: fit-content;
+}
+
+/* Breakdown Cards */
+.mycomp-breakdown-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.mycomp-breakdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+}
+
+.mycomp-breakdown-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin: 0;
+}
+
+.mycomp-btn-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  color: var(--text, #0f172a);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.mycomp-btn-history:hover {
+  background: var(--surface-subtle, #f8fafc);
+  border-color: var(--primary, #0284c7);
+  color: var(--primary, #0284c7);
+  box-shadow: 0 2px 4px rgba(2, 132, 199, 0.12);
+  text-decoration: none;
+}
+
+/* Table Styling */
+.mycomp-table-wrap {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.75rem;
+  background: var(--surface, #ffffff);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.mycomp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.mycomp-table th {
+  padding: 0.95rem 1.25rem;
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted, #475569);
+  background: color-mix(in srgb, var(--text, #0f172a) 2.5%, var(--surface, #ffffff));
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  white-space: nowrap;
+}
+
+.mycomp-table td {
+  padding: 1.1rem 1.25rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  color: var(--text, #1e293b);
+  vertical-align: middle;
+}
+
+.mycomp-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mycomp-td-component {
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+.mycomp-td-amount,
+.mycomp-td-monthly {
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #334155);
+}
+
+.mycomp-td-date {
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #334155);
+  font-weight: 500;
+}
+
+.mycomp-tax-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.mycomp-tax-badge.is-taxable {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.mycomp-tax-badge.is-exempt {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* History Modal */
+.salary-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.salary-modal-dialog {
+  background: var(--surface, #ffffff);
+  border-radius: 0.85rem;
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.18);
+  width: 100%;
+  max-width: 490px;
+  max-height: 88vh;
+  overflow-y: auto;
+  border: 1px solid var(--line, #e2e8f0);
+  animation: salaryModalIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes salaryModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.salary-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: capitalize;
+}
+
+.salary-status-badge.is-active {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.salary-status-badge.is-inactive {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.salary-status-badge.is-draft {
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.salary-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.mycomp-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 0 !important;
+  grid-template-columns: none !important;
+  width: 100%;
+}
+
+.mycomp-header .page-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mycomp-th-component {
+  width: 28%;
+}
+
+.mycomp-th-annual {
+  width: 26%;
+}
+
+.mycomp-th-monthly {
+  width: 26%;
+}
+
+.mycomp-th-taxable {
+  width: 20%;
+}
+
+.mycomp-th-status {
+  width: 18%;
+}
+
+.mycomp-th-ctc {
+  width: 38%;
+}
+
+.mycomp-th-effective {
+  width: 24%;
+}
+
+.mycomp-th-tmpl {
+  width: 20%;
+}
+
+.mycomp-modal-loading {
+  padding: 2.5rem 1rem;
+  display: grid;
+  place-items: center;
+}
+
+.mycomp-modal-empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.mycomp-modal-table-wrap {
+  margin: 1rem;
+}
+
+.mycomp-history-modal {
+  background: var(--surface, #ffffff);
+  max-width: 600px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.mycomp-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2rem 1.5rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+}
+
+.mycomp-modal-head h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin: 0;
+}
+
+.mycomp-modal-close {
+  background: none;
+  border: none;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+  padding: 0.35rem;
+  border-radius: 0.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.mycomp-modal-close:hover {
+  color: var(--text, #0f172a);
+  background: color-mix(in srgb, var(--text, #0f172a) 7%, var(--surface, #ffffff));
+}
+
+.mycomp-template-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mycomp-ctc-display {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mycomp-ctc-main {
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.mycomp-ctc-freq {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: var(--muted, #64748b);
+}
+
+.mycomp-ctc-sub {
+  font-size: 0.76rem;
+  color: var(--muted, #64748b);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* Dark mode adjustments */
+html[data-theme="dark"] .mycomp-calendar-icon {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .mycomp-summary-divider {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .mycomp-table th {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .mycomp-btn-history {
+  background: var(--surface, #1e293b);
+  border-color: var(--line, #334155);
+  color: var(--text, #f8fafc);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+html[data-theme="dark"] .mycomp-btn-history:hover {
+  background: rgba(2, 132, 199, 0.15);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+html[data-theme="dark"] .mycomp-template-pill {
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .mycomp-tax-badge.is-taxable {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .mycomp-tax-badge.is-exempt {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .mycomp-template-badge {
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .salary-modal-overlay {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="dark"] .salary-modal-dialog,
+html[data-theme="dark"] .mycomp-history-modal {
+  background: var(--surface, #1e293b);
+  border-color: var(--line, #334155);
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] .mycomp-modal-head {
+  border-bottom-color: var(--line, #334155);
+}
+
+html[data-theme="dark"] .salary-status-badge.is-active {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+html[data-theme="dark"] .salary-status-badge.is-inactive {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .salary-status-badge.is-draft {
+  background: rgba(225, 29, 72, 0.2);
+  color: #fb7185;
+}
+
+@media (max-width: 768px) {
+  .mycomp-summary-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+    padding: 1.25rem;
+  }
+  .mycomp-summary-divider {
+    display: none;
+  }
+  .mycomp-summary-date {
+    margin-left: 0;
+  }
+}
+
+/* ==========================================================================
    CTC Allocation Meter & UX (PR #133)
    ========================================================================== */
 
