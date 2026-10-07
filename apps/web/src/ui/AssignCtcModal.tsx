@@ -73,6 +73,7 @@ export default function AssignCtcModal({
   const requestId = useRef(0);
 
   const employee = employees.find((e) => e.membershipId === membershipId);
+  const personLocked = Boolean(initialMembershipId);
   const current = membershipId ? currentFor(membershipId) : undefined;
   const currentCtc = current ? Number(current.annualCtc) : NaN;
   const currentKnown = Number.isFinite(currentCtc) && currentCtc > 0;
@@ -194,12 +195,12 @@ export default function AssignCtcModal({
       >
         <div className="salary-modal-header">
           <div>
-            <h2 id="sal-assign-title">
-              {current && employee ? `Revise CTC for ${employee.name}` : "Assign CTC"}
-            </h2>
+            <h2 id="sal-assign-title">{current ? "Revise CTC" : "Assign CTC"}</h2>
             <p className="salary-modal-subtitle">
-              Pick the person, a salary template and their yearly CTC. The breakup on the right
-              updates as you type.
+              {personLocked
+                ? "Choose the template, the new yearly CTC and when it starts."
+                : "Pick the person, a salary template and their yearly CTC."}{" "}
+              The breakup on the right updates as you type.
             </p>
           </div>
           <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
@@ -213,17 +214,33 @@ export default function AssignCtcModal({
               <div className="sal-step-head">
                 <span className="sal-step-num">1</span>
                 <div>
-                  <h3>Who is this for?</h3>
+                  <h3>Employee</h3>
                 </div>
               </div>
-              <Select
-                value={membershipId}
-                onChange={pickEmployee}
-                options={employeeOptions}
-                placeholder={employees.length ? "Search employee by name" : "Loading employees…"}
-                searchable
-                aria-label="Employee"
-              />
+              {personLocked ? (
+                <div className="sal-person">
+                  <strong>{employee?.name ?? current?.employee?.name ?? "Employee"}</strong>
+                  <span>
+                    {[
+                      employee?.designation,
+                      (employee?.employeeNumber ?? current?.employee?.employeeNumber)
+                        ? `#${employee?.employeeNumber ?? current?.employee?.employeeNumber}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              ) : (
+                <Select
+                  value={membershipId}
+                  onChange={pickEmployee}
+                  options={employeeOptions}
+                  placeholder={employees.length ? "Search employee by name" : "Loading employees…"}
+                  searchable
+                  aria-label="Employee"
+                />
+              )}
               {employee ? (
                 current ? (
                   <div className="sal-current">
@@ -273,7 +290,7 @@ export default function AssignCtcModal({
                         {current?.templateId === t.id ? <em>current</em> : null}
                       </span>
                       <span className="sal-template-option-meta">
-                        {t.lineCount} item{t.lineCount === 1 ? "" : "s"} · {t.currency}
+                        {t.lineCount} component{t.lineCount === 1 ? "" : "s"} · {t.currency}
                         {t.description ? ` · ${t.description}` : ""}
                       </span>
                     </label>

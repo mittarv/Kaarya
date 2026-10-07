@@ -58,7 +58,7 @@ export const previewCompensation = (
     return { ok: false, code: "invalid_ctc", message: "Enter a positive sample annual CTC." };
   }
   if (!lines.length) {
-    return { ok: false, code: "empty", message: "Add at least one salary item." };
+    return { ok: false, code: "empty", message: "Add at least one component." };
   }
 
   const byId = new Map(lines.map((line) => [line.componentId, line]));
