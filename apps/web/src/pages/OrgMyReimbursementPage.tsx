@@ -257,10 +257,6 @@ export default function OrgMyReimbursementPage() {
       showError("Description must be between 3 and 500 characters.");
       return;
     }
-    if (category.receiptRequired && !receiptFile) {
-      showError("This category requires a receipt. Please attach a file.");
-      return;
-    }
     if (receiptFile) {
       if (receiptFile.size > MAX_FILE_BYTES) {
         showError("File must be 10 MB or smaller.");
@@ -402,9 +398,6 @@ export default function OrgMyReimbursementPage() {
     return filteredClaims.slice(start, start + ITEMS_PER_PAGE);
   }, [filteredClaims, page]);
 
-  const selectedCategory = categories.find((c) => c.id === form.categoryId) ?? null;
-  const receiptRequired = selectedCategory?.receiptRequired ?? false;
-
   const amountValid = parseAmount(form.amountClaimed) !== null;
   const canSubmit =
     !saving &&
@@ -413,8 +406,7 @@ export default function OrgMyReimbursementPage() {
     form.expenseDate <= today &&
     form.description.trim().length >= 3 &&
     form.description.trim().length <= 500 &&
-    amountValid &&
-    (!receiptRequired || receiptFile !== null);
+    amountValid;
 
   if (loading) {
     return <LoadingMark label="Loading reimbursement" />;
@@ -424,10 +416,8 @@ export default function OrgMyReimbursementPage() {
     <div className="myreim-page">
       <header className="myreim-header">
         <div className="myreim-header-copy">
-          <h1 className="myreim-title">Reimbursement</h1>
-          <p className="myreim-subtitle">
-            Submit expense claim and track approval through to payout.
-          </p>
+          <h1 className="myreim-title">My Reimbursements</h1>
+          <p className="myreim-subtitle">View and manage your expense reimbursements</p>
         </div>
         {categories.length > 0 && (
           <button
@@ -471,10 +461,8 @@ export default function OrgMyReimbursementPage() {
               </>
             ) : (
               <>
-                <h3 className="myreim-empty-title">No Claims Yet</h3>
-                <p className="myreim-empty-sub">
-                  Submit your first expense when you have a receipt ready.
-                </p>
+                <h3 className="myreim-empty-title">No reimbursements found</h3>
+                <p className="myreim-empty-sub">No reimbursements match your current filters.</p>
                 <button
                   type="button"
                   className="myreim-btn-primary"
@@ -511,15 +499,20 @@ export default function OrgMyReimbursementPage() {
               />
             </div>
 
-            <div style={{ width: 200 }}>
-              <Select value={statusFilter} onChange={setStatusFilter} options={STATUS_OPTIONS} />
+            <div className="myreim-filter-unit">
+              <Select
+                matchTrigger
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={STATUS_OPTIONS}
+              />
             </div>
           </div>
 
           {filteredClaims.length === 0 ? (
             <div className="myreim-empty-box myreim-empty-box-filter">
-              <h3 className="myreim-empty-title">No claims found</h3>
-              <p className="myreim-empty-sub">No claims match your search or filter criteria.</p>
+              <h3 className="myreim-empty-title">No reimbursements found</h3>
+              <p className="myreim-empty-sub">No reimbursements match your current filters.</p>
             </div>
           ) : (
             <>
@@ -640,11 +633,7 @@ export default function OrgMyReimbursementPage() {
                 <h2 id="myreim-form-title" className="myreim-modal-title">
                   {form.resubmittedFromId ? "Resubmit claim" : "New claim"}
                 </h2>
-                <p className="myreim-modal-sub">
-                  {receiptRequired
-                    ? "Submit your expense details with a valid receipt."
-                    : "Submit your expense details."}
-                </p>
+                <p className="myreim-modal-sub">Submit your expense details.</p>
               </div>
               <button
                 type="button"
@@ -667,6 +656,7 @@ export default function OrgMyReimbursementPage() {
                 </label>
                 <Select
                   id="myreim-category"
+                  matchTrigger
                   value={form.categoryId}
                   onChange={(val) => setForm((f) => ({ ...f, categoryId: val }))}
                   placeholder="Select category"
@@ -748,41 +738,34 @@ export default function OrgMyReimbursementPage() {
               <div className="myreim-form-group">
                 <label className="myreim-form-label" htmlFor="myreim-receipt-file">
                   <span>Receipt (PDF / JPG / PNG)</span>
-                  {receiptRequired && (
-                    <span className="myreim-req" aria-hidden="true">
-                      *
-                    </span>
-                  )}
                 </label>
                 <div className="myreim-upload-box">
-                  <div className="myreim-upload-left">
-                    <Paperclip size={18} className="myreim-upload-clip" aria-hidden />
-                    <label className="myreim-choose-btn" htmlFor="myreim-receipt-file">
-                      Choose file
-                      <input
-                        id="myreim-receipt-file"
-                        type="file"
-                        hidden
-                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] ?? null;
-                          if (file && file.size > MAX_FILE_BYTES) {
-                            showError("File must be 10 MB or smaller.");
-                            e.target.value = "";
-                            return;
-                          }
-                          setReceiptFile(file);
-                        }}
-                      />
-                    </label>
-                    <span className="myreim-filename" title={receiptFile?.name}>
-                      {receiptFile ? receiptFile.name : "No file chosen"}
-                    </span>
-                  </div>
-                  <div className="myreim-upload-right">
+                  <label className="myreim-choose-btn" htmlFor="myreim-receipt-file">
+                    <Paperclip size={15} aria-hidden />
+                    Choose file
+                    <input
+                      id="myreim-receipt-file"
+                      type="file"
+                      hidden
+                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        if (file && file.size > MAX_FILE_BYTES) {
+                          showError("File must be 10 MB or smaller.");
+                          e.target.value = "";
+                          return;
+                        }
+                        setReceiptFile(file);
+                      }}
+                    />
+                  </label>
+                  <span className="myreim-filename" title={receiptFile?.name}>
+                    {receiptFile ? receiptFile.name : "No file chosen"}
+                  </span>
+                  <span className="myreim-upload-right">
                     <Info size={14} aria-hidden />
-                    <span>PDF, JPG, PNG · Max 10 MB</span>
-                  </div>
+                    Optional · PDF, JPG, PNG · Max 10 MB
+                  </span>
                 </div>
               </div>
             </div>
@@ -877,24 +860,6 @@ export default function OrgMyReimbursementPage() {
                   </div>
                 )}
               </div>
-
-              {detail.events && detail.events.length > 0 && (
-                <div className="myreim-history">
-                  <div className="myreim-history-title">History</div>
-                  <ul className="myreim-timeline">
-                    {detail.events.map((ev) => (
-                      <li key={ev.id} className="myreim-timeline-item">
-                        <strong className="myreim-timeline-action">{ev.action}</strong>
-                        {ev.toStatus && ` → ${statusLabel(ev.toStatus)}`}
-                        <span className="myreim-timeline-date">
-                          {new Date(ev.createdAt).toLocaleString()}
-                        </span>
-                        {ev.comment && <div className="myreim-timeline-comment">{ev.comment}</div>}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
 
             <div className="myreim-modal-actions">

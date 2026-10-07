@@ -1,4 +1,4 @@
-import type { LeaveBalance, LeaveRequest } from "./types";
+import type { LeaveBalance, LeaveRequest, LeaveType } from "./types";
 
 /** Today as YYYY-MM-DD in the viewer's timezone, matching what `<input type="date">` shows. */
 export const localTodayIso = (now: Date = new Date()) => now.toLocaleDateString("en-CA");
@@ -52,5 +52,45 @@ export const withdrawDialogCopy = (
     description: `Your pending ${typeName} request for ${dates} will be cancelled before it is reviewed. You can submit a new one later if needed.`,
     confirmLabel: "Withdraw request",
     success: "Leave request withdrawn.",
+  };
+};
+
+/** Builds options for the apply leave dropdown, prepending a placeholder option. */
+export const buildLeaveTypeOptions = (
+  leaveTypes: Array<Pick<LeaveType, "id" | "name">>,
+  balances: Array<Pick<LeaveBalance, "leaveTypeId" | "leaveTypeName">>,
+) => {
+  const list =
+    leaveTypes.length > 0
+      ? leaveTypes.map((t) => ({ value: t.id, label: t.name }))
+      : balances.map((b) => ({ value: b.leaveTypeId, label: b.leaveTypeName }));
+  return [{ value: "", label: "Select Leave Type" }, ...list];
+};
+
+/** Resolves selected leave type, falling back to balance data if not in leaveTypes. */
+export const resolveSelectedLeaveType = (
+  leaveTypeId: string,
+  leaveTypes: LeaveType[],
+  fallbackBal?: LeaveBalance | null,
+): LeaveType | undefined => {
+  if (!leaveTypeId) return undefined;
+  const found = leaveTypes.find((t) => t.id === leaveTypeId);
+  if (found) return found;
+  if (!fallbackBal || fallbackBal.leaveTypeId !== leaveTypeId) return undefined;
+  return {
+    id: leaveTypeId,
+    name: fallbackBal.leaveTypeName,
+    code: fallbackBal.leaveTypeCode,
+    description: null,
+    paid: fallbackBal.paid ?? true,
+    annualAllowance: fallbackBal.annualAllowance ?? 0,
+    minNoticeDays: fallbackBal.minNoticeDays ?? 0,
+    carryForward: false,
+    maxCarryForward: null,
+    negativeBalanceAllowed: false,
+    halfDayAllowed: true,
+    accrualFrequency: null,
+    effectiveOn: null,
+    status: "active",
   };
 };

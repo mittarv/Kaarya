@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Calendar,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
+import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -173,6 +184,53 @@ const getApprovedDate = (claim: Claim) => {
 
 const PAGE_SIZE = 5;
 
+function DisbursementMenu({
+  anchorRef,
+  menuRef,
+  children,
+}: {
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  menuRef: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const anchor = anchorRef.current;
+      const menu = menuRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const menuHeight = menu?.offsetHeight ?? 168;
+      const menuWidth = menu?.offsetWidth ?? 180;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < menuHeight + 12 && rect.top > spaceBelow;
+      const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+      setStyle({
+        position: "fixed",
+        top: openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
+        left,
+        zIndex: 1000,
+        visibility: "visible",
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchorRef, menuRef]);
+
+  return createPortal(
+    <div className="reim-dropdown-menu is-overlay" ref={menuRef} style={style}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export default function OrgReimbursementPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("reimbursement.categories.manage");
@@ -194,6 +252,10 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [claims, setClaims] = useState<Claim[]>([]);
   const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
+  const [thresholdEditing, setThresholdEditing] = useState(false);
+  const [categoryPendingDelete, setCategoryPendingDelete] = useState<Category | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const user = readUser();
   const orgCurrency =
@@ -244,6 +306,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
   const [openMenuClaimId, setOpenMenuClaimId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
 
   // Close modal on Escape
   useEffect(() => {
@@ -262,9 +325,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   // Close dropdown on click outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setOpenMenuClaimId(null);
-      }
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || menuAnchorRef.current?.contains(target)) return;
+      setOpenMenuClaimId(null);
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -447,6 +510,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     const start = (disbursePage - 1) * PAGE_SIZE;
     return filteredDisbursementClaims.slice(start, start + PAGE_SIZE);
   }, [filteredDisbursementClaims, disbursePage]);
+  const openDisburseClaim =
+    paginatedDisbursementClaims.find((row) => row.id === openMenuClaimId) ?? null;
 
   // Page clamping on reload or filtering shrink
   useEffect(() => {
@@ -513,14 +578,11 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       return;
     }
 
-    let policyLimit: number | null = null;
-    if (categoryForm.policyLimit && categoryForm.policyLimit.trim()) {
-      const parsed = Number(categoryForm.policyLimit.trim());
-      if (isNaN(parsed) || parsed <= 0) {
-        showError("Policy limit must be a positive number.");
-        return;
-      }
-      policyLimit = parsed;
+    const limitRaw = categoryForm.policyLimit.trim();
+    const policyLimit = Number(limitRaw);
+    if (!limitRaw || Number.isNaN(policyLimit) || policyLimit <= 0) {
+      showError("Policy limit is required and must be a positive number.");
+      return;
     }
 
     try {
@@ -555,30 +617,67 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   };
 
   const toggleCategory = async (row: Category) => {
+    const nextStatus = row.status === "active" ? "inactive" : "active";
     try {
       await api(`/api/org/payroll/reimbursement-categories/${row.id}`, {
         method: "PUT",
-        body: JSON.stringify({ status: row.status === "active" ? "inactive" : "active" }),
+        body: JSON.stringify({ status: nextStatus }),
       });
-      showSuccess(row.status === "active" ? "Category deactivated." : "Category activated.");
-      await load();
+      setCategories((current) =>
+        current.map((category) =>
+          category.id === row.id ? { ...category, status: nextStatus } : category,
+        ),
+      );
+      showSuccess(nextStatus === "active" ? "Category activated." : "Category deactivated.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update category.");
     }
   };
 
+  const deleteCategory = async () => {
+    if (!categoryPendingDelete) return;
+    setDeletingCategory(true);
+    try {
+      await api(`/api/org/payroll/reimbursement-categories/${categoryPendingDelete.id}`, {
+        method: "DELETE",
+      });
+      showSuccess("Category deleted.");
+      setDeleteError(null);
+      setCategoryPendingDelete(null);
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not delete category.";
+      setDeleteError(message);
+      showError(message);
+    } finally {
+      setDeletingCategory(false);
+    }
+  };
+
   const saveThreshold = async () => {
+    const raw = thresholdDraft.trim();
+    const value = raw ? Number(raw) : null;
+    if (raw && (value === null || Number.isNaN(value) || value <= 0)) {
+      showError("Threshold must be a positive number.");
+      return;
+    }
     try {
       const res = await api<{ success: true; data: { financeThreshold: number | null } }>(
         "/api/org/payroll/reimbursement-categories/settings",
         {
           method: "PUT",
           body: JSON.stringify({
-            financeThreshold: thresholdDraft.trim() ? Number(thresholdDraft) : null,
+            financeThreshold: value,
           }),
         },
       );
       setThreshold(res.data.financeThreshold);
+      setThresholdDraft(
+        res.data.financeThreshold !== null && res.data.financeThreshold !== undefined
+          ? String(res.data.financeThreshold)
+          : "",
+      );
+      setThresholdEditing(false);
       showSuccess("Finance threshold saved.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save threshold.");
@@ -826,33 +925,14 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       {/* TAB 1: Categories */}
       {tab === "categories" && canManage ? (
         <section className="reim-card">
-          <div className="reim-card-head">
-            <h2 className="reim-card-title">Categories</h2>
-            <p className="reim-card-subtitle">
-              Manage expense categories for employee reimbursements.
-            </p>
-          </div>
-          <div className="reim-toolbar">
-            {/* Search - only displayed if categories exist */}
-            {categories.length > 0 ? (
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
-                  placeholder="Search categories..."
-                  value={categorySearch}
-                  onChange={(e) => {
-                    setCategorySearch(e.target.value);
-                    setCategoryPage(1);
-                  }}
-                />
-              </div>
-            ) : null}
-
-            {/* Threshold Group */}
-            <div className="reim-threshold-group">
+          <div className="reim-card-head is-split">
+            <div>
+              <h2 className="reim-card-title">Categories</h2>
+              <p className="reim-card-subtitle">
+                Manage expense categories for employee reimbursements.
+              </p>
+            </div>
+            <div className="reim-threshold-group is-corner">
               <span className="reim-threshold-label">
                 Second-level approval threshold{" "}
                 <span
@@ -873,17 +953,56 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     onChange={(e) => setThresholdDraft(e.target.value)}
                     placeholder="Enter threshold amount"
                     inputMode="decimal"
+                    readOnly={!thresholdEditing}
+                    aria-readonly={!thresholdEditing}
                   />
                 </div>
                 <button
                   type="button"
-                  className="reim-btn-save-threshold"
-                  onClick={() => void saveThreshold()}
+                  className={`reim-threshold-edit${thresholdEditing ? " is-active" : ""}`}
+                  aria-label={thresholdEditing ? "Back" : "Edit threshold"}
+                  onClick={() => {
+                    if (!thresholdEditing) {
+                      setThresholdEditing(true);
+                      return;
+                    }
+                    setThresholdDraft(
+                      threshold !== null && threshold !== undefined ? String(threshold) : "",
+                    );
+                    setThresholdEditing(false);
+                  }}
                 >
-                  Save threshold
+                  {thresholdEditing ? <ArrowLeft size={16} /> : <Pencil size={16} />}
                 </button>
+                {thresholdEditing ? (
+                  <button
+                    type="button"
+                    className="reim-btn-save-threshold"
+                    onClick={() => void saveThreshold()}
+                  >
+                    Save threshold
+                  </button>
+                ) : null}
               </div>
             </div>
+          </div>
+          <div className="reim-toolbar">
+            {/* Search - only displayed if categories exist */}
+            {categories.length > 0 ? (
+              <div className="reim-search-box">
+                <Search className="reim-search-icon" size={16} />
+                <input
+                  type="search"
+                  className="reim-search-input"
+                  placeholder="Search categories..."
+                  value={categorySearch}
+                  onChange={(e) => {
+                    setCategorySearch(e.target.value);
+                    setCategoryPage(1);
+                  }}
+                />
+              </div>
+            ) : null}
 
             {/* Add Category */}
             <button type="button" className="reim-btn-primary" onClick={openAddCategory}>
@@ -910,7 +1029,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     <th>Category</th>
                     <th>Policy Limit</th>
                     <th>Limit Type</th>
-                    <th>Receipt Required</th>
+                    <th>Receipt</th>
                     <th>Taxable</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -926,7 +1045,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                         <span
                           className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}
                         >
-                          {row.receiptRequired ? "Required" : "Optional"}
+                          {row.receiptRequired ? "Expected" : "Optional"}
                         </span>
                       </td>
                       <td>
@@ -953,13 +1072,33 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                           >
                             <Pencil size={14} /> Edit
                           </button>
+                          <label className="reim-row-toggle">
+                            <span className="sr-only">
+                              {row.status === "active" ? "Deactivate" : "Activate"} {row.name}
+                            </span>
+                            <span className="reim-switch">
+                              <input
+                                type="checkbox"
+                                checked={row.status === "active"}
+                                onChange={() => void toggleCategory(row)}
+                                aria-label={
+                                  row.status === "active"
+                                    ? `Deactivate ${row.name}`
+                                    : `Activate ${row.name}`
+                                }
+                              />
+                              <span className="reim-slider" />
+                            </span>
+                          </label>
                           <button
                             type="button"
                             className="reim-link-action is-danger"
-                            onClick={() => void toggleCategory(row)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setCategoryPendingDelete(row);
+                            }}
                           >
-                            <Trash2 size={14} />{" "}
-                            {row.status === "active" ? "Deactivate" : "Activate"}
+                            <Trash2 size={14} /> Delete
                           </button>
                         </div>
                       </td>
@@ -1030,7 +1169,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <input
                   type="search"
                   className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
                   placeholder="Search by employee, category, or description..."
                   value={reviewSearch}
                   onChange={(e) => {
@@ -1045,6 +1183,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
+                    matchTrigger
                     value={reviewCategoryFilter}
                     onChange={(val) => {
                       setReviewCategoryFilter(val);
@@ -1060,6 +1199,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Status</label>
                   <Select
+                    matchTrigger
                     value={reviewStatusFilter}
                     onChange={(val) => {
                       setReviewStatusFilter(val);
@@ -1076,6 +1216,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Date range</label>
                   <Select
+                    matchTrigger
                     value={reviewDateFilter}
                     onChange={(val) => {
                       setReviewDateFilter(val);
@@ -1299,7 +1440,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <input
                   type="search"
                   className="reim-search-input"
-                  style={{ paddingLeft: "2.75rem" }}
                   placeholder="Search by employee or category..."
                   value={disburseSearch}
                   onChange={(e) => {
@@ -1314,6 +1454,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
+                    matchTrigger
                     value={disburseCategoryFilter}
                     onChange={(val) => {
                       setDisburseCategoryFilter(val);
@@ -1329,6 +1470,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payment Status</label>
                   <Select
+                    matchTrigger
                     value={disburseStatusFilter}
                     onChange={(val) => {
                       setDisburseStatusFilter(val);
@@ -1347,6 +1489,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payroll Cycle</label>
                   <Select
+                    matchTrigger
                     value={disburseCycleFilter}
                     onChange={(val) => {
                       setDisburseCycleFilter(val);
@@ -1414,68 +1557,22 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                             >
                               View
                             </button>
-                            <div className="reim-dropdown-anchor">
-                              <button
-                                type="button"
-                                className="reim-dots-btn"
-                                onClick={() =>
-                                  setOpenMenuClaimId(openMenuClaimId === row.id ? null : row.id)
-                                }
-                              >
-                                <MoreVertical size={16} />
-                              </button>
-                              {openMenuClaimId === row.id ? (
-                                <div className="reim-dropdown-menu" ref={menuRef}>
-                                  <button
-                                    type="button"
-                                    className="reim-menu-item"
-                                    onClick={() => void openViewClaim(row)}
-                                  >
-                                    <Eye size={14} /> View
-                                  </button>
-                                  {canDisburse &&
-                                  (row.status === "ready_for_payout" ||
-                                    row.status === "queued_for_payroll") ? (
-                                    <button
-                                      type="button"
-                                      className="reim-menu-item"
-                                      onClick={() => openMarkAsPaid(row)}
-                                    >
-                                      <Check size={14} /> Mark as Paid
-                                    </button>
-                                  ) : null}
-                                  {canDisburse && row.status === "ready_for_payout" ? (
-                                    <button
-                                      type="button"
-                                      className="reim-menu-item"
-                                      onClick={() => void disburse(row, "queue")}
-                                    >
-                                      Queue for Payroll
-                                    </button>
-                                  ) : null}
-                                  {canDisburse && row.status === "payment_failed" ? (
-                                    <button
-                                      type="button"
-                                      className="reim-menu-item"
-                                      onClick={() => void disburse(row, "mark_ready")}
-                                    >
-                                      Re-open
-                                    </button>
-                                  ) : null}
-                                  {canDisburse &&
-                                  row.status !== "paid" &&
-                                  row.status !== "payment_failed" ? (
-                                    <button
-                                      type="button"
-                                      className="reim-menu-item"
-                                      onClick={() => void disburse(row, "mark_failed")}
-                                    >
-                                      Mark as Failed
-                                    </button>
-                                  ) : null}
-                                </div>
-                              ) : null}
-                            </div>
+                            {canDisburse && row.status !== "paid" ? (
+                              <div className="reim-dropdown-anchor">
+                                <button
+                                  type="button"
+                                  className="reim-dots-btn"
+                                  ref={openMenuClaimId === row.id ? menuAnchorRef : undefined}
+                                  aria-label="Claim actions"
+                                  aria-expanded={openMenuClaimId === row.id}
+                                  onClick={() =>
+                                    setOpenMenuClaimId(openMenuClaimId === row.id ? null : row.id)
+                                  }
+                                >
+                                  <MoreVertical size={16} />
+                                </button>
+                              </div>
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -1485,6 +1582,51 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               </table>
             </div>
           )}
+
+          {openDisburseClaim ? (
+            <DisbursementMenu anchorRef={menuAnchorRef} menuRef={menuRef}>
+              {canDisburse &&
+              (openDisburseClaim.status === "ready_for_payout" ||
+                openDisburseClaim.status === "queued_for_payroll") ? (
+                <button
+                  type="button"
+                  className="reim-menu-item"
+                  onClick={() => openMarkAsPaid(openDisburseClaim)}
+                >
+                  <Check size={14} /> Mark as Paid
+                </button>
+              ) : null}
+              {canDisburse && openDisburseClaim.status === "ready_for_payout" ? (
+                <button
+                  type="button"
+                  className="reim-menu-item"
+                  onClick={() => void disburse(openDisburseClaim, "queue")}
+                >
+                  Queue for Payroll
+                </button>
+              ) : null}
+              {canDisburse && openDisburseClaim.status === "payment_failed" ? (
+                <button
+                  type="button"
+                  className="reim-menu-item"
+                  onClick={() => void disburse(openDisburseClaim, "mark_ready")}
+                >
+                  Re-open
+                </button>
+              ) : null}
+              {canDisburse &&
+              openDisburseClaim.status !== "paid" &&
+              openDisburseClaim.status !== "payment_failed" ? (
+                <button
+                  type="button"
+                  className="reim-menu-item"
+                  onClick={() => void disburse(openDisburseClaim, "mark_failed")}
+                >
+                  <X size={14} /> Mark as Failed
+                </button>
+              ) : null}
+            </DisbursementMenu>
+          ) : null}
 
           {/* Pagination Footer */}
           {filteredDisbursementClaims.length > 0 ? (
@@ -1570,23 +1712,25 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               </div>
 
               <div className="reim-form-group">
-                <label className="reim-form-label">Policy limit (optional)</label>
-                <div className="reim-input-addon-group">
-                  <input
-                    className="reim-form-input"
-                    value={categoryForm.policyLimit}
-                    onChange={(e) =>
-                      setCategoryForm((c) => ({ ...c, policyLimit: e.target.value }))
-                    }
-                    placeholder="Enter limit amount"
-                    inputMode="decimal"
-                  />
-                </div>
+                <label className="reim-form-label" htmlFor="reim-policy-limit">
+                  <span>Policy limit</span>
+                  <span className="reim-req">*</span>
+                </label>
+                <input
+                  id="reim-policy-limit"
+                  className="reim-form-input"
+                  value={categoryForm.policyLimit}
+                  onChange={(e) => setCategoryForm((c) => ({ ...c, policyLimit: e.target.value }))}
+                  placeholder="Enter limit amount"
+                  inputMode="decimal"
+                  required
+                />
               </div>
 
               <div className="reim-form-group">
                 <label className="reim-form-label">Limit Type</label>
                 <Select
+                  matchTrigger
                   value={categoryForm.limitType}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, limitType: val }))}
                   options={[
@@ -1599,6 +1743,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               <div className="reim-form-group">
                 <label className="reim-form-label">Excess Policy</label>
                 <Select
+                  matchTrigger
                   value={categoryForm.excessPolicy}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, excessPolicy: val }))}
                   options={[
@@ -1640,9 +1785,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   <span className="reim-slider" />
                 </div>
                 <div className="reim-toggle-text">
-                  <span className="reim-toggle-title">Receipt required</span>
+                  <span className="reim-toggle-title">Receipt expected</span>
                   <span className="reim-toggle-sub">
-                    Employees must upload a receipt for claims in this category.
+                    Informational only. Employees can submit a claim without a receipt.
                   </span>
                 </div>
               </label>
@@ -1660,9 +1805,62 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 type="button"
                 className="reim-btn-modal-save"
                 onClick={() => void saveCategory()}
-                disabled={!categoryForm.name.trim()}
+                disabled={!categoryForm.name.trim() || !categoryForm.policyLimit.trim()}
               >
                 Save
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
+
+      {categoryPendingDelete ? (
+        <div
+          className="reim-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reim-delete-category-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingCategory) setCategoryPendingDelete(null);
+          }}
+        >
+          <div className="modal-card reim-modal-card">
+            <header className="reim-modal-head">
+              <div>
+                <h2 id="reim-delete-category-title" className="reim-modal-title">
+                  Delete category
+                </h2>
+                <p className="reim-modal-sub">
+                  Delete {categoryPendingDelete.name}? Categories that already have claims cannot be
+                  deleted.
+                </p>
+                {deleteError ? <p className="field-error">{deleteError}</p> : null}
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setCategoryPendingDelete(null)}
+                disabled={deletingCategory}
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <footer className="reim-modal-footer">
+              <button
+                type="button"
+                className="reim-btn-modal-cancel"
+                onClick={() => setCategoryPendingDelete(null)}
+                disabled={deletingCategory}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="reim-btn-modal-save is-danger"
+                onClick={() => void deleteCategory()}
+                disabled={deletingCategory}
+              >
+                {deletingCategory ? "Deleting..." : "Delete"}
               </button>
             </footer>
           </div>
@@ -2117,16 +2315,13 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   <span>Payment date</span>
                   <span className="reim-req">*</span>
                 </label>
-                <div className="reim-date-input-wrap">
-                  <Calendar size={16} className="reim-date-icon" />
-                  <input
-                    type="date"
-                    className="reim-date-input"
-                    value={paymentDate}
-                    onChange={(e) => setPaymentDate(e.target.value)}
-                    required
-                  />
-                </div>
+                <input
+                  type="date"
+                  className="reim-date-input"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  required
+                />
               </div>
 
               {/* Payment reference */}
