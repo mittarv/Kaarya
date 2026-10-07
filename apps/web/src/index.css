@@ -40501,10 +40501,22 @@ label.sal-template-option.is-selected {
   gap: 0.65rem;
 }
 
-.sal-person > div {
+.sal-person > :first-child {
+  flex-shrink: 0;
+}
+
+.sal-person > div:last-child {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  min-width: 0;
+  max-width: 18rem;
+  text-align: left;
+}
+
+.sal-person .salary-template-desc {
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
 
 .sal-per {
@@ -40619,7 +40631,7 @@ label.sal-method-option.is-selected {
   outline-offset: 2px;
 }
 
-.sal-person {
+.sal-person-card {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -40629,12 +40641,12 @@ label.sal-method-option.is-selected {
   background: color-mix(in srgb, var(--primary) 4%, var(--surface));
 }
 
-.sal-person strong {
+.sal-person-card strong {
   font-size: 0.95rem;
   color: var(--text);
 }
 
-.sal-person span {
+.sal-person-card span {
   font-size: 0.8rem;
   color: var(--muted);
 }
