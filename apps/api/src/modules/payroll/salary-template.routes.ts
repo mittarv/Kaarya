@@ -48,7 +48,14 @@ const templateInclude = {
   lines: {
     include: {
       component: {
-        select: { id: true, name: true, componentType: true, status: true, taxable: true },
+        select: {
+          id: true,
+          name: true,
+          componentType: true,
+          status: true,
+          taxable: true,
+          payFrequency: true,
+        },
       },
     },
     orderBy: { sortOrder: "asc" as const },

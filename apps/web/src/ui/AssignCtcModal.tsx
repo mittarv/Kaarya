@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Eye, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -11,11 +11,12 @@ import {
   firstOfNextMonthIso,
   formatAmount,
   formatDisplayDate,
-  formatMonthly,
+  formatPayout,
   formatPlainNumber,
   linesToPreviewInputs,
   localIsoDate,
   mapTemplateLinesToForm,
+  PAY_FREQUENCY_INFO,
   type Compensation,
   type CompensationLine,
   type EmployeeOption,
@@ -68,7 +69,7 @@ export default function AssignCtcModal({
   const [membershipId, setMembershipId] = useState(initialMembershipId ?? "");
   const [templateId, setTemplateId] = useState(() => defaultTemplateFor(initialMembershipId ?? ""));
   const [amount, setAmount] = useState("");
-  const [period, setPeriod] = useState<"year" | "month">("year");
+  const [showPreview, setShowPreview] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(today);
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
@@ -110,9 +111,8 @@ export default function AssignCtcModal({
   const typed = Number(amount);
   const annualCtc =
     fixedCtc ??
-    (amount.trim() !== "" && Number.isFinite(typed) && typed > 0
-      ? roundMoney(period === "year" ? typed : typed * 12)
-      : 0);
+    (amount.trim() !== "" && Number.isFinite(typed) && typed > 0 ? roundMoney(typed) : 0);
+  const canPreview = Boolean(membershipId && templateId && annualCtc > 0 && effectiveFrom);
 
   const employeeOptions = useMemo(
     () =>
@@ -130,7 +130,7 @@ export default function AssignCtcModal({
   );
 
   useEffect(() => {
-    if (!membershipId || !templateId || annualCtc <= 0 || !effectiveFrom) {
+    if (!showPreview || !canPreview) {
       requestId.current += 1;
       setPreview({ status: "idle" });
       return;
@@ -158,7 +158,7 @@ export default function AssignCtcModal({
         });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [membershipId, templateId, annualCtc, effectiveFrom]);
+  }, [showPreview, canPreview, membershipId, templateId, annualCtc, effectiveFrom]);
 
   const pickEmployee = (value: string) => {
     setMembershipId(value);
@@ -167,16 +167,7 @@ export default function AssignCtcModal({
   };
 
   const applyHike = (percent: number) => {
-    setPeriod("year");
     setAmount(String(Math.round(currentCtc * (1 + percent / 100))));
-  };
-
-  const switchPeriod = (next: "year" | "month") => {
-    if (next === period) return;
-    if (annualCtc > 0) {
-      setAmount(String(next === "year" ? annualCtc : Math.round((annualCtc / 12) * 100) / 100));
-    }
-    setPeriod(next);
   };
 
   const submit = async () => {
@@ -209,6 +200,8 @@ export default function AssignCtcModal({
   };
 
   const totals = preview.status === "ok" ? breakupTotals(preview.lines) : null;
+  const money = (value: number) =>
+    formatAmount(value, preview.status === "ok" ? preview.currency : currency, { whole: true });
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
   const nextMonth = firstOfNextMonthIso();
@@ -228,7 +221,7 @@ export default function AssignCtcModal({
               {personLocked
                 ? "Choose the template, the new yearly CTC and when it starts."
                 : "Pick the person, a salary template and their yearly CTC."}{" "}
-              The breakup on the right updates as you type.
+              Preview the salary breakup before you save.
             </p>
           </div>
           <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
@@ -275,7 +268,6 @@ export default function AssignCtcModal({
                     <span>Current CTC</span>
                     <strong>{formatAmount(current.annualCtc, current.currency)} a year</strong>
                     <em>
-                      {formatMonthly(current.annualCtc, current.currency)} a month ·{" "}
                       {current.templateName} · since {formatDisplayDate(current.effectiveFrom)}
                     </em>
                   </div>
@@ -340,11 +332,11 @@ export default function AssignCtcModal({
               <div className="sal-step-head">
                 <span className="sal-step-num">3</span>
                 <div>
-                  <h3>How much?</h3>
+                  <h3>Annual CTC</h3>
                   <p>
                     {fixedCtc !== null
-                      ? "This template has only fixed amounts, so the CTC is filled in for you."
-                      : "Enter the cost to company. You can type it per year or per month."}
+                      ? "This template uses only fixed amounts, so its annual CTC is predefined."
+                      : "Enter the employee's total yearly cost to company."}
                   </p>
                 </div>
               </div>
@@ -352,10 +344,7 @@ export default function AssignCtcModal({
                 <div className="sal-fixed-ctc">
                   <span className="sal-label">Yearly CTC</span>
                   <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
-                  <span>
-                    {formatMonthly(fixedCtc, currency)} a month
-                    {words ? ` · ${words}` : ""}
-                  </span>
+                  {words ? <span>{words} a year</span> : null}
                   <p>
                     Set by the template. To give a different CTC, pick a template that works for any
                     CTC or change the amounts in this one.
@@ -372,31 +361,15 @@ export default function AssignCtcModal({
                     step="1"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder={period === "year" ? "e.g. 600000" : "e.g. 50000"}
-                    aria-label={period === "year" ? "Annual CTC" : "Monthly CTC"}
+                    placeholder="e.g. 600000"
+                    aria-label="Annual CTC"
                   />
+                  <span className="sal-money-suffix">per year</span>
                 </label>
-                <div className="sal-segment" role="group" aria-label="Amount period">
-                  <button
-                    type="button"
-                    className={period === "year" ? "is-active" : ""}
-                    onClick={() => switchPeriod("year")}
-                  >
-                    Per year
-                  </button>
-                  <button
-                    type="button"
-                    className={period === "month" ? "is-active" : ""}
-                    onClick={() => switchPeriod("month")}
-                  >
-                    Per month
-                  </button>
-                </div>
               </div>
               {annualCtc > 0 && fixedCtc === null ? (
                 <p className="sal-field-note">
-                  {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""} ·{" "}
-                  {formatMonthly(annualCtc, currency)} a month
+                  {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""}
                   {change !== null && change !== 0 ? (
                     <span className={change > 0 ? "sal-up" : "sal-down"}>
                       {" "}
@@ -516,12 +489,25 @@ export default function AssignCtcModal({
                 </p>
               </div>
 
-              {preview.status === "idle" ? (
-                <ol className="sal-todo">
-                  <li className={membershipId ? "is-done" : ""}>Pick an employee</li>
-                  <li className={templateId ? "is-done" : ""}>Choose a template</li>
-                  <li className={annualCtc > 0 ? "is-done" : ""}>Enter the CTC</li>
-                </ol>
+              {!showPreview || preview.status === "idle" ? (
+                <>
+                  <ol className="sal-todo">
+                    <li className={membershipId ? "is-done" : ""}>Select the employee</li>
+                    <li className={templateId ? "is-done" : ""}>Choose a salary template</li>
+                    <li className={annualCtc > 0 ? "is-done" : ""}>Enter the annual CTC</li>
+                  </ol>
+                  <button
+                    type="button"
+                    className="sal-preview-btn"
+                    disabled={!canPreview}
+                    onClick={() => setShowPreview(true)}
+                  >
+                    <Eye size={15} aria-hidden /> Preview breakup
+                  </button>
+                  {!canPreview ? (
+                    <p className="sal-field-note">Complete the steps above to preview.</p>
+                  ) : null}
+                </>
               ) : preview.status === "loading" ? (
                 <p className="sal-check-empty">Calculating…</p>
               ) : preview.status === "error" ? (
@@ -545,7 +531,13 @@ export default function AssignCtcModal({
                           {group.map((line) => (
                             <li key={line.componentName}>
                               <span>{line.componentName}</span>
-                              <strong>{formatMonthly(line.annualAmount, preview.currency)}</strong>
+                              <strong>
+                                {formatPayout(
+                                  line.annualAmount,
+                                  line.payFrequency,
+                                  preview.currency,
+                                )}
+                              </strong>
                             </li>
                           ))}
                         </ul>
@@ -556,21 +548,40 @@ export default function AssignCtcModal({
                     <div className="sal-takehome">
                       <div>
                         <span>Gross pay</span>
-                        <strong>{formatMonthly(totals.earnings, preview.currency)}</strong>
+                        <strong>{money(totals.monthly.earnings)}</strong>
                       </div>
-                      {totals.deductions > 0 ? (
+                      {totals.monthly.deductions > 0 ? (
                         <div>
                           <span>Deductions</span>
-                          <strong>− {formatMonthly(totals.deductions, preview.currency)}</strong>
+                          <strong>− {money(totals.monthly.deductions)}</strong>
                         </div>
                       ) : null}
                       <div className="is-net">
                         <span>
                           Est. take-home <ArrowRight size={13} aria-hidden />
                         </span>
-                        <strong>{formatMonthly(totals.takeHome, preview.currency)}</strong>
+                        <strong>{money(totals.monthly.takeHome)}</strong>
                       </div>
                       <p className="sal-field-note">Per month, before income tax.</p>
+                    </div>
+                  ) : null}
+                  {totals?.periodic.length ? (
+                    <div className="sal-periodic">
+                      <p>Paid separately, not included in the monthly figures:</p>
+                      <ul>
+                        {totals.periodic.map((p) => (
+                          <li key={p.componentName}>
+                            <span>
+                              {p.componentName}
+                              <em>{PAY_FREQUENCY_INFO[p.payFrequency].label}</em>
+                            </span>
+                            <strong>
+                              {p.componentType === "deduction" ? "− " : ""}
+                              {formatPayout(p.annualAmount, p.payFrequency, preview.currency)}
+                            </strong>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   ) : null}
                 </>
@@ -580,7 +591,11 @@ export default function AssignCtcModal({
         </div>
 
         <div className="sal-builder-foot">
-          <div className="sal-foot-hints" />
+          <div className="sal-foot-hints" aria-live="polite">
+            {preview.status !== "ok" && canPreview ? (
+              <span>Preview the breakup to enable saving.</span>
+            ) : null}
+          </div>
           <div className="salary-modal-actions">
             <button type="button" className="salary-modal-cancel-btn" onClick={onClose}>
               Cancel
