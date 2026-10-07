@@ -153,7 +153,8 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-label">Current CTC</span>
           <div className="mycomp-summary-val-wrap">
             <span className="mycomp-summary-val">
-              {sym}{money(data.annualCtc)}
+              {sym}
+              {money(data.annualCtc)}
             </span>
             <span className="mycomp-summary-period">per annum</span>
           </div>
@@ -165,7 +166,8 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-label">Monthly Gross</span>
           <div className="mycomp-summary-val-wrap">
             <span className="mycomp-summary-val">
-              {sym}{monthlyGross !== null ? money(monthlyGross) : "—"}
+              {sym}
+              {monthlyGross !== null ? money(monthlyGross) : "—"}
             </span>
           </div>
         </div>
@@ -228,9 +230,7 @@ export default function OrgMyCompensationPage() {
                           {monthlyVal !== null ? money(monthlyVal) : money(line.annualAmount)}
                         </td>
                         <td>
-                          <span className="mycomp-tax-badge">
-                            {line.taxable ? "Yes" : "No"}
-                          </span>
+                          <span className="mycomp-tax-badge">{line.taxable ? "Yes" : "No"}</span>
                         </td>
                       </tr>
                     );
@@ -312,9 +312,7 @@ export default function OrgMyCompensationPage() {
                             )}
                           </div>
                         </td>
-                        <td className="mycomp-td-date">
-                          {formatDisplayDate(row.effectiveFrom)}
-                        </td>
+                        <td className="mycomp-td-date">{formatDisplayDate(row.effectiveFrom)}</td>
                         <td>
                           <span className="salary-template-badge">
                             <Layers size={13} aria-hidden />

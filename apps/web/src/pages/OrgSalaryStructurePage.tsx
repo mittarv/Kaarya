@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Check,
@@ -19,7 +19,6 @@ import {
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
-import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
@@ -134,12 +133,6 @@ const monthlyFromAnnual = (value: string | number | null | undefined) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   return n / 12;
-};
-
-const formatCtc = (currency: string, annual: string | number | null | undefined) => {
-  const monthly = monthlyFromAnnual(annual);
-  if (monthly === null) return `${currency} ${money(annual)}`;
-  return `${currency} ${money(annual)} / Year · ${currency} ${money(monthly)} / Month`;
 };
 
 const COMPONENT_TYPE_LABEL_FULL: Record<ComponentType, string> = {
@@ -331,23 +324,6 @@ function CtcAllocationPanel({
         </ul>
       ) : null}
     </div>
-  );
-}
-
-function LabeledField({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label className="stack-sm">
-      <FieldLabel required={required}>{label}</FieldLabel>
-      {children}
-    </label>
   );
 }
 
@@ -1385,7 +1361,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <div className="salary-card-title-group">
               <h2>Employee CTC Assignments</h2>
               <p className="salary-card-meta">
-                {filteredCompensations.length} assignment{filteredCompensations.length === 1 ? "" : "s"}
+                {filteredCompensations.length} assignment
+                {filteredCompensations.length === 1 ? "" : "s"}
               </p>
             </div>
             <div className="salary-card-actions">
@@ -1399,11 +1376,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 />
               </div>
               {canAssign ? (
-                <button
-                  type="button"
-                  className="salary-btn-add"
-                  onClick={() => void openAssign()}
-                >
+                <button type="button" className="salary-btn-add" onClick={() => void openAssign()}>
                   <Plus size={16} /> Assign / revise CTC
                 </button>
               ) : null}
@@ -2306,7 +2279,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <p className="salary-modal-subtitle">
                   Timeline of revisions for{" "}
                   <strong style={{ color: "var(--text)" }}>
-                    {historyFor.employee?.name || historyFor.employee?.email || historyFor.membershipId}
+                    {historyFor.employee?.name ||
+                      historyFor.employee?.email ||
+                      historyFor.membershipId}
                   </strong>
                 </p>
               </div>
