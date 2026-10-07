@@ -1,17 +1,55 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, UserMinus, UserPlus } from "lucide-react";
+import { FileText, Send, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { orgPath } from "../lib/paths";
-import type { ExitCase, OffboardCheck, PersonRecord } from "../lib/types";
+import type { ExitCase, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
-import SettingsFold from "./SettingsFold";
 import TypingLoader from "./TypingLoader";
 
 const DEACTIVATED = "exited";
+
+const formatRequestId = (id?: string | null) => {
+  if (!id) return "EX-000123";
+  if (id.startsWith("EX-")) return id;
+  const digits = id
+    .replace(/[^0-9a-fA-F]/g, "")
+    .slice(0, 6)
+    .toUpperCase();
+  return `EX-${digits.padStart(6, "0")}`;
+};
+
+const formatExitDate = (dateStr?: string | null) => {
+  if (!dateStr) return "—";
+  const parsed = new Date(dateStr.includes("T") ? dateStr : `${dateStr.slice(0, 10)}T00:00:00`);
+  if (isNaN(parsed.getTime())) return dateStr;
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const month = parsed.toLocaleDateString("en-US", { month: "short" });
+  const year = parsed.getFullYear();
+  return `${day} ${month} ${year}`;
+};
+
+const formatExitStatusLabel = (status?: string | null) => {
+  switch (status) {
+    case "draft":
+      return "Pending Approval";
+    case "acknowledged":
+      return "Acknowledged";
+    case "notice":
+      return "Notice Period";
+    case "clearance":
+      return "Clearance";
+    case "settlement":
+      return "Settlement";
+    case "closed":
+      return "Closed";
+    default:
+      return "Pending Approval";
+  }
+};
 
 export default function OrgEmployeeOffboard({
   person,
@@ -23,42 +61,29 @@ export default function OrgEmployeeOffboard({
   onChanged: (person: PersonRecord) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const [check, setCheck] = useState<OffboardCheck | null>(null);
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmReactivate, setConfirmReactivate] = useState(false);
   const isDeactivated = person.employmentStatus === DEACTIVATED;
 
-  const loadCheck = async () => {
-    setLoading(true);
+  const loadActiveCase = async () => {
     try {
-      const [checkBody, casesBody] = await Promise.all([
-        api<{ success: true; data: OffboardCheck }>(
-          `/api/org/employees/${person.id}/offboard-check`,
-        ),
-        api<{ success: true; data: ExitCase[] }>(
-          `/api/org/exit/cases?membershipIds=${person.membershipId}`,
-        ).catch(() => ({ success: true as const, data: [] })),
-      ]);
-      setCheck(checkBody.data);
+      const casesBody = await api<{ success: true; data: ExitCase[] }>(
+        `/api/org/exit/cases?membershipIds=${person.membershipId}`,
+      ).catch(() => ({ success: true as const, data: [] }));
       const active = (casesBody.data || []).find((c) => c.status !== "closed") || null;
       setActiveExitCase(active);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load offboard requirements.");
-      setCheck(null);
-    } finally {
-      setLoading(false);
+    } catch {
+      setActiveExitCase(null);
     }
   };
 
   useEffect(() => {
     if (!canEdit || isDeactivated) {
-      setCheck(null);
       return;
     }
-    void loadCheck();
-  }, [person.id, canEdit, isDeactivated]);
+    void loadActiveCase();
+  }, [person.membershipId, canEdit, isDeactivated]);
 
   const onReactivate = async () => {
     setBusy(true);
@@ -83,84 +108,53 @@ export default function OrgEmployeeOffboard({
 
   if (isDeactivated) {
     return (
-      <>
-        <SettingsFold
-          icon={<UserMinus size={17} />}
-          title="Offboarded"
-          hint="This employee is exited and excluded from active headcount."
-        >
-          <div className="employee-offboard-container">
-            <div className="employee-offboard-overview-card exited-card">
-              <div
-                className="employee-offboard-icon-box"
-                style={{
-                  background: "color-mix(in srgb, var(--muted) 15%, var(--surface))",
-                  color: "var(--muted)",
-                }}
-              >
-                <UserMinus size={20} />
-              </div>
-              <div className="employee-offboard-overview-copy">
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <h4>Employment Status: Exited</h4>
-                  <span className="status-pill is-attention">Exited</span>
-                </div>
-                <p>This employee record is archived from active headcount.</p>
-                {person.lastWorkingDay || person.offboardNote ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "1.25rem",
-                      marginTop: "0.65rem",
-                      padding: "0.65rem 0.85rem",
-                      borderRadius: "0.5rem",
-                      background: "color-mix(in srgb, var(--surface) 95%, var(--bg) 5%)",
-                      border: "1px solid var(--line)",
-                    }}
-                  >
-                    {person.lastWorkingDay ? (
-                      <div>
-                        <span
-                          style={{ fontSize: "0.74rem", color: "var(--muted)", display: "block" }}
-                        >
-                          Last Working Day
-                        </span>
-                        <strong style={{ fontSize: "0.88rem", color: "var(--text)" }}>
-                          {person.lastWorkingDay}
-                        </strong>
-                      </div>
-                    ) : null}
-                    {person.offboardNote ? (
-                      <div>
-                        <span
-                          style={{ fontSize: "0.74rem", color: "var(--muted)", display: "block" }}
-                        >
-                          Note
-                        </span>
-                        <span style={{ fontSize: "0.85rem", color: "var(--text)" }}>
-                          {person.offboardNote}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+      <div className="profile-exit-card">
+        <div className="profile-exit-card-header">
+          <h3 className="profile-exit-title">Offboarded</h3>
+          <p className="profile-exit-subtitle">
+            This employee is exited and excluded from active headcount.
+          </p>
+        </div>
+        <div className="profile-exit-status-box">
+          <div className="profile-exit-status-left">
+            <div className="profile-exit-doc-icon" aria-hidden>
+              <UserMinus size={22} />
             </div>
-
-            <div className="offboard-action-section">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setConfirmReactivate(true)}
-              >
-                {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
-                Reactivate employee
-              </Button>
+            <div className="profile-exit-status-content">
+              <h4 className="profile-exit-request-title">Employment Status: Exited</h4>
+              <p className="profile-exit-request-desc">
+                This employee record is archived from active headcount.
+              </p>
+              {person.lastWorkingDay || person.offboardNote ? (
+                <div className="profile-exit-meta-grid">
+                  {person.lastWorkingDay ? (
+                    <div className="profile-exit-meta-cell">
+                      <span className="profile-exit-meta-label">Last Working Day</span>
+                      <span className="profile-exit-meta-value">{person.lastWorkingDay}</span>
+                    </div>
+                  ) : null}
+                  {person.offboardNote ? (
+                    <div className="profile-exit-meta-cell">
+                      <span className="profile-exit-meta-label">Note</span>
+                      <span className="profile-exit-meta-value">{person.offboardNote}</span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
-        </SettingsFold>
+          <div className="profile-exit-status-right">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmReactivate(true)}
+            >
+              {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
+              Reactivate employee
+            </Button>
+          </div>
+        </div>
         <ConfirmDialog
           open={confirmReactivate}
           title="Reactivate employee?"
@@ -170,123 +164,92 @@ export default function OrgEmployeeOffboard({
           onClose={() => !busy && setConfirmReactivate(false)}
           onConfirm={() => void onReactivate()}
         />
-      </>
+      </div>
     );
   }
 
-  const blockers = check?.blockers.filter((row) => row.id !== "already_offboarded") ?? [];
   const slug = orgSlugFromUser(readUser()) || "";
   const exitHref = activeExitCase
     ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
     : `${orgPath(slug, "people")}?tab=exit&action=offboard&membershipId=${encodeURIComponent(person.membershipId)}`;
 
   return (
-    <SettingsFold
-      icon={<UserMinus size={17} />}
-      title="Offboarding"
-      hint="Initiate employee separation, handover checklists, asset returns, and final settlement."
-    >
-      <div className="employee-offboard-container">
-        {activeExitCase ? (
-          <div className="employee-offboard-overview-card active-exit-card">
-            <div
-              className="employee-offboard-icon-box"
-              style={{
-                background: "color-mix(in srgb, var(--primary) 12%, var(--surface))",
-                color: "var(--primary)",
-              }}
-            >
-              <Clock size={20} />
+    <>
+      {activeExitCase ? (
+        <div className="profile-exit-card">
+          <div className="profile-exit-card-header">
+            <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+            <p className="profile-exit-subtitle">
+              Track the status of your exit request and complete pending handover activities.
+            </p>
+          </div>
+          <div className="profile-exit-status-box">
+            <div className="profile-exit-status-left">
+              <div className="profile-exit-doc-icon" aria-hidden>
+                <FileText size={22} />
+              </div>
+              <div className="profile-exit-status-content">
+                <h4 className="profile-exit-request-title">
+                  {activeExitCase.exitType === "voluntary"
+                    ? "Voluntary Exit Request"
+                    : "Offboarding Request"}
+                </h4>
+                <p className="profile-exit-request-desc">
+                  {activeExitCase.exitType === "voluntary"
+                    ? "Your exit request has been submitted and is awaiting approval."
+                    : "Employee separation and handover process is in progress."}
+                </p>
+                <div className="profile-exit-meta-grid">
+                  <div className="profile-exit-meta-cell">
+                    <span className="profile-exit-meta-label">Request ID</span>
+                    <span className="profile-exit-meta-value">
+                      {formatRequestId(activeExitCase.id)}
+                    </span>
+                  </div>
+                  <div className="profile-exit-meta-cell">
+                    <span className="profile-exit-meta-label">Requested Last Working Date</span>
+                    <span className="profile-exit-meta-value">
+                      {formatExitDate(activeExitCase.lastWorkingDay)}
+                    </span>
+                  </div>
+                  <div className="profile-exit-meta-cell">
+                    <span className="profile-exit-meta-label">Submitted on</span>
+                    <span className="profile-exit-meta-value">
+                      {formatExitDate(activeExitCase.createdAt)}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="employee-offboard-overview-copy">
-              <div
-                style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}
-              >
-                <h4>Exit Case in Progress</h4>
-                <span className="status-pill is-attention">
-                  {activeExitCase.status.toUpperCase()}
-                </span>
-              </div>
-              <p>
-                {activeExitCase.exitType === "voluntary"
-                  ? "Voluntary Resignation"
-                  : "Company Offboarding"}{" "}
-                · Case ID: {activeExitCase.id.slice(0, 8)}…
-              </p>
-              <div style={{ marginTop: "0.75rem" }}>
-                <Link
-                  to={exitHref}
-                  className="btn btn-primary"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}
-                >
-                  <span>Open Exit Case</span>
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
+            <div className="profile-exit-status-right">
+              <span className="profile-exit-badge-pending">
+                {formatExitStatusLabel(activeExitCase.status)}
+              </span>
+              <Link to={exitHref} className="profile-exit-details-btn">
+                View Details &rarr;
+              </Link>
             </div>
           </div>
-        ) : (
-          <>
-            <div className="employee-offboard-overview-card">
-              <div className="employee-offboard-icon-box">
-                <UserMinus size={20} />
-              </div>
-              <div className="employee-offboard-overview-copy">
-                <h4>Employee Separation & Exit</h4>
-                <p>
-                  Initiate the formal separation process, manage handover items, track asset
-                  returns, and execute final clearance.
-                </p>
-              </div>
-            </div>
-
-            {loading ? (
-              <div className="offboard-status-loading">
-                <TypingLoader size="sm" />
-                <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
-                  Checking offboarding prerequisites…
-                </span>
-              </div>
-            ) : blockers.length ? (
-              <div className="offboard-blockers-card">
-                <div className="offboard-blockers-card-header">
-                  <AlertTriangle size={17} />
-                  <span>Prerequisites to resolve before exit clearance ({blockers.length})</span>
-                </div>
-                <p className="offboard-blockers-card-desc">
-                  The following requirements or items need clearance during this exit workflow:
-                </p>
-                <ul className="offboard-blockers-grid">
-                  {blockers.map((row) => (
-                    <li key={row.id} className="offboard-blocker-item">
-                      <span className="offboard-blocker-bullet" />
-                      <div>
-                        <strong style={{ color: "var(--text)" }}>{row.label}</strong>:{" "}
-                        <span style={{ color: "var(--muted)" }}>{row.detail}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <div className="offboard-ready-banner">
-                <CheckCircle2 size={16} />
-                <span>Ready for offboarding — No active blockers on record</span>
-              </div>
-            )}
-
-            <div className="offboard-action-section">
-              <Link to={exitHref} className="btn-danger-outline">
-                <UserMinus size={16} aria-hidden />
-                <span>Initiate Offboarding</span>
-              </Link>
-              <span className="offboard-action-note">
-                Opens the separation workflow in Employee Management.
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-    </SettingsFold>
+        </div>
+      ) : (
+        <div className="profile-exit-card profile-exit-initial-card">
+          <div>
+            <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+            <p className="profile-exit-subtitle">
+              Submit a voluntary resignation request, view your notice period policy, or track your
+              exit handover status.
+            </p>
+          </div>
+          <Link
+            to={exitHref}
+            className="profile-exit-action-btn"
+            style={{ textDecoration: "none" }}
+          >
+            <Send size={15} />
+            Exit Request &amp; Handover
+          </Link>
+        </div>
+      )}
+    </>
   );
 }
