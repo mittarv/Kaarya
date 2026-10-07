@@ -20,8 +20,8 @@ export const loadDirectoryViewer = async (req: AuthedRequest): Promise<Directory
     return null;
   }
 
-  // Organization Superadmin enters without a People membership row.
-  if (req.platformEntityAccessActive) {
+  // Organization Superadmin enters without a People membership until they onboard.
+  if (req.platformEntityAccessActive && !req.membershipId) {
     return {
       membershipId: "",
       userId: req.user.id,

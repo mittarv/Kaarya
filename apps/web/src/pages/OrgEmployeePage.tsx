@@ -55,6 +55,8 @@ type Props = {
 
 const blank = (value: string | null | undefined) => value || "";
 
+const optionsCache = new Map<string, PeopleOptions>();
+
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
@@ -118,17 +120,25 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   };
 
   const load = async () => {
-    const [personBody, optionsBody] = await Promise.all([
-      api<{ success: true; data: PersonRecord }>(path),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
-    ]);
+    const cached = slug ? optionsCache.get(slug) : undefined;
+    if (cached) setOptions(cached);
+    const personBody = await api<{ success: true; data: PersonRecord }>(path);
     setPerson(personBody.data);
-    setOptions(optionsBody.data);
     const next = formFrom(personBody.data);
     setForm(next);
     setSnapshot(next);
     setEditing(false);
     setRevealedFields(new Set());
+    if (!cached && slug) {
+      void api<{ success: true; data: PeopleOptions }>("/api/org/employees/options")
+        .then((optionsBody) => {
+          optionsCache.set(slug, optionsBody.data);
+          setOptions(optionsBody.data);
+        })
+        .catch(() => {
+          /* Dropdown labels can load after the profile. */
+        });
+    }
   };
 
   useEffect(() => {
