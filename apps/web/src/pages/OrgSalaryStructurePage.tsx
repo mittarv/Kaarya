@@ -5,6 +5,7 @@ import {
   ChevronDown,
   FileText,
   Filter,
+  History,
   Info,
   Layers,
   Pencil,
@@ -20,6 +21,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
+import { PersonAvatar } from "../ui/PersonAvatar";
 
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { currencySelectOptions } from "../lib/country-options";
@@ -441,6 +443,23 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         t.status.toLowerCase().includes(q),
     );
   }, [templates, templateSearch]);
+
+  const [assignmentSearch, setAssignmentSearch] = useState("");
+
+  const filteredCompensations = useMemo(() => {
+    if (!compensations) return [];
+    if (!assignmentSearch.trim()) return compensations;
+    const q = assignmentSearch.toLowerCase().trim();
+    return compensations.filter(
+      (c) =>
+        (c.employee?.name && c.employee.name.toLowerCase().includes(q)) ||
+        (c.employee?.email && c.employee.email.toLowerCase().includes(q)) ||
+        (c.templateName && c.templateName.toLowerCase().includes(q)) ||
+        (c.membershipId && c.membershipId.toLowerCase().includes(q)) ||
+        (c.status && c.status.toLowerCase().includes(q)) ||
+        (c.currency && c.currency.toLowerCase().includes(q)),
+    );
+  }, [compensations, assignmentSearch]);
 
   const activeComponents = useMemo(
     () => (components ?? []).filter((c) => c.status === "active"),
@@ -1060,21 +1079,24 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           className={`salary-tab-pill ${tab === "components" ? "is-active" : ""}`}
           onClick={() => setTab("components")}
         >
-          Components ({components.length})
+          <Wallet size={14} aria-hidden />
+          <span>Components ({components.length})</span>
         </button>
         <button
           type="button"
           className={`salary-tab-pill ${tab === "templates" ? "is-active" : ""}`}
           onClick={() => setTab("templates")}
         >
-          Templates ({templates.length})
+          <Layers size={14} aria-hidden />
+          <span>Templates ({templates.length})</span>
         </button>
         <button
           type="button"
           className={`salary-tab-pill ${tab === "assignments" ? "is-active" : ""}`}
           onClick={() => setTab("assignments")}
         >
-          Employee CTC ({compensations.length})
+          <UserRoundPlus size={14} aria-hidden />
+          <span>Employee CTC ({compensations.length})</span>
         </button>
       </div>
 
@@ -1358,7 +1380,36 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       ) : null}
 
       {tab === "assignments" ? (
-        <section className="stack">
+        <section className="salary-main-card">
+          <div className="salary-card-header">
+            <div className="salary-card-title-group">
+              <h2>Employee CTC Assignments</h2>
+              <p className="salary-card-meta">
+                {filteredCompensations.length} assignment{filteredCompensations.length === 1 ? "" : "s"}
+              </p>
+            </div>
+            <div className="salary-card-actions">
+              <div className="salary-search-box">
+                <Search size={15} className="salary-search-icon" aria-hidden />
+                <input
+                  type="text"
+                  placeholder="Search employee or template..."
+                  value={assignmentSearch}
+                  onChange={(e) => setAssignmentSearch(e.target.value)}
+                />
+              </div>
+              {canAssign ? (
+                <button
+                  type="button"
+                  className="salary-btn-add"
+                  onClick={() => void openAssign()}
+                >
+                  <Plus size={16} /> Assign / revise CTC
+                </button>
+              ) : null}
+            </div>
+          </div>
+
           {compensations.length === 0 ? (
             <div className="structure-empty">
               <UserRoundPlus size={28} strokeWidth={1.6} aria-hidden />
@@ -1380,60 +1431,92 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 </Button>
               ) : null}
             </div>
+          ) : filteredCompensations.length === 0 ? (
+            <div className="salary-table-empty">
+              <p>No employee CTC assignments match your search.</p>
+            </div>
           ) : (
-            <>
-              <div className="toolbar">
-                <p className="muted salary-toolbar-meta">
-                  {compensations.length} current assignment
-                  {compensations.length === 1 ? "" : "s"}
-                </p>
-                {canAssign ? (
-                  <Button type="button" onClick={() => void openAssign()}>
-                    <Plus size={16} /> Assign / revise CTC
-                  </Button>
-                ) : null}
-              </div>
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Template</th>
-                      <th>Annual CTC</th>
-                      <th>Effective from</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {compensations.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.employee?.name || row.employee?.email || row.membershipId}</td>
-                        <td>{row.templateName}</td>
-                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
-                        <td>{row.effectiveFrom}</td>
-                        <td>
-                          <span
-                            className={`status-pill${row.status !== "current" ? " is-inactive" : ""}`}
-                          >
-                            {row.status}
+            <div className="salary-table-wrap">
+              <table className="salary-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "28%" }}>Employee</th>
+                    <th style={{ width: "18%" }}>Template</th>
+                    <th style={{ width: "24%" }}>Annual CTC</th>
+                    <th style={{ width: "14%" }}>Effective From</th>
+                    <th style={{ width: "10%" }}>Status</th>
+                    <th style={{ width: "16%" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCompensations.map((row) => (
+                    <tr key={row.id}>
+                      <td className="salary-td-name">
+                        <div className="salary-emp-cell">
+                          <PersonAvatar
+                            firstName={row.employee?.name}
+                            email={row.employee?.email || undefined}
+                            size="sm"
+                          />
+                          <div className="salary-emp-meta">
+                            <span className="salary-emp-name">
+                              {row.employee?.name || row.employee?.email || row.membershipId}
+                            </span>
+                            {row.employee?.name && row.employee?.email ? (
+                              <span className="salary-emp-email">{row.employee.email}</span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="salary-template-badge">
+                          <Layers size={13} aria-hidden />
+                          {row.templateName}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="salary-ctc-display">
+                          <span className="salary-ctc-main">
+                            {row.currency} {money(row.annualCtc)}
+                            <span className="salary-ctc-freq"> / yr</span>
                           </span>
-                        </td>
-                        <td>
+                          {monthlyFromAnnual(row.annualCtc) !== null ? (
+                            <span className="salary-ctc-sub">
+                              ≈ {row.currency} {money(monthlyFromAnnual(row.annualCtc))} / mo
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="salary-date-badge">{row.effectiveFrom}</span>
+                      </td>
+                      <td>
+                        <span
+                          className={`salary-status-badge ${
+                            row.status === "current" ? "is-active" : "is-inactive"
+                          }`}
+                        >
+                          <span className="salary-status-dot" />
+                          {row.status.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="salary-td-actions">
+                        <div className="salary-actions-wrap">
                           <button
                             type="button"
-                            className="text-btn"
+                            className="salary-action-history-btn"
                             onClick={() => void openHistory(row)}
+                            title="View compensation history"
                           >
-                            History
+                            <History size={14} /> History
                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       ) : null}
@@ -1982,157 +2065,337 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       ) : null}
 
       {assignOpen ? (
-        <div className="guide-overlay" role="presentation">
-          <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
-              <h2>Assign / revise compensation</h2>
-              <button type="button" className="icon-btn" onClick={() => setAssignOpen(false)}>
+        <div className="salary-modal-overlay" role="presentation">
+          <div
+            className="salary-modal-dialog salary-assign-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="assign-modal-title"
+          >
+            <div className="salary-modal-header">
+              <div>
+                <h2 id="assign-modal-title" className="salary-modal-title">
+                  Assign / Revise Compensation
+                </h2>
+                <p className="salary-modal-subtitle">
+                  Assign an active salary structure template and set the annual CTC for an employee.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="salary-modal-close"
+                onClick={() => setAssignOpen(false)}
+                aria-label="Close"
+              >
                 <X size={18} />
               </button>
             </div>
-            <div className="stack">
-              <LabeledField label="Employee" required>
-                <select
-                  value={assignForm.membershipId}
-                  onChange={(e) => setAssignForm((f) => ({ ...f, membershipId: e.target.value }))}
-                  required
-                >
-                  <option value="">Select…</option>
-                  {employees.map((emp) => (
-                    <option key={emp.membershipId} value={emp.membershipId}>
-                      {emp.name}
-                    </option>
-                  ))}
-                </select>
-              </LabeledField>
-              <LabeledField label="Template" required>
-                <select
-                  value={assignForm.templateId}
-                  onChange={(e) => setAssignForm((f) => ({ ...f, templateId: e.target.value }))}
-                  required
-                >
-                  <option value="">Select…</option>
-                  {activeTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </LabeledField>
-              <LabeledField label="Annual CTC" required>
+
+            <form
+              className="salary-modal-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (preview) {
+                  void confirmAssign();
+                } else {
+                  void runPreview();
+                }
+              }}
+            >
+              <div className="salary-form-group">
+                <label className="salary-form-label" htmlFor="assign-employee">
+                  <span>Employee</span>
+                  <span className="salary-required-star">*</span>
+                </label>
+                <div className="salary-select-wrap">
+                  <select
+                    id="assign-employee"
+                    className="salary-form-select"
+                    value={assignForm.membershipId}
+                    onChange={(e) => {
+                      setAssignForm((f) => ({ ...f, membershipId: e.target.value }));
+                      setPreview(null);
+                    }}
+                    required
+                  >
+                    <option value="">Select an employee…</option>
+                    {employees.map((emp) => (
+                      <option key={emp.membershipId} value={emp.membershipId}>
+                        {emp.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} className="salary-select-chevron" />
+                </div>
+              </div>
+
+              <div className="salary-form-group">
+                <label className="salary-form-label" htmlFor="assign-template">
+                  <span>Salary Template</span>
+                  <span className="salary-required-star">*</span>
+                </label>
+                <div className="salary-select-wrap">
+                  <select
+                    id="assign-template"
+                    className="salary-form-select"
+                    value={assignForm.templateId}
+                    onChange={(e) => {
+                      setAssignForm((f) => ({ ...f, templateId: e.target.value }));
+                      setPreview(null);
+                    }}
+                    required
+                  >
+                    <option value="">Select a template…</option>
+                    {activeTemplates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.currency})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} className="salary-select-chevron" />
+                </div>
+              </div>
+
+              <div className="salary-form-group">
+                <label className="salary-form-label" htmlFor="assign-annual-ctc">
+                  <span>Annual CTC</span>
+                  <span className="salary-required-star">*</span>
+                </label>
                 <input
+                  id="assign-annual-ctc"
                   type="number"
                   min={1}
                   step="0.01"
+                  className="salary-form-input"
+                  placeholder="e.g. 600000"
                   value={assignForm.annualCtc}
-                  onChange={(e) => setAssignForm((f) => ({ ...f, annualCtc: e.target.value }))}
+                  onChange={(e) => {
+                    setAssignForm((f) => ({ ...f, annualCtc: e.target.value }));
+                    setPreview(null);
+                  }}
                   required
                 />
                 {monthlyFromAnnual(assignForm.annualCtc) !== null ? (
-                  <p className="muted">
-                    ≈ {money(monthlyFromAnnual(assignForm.annualCtc))} / Month (display helper;
-                    annual is stored)
-                  </p>
+                  <div className="salary-calc-helper">
+                    <span className="salary-calc-label">Monthly Equivalent:</span>
+                    <strong>≈ {money(monthlyFromAnnual(assignForm.annualCtc))} / Month</strong>
+                    <span className="salary-calc-note">(annual CTC is stored)</span>
+                  </div>
                 ) : null}
-              </LabeledField>
-              <LabeledField label="Effective from" required>
+              </div>
+
+              <div className="salary-form-group">
+                <label className="salary-form-label" htmlFor="assign-effective-date">
+                  <span>Effective From</span>
+                  <span className="salary-required-star">*</span>
+                </label>
                 <input
+                  id="assign-effective-date"
                   type="date"
+                  className="salary-form-input"
                   value={assignForm.effectiveFrom}
-                  onChange={(e) => setAssignForm((f) => ({ ...f, effectiveFrom: e.target.value }))}
+                  onChange={(e) => {
+                    setAssignForm((f) => ({ ...f, effectiveFrom: e.target.value }));
+                    setPreview(null);
+                  }}
                   required
                 />
-              </LabeledField>
-              <LabeledField label="Reason">
+              </div>
+
+              <div className="salary-form-group">
+                <label className="salary-form-label" htmlFor="assign-reason">
+                  <span>Reason</span>
+                  <span className="salary-optional-tag">(Optional)</span>
+                </label>
                 <input
+                  id="assign-reason"
+                  type="text"
+                  className="salary-form-input"
+                  placeholder="e.g. Annual appraisal, promotion, revised package"
                   value={assignForm.changeReason}
                   onChange={(e) => setAssignForm((f) => ({ ...f, changeReason: e.target.value }))}
                 />
-              </LabeledField>
+              </div>
+
               {preview ? (
-                <div className="data-table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Component</th>
-                        <th>Type</th>
-                        <th>Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.map((line, i) => (
-                        <tr key={i}>
-                          <td>{line.componentName}</td>
-                          <td>{line.componentType}</td>
-                          <td>{money(line.annualAmount)}</td>
+                <div className="salary-preview-section">
+                  <div className="salary-preview-head">
+                    <span className="salary-preview-title">Compensation Breakdown Preview</span>
+                    <span className="salary-preview-badge">
+                      {preview.length} component{preview.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div className="salary-table-wrap salary-preview-table-wrap">
+                    <table className="salary-table salary-preview-table">
+                      <thead>
+                        <tr>
+                          <th>Component</th>
+                          <th>Type</th>
+                          <th style={{ textAlign: "right" }}>Annual Amount</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {preview.map((line, i) => (
+                          <tr key={i}>
+                            <td className="salary-td-name">{line.componentName}</td>
+                            <td>
+                              <span className={`salary-comp-type-pill ${line.componentType}`}>
+                                {COMPONENT_TYPE_LABEL[line.componentType as ComponentType] ||
+                                  line.componentType}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "right", fontWeight: 600 }}>
+                              {money(line.annualAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               ) : null}
-              <div className="row-actions">
-                <Button type="button" variant="ghost" onClick={() => setAssignOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
+
+              <div className="salary-modal-actions">
+                <button
                   type="button"
-                  variant="ghost"
-                  disabled={assignBusy}
+                  className="salary-modal-cancel-btn"
+                  onClick={() => setAssignOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="salary-modal-secondary-btn"
+                  disabled={
+                    assignBusy ||
+                    !assignForm.membershipId ||
+                    !assignForm.templateId ||
+                    !assignForm.annualCtc
+                  }
                   onClick={() => void runPreview()}
                 >
-                  Preview
-                </Button>
-                <Button
+                  {assignBusy && !preview ? "Calculating..." : "Preview"}
+                </button>
+                <button
                   type="button"
+                  className="salary-modal-save-btn"
                   disabled={assignBusy || !preview}
                   onClick={() => void confirmAssign()}
                 >
-                  Confirm
-                </Button>
+                  {assignBusy && preview ? "Saving..." : "Confirm"}
+                </button>
               </div>
-            </div>
+            </form>
           </div>
         </div>
       ) : null}
 
       {historyFor ? (
-        <div className="guide-overlay" role="presentation">
-          <div className="guide-modal guide-modal-wide" role="dialog" aria-modal="true">
-            <div className="guide-modal-header">
-              <h2>Compensation history</h2>
-              <button type="button" className="icon-btn" onClick={() => setHistoryFor(null)}>
+        <div className="salary-modal-overlay" role="presentation">
+          <div
+            className="salary-modal-dialog salary-history-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="history-modal-title"
+          >
+            <div className="salary-modal-header">
+              <div>
+                <h2 id="history-modal-title" className="salary-modal-title">
+                  Compensation History
+                </h2>
+                <p className="salary-modal-subtitle">
+                  Timeline of revisions for{" "}
+                  <strong style={{ color: "var(--text)" }}>
+                    {historyFor.employee?.name || historyFor.employee?.email || historyFor.membershipId}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                className="salary-modal-close"
+                onClick={() => setHistoryFor(null)}
+                aria-label="Close"
+              >
                 <X size={18} />
               </button>
             </div>
+
             {!history ? (
-              <LoadingMark />
+              <div style={{ padding: "2.5rem 1rem", display: "grid", placeItems: "center" }}>
+                <LoadingMark />
+              </div>
+            ) : history.length === 0 ? (
+              <div className="salary-table-empty">
+                <p>No compensation history records found.</p>
+              </div>
             ) : (
-              <div className="data-table-wrap">
-                <table className="data-table">
+              <div className="salary-table-wrap salary-history-table-wrap">
+                <table className="salary-table salary-history-table">
                   <thead>
                     <tr>
-                      <th>Status</th>
-                      <th>CTC</th>
-                      <th>From</th>
-                      <th>To</th>
-                      <th>Template</th>
+                      <th style={{ width: "16%" }}>Status</th>
+                      <th style={{ width: "36%" }}>CTC</th>
+                      <th style={{ width: "18%" }}>From</th>
+                      <th style={{ width: "16%" }}>To</th>
+                      <th style={{ width: "14%" }}>Template</th>
                     </tr>
                   </thead>
                   <tbody>
                     {history.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.status}</td>
-                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
-                        <td>{row.effectiveFrom}</td>
-                        <td>{row.effectiveTo ?? "—"}</td>
-                        <td>{row.templateName}</td>
+                        <td>
+                          <span
+                            className={`salary-status-badge ${
+                              row.status === "current" ? "is-active" : "is-inactive"
+                            }`}
+                          >
+                            <span className="salary-status-dot" />
+                            {row.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="salary-ctc-display">
+                            <span className="salary-ctc-main">
+                              {row.currency} {money(row.annualCtc)}
+                              <span className="salary-ctc-freq"> / yr</span>
+                            </span>
+                            {monthlyFromAnnual(row.annualCtc) !== null ? (
+                              <span className="salary-ctc-sub">
+                                ≈ {row.currency} {money(monthlyFromAnnual(row.annualCtc))} / mo
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="salary-date-badge">{row.effectiveFrom}</span>
+                        </td>
+                        <td>
+                          <span className="salary-date-badge">
+                            {row.effectiveTo ? row.effectiveTo : "—"}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="salary-template-badge">
+                            <Layers size={13} aria-hidden />
+                            {row.templateName}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+
+            <div className="salary-modal-actions" style={{ marginTop: "1.25rem" }}>
+              <button
+                type="button"
+                className="salary-modal-secondary-btn"
+                onClick={() => setHistoryFor(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
