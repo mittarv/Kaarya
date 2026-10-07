@@ -20,7 +20,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
-import SalaryTemplateModal, { SampleCtcCheck } from "../ui/SalaryTemplateModal";
+import SalaryTemplateModal, { effectiveSampleCtc, SampleCtcCheck } from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
   COMPONENT_TYPE_INFO,
@@ -52,14 +52,14 @@ const describeComponentRule = (c: SalaryComponent) => {
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
     case "percent_of_component":
       return c.defaultPercent
-        ? `${Number(c.defaultPercent)}% of another item`
-        : "Percentage of another item";
+        ? `${Number(c.defaultPercent)}% of another component`
+        : "Percentage of another component";
     case "fixed":
       return c.defaultAmount
         ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), "INR")} a year`
         : "Fixed amount";
     case "remaining_of_ctc":
-      return "Whatever is left of CTC";
+      return "Balance of CTC";
   }
 };
 
@@ -200,13 +200,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     return employees.filter((e) => !withCtc.has(e.membershipId));
   }, [employees, compensations]);
 
-  const activatePreview = useMemo(() => {
-    const sample = Number(activateSampleCtc);
-    return previewCompensation(
-      activateSampleCtc.trim() !== "" && Number.isFinite(sample) && sample > 0 ? sample : 0,
-      linesToPreviewInputs(activateLines, components ?? []),
-    );
-  }, [activateSampleCtc, activateLines, components]);
+  const activatePreview = useMemo(
+    () =>
+      previewCompensation(
+        effectiveSampleCtc(activateSampleCtc),
+        linesToPreviewInputs(activateLines, components ?? []),
+      ),
+    [activateSampleCtc, activateLines, components],
+  );
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -430,7 +431,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
   const confirmActivate = async () => {
     if (!activateFor) return;
-    const sampleCtc = Number(activateSampleCtc);
+    const sampleCtc = effectiveSampleCtc(activateSampleCtc);
     if (!activatePreview.ok || activatePreview.status !== "balanced") return;
     setActivateBusy(true);
     try {
@@ -633,7 +634,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <div>
                 <h3>No salary components yet</h3>
                 <p>
-                  Create the building blocks for your templates — Basic, HRA, PF, and similar items.
+                  Create the building blocks for your templates — Basic, HRA, PF, and similar
+                  components.
                 </p>
               </div>
               {canComponents ? (
@@ -1101,35 +1103,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </button>
             </div>
             <form className="salary-modal-form" onSubmit={(e) => void saveComponent(e)}>
-              <div className="sal-basics-grid">
-                <label className="sal-field">
-                  <span className="sal-label">
-                    Name <span className="salary-required-star">*</span>
-                  </span>
-                  <input
-                    type="text"
-                    className="salary-form-input"
-                    placeholder="e.g. House Rent Allowance"
-                    value={componentForm.name}
-                    onChange={(e) => setComponentForm((f) => ({ ...f, name: e.target.value }))}
-                    required
-                  />
-                </label>
-                <label className="sal-field">
-                  <span className="sal-label">Short code (optional)</span>
-                  <input
-                    type="text"
-                    className="salary-form-input"
-                    placeholder="e.g. HRA"
-                    value={componentForm.code}
-                    onChange={(e) => setComponentForm((f) => ({ ...f, code: e.target.value }))}
-                  />
-                </label>
-              </div>
-
               <fieldset className="sal-fieldset">
                 <legend className="sal-label">
-                  What kind of item is it? <span className="salary-required-star">*</span>
+                  Type <span className="salary-required-star">*</span>
                 </legend>
                 <div className="sal-type-options">
                   {COMPONENT_TAB_ORDER.map((type) => (
@@ -1165,37 +1141,75 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 </div>
               </fieldset>
 
-              <label className="sal-field">
-                <span className="sal-label">
-                  Usually calculated as <span className="salary-required-star">*</span>
-                </span>
-                <select
-                  className="salary-form-select"
-                  value={componentForm.calculationMethod}
-                  onChange={(e) =>
-                    setComponentForm((f) => ({
-                      ...f,
-                      calculationMethod: e.target.value as CalcMethod,
-                    }))
-                  }
-                >
-                  {METHOD_ORDER.map((method) => (
-                    <option
+              <div className="sal-basics-grid">
+                <label className="sal-field">
+                  <span className="sal-label">
+                    Name <span className="salary-required-star">*</span>
+                  </span>
+                  <input
+                    type="text"
+                    className="salary-form-input"
+                    placeholder={
+                      componentForm.componentType === "deduction"
+                        ? "e.g. Professional Tax"
+                        : componentForm.componentType === "employer_contribution"
+                          ? "e.g. Employer PF"
+                          : "e.g. House Rent Allowance"
+                    }
+                    value={componentForm.name}
+                    onChange={(e) => setComponentForm((f) => ({ ...f, name: e.target.value }))}
+                    required
+                  />
+                </label>
+                <label className="sal-field">
+                  <span className="sal-label">Short code (optional)</span>
+                  <input
+                    type="text"
+                    className="salary-form-input"
+                    placeholder={
+                      componentForm.componentType === "deduction"
+                        ? "e.g. PT"
+                        : componentForm.componentType === "employer_contribution"
+                          ? "e.g. EPF"
+                          : "e.g. HRA"
+                    }
+                    value={componentForm.code}
+                    onChange={(e) => setComponentForm((f) => ({ ...f, code: e.target.value }))}
+                  />
+                </label>
+              </div>
+
+              <fieldset className="sal-fieldset">
+                <legend className="sal-label">
+                  Default calculation method <span className="salary-required-star">*</span>
+                </legend>
+                <p className="sal-field-note">
+                  How the amount is worked out. You can still change it in each template.
+                </p>
+                <div className="sal-method-options">
+                  {METHOD_ORDER.filter(
+                    (method) =>
+                      method !== "remaining_of_ctc" || componentForm.componentType === "earning",
+                  ).map((method) => (
+                    <label
                       key={method}
-                      value={method}
-                      disabled={
-                        method === "remaining_of_ctc" && componentForm.componentType !== "earning"
-                      }
+                      className={`sal-method-option${componentForm.calculationMethod === method ? " is-selected" : ""}`}
                     >
-                      {METHOD_INFO[method].label}
-                    </option>
+                      <input
+                        type="radio"
+                        name="component-method"
+                        value={method}
+                        checked={componentForm.calculationMethod === method}
+                        onChange={() =>
+                          setComponentForm((f) => ({ ...f, calculationMethod: method }))
+                        }
+                      />
+                      <strong>{METHOD_INFO[method].label}</strong>
+                      <span>{METHOD_INFO[method].hint}</span>
+                    </label>
                   ))}
-                </select>
-                <span className="sal-field-note">
-                  {METHOD_INFO[componentForm.calculationMethod].hint} You can change it per
-                  template.
-                </span>
-              </label>
+                </div>
+              </fieldset>
 
               {isPercentMethod(componentForm.calculationMethod) ? (
                 <label className="sal-field">
@@ -1215,7 +1229,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     <span>%</span>
                   </span>
                   <span className="sal-field-note">
-                    Filled in for you when added to a template.
+                    Pre-filled when you add this component to a template.
                   </span>
                 </label>
               ) : componentForm.calculationMethod === "fixed" ? (
@@ -1232,10 +1246,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         setComponentForm((f) => ({ ...f, defaultAmount: e.target.value }))
                       }
                     />
-                    <span>/ yr</span>
+                    <span>per year</span>
                   </span>
                   <span className="sal-field-note">
-                    Filled in for you when added to a template.
+                    Pre-filled when you add this component to a template.
                   </span>
                 </label>
               ) : null}
@@ -1380,7 +1394,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   Activate {activateFor.name}
                 </h2>
                 <p className="salary-modal-subtitle">
-                  Once active, the template can be assigned to employees. Check it adds up first.
+                  Once active, it can be assigned to employees.
                 </p>
               </div>
               <button

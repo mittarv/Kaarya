@@ -55,7 +55,7 @@ describe("salary-structure helpers", () => {
     );
     assert.equal(
       describeRule({ calculationMethod: "remaining_of_ctc" }, "INR", nameOf),
-      "Whatever is left of CTC",
+      "Balance of CTC",
     );
   });
 
