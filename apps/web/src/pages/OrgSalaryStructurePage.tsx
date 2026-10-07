@@ -80,6 +80,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [components, setComponents] = useState<SalaryComponent[] | null>(null);
   const [templates, setTemplates] = useState<SalaryTemplate[] | null>(null);
   const [compensations, setCompensations] = useState<Compensation[] | null>(null);
+  const [scheduledCompensations, setScheduledCompensations] = useState<Compensation[]>([]);
 
   const [componentModal, setComponentModal] = useState<"create" | SalaryComponent | null>(null);
   const [componentForm, setComponentForm] = useState({
@@ -180,9 +181,18 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => new Map((templates ?? []).map((t) => [t.id, t.version])),
     [templates],
   );
+  const upcomingByMember = useMemo(() => {
+    const map = new Map<string, Compensation>();
+    for (const row of scheduledCompensations) {
+      const existing = map.get(row.membershipId);
+      if (!existing || row.effectiveFrom < existing.effectiveFrom) map.set(row.membershipId, row);
+    }
+    return map;
+  }, [scheduledCompensations]);
   const templateChanged = (row: Compensation) => {
     const latest = templateVersions.get(row.templateId);
     return (
+      !upcomingByMember.has(row.membershipId) &&
       typeof row.templateVersion === "number" &&
       latest !== undefined &&
       latest > row.templateVersion
@@ -241,10 +251,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   };
 
   const loadCompensations = async () => {
-    const res = await api<{ success: true; data: Compensation[] }>(
-      "/api/org/payroll/compensations?status=current",
-    );
-    setCompensations(res.data);
+    const [current, scheduled] = await Promise.all([
+      api<{ success: true; data: Compensation[] }>("/api/org/payroll/compensations?status=current"),
+      api<{ success: true; data: Compensation[] }>(
+        "/api/org/payroll/compensations?status=scheduled",
+      ),
+    ]);
+    setCompensations(current.data);
+    setScheduledCompensations(scheduled.data);
   };
 
   const loadEmployees = async () => {
@@ -1032,6 +1046,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     ]
                       .filter(Boolean)
                       .join(" · ");
+                    const upcoming = upcomingByMember.get(row.membershipId);
                     return (
                       <tr key={row.id}>
                         <td>
@@ -1069,6 +1084,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             {formatAmount(row.annualCtc, row.currency)}
                             <span className="sal-per"> / year</span>
                           </span>
+                          {upcoming ? (
+                            <span className="sal-upcoming-ctc">
+                              Changes to {formatAmount(upcoming.annualCtc, upcoming.currency)} on{" "}
+                              {formatDisplayDate(upcoming.effectiveFrom)}
+                            </span>
+                          ) : null}
                         </td>
                         <td>{formatDisplayDate(row.effectiveFrom)}</td>
                         <td>
