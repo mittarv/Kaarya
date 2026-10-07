@@ -158,22 +158,32 @@ export function SampleCtcCheck({
           {preview.status === "balanced" ? (
             <div className="sal-status is-ok" role="status">
               <CheckCircle2 size={16} aria-hidden />
-              <span>Adds up to the full CTC.</span>
+              <span>
+                Your components add up to the full{" "}
+                <strong>{formatAmount(sample, currency, { whole: true })}</strong> CTC.
+              </span>
             </div>
           ) : preview.status === "under" ? (
             <div className="sal-status is-warn" role="status">
               <Info size={16} aria-hidden />
               <span>
-                {formatAmount(preview.gap, currency)} (
-                {formatPlainNumber(100 - preview.allocatedPct, currency)}
-                %) of the CTC is not in any component yet.
+                Your components add up to{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>{" "}
+                of the <strong>{formatAmount(sample, currency, { whole: true })}</strong> CTC.{" "}
+                <strong>{formatAmount(preview.gap, currency, { whole: true })}</strong> (
+                {formatPlainNumber(Math.round((100 - preview.allocatedPct) * 10) / 10, currency)}
+                %) is still left to assign.
               </span>
             </div>
           ) : (
             <div className="sal-status is-error" role="status">
               <AlertTriangle size={16} aria-hidden />
               <span>
-                Components add up to {formatAmount(Math.abs(preview.gap), currency)} more than the
+                Your components add up to{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>,
+                which is{" "}
+                <strong>{formatAmount(Math.abs(preview.gap), currency, { whole: true })}</strong>{" "}
+                more than the <strong>{formatAmount(sample, currency, { whole: true })}</strong>{" "}
                 CTC. Lower a percentage or amount.
               </span>
             </div>

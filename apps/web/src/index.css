@@ -40235,8 +40235,13 @@ label.sal-check-input {
   padding: 0.6rem 0.7rem;
   border-radius: 0.55rem;
   font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.sal-status strong {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .sal-status svg {
