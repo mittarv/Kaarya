@@ -12,6 +12,7 @@ import {
   currencySymbol,
   describeRule,
   formatAmount,
+  formatMonthly,
   formatPayout,
   formatPlainNumber,
   linesToPreviewInputs,
@@ -97,7 +98,7 @@ export function SampleCtcCheck({
         <div className="sal-fixed-ctc">
           <span className="sal-label">Yearly CTC</span>
           <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
-          {words ? <span>{words} a year</span> : null}
+          <span>{formatMonthly(fixedCtc, currency)} a month</span>
           <p>
             Worked out from the fixed amounts, so everyone on this template gets this CTC. To make
             it work for any CTC, use “Percentage of CTC” or “Balance of CTC” for a component.
