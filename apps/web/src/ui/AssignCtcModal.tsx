@@ -13,12 +13,15 @@ import {
   formatDisplayDate,
   formatMonthly,
   formatPlainNumber,
+  linesToPreviewInputs,
   localIsoDate,
+  mapTemplateLinesToForm,
   type Compensation,
   type CompensationLine,
   type EmployeeOption,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+import { fixedTemplateCtc } from "../lib/salary-structure-preview";
 import Select from "./Select";
 
 const HIKE_SUGGESTIONS = [5, 10, 15, 20];
@@ -70,7 +73,30 @@ export default function AssignCtcModal({
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
+  const [fixedCtcByTemplate, setFixedCtcByTemplate] = useState<Record<string, number | null>>({});
   const requestId = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(
+      templates.map(async (t) => {
+        try {
+          const res = await api<{ success: true; data: SalaryTemplate }>(
+            `/api/org/payroll/salary-templates/${t.id}`,
+          );
+          const inputs = linesToPreviewInputs(mapTemplateLinesToForm(res.data.lines), []);
+          return [t.id, fixedTemplateCtc(inputs)] as const;
+        } catch {
+          return [t.id, null] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (!cancelled) setFixedCtcByTemplate(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [templates]);
 
   const employee = employees.find((e) => e.membershipId === membershipId);
   const personLocked = Boolean(initialMembershipId);
@@ -80,11 +106,13 @@ export default function AssignCtcModal({
   const template = templates.find((t) => t.id === templateId);
   const currency = template?.currency ?? current?.currency ?? "INR";
 
+  const fixedCtc = templateId ? (fixedCtcByTemplate[templateId] ?? null) : null;
   const typed = Number(amount);
   const annualCtc =
-    amount.trim() !== "" && Number.isFinite(typed) && typed > 0
+    fixedCtc ??
+    (amount.trim() !== "" && Number.isFinite(typed) && typed > 0
       ? roundMoney(period === "year" ? typed : typed * 12)
-      : 0;
+      : 0);
 
   const employeeOptions = useMemo(
     () =>
@@ -293,6 +321,15 @@ export default function AssignCtcModal({
                         {t.lineCount} component{t.lineCount === 1 ? "" : "s"} · {t.currency}
                         {t.description ? ` · ${t.description}` : ""}
                       </span>
+                      {t.id in fixedCtcByTemplate ? (
+                        <span
+                          className={`sal-mode${fixedCtcByTemplate[t.id] !== null ? " is-fixed" : ""}`}
+                        >
+                          {fixedCtcByTemplate[t.id] !== null
+                            ? `Fixed CTC ${formatAmount(fixedCtcByTemplate[t.id]!, t.currency, { whole: true })}`
+                            : "Works for any CTC"}
+                        </span>
+                      ) : null}
                     </label>
                   ))}
                 </div>
@@ -304,10 +341,28 @@ export default function AssignCtcModal({
                 <span className="sal-step-num">3</span>
                 <div>
                   <h3>How much?</h3>
-                  <p>Enter the cost to company. You can type it per year or per month.</p>
+                  <p>
+                    {fixedCtc !== null
+                      ? "This template has only fixed amounts, so the CTC is filled in for you."
+                      : "Enter the cost to company. You can type it per year or per month."}
+                  </p>
                 </div>
               </div>
-              <div className="sal-amount-row">
+              {fixedCtc !== null ? (
+                <div className="sal-fixed-ctc">
+                  <span className="sal-label">Yearly CTC</span>
+                  <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
+                  <span>
+                    {formatMonthly(fixedCtc, currency)} a month
+                    {words ? ` · ${words}` : ""}
+                  </span>
+                  <p>
+                    Set by the template. To give a different CTC, pick a template that works for any
+                    CTC or change the amounts in this one.
+                  </p>
+                </div>
+              ) : null}
+              <div className="sal-amount-row" hidden={fixedCtc !== null}>
                 <label className="sal-money-field">
                   <span className="sal-money-prefix">{currencySymbol(currency)}</span>
                   <input
@@ -338,7 +393,7 @@ export default function AssignCtcModal({
                   </button>
                 </div>
               </div>
-              {annualCtc > 0 ? (
+              {annualCtc > 0 && fixedCtc === null ? (
                 <p className="sal-field-note">
                   {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""} ·{" "}
                   {formatMonthly(annualCtc, currency)} a month
@@ -357,7 +412,7 @@ export default function AssignCtcModal({
                   ) : null}
                 </p>
               ) : null}
-              {currentKnown ? (
+              {currentKnown && fixedCtc === null ? (
                 <div className="sal-chip-row" aria-label="Suggested raises">
                   <span className="sal-chip-label">Quick raise:</span>
                   {HIKE_SUGGESTIONS.map((pct) => {
