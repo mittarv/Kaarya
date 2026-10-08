@@ -99,6 +99,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   leave_ops: Timer,
   approvals: ClipboardList,
   entity_policies: BookOpen,
+  management_policies: BookOpen,
   salary: Banknote,
   reimbursement: Receipt,
   entity: Building2,
@@ -158,7 +159,7 @@ const buildSidebar = (
   if (!canManagePeople && allows(permissions, "people.read")) {
     entityChildren.push(link("people", "People", path("people")));
   }
-  if (allows(permissions, "knowledge.view")) {
+  if (allows(permissions, "knowledge.view", "knowledge.upload", "announcements.create")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
   const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
@@ -217,14 +218,18 @@ const buildSidebar = (
   if (allows(permissions, "leave.approve", "attendance.approve")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
-  const policiesAlreadyInSidebar = entityChildren.some(
-    (item) => item.kind === "link" && item.id === "policies",
-  );
   if (
-    !policiesAlreadyInSidebar &&
-    allows(permissions, "knowledge.upload", "announcements.create")
+    allows(
+      permissions,
+      "knowledge.upload",
+      "knowledge.configure",
+      "knowledge.archive",
+      "knowledge.compliance",
+    )
   ) {
-    workforceChildren.push(link("entity_policies", "Entity Policies", path("knowledge")));
+    workforceChildren.push(
+      link("management_policies", "Policies", `${path("knowledge")}?view=admin`),
+    );
   }
   const workforce = group("management", "Management", workforceChildren);
   if (workforce) management.push(workforce);
@@ -290,6 +295,10 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
     if (path.endsWith("/time-leave")) {
       const pane = new URLSearchParams(search).get("pane");
       return pane !== "holidays";
+    }
+    if (path.endsWith("/knowledge")) {
+      const view = new URLSearchParams(search).get("view");
+      return view !== "admin";
     }
     return true;
   }
