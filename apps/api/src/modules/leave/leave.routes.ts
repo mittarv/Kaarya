@@ -13,6 +13,7 @@ import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
 import {
   serializeBalance,
+  serializeLeavePreview,
   serializeLeaveRequest,
   serializeLedgerEntry,
 } from "./serialize-leave.js";
@@ -260,6 +261,43 @@ router.post(
       message: "Leave recorded and approved.",
       data: serializeLeaveRequest(row),
     });
+  }),
+);
+
+/** POST /api/org/leave/requests/preview — what applying would do, before submitting. */
+router.post(
+  "/requests/preview",
+  requireAuth,
+  requireAnyPermission("leave.create", "space.view"),
+  runAsync(async (req, res) => {
+    const parsed = parseCreateLeaveRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({
+        success: false,
+        message: parsed.message,
+        fields: "fields" in parsed ? parsed.fields : undefined,
+        code: "validation_error",
+      });
+      return;
+    }
+    if (!req.membershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Only employees can apply for leave.",
+        code: "validation_error",
+      });
+      return;
+    }
+    const preview = await leaveService.previewRequest({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+      leaveTypeId: parsed.values.leaveTypeId,
+      startDate: parsed.values.startDate,
+      endDate: parsed.values.endDate,
+      startHalfDay: parsed.values.startHalfDay,
+      endHalfDay: parsed.values.endHalfDay,
+    });
+    res.json({ success: true, data: serializeLeavePreview(preview) });
   }),
 );
 

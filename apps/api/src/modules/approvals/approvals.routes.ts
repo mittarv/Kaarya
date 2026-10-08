@@ -5,7 +5,9 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 import * as attendanceService from "../attendance/attendance.service.js";
 import { serializeRegularization } from "../attendance/serialize-attendance.js";
+import * as compOffService from "../leave/comp-off.service.js";
 import * as leaveService from "../leave/leave.service.js";
+import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
 
 const router = Router();
@@ -67,8 +69,24 @@ router.get(
         })()
       : Promise.resolve([]);
 
-    const [leave, regularizations] = await Promise.all([leavePromise, regPromise]);
-    res.json({ success: true, data: { leave, regularizations } });
+    const compOffPromise = granted.has("leave.approve")
+      ? (async () => {
+          const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+          const rows = await compOffService.listCompOffRequests({
+            organizationId: req.organizationId!,
+            membershipIds: membershipIds ?? undefined,
+            status: "pending",
+          });
+          return rows.map(serializeCompOffRequest);
+        })()
+      : Promise.resolve([]);
+
+    const [leave, regularizations, compOff] = await Promise.all([
+      leavePromise,
+      regPromise,
+      compOffPromise,
+    ]);
+    res.json({ success: true, data: { leave, regularizations, compOff } });
   }),
 );
 

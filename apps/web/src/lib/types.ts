@@ -447,6 +447,10 @@ export type LeaveType = {
   maxCarryForward: number | null;
   negativeBalanceAllowed: boolean;
   halfDayAllowed: boolean;
+  /** Balance comes only from approved comp-off requests, not a yearly allowance. */
+  compOff?: boolean;
+  /** Days an approved comp off stays usable, counted from the day worked. */
+  compOffValidityDays?: number;
   accrualFrequency: string | null;
   effectiveOn: string | null;
   status: string;
@@ -522,8 +526,78 @@ export type LeaveBalance = {
   annualAllowance?: number | null;
   minNoticeDays?: number;
   paid?: boolean;
+  /** Balance comes only from approved comp-off requests. */
+  compOff?: boolean;
   status?: string;
 };
+
+/** What applying for a leave would do, shown before the request is submitted. */
+export type LeavePreview = {
+  leaveType: { id: string; name: string; paid: boolean; compOff: boolean; minNoticeDays: number };
+  dayCount: string;
+  balance: { total: string; used: string; pending: string; available: string };
+  paidDays: string;
+  unpaidDays: string;
+  notice: { minNoticeDays: number; gapDays: number; violated: boolean };
+  /** Every rule that would reject the request. Empty means it can be submitted. */
+  issues: string[];
+};
+
+export type CompOffRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+/** Where an approved comp off stands: still usable, fully spent, or lapsed. */
+export type CompOffCreditState = "active" | "used" | "expired";
+
+export type CompOffRequest = {
+  id: string;
+  membershipId: string;
+  leaveTypeId: string;
+  leaveTypeName: string | null;
+  workDate: string;
+  dayPortion: "full" | "half";
+  amount: string;
+  reason: string;
+  status: CompOffRequestStatus;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  decisionNote: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  membership?: {
+    id: string;
+    employeeNumber: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    departmentName: string | null;
+    designationName: string | null;
+  };
+  credit: {
+    amount: string;
+    used: string;
+    expiresOn: string | null;
+    state: CompOffCreditState | null;
+  } | null;
+  /** Attendance recorded for the claimed day, so reviewers can check it was worked. */
+  attendance: {
+    status: string;
+    checkIn: string | null;
+    checkOut: string | null;
+    workedMinutes: number;
+  } | null;
+};
+
+export type CompOffSummary =
+  | { enabled: false }
+  | {
+      enabled: true;
+      leaveType: { id: string; name: string; validityDays: number };
+      available: string;
+      earned: string;
+      used: string;
+      expired: string;
+      pendingRequested: string;
+      nextExpiry: string | null;
+    };
 
 export type AttendanceSegment = {
   id: string;
