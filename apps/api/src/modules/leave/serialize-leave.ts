@@ -6,7 +6,7 @@ const isoDateTime = (value: Date | null | undefined) => (value ? value.toISOStri
 type PersonUser = { firstName: string; lastName: string; email: string } | null | undefined;
 
 const personName = (user: PersonUser) =>
-  user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email : null;
+  user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || null : null;
 
 export const serializeLeaveRequest = (row: {
   id: string;
