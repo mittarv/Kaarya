@@ -182,7 +182,7 @@ const buildSidebar = (
   }
   if (
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
-    (hasReimbursementOpsAccess(permissions) || reimbursementCategoriesCount > 0)
+    (isEmployed || hasReimbursementOpsAccess(permissions) || reimbursementCategoriesCount > 0)
   ) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }

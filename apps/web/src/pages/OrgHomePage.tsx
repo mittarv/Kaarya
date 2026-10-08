@@ -279,7 +279,10 @@ export default function OrgHomePage() {
   }
   const needsPersonalProfile =
     workspace.isEmployed !== false && workspace.personalProfileComplete === false;
-  if (section === "complete-profile" && (workspace.role === "org_admin" || !needsPersonalProfile)) {
+  if (
+    section === "complete-profile" &&
+    ((workspace.role === "org_admin" && workspace.isEmployed === false) || !needsPersonalProfile)
+  ) {
     return <Navigate to={navTo("")} replace />;
   }
   // First-login profile setup uses a focused full-page layout (no workspace chrome).
