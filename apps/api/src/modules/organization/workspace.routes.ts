@@ -48,6 +48,7 @@ import {
   parseDocumentUpload,
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   employedMembershipFilter,
   markMembershipEmployed,
@@ -200,14 +201,15 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
 
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
-  const isEmployed = req.platformEntityAccessActive
-    ? false
-    : membership
-      ? membership.isEmployed !== false
+  const isEmployed = membership
+    ? membership.isEmployed !== false
+    : req.platformEntityAccessActive
+      ? false
       : true;
-  const profileComplete = req.platformEntityAccessActive
-    ? true
-    : (req.membershipRole === "org_admin" && !isEmployed) || Boolean(membership?.profileComplete);
+  const profileComplete =
+    (req.membershipRole === "org_admin" && !isEmployed) ||
+    Boolean(membership?.profileComplete) ||
+    (req.platformEntityAccessActive && !membership);
   const personalProfileFields = membership
     ? {
         phone: membership.user.phone,
@@ -281,12 +283,21 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
     });
     return;
   }
-  if (rejectWithoutMembership(req, res)) return;
-  const membership = await prisma.membership.findUnique({
-    where: { id: req.membershipId },
-  });
+  const membership = req.membershipId
+    ? await prisma.membership.findUnique({
+        where: { id: req.membershipId },
+      })
+    : null;
   if (!membership || membership.organizationId !== req.organizationId) {
+    if (rejectWithoutMembership(req, res)) return;
     res.status(404).json({ success: false, message: "Membership not found." });
+    return;
+  }
+  if (membership.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) {
+    res.status(403).json({
+      success: false,
+      message: "This membership has ended and cannot be onboarded.",
+    });
     return;
   }
   if (membership.isEmployed) {
