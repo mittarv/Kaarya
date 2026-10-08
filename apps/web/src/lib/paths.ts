@@ -11,7 +11,7 @@ export const RESERVED_ORG_SLUGS = new Set([
   "invite",
   "brand",
   "assets",
-  "favicon.svg",
+  "favicon.png",
 ]);
 
 export const isReservedOrgSlug = (slug: string) =>
