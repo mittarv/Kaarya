@@ -147,6 +147,8 @@ const mapError = (err: unknown, fallback: string) =>
       ? err.message || fallback
       : fallback;
 
+const escapeCsvVal = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+
 const has = (permissions: string[], permission: string) => permissions.includes(permission);
 
 const toAckItem = (policy: Policy): PolicyAckItem | null => {
@@ -819,8 +821,8 @@ export default function OrgKnowledgePage({
       if (report && "data" in report && report.data) {
         setCompliance(report.data);
       }
-    } catch (err) {
-      console.warn("Could not enrich policy details:", err);
+    } catch {
+      // Enrichment failed silently
     }
   };
 
@@ -1094,15 +1096,14 @@ export default function OrgKnowledgePage({
           const m = /filename="([^"]+)"/.exec(disp || "");
           if (m?.[1]) downloadName = m[1];
         }
-      } catch (e) {
-        console.warn("Backend CSV export error, falling back to active data:", e);
+      } catch {
+        // Fall back to active data if endpoint fails
       }
 
       // If backend export returned non-ok or failed, build CSV directly from active compliance rows
       if (!blob && compliance?.rows && compliance.rows.length > 0) {
-        const escape = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
         const header = ["Name", "Email", "Department", "Designation", "Status", "Acknowledged at"];
-        const lines = [header.map(escape).join(",")];
+        const lines = [header.map(escapeCsvVal).join(",")];
         for (const row of compliance.rows) {
           lines.push(
             [
@@ -1113,7 +1114,7 @@ export default function OrgKnowledgePage({
               row.status,
               row.acknowledgedAt ?? "",
             ]
-              .map((v) => escape(v))
+              .map(escapeCsvVal)
               .join(","),
           );
         }
@@ -1338,10 +1339,9 @@ export default function OrgKnowledgePage({
     }
     return Array.from(
       new Set(ackSourcePolicies.map((policy) => policy.category.trim()).filter(Boolean)),
-    ).sort((a, b) => a.localeCompare(b));
+    ).toSorted((a, b) => a.localeCompare(b));
   }, [policySummary.categories, ackSourcePolicies]);
 
-  const totalPages = backendPagination.totalPages || 1;
   const paginatedPolicies = policies;
 
   if (ackFlow && !loading) {
@@ -3172,15 +3172,6 @@ export default function OrgKnowledgePage({
           onConfirm={() => void deletePolicy()}
         />
       ) : null}
-    </div>
-  );
-}
-
-function CalloutBanner({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="callout" role="status">
-      <strong>{title}</strong>
-      <p>{body}</p>
     </div>
   );
 }
