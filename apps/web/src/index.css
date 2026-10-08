@@ -33730,6 +33730,7 @@ html[data-theme="dark"] .myreim-link-action:hover,
   color: var(--muted);
   flex-wrap: wrap;
   padding-top: 0.5rem;
+  margin-top: auto;
 }
 
 .myreim-pagination-nav {
@@ -33758,6 +33759,7 @@ html[data-theme="dark"] .myreim-link-action:hover,
 
 .myreim-page-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
 }
 
 html[data-theme="dark"] .myreim-page-btn,
@@ -33770,6 +33772,7 @@ html[data-theme="dark"] .myreim-page-btn,
 html[data-theme="dark"] .myreim-page-btn:hover:not(:disabled),
 [data-theme="dark"] .myreim-page-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
 }
 
 .myreim-page-btn:disabled {
@@ -33777,15 +33780,23 @@ html[data-theme="dark"] .myreim-page-btn:hover:not(:disabled),
   cursor: not-allowed;
 }
 
-.myreim-page-btn.is-active {
+.myreim-page-btn.is-active,
+.myreim-page-btn.is-active:hover,
+.myreim-page-btn.is-active:focus {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
   font-weight: 600;
 }
 
+.myreim-page-btn.is-active:hover {
+  opacity: 0.92;
+}
+
 html[data-theme="dark"] .myreim-page-btn.is-active,
-[data-theme="dark"] .myreim-page-btn.is-active {
+html[data-theme="dark"] .myreim-page-btn.is-active:hover,
+[data-theme="dark"] .myreim-page-btn.is-active,
+[data-theme="dark"] .myreim-page-btn.is-active:hover {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
@@ -38293,6 +38304,7 @@ html[data-theme="dark"] .people-btn-submit {
 .reim-page-btn:hover:not(:disabled) {
   border-color: var(--line);
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
 }
 
 .reim-page-btn:disabled {
@@ -38300,11 +38312,17 @@ html[data-theme="dark"] .people-btn-submit {
   cursor: not-allowed;
 }
 
-.reim-page-btn.is-active {
+.reim-page-btn.is-active,
+.reim-page-btn.is-active:hover,
+.reim-page-btn.is-active:focus {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary, #ffffff);
   font-weight: 600;
+}
+
+.reim-page-btn.is-active:hover {
+  opacity: 0.92;
 }
 
 /* Mandatory Star */

@@ -156,7 +156,6 @@ const STATUS_OPTIONS = [
   { value: "withdrawn", label: "Withdrawn" },
 ];
 
-const ITEMS_PER_PAGE = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB — matches server
 
 export default function OrgMyReimbursementPage() {
@@ -171,6 +170,125 @@ export default function OrgMyReimbursementPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  const cardRef = useRef<HTMLElement>(null);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const paginationRef = useRef<HTMLDivElement>(null);
+  const [cardMinHeight, setCardMinHeight] = useState<number | undefined>(undefined);
+
+  const calculateItemsPerPage = useCallback(() => {
+    const vh = window.innerHeight;
+    let availableHeightForRows: number;
+    let rowHeight = 50;
+
+    // Maintain consistent responsive card height so pagination stays bottom-aligned on all pages
+    if (cardRef.current) {
+      const cardRect = cardRef.current.getBoundingClientRect();
+      const scrollParent = cardRef.current.closest(".workspace-content");
+      let availableCardHeight: number;
+      if (scrollParent) {
+        const parentRect = scrollParent.getBoundingClientRect();
+        const topInsideParent = cardRect.top - parentRect.top + scrollParent.scrollTop;
+        availableCardHeight = scrollParent.clientHeight - topInsideParent - 24;
+      } else {
+        availableCardHeight = vh - cardRect.top - 36;
+      }
+
+      if (availableCardHeight > 250) {
+        setCardMinHeight((prev) =>
+          prev === undefined || Math.abs(prev - availableCardHeight) > 2
+            ? availableCardHeight
+            : prev,
+        );
+      }
+    }
+
+    if (tableWrapRef.current) {
+      const wrapRect = tableWrapRef.current.getBoundingClientRect();
+      const thead = tableWrapRef.current.querySelector("thead");
+      const theadHeight = thead ? thead.getBoundingClientRect().height : 42;
+
+      const paginationEl = paginationRef.current;
+      const paginationHeight = paginationEl ? paginationEl.getBoundingClientRect().height : 40;
+
+      // Bottom clearance: pagination bar + card bottom padding/gap (48px) + container margin/buffer (24px)
+      const bottomBuffer = paginationHeight + 72;
+
+      // Check if container has a scroll parent (.workspace-content)
+      const scrollParent = tableWrapRef.current.closest(".workspace-content");
+      if (scrollParent) {
+        const parentRect = scrollParent.getBoundingClientRect();
+        const topInsideParent = wrapRect.top - parentRect.top + scrollParent.scrollTop;
+        const availableInsideParent =
+          scrollParent.clientHeight - topInsideParent - theadHeight - bottomBuffer;
+        availableHeightForRows =
+          availableInsideParent > 0
+            ? availableInsideParent
+            : vh - wrapRect.top - theadHeight - bottomBuffer;
+      } else {
+        availableHeightForRows = vh - wrapRect.top - theadHeight - bottomBuffer;
+      }
+
+      const sampleRow = tableWrapRef.current.querySelector("tbody tr");
+      if (sampleRow) {
+        const h = sampleRow.getBoundingClientRect().height;
+        if (h > 30 && h < 120) {
+          rowHeight = h;
+        }
+      }
+    } else {
+      // Dynamic fallback before DOM table is mounted:
+      availableHeightForRows = vh - 360;
+    }
+
+    const count = Math.floor(availableHeightForRows / rowHeight);
+    // Dynamic row count with a minimum of 3, with no artificial upper limit on larger screens
+    const calculated = Math.max(3, count);
+    setItemsPerPage((prev) => (prev !== calculated ? calculated : prev));
+  }, []);
+
+  useEffect(() => {
+    calculateItemsPerPage();
+
+    const handleResize = () => {
+      calculateItemsPerPage();
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        calculateItemsPerPage();
+      });
+      if (cardRef.current?.parentElement) {
+        observer.observe(cardRef.current.parentElement);
+      } else {
+        observer.observe(document.body);
+      }
+    }
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [calculateItemsPerPage]);
+
+  useEffect(() => {
+    if (!loading) {
+      const id = requestAnimationFrame(() => {
+        calculateItemsPerPage();
+      });
+      return () => cancelAnimationFrame(id);
+    }
+  }, [loading, calculateItemsPerPage]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
 
   const today = localDateString();
 
@@ -386,7 +504,7 @@ export default function OrgMyReimbursementPage() {
     return list;
   }, [claims, statusFilter, search]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredClaims.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filteredClaims.length / itemsPerPage));
 
   // Clamp page when the list shrinks (e.g. after a withdraw)
   useEffect(() => {
@@ -394,9 +512,9 @@ export default function OrgMyReimbursementPage() {
   }, [totalPages]);
 
   const paginatedClaims = useMemo(() => {
-    const start = (page - 1) * ITEMS_PER_PAGE;
-    return filteredClaims.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredClaims, page]);
+    const start = (page - 1) * itemsPerPage;
+    return filteredClaims.slice(start, start + itemsPerPage);
+  }, [filteredClaims, page, itemsPerPage]);
 
   const amountValid = parseAmount(form.amountClaimed) !== null;
   const canSubmit =
@@ -486,7 +604,11 @@ export default function OrgMyReimbursementPage() {
           </div>
         </section>
       ) : (
-        <section className="myreim-card">
+        <section
+          className="myreim-card"
+          ref={cardRef}
+          style={{ minHeight: cardMinHeight ? `${cardMinHeight}px` : undefined }}
+        >
           {/* Toolbar */}
           <div className="myreim-toolbar">
             <div className="myreim-search-box">
@@ -516,7 +638,7 @@ export default function OrgMyReimbursementPage() {
             </div>
           ) : (
             <>
-              <div className="myreim-table-wrap">
+              <div className="myreim-table-wrap" ref={tableWrapRef}>
                 <table className="myreim-table">
                   <thead>
                     <tr>
@@ -576,14 +698,14 @@ export default function OrgMyReimbursementPage() {
               </div>
 
               {/* Pagination Bar */}
-              <div className="myreim-pagination-bar">
+              <div className="myreim-pagination-bar" ref={paginationRef}>
                 <span>
-                  Showing {filteredClaims.length === 0 ? 0 : (page - 1) * ITEMS_PER_PAGE + 1}
+                  Showing {filteredClaims.length === 0 ? 0 : (page - 1) * itemsPerPage + 1}
                   {" – "}
-                  {Math.min(page * ITEMS_PER_PAGE, filteredClaims.length)} of{" "}
+                  {Math.min(page * itemsPerPage, filteredClaims.length)} of{" "}
                   {filteredClaims.length} claims
                 </span>
-                {filteredClaims.length > ITEMS_PER_PAGE && (
+                {filteredClaims.length > itemsPerPage && (
                   <div className="myreim-pagination-nav">
                     <button
                       type="button"
@@ -594,16 +716,13 @@ export default function OrgMyReimbursementPage() {
                     >
                       <ChevronLeft size={16} />
                     </button>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        className={`myreim-page-btn${page === p ? " is-active" : ""}`}
-                        onClick={() => setPage(p)}
-                      >
-                        {p}
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      className="myreim-page-btn is-active"
+                      aria-current="page"
+                    >
+                      {page}
+                    </button>
                     <button
                       type="button"
                       className="myreim-page-btn"
