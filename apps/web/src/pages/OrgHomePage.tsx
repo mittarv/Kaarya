@@ -41,7 +41,7 @@ import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
-import OrgLeaveAttendanceOverviewPage from "./OrgLeaveAttendanceOverviewPage";
+import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -677,13 +677,7 @@ function LeaveSection({
           </button>
         ))}
       </div>
-      {tab === "leave-tracker" && canTeamLeave ? (
-        <OrgLeaveAttendanceOverviewPage
-          key={refreshKey}
-          permissions={effectivePermissions}
-          variant="tracker"
-        />
-      ) : null}
+      {tab === "leave-tracker" && canTeamLeave ? <OrgLeaveTrackerPage key={refreshKey} /> : null}
       {tab === "attendance-tracker" && canTeamAttendance ? (
         <OrgAttendancePage
           key={refreshKey}

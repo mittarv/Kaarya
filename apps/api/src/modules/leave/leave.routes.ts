@@ -25,6 +25,8 @@ import {
 
 const router = Router();
 
+const MAX_REQUEST_LIST_LIMIT = 1000;
+
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
 const runAsync =
@@ -70,6 +72,11 @@ router.get(
     const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
     const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
     const mine = req.query.mine === "true" || req.query.mine === "1";
+    const requestedLimit = Number(req.query.limit);
+    const limit =
+      Number.isInteger(requestedLimit) && requestedLimit > 0
+        ? Math.min(requestedLimit, MAX_REQUEST_LIST_LIMIT)
+        : undefined;
     const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
     // Own history is available with space.view or leave.create; team lists still need leave.view.
     if (!mine && !hasTeamView) {
@@ -98,6 +105,7 @@ router.get(
       leaveTypeId: leaveTypeId || undefined,
       from: from || undefined,
       to: to || undefined,
+      limit,
     });
     res.json({ success: true, data: rows.map(serializeLeaveRequest) });
   }),
