@@ -2559,207 +2559,192 @@ export default function OrgKnowledgePage({
                       </button>
                     </div>
 
-                    {loadingCompliance || !compliance ? (
-                      <div
-                        style={{
-                          padding: "3.5rem 1rem",
-                          textAlign: "center",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: "0.75rem",
-                          color: "var(--muted)",
-                        }}
-                      >
-                        <Loader2
-                          className="ep-spin"
-                          size={32}
-                          style={{ color: "var(--primary)" }}
-                        />
-                        <span style={{ fontSize: "0.9rem", fontWeight: 500 }}>
-                          Loading employee compliance data…
-                        </span>
+                    <div className="ep-compliance-modal-toolbar">
+                      <div className="ep-compliance-filter-pills">
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "all" ? "is-active" : ""}`}
+                          onClick={() => {
+                            setComplianceStatusFilter("all");
+                            setCompliancePage(1);
+                          }}
+                        >
+                          All ({compliance?.summary.applicable ?? 0})
+                        </button>
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "acknowledged" ? "is-active" : ""}`}
+                          onClick={() => {
+                            setComplianceStatusFilter("acknowledged");
+                            setCompliancePage(1);
+                          }}
+                        >
+                          Acknowledged ({compliance?.summary.acknowledged ?? 0})
+                        </button>
+                        <button
+                          type="button"
+                          className={`ep-pill-btn ${complianceStatusFilter === "pending" ? "is-active" : ""}`}
+                          onClick={() => {
+                            setComplianceStatusFilter("pending");
+                            setCompliancePage(1);
+                          }}
+                        >
+                          Pending ({compliance?.summary.pending ?? 0})
+                        </button>
                       </div>
-                    ) : (
-                      <>
-                        <div className="ep-compliance-modal-toolbar">
-                          <div className="ep-compliance-filter-pills">
-                            <button
-                              type="button"
-                              className={`ep-pill-btn ${complianceStatusFilter === "all" ? "is-active" : ""}`}
-                              onClick={() => {
-                                setComplianceStatusFilter("all");
-                                setCompliancePage(1);
-                              }}
-                            >
-                              All ({compliance?.summary.applicable ?? 0})
-                            </button>
-                            <button
-                              type="button"
-                              className={`ep-pill-btn ${complianceStatusFilter === "acknowledged" ? "is-active" : ""}`}
-                              onClick={() => {
-                                setComplianceStatusFilter("acknowledged");
-                                setCompliancePage(1);
-                              }}
-                            >
-                              Acknowledged ({compliance?.summary.acknowledged ?? 0})
-                            </button>
-                            <button
-                              type="button"
-                              className={`ep-pill-btn ${complianceStatusFilter === "pending" ? "is-active" : ""}`}
-                              onClick={() => {
-                                setComplianceStatusFilter("pending");
-                                setCompliancePage(1);
-                              }}
-                            >
-                              Pending ({compliance?.summary.pending ?? 0})
-                            </button>
-                          </div>
-                          <div className="ep-compliance-search-wrap">
-                            <Search size={14} className="ep-search-icon" />
-                            <input
-                              type="search"
-                              className="ep-search-input"
-                              placeholder="Search employees…"
-                              value={complianceSearch}
-                              onChange={(e) => setComplianceSearch(e.target.value)}
-                            />
-                          </div>
+                      <div className="ep-compliance-search-wrap">
+                        <Search size={14} className="ep-search-icon" />
+                        <input
+                          type="search"
+                          className="ep-search-input"
+                          placeholder="Search employees…"
+                          value={complianceSearch}
+                          onChange={(e) => setComplianceSearch(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="ep-compliance-table-container">
+                      {loadingCompliance && !compliance ? (
+                        <div className="ep-compliance-loading-box">
+                          <Loader2
+                            className="ep-spin"
+                            size={32}
+                            style={{ color: "var(--primary)" }}
+                          />
+                          <span>Loading employee compliance data…</span>
                         </div>
-
-                        <div className="ep-compliance-table-container">
-                          {!compliance?.rows.length ? (
-                            <div className="ep-empty-state" style={{ padding: "2rem" }}>
-                              <p>No employees match your search or filter.</p>
-                            </div>
-                          ) : (
-                            <table className="ep-compliance-table">
-                              <thead>
-                                <tr>
-                                  <th>Employee</th>
-                                  <th>Email</th>
-                                  <th>Status</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {compliance.rows.map((row) => (
-                                  <tr key={row.membershipId}>
-                                    <td>
-                                      <strong>{row.name}</strong>
-                                    </td>
-                                    <td>{row.email}</td>
-                                    <td>
-                                      <span
-                                        className={`ep-status-pill ${
-                                          row.status === "acknowledged"
-                                            ? "is-published"
-                                            : "is-pending"
-                                        }`}
-                                      >
-                                        {row.status === "acknowledged" ? "Acknowledged" : "Pending"}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          )}
+                      ) : !compliance?.rows.length ? (
+                        <div className="ep-compliance-empty-box">
+                          <p>No employees match your search or filter.</p>
                         </div>
+                      ) : (
+                        <table className="ep-compliance-table">
+                          <thead>
+                            <tr>
+                              <th>Employee</th>
+                              <th>Email</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {compliance.rows.map((row) => (
+                              <tr key={row.membershipId}>
+                                <td>
+                                  <strong>{row.name}</strong>
+                                </td>
+                                <td>{row.email}</td>
+                                <td>
+                                  <span
+                                    className={`ep-status-pill ${
+                                      row.status === "acknowledged" ? "is-published" : "is-pending"
+                                    }`}
+                                  >
+                                    {row.status === "acknowledged" ? "Acknowledged" : "Pending"}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
 
-                        {compliance?.pagination && compliance.pagination.total > 0 ? (
-                          <div className="ep-pagination ep-compliance-pagination">
-                            <span className="ep-pagination-text">
-                              Showing{" "}
-                              {(compliance.pagination.page - 1) * compliance.pagination.pageSize +
-                                1}
-                              -
-                              {Math.min(
-                                compliance.pagination.page * compliance.pagination.pageSize,
-                                compliance.pagination.total,
-                              )}{" "}
-                              of {compliance.pagination.total} employees
-                            </span>
-                            <div className="ep-pagination-controls">
-                              <button
-                                type="button"
-                                className="ep-page-btn"
-                                disabled={compliance.pagination.page <= 1}
-                                onClick={() => setCompliancePage((p) => Math.max(1, p - 1))}
-                                aria-label="Previous page"
-                              >
-                                <ChevronLeft size={16} />
-                              </button>
-                              {getVisiblePages(
-                                compliance.pagination.page,
-                                compliance.pagination.totalPages,
-                              ).map((pNum) => (
-                                <button
-                                  key={pNum}
-                                  type="button"
-                                  className={`ep-page-btn ${
-                                    pNum === compliance?.pagination?.page ? "is-active" : ""
-                                  }`}
-                                  onClick={() => setCompliancePage(pNum)}
-                                >
-                                  {pNum}
-                                </button>
-                              ))}
-                              <button
-                                type="button"
-                                className="ep-page-btn"
-                                disabled={
-                                  compliance.pagination.page >= compliance.pagination.totalPages
-                                }
-                                onClick={() =>
-                                  setCompliancePage((p) =>
-                                    Math.min(compliance!.pagination!.totalPages, p + 1),
-                                  )
-                                }
-                                aria-label="Next page"
-                              >
-                                <ChevronRight size={16} />
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
+                    <div className="ep-pagination ep-compliance-pagination">
+                      <span className="ep-pagination-text">
+                        {compliance?.pagination && compliance.pagination.total > 0
+                          ? `Showing ${(compliance.pagination.page - 1) * compliance.pagination.pageSize + 1}-${Math.min(
+                              compliance.pagination.page * compliance.pagination.pageSize,
+                              compliance.pagination.total,
+                            )} of ${compliance.pagination.total} employees`
+                          : "0 employees"}
+                      </span>
+                      <div className="ep-pagination-controls">
+                        <button
+                          type="button"
+                          className="ep-page-btn"
+                          disabled={!compliance?.pagination || compliance.pagination.page <= 1}
+                          onClick={() => setCompliancePage((p) => Math.max(1, p - 1))}
+                          aria-label="Previous page"
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        {compliance?.pagination && compliance.pagination.totalPages > 1 ? (
+                          getVisiblePages(
+                            compliance.pagination.page,
+                            compliance.pagination.totalPages,
+                          ).map((pNum) => (
+                            <button
+                              key={pNum}
+                              type="button"
+                              className={`ep-page-btn ${
+                                pNum === compliance?.pagination?.page ? "is-active" : ""
+                              }`}
+                              onClick={() => setCompliancePage(pNum)}
+                            >
+                              {pNum}
+                            </button>
+                          ))
+                        ) : (
+                          <button type="button" className="ep-page-btn is-active" disabled>
+                            1
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="ep-page-btn"
+                          disabled={
+                            !compliance?.pagination ||
+                            compliance.pagination.page >= compliance.pagination.totalPages
+                          }
+                          onClick={() =>
+                            setCompliancePage((p) =>
+                              Math.min(compliance!.pagination!.totalPages, p + 1),
+                            )
+                          }
+                          aria-label="Next page"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    </div>
 
-                        <div className="ep-modal-actions ep-compliance-modal-actions">
-                          <div className="ep-compliance-modal-left-actions">
-                            {canRemind &&
-                            compliance.summary.pending > 0 &&
-                            compliance.version.status === "published" &&
-                            compliance.version.requiresAcknowledgement ? (
-                              <button
-                                type="button"
-                                className="ep-btn-secondary"
-                                disabled={reminding}
-                                onClick={() => void remindPending(compliance.version.id)}
-                              >
-                                {reminding
-                                  ? "Sending…"
-                                  : `Remind ${compliance.summary.pending} pending`}
-                              </button>
-                            ) : null}
-                            {canExport ? (
-                              <button
-                                type="button"
-                                className="ep-btn-secondary"
-                                onClick={() => void exportCompliance(compliance.version.id)}
-                              >
-                                Export CSV
-                              </button>
-                            ) : null}
-                          </div>
+                    <div className="ep-modal-actions ep-compliance-modal-actions">
+                      <div className="ep-compliance-modal-left-actions">
+                        {canRemind &&
+                        compliance &&
+                        compliance.summary.pending > 0 &&
+                        compliance.version.status === "published" &&
+                        compliance.version.requiresAcknowledgement ? (
                           <button
                             type="button"
-                            className="ep-btn-primary"
-                            onClick={closeBreakdownModal}
+                            className="ep-btn-secondary"
+                            disabled={reminding}
+                            onClick={() => void remindPending(compliance.version.id)}
                           >
-                            Done
+                            {reminding
+                              ? "Sending…"
+                              : `Remind ${compliance.summary.pending} pending`}
                           </button>
-                        </div>
-                      </>
-                    )}
+                        ) : null}
+                        {canExport && compliance ? (
+                          <button
+                            type="button"
+                            className="ep-btn-secondary"
+                            onClick={() => void exportCompliance(compliance.version.id)}
+                          >
+                            Export CSV
+                          </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="ep-btn-primary"
+                        onClick={closeBreakdownModal}
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : null}
