@@ -677,7 +677,12 @@ function LeaveSection({
           </button>
         ))}
       </div>
-      {tab === "leave-tracker" && canTeamLeave ? <OrgLeaveTrackerPage key={refreshKey} /> : null}
+      {tab === "leave-tracker" && canTeamLeave ? (
+        <OrgLeaveTrackerPage
+          key={refreshKey}
+          canApprove={effectivePermissions.includes("leave.approve")}
+        />
+      ) : null}
       {tab === "attendance-tracker" && canTeamAttendance ? (
         <OrgAttendancePage
           key={refreshKey}

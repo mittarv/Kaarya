@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import {
   CalendarClock,
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -15,17 +15,40 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  LEAVE_TYPE_COLORS,
+  addDays,
+  formatDay,
+  formatDays,
+  formatRange,
+  formatWeekday,
+  fromIso,
+  halfNote,
+  isOngoing,
+  monthRange,
+  periodRange,
+  personName,
+  personSub,
+  shiftMonth,
+  statusClass,
+  statusLabel,
+  toIso,
+  type DateRange,
+  type Period,
+} from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
+import LeaveRequestDrawer from "../ui/LeaveRequestDrawer";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
 const LIST_LIMIT = 1000;
 const PAGE_SIZE = 12;
+const AWAY_PREVIEW = 8;
 
-type Period = "today" | "week" | "month" | "next30" | "last30" | "year" | "custom";
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
-type DateRange = { from: string; to: string };
+type Tile = "today" | "soon" | "pending" | "month";
 
 const PERIOD_OPTIONS: Array<{ value: Period; label: string }> = [
   { value: "today", label: "Today" },
@@ -34,6 +57,7 @@ const PERIOD_OPTIONS: Array<{ value: Period; label: string }> = [
   { value: "next30", label: "Next 30 days" },
   { value: "last30", label: "Last 30 days" },
   { value: "year", label: "This year" },
+  { value: "any", label: "Any time" },
   { value: "custom", label: "Custom range" },
 ];
 
@@ -45,114 +69,12 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-const TYPE_COLORS = ["#2563eb", "#0f766e", "#7c3aed", "#c2410c", "#be185d", "#4d7c0f", "#0369a1"];
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const fromIso = (iso: string) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+const TILE_LABELS: Record<Tile, string> = {
+  today: "On leave today",
+  soon: "Starting in the next 7 days",
+  pending: "Waiting for approval",
+  month: "People away this month",
 };
-const addDays = (iso: string, days: number) => {
-  const d = fromIso(iso);
-  d.setDate(d.getDate() + days);
-  return toIso(d);
-};
-const monthRange = (month: string): DateRange => {
-  const [y, m] = month.split("-").map(Number);
-  return {
-    from: toIso(new Date(y ?? 1970, (m ?? 1) - 1, 1)),
-    to: toIso(new Date(y ?? 1970, m ?? 1, 0)),
-  };
-};
-const shiftMonth = (month: string, delta: number) => {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(y ?? 1970, (m ?? 1) - 1 + delta, 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-};
-
-const periodRange = (period: Period, today: string, custom: DateRange): DateRange => {
-  switch (period) {
-    case "today":
-      return { from: today, to: today };
-    case "week": {
-      const offset = (fromIso(today).getDay() + 6) % 7;
-      const from = addDays(today, -offset);
-      return { from, to: addDays(from, 6) };
-    }
-    case "month":
-      return monthRange(today.slice(0, 7));
-    case "next30":
-      return { from: today, to: addDays(today, 30) };
-    case "last30":
-      return { from: addDays(today, -30), to: today };
-    case "year": {
-      const year = today.slice(0, 4);
-      return { from: `${year}-01-01`, to: `${year}-12-31` };
-    }
-    case "custom":
-      return custom;
-  }
-};
-
-const formatDay = (iso: string, withYear = true) =>
-  fromIso(iso).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-  });
-
-const formatWeekday = (iso: string) =>
-  fromIso(iso).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
-
-const formatDateTime = (value: string) =>
-  new Date(value).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-const formatRange = (start: string, end: string) => {
-  if (start === end) return formatDay(start);
-  const sameYear = start.slice(0, 4) === end.slice(0, 4);
-  return `${formatDay(start, !sameYear)} – ${formatDay(end)}`;
-};
-
-const formatDays = (value: string | number) => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  const text = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
-  return `${text} ${n === 1 ? "day" : "days"}`;
-};
-
-const halfLabel = (value: string | null) =>
-  value === "am" ? "first half" : value === "pm" ? "second half" : null;
-
-const halfNote = (row: LeaveRequest) => {
-  const start = halfLabel(row.startHalfDay);
-  const end = halfLabel(row.endHalfDay);
-  if (row.startDate === row.endDate) return start ? `Half day, ${start}` : null;
-  const parts = [start ? `starts ${start}` : null, end ? `ends ${end}` : null].filter(Boolean);
-  return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : null;
-};
-
-const statusLabel = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
-const statusClass = (status: string) => (status === "cancelled" ? "is-muted" : `is-${status}`);
-
-const personName = (row: LeaveRequest) => row.membership?.name || "Employee";
-
-const personSub = (row: LeaveRequest) =>
-  [
-    row.membership?.designationName,
-    row.membership?.employeeNumber ? `#${row.membership.employeeNumber}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-const isOngoing = (row: LeaveRequest, today: string) =>
-  row.status === "approved" && row.startDate <= today && row.endDate >= today;
 
 const csvCell = (value: string | number | null | undefined) => {
   const text = value === null || value === undefined ? "" : String(value);
@@ -162,7 +84,7 @@ const csvCell = (value: string | number | null | undefined) => {
 function Person({ row, compact = false }: { row: LeaveRequest; compact?: boolean }) {
   const sub = personSub(row);
   return (
-    <span className={`lt-person${compact ? " is-compact" : ""}`}>
+    <span className="lt-person">
       <PersonAvatar
         firstName={row.membership?.firstName ?? personName(row)}
         lastName={row.membership?.lastName ?? undefined}
@@ -182,16 +104,23 @@ function StatTile({
   tone,
   value,
   label,
+  active,
   onClick,
 }: {
   icon: ReactNode;
   tone: string;
   value: number;
   label: string;
+  active: boolean;
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`la-stat lt-stat is-${tone}`} onClick={onClick}>
+    <button
+      type="button"
+      className={`la-stat lt-stat is-${tone}${active ? " is-selected" : ""}`}
+      aria-pressed={active}
+      onClick={onClick}
+    >
       <span className="la-stat-icon" aria-hidden>
         {icon}
       </span>
@@ -234,12 +163,19 @@ function LeaveCalendar({
       }
       map.set(row.membershipId, entry);
     }
-    return [...map.values()].sort((a, b) => personName(a.first).localeCompare(personName(b.first)));
+    return [...map.values()].toSorted((a, b) =>
+      personName(a.first).localeCompare(personName(b.first)),
+    );
   }, [rows, from, to]);
 
   if (!people.length) {
     return <p className="muted la-empty">Nobody matching these filters is on leave this month.</p>;
   }
+
+  const dayClass = (day: string) => {
+    const dow = fromIso(day).getDay();
+    return `${dow === 0 || dow === 6 ? "is-weekend" : ""}${day === today ? " is-today" : ""}`;
+  };
 
   return (
     <div className="lt-cal-wrap">
@@ -249,19 +185,12 @@ function LeaveCalendar({
             <th className="lt-cal-name" scope="col">
               Employee
             </th>
-            {days.map((day) => {
-              const dow = fromIso(day).getDay();
-              return (
-                <th
-                  key={day}
-                  scope="col"
-                  className={`${dow === 0 || dow === 6 ? "is-weekend" : ""}${day === today ? " is-today" : ""}`}
-                >
-                  <span>{fromIso(day).toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
-                  <strong>{Number(day.slice(8))}</strong>
-                </th>
-              );
-            })}
+            {days.map((day) => (
+              <th key={day} scope="col" className={dayClass(day)}>
+                <span>{fromIso(day).toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
+                <strong>{Number(day.slice(8))}</strong>
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -272,16 +201,12 @@ function LeaveCalendar({
               </th>
               {days.map((day) => {
                 const row = cells.get(day);
-                const dow = fromIso(day).getDay();
                 const half =
                   row &&
                   ((day === row.startDate && row.startHalfDay) ||
                     (day === row.endDate && row.endHalfDay));
                 return (
-                  <td
-                    key={day}
-                    className={`${dow === 0 || dow === 6 ? "is-weekend" : ""}${day === today ? " is-today" : ""}`}
-                  >
+                  <td key={day} className={dayClass(day)}>
                     {row ? (
                       <button
                         type="button"
@@ -303,178 +228,44 @@ function LeaveCalendar({
   );
 }
 
-function LeaveDetailDrawer({
-  row,
-  today,
-  colorFor,
-  onClose,
-}: {
-  row: LeaveRequest;
-  today: string;
-  colorFor: (leaveTypeId: string) => string;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
-
-  const department = row.membership?.departmentName;
-  const decided = row.status === "approved" || row.status === "rejected";
-
-  return createPortal(
-    <div
-      className="guide-overlay is-drawer is-pinned"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <aside
-        className="guide-modal is-drawer lt-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="lt-drawer-title"
-      >
-        <header className="lt-drawer-head">
-          <PersonAvatar
-            firstName={row.membership?.firstName ?? personName(row)}
-            lastName={row.membership?.lastName ?? undefined}
-            avatarUrl={row.membership?.avatarUrl}
-            size="lg"
-          />
-          <div className="lt-drawer-title">
-            <h2 id="lt-drawer-title">{personName(row)}</h2>
-            <p>{[personSub(row), department].filter(Boolean).join(" · ") || "Employee"}</p>
-          </div>
-          <button type="button" className="guide-modal-close" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </header>
-
-        <div className="lt-drawer-body">
-          <div className="lt-drawer-tags">
-            <span className={`la-status ${statusClass(row.status)}`}>
-              {statusLabel(row.status)}
-            </span>
-            <span className="lt-type">
-              <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-              {row.leaveType?.name ?? "Leave"}
-            </span>
-            {isOngoing(row, today) ? <span className="lt-ongoing">On leave today</span> : null}
-          </div>
-
-          <dl className="lt-facts">
-            <div>
-              <dt>From</dt>
-              <dd>
-                {formatWeekday(row.startDate)}
-                {halfLabel(row.startHalfDay) ? <small>{halfLabel(row.startHalfDay)}</small> : null}
-              </dd>
-            </div>
-            <div>
-              <dt>To</dt>
-              <dd>
-                {formatWeekday(row.endDate)}
-                {halfLabel(row.endHalfDay) ? <small>{halfLabel(row.endHalfDay)}</small> : null}
-              </dd>
-            </div>
-            <div>
-              <dt>Duration</dt>
-              <dd>{formatDays(row.dayCount)}</dd>
-            </div>
-            <div>
-              <dt>Balance when applied</dt>
-              <dd>{formatDays(row.balanceAtSubmit)}</dd>
-            </div>
-          </dl>
-
-          <section className="lt-drawer-section">
-            <h3>Reason</h3>
-            <p className={row.reason ? "" : "muted"}>{row.reason || "No reason given."}</p>
-          </section>
-
-          <section className="lt-drawer-section">
-            <h3>History</h3>
-            <ol className="lt-timeline">
-              <li>
-                <strong>Applied</strong>
-                <span>{formatDateTime(row.createdAt)}</span>
-              </li>
-              {decided ? (
-                <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
-                  <strong>
-                    {row.status === "approved" ? "Approved" : "Rejected"}
-                    {row.approvedByName ? ` by ${row.approvedByName}` : ""}
-                  </strong>
-                  {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
-                  {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
-                </li>
-              ) : null}
-              {row.status === "pending" ? (
-                <li className="is-pending">
-                  <strong>Waiting for approval</strong>
-                  <span>Decide it from Approvals.</span>
-                </li>
-              ) : null}
-              {row.status === "cancelled" ? (
-                <li className="is-muted">
-                  <strong>
-                    Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
-                  </strong>
-                  {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
-                  {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
-                </li>
-              ) : null}
-            </ol>
-          </section>
-        </div>
-
-        <footer className="lt-drawer-foot">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-        </footer>
-      </aside>
-    </div>,
-    document.body,
-  );
-}
-
-export default function OrgLeaveTrackerPage() {
-  const { showError } = useAppSnackbar();
+export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolean }) {
+  const { showError, showSuccess } = useAppSnackbar();
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
+  const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
 
   const [view, setView] = useState<"list" | "calendar">("list");
   const [period, setPeriod] = useState<Period>("month");
-  const [custom, setCustom] = useState<DateRange>({ from: today, to: addDays(today, 30) });
+  const [custom, setCustom] = useState<DateRange>(defaultCustom);
   const [month, setMonth] = useState(thisMonth);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [leaveTypeId, setLeaveTypeId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [query, setQuery] = useState("");
+  const [tile, setTile] = useState<Tile | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
     pending: LeaveRequest[];
   } | null>(null);
-  const [selected, setSelected] = useState<LeaveRequest | null>(null);
+  const [selected, setSelected] = useState<{ row: LeaveRequest; focusReject: boolean } | null>(
+    null,
+  );
+  const [approving, setApproving] = useState<LeaveRequest | null>(null);
+  const [approvingBusy, setApprovingBusy] = useState(false);
+
   const closeDrawer = useCallback(() => setSelected(null), []);
+  const openRow = useCallback((row: LeaveRequest) => setSelected({ row, focusReject: false }), []);
+  const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const range = view === "calendar" ? monthRange(month) : periodRange(period, today, custom);
-  const rangeValid = Boolean(range.from && range.to && range.from <= range.to);
+  const rangeValid = !range || Boolean(range.from && range.to && range.from <= range.to);
+  const rangeFrom = range?.from ?? "";
+  const rangeTo = range?.to ?? "";
 
   useEffect(() => {
     const current = monthRange(thisMonth);
@@ -498,15 +289,16 @@ export default function OrgLeaveTrackerPage() {
     return () => {
       cancelled = true;
     };
-  }, [today, thisMonth, showError]);
+  }, [today, thisMonth, reloadKey, showError]);
 
   useEffect(() => {
     if (!rangeValid) return;
     let cancelled = false;
     setLoadingRows(true);
-    void api<{ success: true; data: LeaveRequest[] }>(
-      `/api/org/leave/requests?from=${range.from}&to=${range.to}&limit=${LIST_LIMIT}`,
-    )
+    const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
+    if (rangeFrom) params.set("from", rangeFrom);
+    if (rangeTo) params.set("to", rangeTo);
+    void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
       .then((body) => {
         if (!cancelled) setRows(body.data);
       })
@@ -519,11 +311,11 @@ export default function OrgLeaveTrackerPage() {
     return () => {
       cancelled = true;
     };
-  }, [range.from, range.to, rangeValid, showError]);
+  }, [rangeFrom, rangeTo, rangeValid, reloadKey, showError]);
 
   useEffect(() => {
     setPage(1);
-  }, [range.from, range.to, status, leaveTypeId, departmentId, query, view]);
+  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, view]);
 
   const stats = useMemo(() => {
     if (!summary) return null;
@@ -531,7 +323,9 @@ export default function OrgLeaveTrackerPage() {
     const soon = addDays(today, 7);
     const approved = summary.approved;
     return {
-      today: approved.filter((r) => r.startDate <= today && r.endDate >= today),
+      today: approved
+        .filter((r) => r.startDate <= today && r.endDate >= today)
+        .toSorted((a, b) => personName(a).localeCompare(personName(b))),
       soon: approved.filter((r) => r.startDate > today && r.startDate <= soon),
       pending: summary.pending,
       awayThisMonth: new Set(
@@ -544,15 +338,20 @@ export default function OrgLeaveTrackerPage() {
 
   const typeOrder = useMemo(() => {
     const map = new Map<string, string>();
-    for (const row of [...(summary?.approved ?? []), ...(rows ?? [])]) {
+    for (const row of [
+      ...(summary?.approved ?? []),
+      ...(summary?.pending ?? []),
+      ...(rows ?? []),
+    ]) {
       if (!map.has(row.leaveTypeId)) map.set(row.leaveTypeId, row.leaveType?.name ?? "Leave");
     }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    return [...map.entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
   }, [summary, rows]);
 
   const colorFor = useMemo(() => {
     const index = new Map(typeOrder.map(([id], i) => [id, i]));
-    return (id: string) => TYPE_COLORS[(index.get(id) ?? 0) % TYPE_COLORS.length]!;
+    return (id: string) =>
+      LEAVE_TYPE_COLORS[(index.get(id) ?? typeOrder.length) % LEAVE_TYPE_COLORS.length]!;
   }, [typeOrder]);
 
   const departments = useMemo(() => {
@@ -561,7 +360,7 @@ export default function OrgLeaveTrackerPage() {
       const id = row.membership?.departmentId;
       if (id && !map.has(id)) map.set(id, row.membership?.departmentName ?? "Department");
     }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    return [...map.entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
   }, [rows]);
 
   const baseFiltered = useMemo(() => {
@@ -595,40 +394,70 @@ export default function OrgLeaveTrackerPage() {
         : row.status === status,
     );
     const dir = sortDir === "asc" ? 1 : -1;
-    return list.sort(
+    return list.toSorted(
       (a, b) =>
         dir * a.startDate.localeCompare(b.startDate) || personName(a).localeCompare(personName(b)),
     );
   }, [baseFiltered, status, view, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const hasFilters = Boolean(status !== "all" || leaveTypeId || departmentId || query.trim());
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const hasFilters = Boolean(
+    tile || period !== "month" || status !== "all" || leaveTypeId || departmentId || query.trim(),
+  );
 
   const clearFilters = () => {
+    setTile(null);
+    setPeriod("month");
+    setCustom(defaultCustom);
     setStatus("all");
     setLeaveTypeId("");
     setDepartmentId("");
     setQuery("");
   };
 
-  const focus = (next: { period: Period; status: StatusFilter; custom?: DateRange }) => {
-    clearFilters();
-    setView("list");
-    setPeriod(next.period);
-    setStatus(next.status);
-    if (next.custom) setCustom(next.custom);
+  const toggleTile = (next: Tile) => {
+    if (tile === next) clearFilters();
+    else applyTile(next);
   };
 
-  const showPending = () => {
-    const pending = stats?.pending ?? [];
-    if (!pending.length) {
-      focus({ period: "next30", status: "pending" });
-      return;
+  const applyTile = (next: Tile) => {
+    clearFilters();
+    setView("list");
+    setTile(next);
+    if (next === "today") {
+      setPeriod("today");
+      setStatus("approved");
+    } else if (next === "soon") {
+      setPeriod("custom");
+      setCustom({ from: addDays(today, 1), to: addDays(today, 7) });
+      setStatus("approved");
+    } else if (next === "pending") {
+      setPeriod("any");
+      setStatus("pending");
+    } else {
+      setPeriod("month");
+      setStatus("approved");
     }
-    const from = pending.reduce((min, r) => (r.startDate < min ? r.startDate : min), today);
-    const to = pending.reduce((max, r) => (r.endDate > max ? r.endDate : max), today);
-    focus({ period: "custom", status: "pending", custom: { from, to } });
+  };
+
+  const confirmApprove = async () => {
+    if (!approving) return;
+    setApprovingBusy(true);
+    try {
+      await api(`/api/org/leave/requests/${approving.id}/approve`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      showSuccess("Leave approved.");
+      setApproving(null);
+      refresh();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not approve this request.");
+    } finally {
+      setApprovingBusy(false);
+    }
   };
 
   const exportCsv = () => {
@@ -640,9 +469,11 @@ export default function OrgLeaveTrackerPage() {
       "Leave type",
       "From",
       "To",
+      "Half days",
       "Days",
       "Status",
       "Applied on",
+      "Decided by",
       "Reason",
     ];
     const lines = filtered.map((row) =>
@@ -654,9 +485,11 @@ export default function OrgLeaveTrackerPage() {
         row.leaveType?.name,
         row.startDate,
         row.endDate,
+        halfNote(row),
         row.dayCount,
         row.status,
         row.createdAt.slice(0, 10),
+        row.approvedByName ?? row.cancelledByName,
         row.reason,
       ]
         .map(csvCell)
@@ -668,7 +501,7 @@ export default function OrgLeaveTrackerPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `leave-${range.from}-to-${range.to}.csv`;
+    link.download = range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -678,6 +511,11 @@ export default function OrgLeaveTrackerPage() {
     year: "numeric",
   });
 
+  const awayToday = stats?.today ?? [];
+  const awayPreview =
+    awayToday.length > AWAY_PREVIEW ? awayToday.slice(0, AWAY_PREVIEW - 1) : awayToday;
+  const awayHidden = awayToday.length - awayPreview.length;
+
   return (
     <div className="lt-page">
       <div className="la-stat-grid lt-stat-grid">
@@ -685,50 +523,58 @@ export default function OrgLeaveTrackerPage() {
           icon={<UserRound size={18} />}
           tone="blue"
           value={stats?.today.length ?? 0}
-          label="On leave today"
-          onClick={() => focus({ period: "today", status: "approved" })}
+          label={TILE_LABELS.today}
+          active={tile === "today"}
+          onClick={() => toggleTile("today")}
         />
         <StatTile
           icon={<CalendarClock size={18} />}
           tone="teal"
           value={stats?.soon.length ?? 0}
-          label="Starting in the next 7 days"
-          onClick={() =>
-            focus({
-              period: "custom",
-              status: "approved",
-              custom: { from: addDays(today, 1), to: addDays(today, 7) },
-            })
-          }
+          label={TILE_LABELS.soon}
+          active={tile === "soon"}
+          onClick={() => toggleTile("soon")}
         />
         <StatTile
           icon={<Hourglass size={18} />}
           tone="amber"
           value={stats?.pending.length ?? 0}
-          label="Waiting for approval"
-          onClick={showPending}
+          label={TILE_LABELS.pending}
+          active={tile === "pending"}
+          onClick={() => toggleTile("pending")}
         />
         <StatTile
           icon={<Users size={18} />}
           tone="violet"
           value={stats?.awayThisMonth ?? 0}
-          label="People away this month"
-          onClick={() => focus({ period: "month", status: "approved" })}
+          label={TILE_LABELS.month}
+          active={tile === "month"}
+          onClick={() => toggleTile("month")}
         />
       </div>
 
       <section className="la-panel lt-away">
         <div className="la-panel-toolbar">
-          <h2>Away today</h2>
-          <span className="muted lt-away-date">{formatWeekday(today)}</span>
+          <h2>
+            Away today
+            {awayToday.length ? <span className="lt-count">{awayToday.length}</span> : null}
+          </h2>
+          <div className="lt-toolbar-actions">
+            <span className="muted lt-away-date">{formatWeekday(today, true)}</span>
+            {awayToday.length ? (
+              <button type="button" className="text-btn" onClick={() => applyTile("today")}>
+                View in list
+              </button>
+            ) : null}
+          </div>
         </div>
         {!stats ? (
           <p className="muted la-empty">Loading…</p>
-        ) : stats.today.length ? (
+        ) : awayToday.length ? (
           <ul className="lt-away-list">
-            {stats.today.map((row) => (
+            {awayPreview.map((row) => (
               <li key={row.id}>
-                <button type="button" onClick={() => setSelected(row)}>
+                <button type="button" onClick={() => openRow(row)}>
                   <Person row={row} compact />
                   <span className="lt-away-meta">
                     <span className="lt-type">
@@ -737,13 +583,21 @@ export default function OrgLeaveTrackerPage() {
                     </span>
                     <span className="muted">
                       {row.endDate === today
-                        ? (halfNote(row) ?? "Last day today")
-                        : `Until ${formatDay(row.endDate, false)}`}
+                        ? (halfNote(row) ?? "Back next working day")
+                        : `Back after ${formatDay(row.endDate, false)}`}
                     </span>
                   </span>
                 </button>
               </li>
             ))}
+            {awayHidden > 0 ? (
+              <li>
+                <button type="button" className="lt-away-more" onClick={() => applyTile("today")}>
+                  <strong>+{awayHidden} more</strong>
+                  <span className="muted">See everyone away today</span>
+                </button>
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p className="muted la-empty">Everyone in your scope is working today.</p>
@@ -798,7 +652,13 @@ export default function OrgLeaveTrackerPage() {
           {view === "list" ? (
             <label className="la-select">
               <span className="sr-only">Period</span>
-              <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+              <select
+                value={period}
+                onChange={(e) => {
+                  setTile(null);
+                  setPeriod(e.target.value as Period);
+                }}
+              >
                 {PERIOD_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -842,7 +702,10 @@ export default function OrgLeaveTrackerPage() {
                   type="date"
                   value={custom.from}
                   max={custom.to || undefined}
-                  onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
+                  onChange={(e) => {
+                    setTile(null);
+                    setCustom((c) => ({ ...c, from: e.target.value }));
+                  }}
                 />
               </label>
               <span aria-hidden>–</span>
@@ -852,14 +715,23 @@ export default function OrgLeaveTrackerPage() {
                   type="date"
                   value={custom.to}
                   min={custom.from || undefined}
-                  onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
+                  onChange={(e) => {
+                    setTile(null);
+                    setCustom((c) => ({ ...c, to: e.target.value }));
+                  }}
                 />
               </label>
             </div>
           ) : null}
           <label className="la-select">
             <span className="sr-only">Status</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
+            <select
+              value={status}
+              onChange={(e) => {
+                setTile(null);
+                setStatus(e.target.value as StatusFilter);
+              }}
+            >
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.value === "all"
@@ -893,12 +765,24 @@ export default function OrgLeaveTrackerPage() {
               </select>
             </label>
           ) : null}
-          {hasFilters ? (
-            <button type="button" className="text-btn lt-clear" onClick={clearFilters}>
-              Clear filters
-            </button>
-          ) : null}
         </div>
+
+        {hasFilters ? (
+          <div className="lt-active-filters">
+            <span className="muted">
+              {tile ? (
+                <>
+                  Showing <strong>{TILE_LABELS[tile].toLowerCase()}</strong>
+                </>
+              ) : (
+                "Filters applied"
+              )}
+            </span>
+            <button type="button" className="lt-clear" onClick={clearFilters}>
+              <X size={13} aria-hidden /> Clear filters
+            </button>
+          </div>
+        ) : null}
 
         {!rangeValid ? (
           <p className="muted la-empty">Choose a start date on or before the end date.</p>
@@ -911,7 +795,7 @@ export default function OrgLeaveTrackerPage() {
               rows={filtered}
               today={today}
               colorFor={colorFor}
-              onSelect={setSelected}
+              onSelect={openRow}
             />
             <div className="lt-legend" aria-label="Legend">
               <span>
@@ -947,6 +831,11 @@ export default function OrgLeaveTrackerPage() {
                     <th className="lt-num">Days</th>
                     <th>Status</th>
                     <th>Applied</th>
+                    {canApprove ? (
+                      <th className="lt-actions-col">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -955,11 +844,12 @@ export default function OrgLeaveTrackerPage() {
                       key={row.id}
                       className="lt-row"
                       tabIndex={0}
-                      onClick={() => setSelected(row)}
+                      onClick={() => openRow(row)}
                       onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          setSelected(row);
+                          openRow(row);
                         }
                       }}
                     >
@@ -991,6 +881,38 @@ export default function OrgLeaveTrackerPage() {
                         </span>
                       </td>
                       <td className="muted">{formatDay(row.createdAt.slice(0, 10))}</td>
+                      {canApprove ? (
+                        <td className="lt-actions-col">
+                          {row.status === "pending" ? (
+                            <span className="lt-row-actions">
+                              <button
+                                type="button"
+                                className="lt-icon-btn is-approve"
+                                aria-label={`Approve leave for ${personName(row)}`}
+                                title="Approve"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setApproving(row);
+                                }}
+                              >
+                                <Check size={15} aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                className="lt-icon-btn is-reject"
+                                aria-label={`Reject leave for ${personName(row)}`}
+                                title="Reject"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setSelected({ row, focusReject: true });
+                                }}
+                              >
+                                <X size={15} aria-hidden />
+                              </button>
+                            </span>
+                          ) : null}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -998,10 +920,10 @@ export default function OrgLeaveTrackerPage() {
             </div>
             <footer className="la-table-foot">
               <span>
-                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)}{" "}
-                of {filtered.length}
+                Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
                 {rows && rows.length >= LIST_LIMIT
-                  ? ` · only the first ${LIST_LIMIT} requests in this period are shown, narrow the period to see more`
+                  ? ` · only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
                   : ""}
               </span>
               {pageCount > 1 ? (
@@ -1009,19 +931,19 @@ export default function OrgLeaveTrackerPage() {
                   <button
                     type="button"
                     aria-label="Previous page"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => p - 1)}
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage(currentPage - 1)}
                   >
                     <ChevronLeft size={16} aria-hidden />
                   </button>
                   <span className="lt-page-label">
-                    {page} / {pageCount}
+                    {currentPage} / {pageCount}
                   </span>
                   <button
                     type="button"
                     aria-label="Next page"
-                    disabled={page >= pageCount}
-                    onClick={() => setPage((p) => p + 1)}
+                    disabled={currentPage >= pageCount}
+                    onClick={() => setPage(currentPage + 1)}
                   >
                     <ChevronRight size={16} aria-hidden />
                   </button>
@@ -1044,8 +966,31 @@ export default function OrgLeaveTrackerPage() {
       </section>
 
       {selected ? (
-        <LeaveDetailDrawer row={selected} today={today} colorFor={colorFor} onClose={closeDrawer} />
+        <LeaveRequestDrawer
+          request={selected.row}
+          today={today}
+          canApprove={canApprove}
+          focusReject={selected.focusReject}
+          colorFor={colorFor}
+          onSelect={openRow}
+          onDecided={refresh}
+          onClose={closeDrawer}
+        />
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(approving)}
+        title="Approve this leave?"
+        description={
+          approving
+            ? `${personName(approving)} · ${approving.leaveType?.name ?? "Leave"} · ${formatRange(approving.startDate, approving.endDate)} (${formatDays(approving.dayCount)})`
+            : undefined
+        }
+        confirmLabel="Approve"
+        busy={approvingBusy}
+        onClose={() => !approvingBusy && setApproving(null)}
+        onConfirm={() => void confirmApprove()}
+      />
     </div>
   );
 }
