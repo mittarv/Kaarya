@@ -1040,7 +1040,6 @@ model FieldSensitivitySetting {
   sensitivityLevel     String   @default("sensitive")
   maskPattern          String   @default("last4")
   maskFirstN           Int?
-  revealRequiresReason Boolean  @default(false)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -1060,7 +1059,6 @@ model EmployeeCustomFieldDefinition {
   sensitivityLevel     String   @default("sensitive")
   maskPattern          String   @default("full")
   maskFirstN           Int?
-  revealRequiresReason Boolean  @default(false)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

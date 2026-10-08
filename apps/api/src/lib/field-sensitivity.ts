@@ -11,7 +11,6 @@ export type FieldCatalogEntry = {
   defaultLevel: SensitivityLevel;
   defaultPattern: MaskPattern;
   defaultMaskFirstN?: number;
-  defaultRevealRequiresReason: boolean;
   custom?: boolean;
 };
 
@@ -29,7 +28,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "phone",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.personalEmail",
@@ -38,7 +36,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "email",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.dateOfBirth",
@@ -47,7 +44,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.addressLine1",
@@ -56,7 +52,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.addressLine2",
@@ -65,7 +60,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.city",
@@ -74,7 +68,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: false,
     defaultLevel: "standard",
     defaultPattern: "full",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.state",
@@ -83,7 +76,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: false,
     defaultLevel: "standard",
     defaultPattern: "full",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.postalCode",
@@ -92,7 +84,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.emergencyContactPhone",
@@ -101,7 +92,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "phone",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.emergencyContactName",
@@ -110,7 +100,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: false,
     defaultLevel: "standard",
     defaultPattern: "full",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.alternatePhone",
@@ -119,7 +108,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "phone",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.bankAccountNumber",
@@ -128,7 +116,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.bankCode",
@@ -137,7 +124,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: false,
   },
   {
     key: "profile.governmentId",
@@ -146,7 +132,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.taxIdentifier",
@@ -155,7 +140,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.uan",
@@ -164,7 +148,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.pfNumber",
@@ -173,7 +156,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "profile.esicNumber",
@@ -182,7 +164,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "last4",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "salaryGrade",
@@ -191,7 +172,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "compensation.annualCtc",
@@ -200,7 +180,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "compensation.componentAmount",
@@ -209,7 +188,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: true,
   },
   {
     key: "compensation.breakdown",
@@ -218,7 +196,6 @@ export const FIELD_SENSITIVITY_CATALOG: FieldCatalogEntry[] = [
     defaultSensitive: true,
     defaultLevel: "highly_sensitive",
     defaultPattern: "full",
-    defaultRevealRequiresReason: true,
   },
 ];
 
@@ -231,7 +208,6 @@ export type ResolvedFieldPolicy = {
   sensitivityLevel: SensitivityLevel;
   maskPattern: MaskPattern;
   maskFirstN: number | null;
-  revealRequiresReason: boolean;
   custom?: boolean;
 };
 
@@ -242,7 +218,6 @@ export type ProtectedField = {
   masked: boolean;
   maskedValue: string | null;
   sensitivityLevel: SensitivityLevel;
-  revealRequiresReason: boolean;
 };
 
 export const customFieldKey = (fieldKey: string) => `custom.${fieldKey}`;
@@ -361,13 +336,8 @@ export const getProtectedField = (
     masked: Boolean(shouldMask && raw),
     maskedValue,
     sensitivityLevel: policy.sensitivityLevel,
-    revealRequiresReason: policy.revealRequiresReason,
   };
 };
-
-/** True when policy requires a reason and the provided reason is blank. */
-export const revealReasonMissing = (requiresReason: boolean, reason: string | undefined | null) =>
-  requiresReason && !reason?.trim();
 
 export const loadCustomFieldDefinitions = async (organizationId: string) =>
   prisma.employeeCustomFieldDefinition.findMany({
@@ -392,7 +362,6 @@ export const loadFieldPolicies = async (organizationId: string): Promise<Resolve
       sensitivityLevel: level,
       maskPattern: (override?.maskPattern as MaskPattern) || entry.defaultPattern,
       maskFirstN: override?.maskFirstN ?? entry.defaultMaskFirstN ?? null,
-      revealRequiresReason: override?.revealRequiresReason ?? entry.defaultRevealRequiresReason,
     };
   });
 
@@ -408,7 +377,6 @@ export const loadFieldPolicies = async (organizationId: string): Promise<Resolve
         (row.sensitivityLevel as SensitivityLevel),
       maskPattern: (override?.maskPattern as MaskPattern) || (row.maskPattern as MaskPattern),
       maskFirstN: override?.maskFirstN ?? row.maskFirstN,
-      revealRequiresReason: override?.revealRequiresReason ?? row.revealRequiresReason,
       custom: true,
     };
   });

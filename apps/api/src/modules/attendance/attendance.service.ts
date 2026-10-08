@@ -101,30 +101,72 @@ export const closeMissedCheckouts = async (args: {
     },
   });
 
-  for (const record of openRecords) {
-    if (record.locked) continue;
-    const workDate = dateKey(record.workDate);
-    const openSegments = record.segments.filter((segment) => segment.checkOut === null);
-    if (!openSegments.length && record.checkOut) continue;
+  for (const candidate of openRecords) {
+    if (candidate.locked) continue;
+    const workDate = dateKey(candidate.workDate);
+    try {
+      await assertPayrollUnlockedForDates(prisma, args.organizationId, workDate, workDate, {
+        feature: "attendance",
+      });
+    } catch (err) {
+      if (err instanceof HttpError) continue;
+      throw err;
+    }
     await prisma.$transaction(async (tx) => {
-      if (!openSegments.length && record.checkIn && !record.checkOut) {
-        await tx.attendanceSegment.create({
-          data: {
+      await tx.$queryRaw`
+        SELECT id FROM hrms_ce_attendance_records
+        WHERE id = ${candidate.id} AND organizationId = ${args.organizationId}
+        FOR UPDATE
+      `;
+      const record = await tx.attendanceRecord.findFirst({
+        where: {
+          id: candidate.id,
+          organizationId: args.organizationId,
+          locked: false,
+        },
+        include: {
+          segments: { orderBy: { checkIn: "asc" } },
+          shiftType: { select: { endTime: true } },
+        },
+      });
+      if (!record) return;
+      const openSegments = record.segments.filter((segment) => segment.checkOut === null);
+      if (!openSegments.length && (record.checkOut || !record.checkIn)) return;
+
+      let closed = false;
+      if (!openSegments.length && record.checkIn) {
+        const existing = await tx.attendanceSegment.findFirst({
+          where: {
             organizationId: args.organizationId,
             attendanceRecordId: record.id,
             checkIn: record.checkIn,
-            checkOut: missedCheckoutAt(
-              workDate,
-              record.shiftType?.endTime,
-              timeZone,
-              record.checkIn,
-            ),
           },
+          select: { id: true },
         });
+        if (!existing) {
+          await tx.attendanceSegment.create({
+            data: {
+              organizationId: args.organizationId,
+              attendanceRecordId: record.id,
+              checkIn: record.checkIn,
+              checkOut: missedCheckoutAt(
+                workDate,
+                record.shiftType?.endTime,
+                timeZone,
+                record.checkIn,
+              ),
+            },
+          });
+          closed = true;
+        }
       }
       for (const segment of openSegments) {
-        await tx.attendanceSegment.update({
-          where: { id: segment.id },
+        const updated = await tx.attendanceSegment.updateMany({
+          where: {
+            id: segment.id,
+            organizationId: args.organizationId,
+            checkOut: null,
+          },
           data: {
             checkOut: missedCheckoutAt(
               workDate,
@@ -134,7 +176,9 @@ export const closeMissedCheckouts = async (args: {
             ),
           },
         });
+        if (updated.count > 0) closed = true;
       }
+      if (!closed) return;
       const segments = await tx.attendanceSegment.findMany({
         where: { attendanceRecordId: record.id, organizationId: args.organizationId },
         orderBy: { checkIn: "asc" },
@@ -142,6 +186,18 @@ export const closeMissedCheckouts = async (args: {
       await tx.attendanceRecord.update({
         where: { id: record.id },
         data: parentClocksFromSegments(segments),
+      });
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: null,
+        actorName: "System",
+        actorType: "SYSTEM",
+        action: "UPDATE",
+        entityType: "attendance_record",
+        entityId: record.id,
+        feature: "attendance",
+        description: `Automatically closed a missed checkout for ${workDate}.`,
+        metadata: { membershipId: args.membershipId, workDate },
       });
     });
   }

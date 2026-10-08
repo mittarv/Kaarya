@@ -16,9 +16,9 @@ export const permanentMatchesResidential = (form: AddressForm) => {
 };
 
 export const copyResidentialToPermanent = <T extends AddressForm>(form: T): T => {
-  const next = { ...form };
+  const next: AddressForm = { ...form };
   for (const [from, to] of RESIDENTIAL_TO_PERMANENT) {
     next[to] = form[from] || "";
   }
-  return next;
+  return next as T;
 };

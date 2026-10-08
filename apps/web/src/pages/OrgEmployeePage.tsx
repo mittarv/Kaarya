@@ -21,7 +21,7 @@ import { orgPath } from "../lib/paths";
 import { submitHandler } from "../lib/catalog";
 import { dialCodeForCountry } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
-import SensitiveField, { fieldIsMasked, fieldRequiresRevealReason } from "../ui/SensitiveField";
+import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
 import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -41,10 +41,7 @@ import {
   identityExpiryRule,
 } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
-import {
-  employeeCompletionSections,
-  employeeCompletionPercent,
-} from "../lib/employee-profile-completion";
+import { employeeCompletionSections } from "../lib/employee-profile-completion";
 
 type Props = {
   personId?: string;
@@ -152,7 +149,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   }, [person?.maskedFields?.length, personId]);
 
   const masked = person?.maskedFields;
-  const reasonFields = person?.revealRequiresReasonFields;
   const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -403,7 +399,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     (section) => section.label !== "Bank Details",
   );
   const completedSectionCount = completionSections.filter((section) => section.complete).length;
-  const completionPercent = employeeCompletionPercent(person);
+  const completionPercent = completionSections.length
+    ? Math.round((completedSectionCount / completionSections.length) * 100)
+    : 0;
   const remainingCount = completionSections.length - completedSectionCount;
 
   return (
@@ -685,7 +683,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "phone")}
                     userId={person.id}
                     canReveal={canReveal}
-                    revealRequiresReason={fieldRequiresRevealReason(reasonFields, "phone")}
                     disabled={locked}
                     onRevealed={(value) => {
                       markRevealed("phone");
@@ -712,7 +709,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "salaryGrade")}
                     userId={person.id}
                     canReveal={canReveal}
-                    revealRequiresReason={fieldRequiresRevealReason(reasonFields, "salaryGrade")}
                     disabled={locked}
                     onRevealed={(_value, extra) => {
                       markRevealed("salaryGrade");
@@ -885,7 +881,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   masked={fieldIsMasked(masked, "phone")}
                   userId={person.id}
                   canReveal={canReveal}
-                  revealRequiresReason={fieldRequiresRevealReason(reasonFields, "phone")}
                   disabled
                   compact
                   onRevealed={(value) => {
@@ -906,7 +901,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   masked={fieldIsMasked(masked, "salaryGrade")}
                   userId={person.id}
                   canReveal={canReveal}
-                  revealRequiresReason={fieldRequiresRevealReason(reasonFields, "salaryGrade")}
                   disabled
                   compact
                   onRevealed={(_value, extra) => {
@@ -976,10 +970,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.dateOfBirth")}
                       userId={person.id}
                       canReveal={canReveal}
-                      revealRequiresReason={fieldRequiresRevealReason(
-                        reasonFields,
-                        "profile.dateOfBirth",
-                      )}
                       disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.dateOfBirth");
@@ -1038,10 +1028,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.personalEmail")}
                       userId={person.id}
                       canReveal={canReveal}
-                      revealRequiresReason={fieldRequiresRevealReason(
-                        reasonFields,
-                        "profile.personalEmail",
-                      )}
                       disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.personalEmail");
@@ -1081,10 +1067,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         masked={fieldIsMasked(masked, "profile.addressLine1")}
                         userId={person.id}
                         canReveal={canReveal}
-                        revealRequiresReason={fieldRequiresRevealReason(
-                          reasonFields,
-                          "profile.addressLine1",
-                        )}
                         disabled={locked}
                         onRevealed={(value) => {
                           markRevealed("profile.addressLine1");
@@ -1313,10 +1295,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         masked={fieldIsMasked(masked, "profile.dateOfBirth")}
                         userId={person.id}
                         canReveal={canReveal}
-                        revealRequiresReason={fieldRequiresRevealReason(
-                          reasonFields,
-                          "profile.dateOfBirth",
-                        )}
                         disabled
                         compact
                         onRevealed={(value) => {
@@ -1348,10 +1326,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         masked={fieldIsMasked(masked, "profile.personalEmail")}
                         userId={person.id}
                         canReveal={canReveal}
-                        revealRequiresReason={fieldRequiresRevealReason(
-                          reasonFields,
-                          "profile.personalEmail",
-                        )}
                         disabled
                         compact
                         onRevealed={(value) => {
@@ -1375,10 +1349,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           masked={fieldIsMasked(masked, "profile.addressLine1")}
                           userId={person.id}
                           canReveal={canReveal}
-                          revealRequiresReason={fieldRequiresRevealReason(
-                            reasonFields,
-                            "profile.addressLine1",
-                          )}
                           disabled
                           compact
                           onRevealed={(value) => {
@@ -1508,10 +1478,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.governmentId")}
                     userId={person.id}
                     canReveal={canReveal}
-                    revealRequiresReason={fieldRequiresRevealReason(
-                      reasonFields,
-                      "profile.governmentId",
-                    )}
                     disabled={locked}
                     onRevealed={(value) => {
                       markRevealed("profile.governmentId");
@@ -1584,10 +1550,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.governmentId")}
                       userId={person.id}
                       canReveal={canReveal}
-                      revealRequiresReason={fieldRequiresRevealReason(
-                        reasonFields,
-                        "profile.governmentId",
-                      )}
                       disabled
                       compact
                       onRevealed={(value) => {
@@ -1787,10 +1749,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                     userId={person.id}
                     canReveal={canReveal}
-                    revealRequiresReason={fieldRequiresRevealReason(
-                      reasonFields,
-                      "profile.taxIdentifier",
-                    )}
                     disabled={locked}
                     onRevealed={(value) => {
                       markRevealed("profile.taxIdentifier");
@@ -1880,10 +1838,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                       userId={person.id}
                       canReveal={canReveal}
-                      revealRequiresReason={fieldRequiresRevealReason(
-                        reasonFields,
-                        "profile.taxIdentifier",
-                      )}
                       disabled
                       compact
                       onRevealed={(value) => {
@@ -1972,7 +1926,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                             masked={fieldIsMasked(masked, row.key)}
                             userId={person.id}
                             canReveal={canReveal}
-                            revealRequiresReason={fieldRequiresRevealReason(reasonFields, row.key)}
                             disabled={locked}
                             onRevealed={(value) => {
                               markRevealed(row.key);
@@ -2005,10 +1958,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                               masked={fieldIsMasked(masked, row.key)}
                               userId={person.id}
                               canReveal={canReveal}
-                              revealRequiresReason={fieldRequiresRevealReason(
-                                reasonFields,
-                                row.key,
-                              )}
                               disabled
                               compact
                               onRevealed={(value) => {

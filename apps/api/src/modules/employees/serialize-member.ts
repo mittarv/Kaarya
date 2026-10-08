@@ -337,14 +337,10 @@ export const serializeMember = (
   };
   if (sensitivity?.policies.length) {
     const maskedFields = applyFieldMasking(result as Record<string, unknown>, sensitivity.policies);
-    const revealRequiresReasonFields = sensitivity.policies
-      .filter((policy) => policy.sensitive && policy.revealRequiresReason)
-      .map((policy) => policy.key);
     return {
       ...result,
       updatedAt: membership.updatedAt?.toISOString() ?? null,
       maskedFields,
-      revealRequiresReasonFields,
     };
   }
   return { ...result, updatedAt: membership.updatedAt?.toISOString() ?? null };

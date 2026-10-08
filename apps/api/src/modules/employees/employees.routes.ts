@@ -558,10 +558,7 @@ employeesRouter.get(
             }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          const revealRequiresReasonFields = policies
-            .filter((policy) => policy.sensitive && policy.revealRequiresReason)
-            .map((policy) => policy.key);
-          return { ...row, maskedFields, revealRequiresReasonFields };
+          return { ...row, maskedFields };
         }),
         pendingInvites,
         pagination: {

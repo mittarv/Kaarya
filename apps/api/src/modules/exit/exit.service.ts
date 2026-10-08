@@ -465,7 +465,7 @@ export const createVoluntaryCase = async (
 
   // Validate required fields
   for (const def of defs) {
-    if (def.required && !def.isLocked) {
+    if (def.required && !def.isLocked && def.fieldType !== "file") {
       const val = input.values[def.key];
       if (val === undefined || val === null || val === "") {
         throw new Error(`Field "${def.label}" is required.`);
@@ -545,7 +545,7 @@ export const createOffboardingCase = async (
 
   // Validate required fields
   for (const def of defs) {
-    if (def.required && !def.isLocked) {
+    if (def.required && !def.isLocked && def.fieldType !== "file") {
       const val = input.values[def.key];
       if (val === undefined || val === null || val === "") {
         throw new Error(`Field "${def.label}" is required.`);

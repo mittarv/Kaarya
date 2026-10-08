@@ -240,7 +240,6 @@ export type PersonSummary = {
   reportsTo?: { userId: string; name: string } | null;
   openExitCase?: { id: string; exitType: string; status: string } | null;
   maskedFields?: string[];
-  revealRequiresReasonFields?: string[];
 };
 
 export type PendingInvite = {
@@ -398,7 +397,6 @@ export type PersonRecord = {
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
-  revealRequiresReasonFields?: string[];
   updatedAt?: string | null;
   canRevealSensitive?: boolean;
   lastWorkingDay?: string | null;
@@ -582,7 +580,6 @@ export type FieldSensitivityPolicy = {
   sensitivityLevel: string;
   maskPattern: string;
   maskFirstN?: number | null;
-  revealRequiresReason: boolean;
   custom?: boolean;
 };
 
@@ -594,7 +591,6 @@ export type EmployeeCustomFieldDefinition = {
   sensitivityLevel: string;
   maskPattern: string;
   maskFirstN: number | null;
-  revealRequiresReason: boolean;
 };
 
 export type EmployeeType = {

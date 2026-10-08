@@ -377,7 +377,7 @@ export default function OrgMyLeavePage({
       return;
     }
     if (datesMissingNow) {
-      showError("Leave type and dates are required.");
+      showError("Start date and end date are required.");
       return;
     }
     if (form.startDate < localTodayIso()) {
