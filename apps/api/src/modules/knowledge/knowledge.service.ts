@@ -26,6 +26,14 @@ export const resolveScheduledStatus = (
 ): string => (status === "scheduled" && scheduledDue(scheduledFor, now) ? "published" : status);
 
 /**
+ * Versions visible to employees (non-managers).
+ * When a new version is published, previous versions become superseded.
+ * Draft and scheduled versions are only visible to managers.
+ */
+export const isEmployeeVisibleVersion = (status: string): boolean =>
+  status === "published" || status === "superseded";
+
+/**
  * Publish a policy version: supersede any other published version of the same
  * policy, mark this one published, and point the policy's currentVersionId at
  * it. Idempotent — keeps the original publishedAt if already set.
