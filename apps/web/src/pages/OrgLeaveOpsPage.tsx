@@ -22,12 +22,14 @@ import {
 } from "../lib/leave";
 import type {
   AttendanceRegularization,
+  CompOffRequest,
   LeaveBalance,
   LeaveRequest,
   LeaveType,
   PeopleDirectory,
 } from "../lib/types";
 import Button from "../ui/Button";
+import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -229,7 +231,10 @@ export default function OrgLeaveOpsPage({
   // const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
   //   permissions.includes("leave.approve") ? "leave" : "regularization",
   // );
-  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">("leave");
+  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization" | "comp-off">(() =>
+    searchParams.get("pane") === "comp-off" && canApproveLeave ? "comp-off" : "leave",
+  );
+  const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState("all");
@@ -292,13 +297,18 @@ export default function OrgLeaveOpsPage({
         canApprove
           ? api<{
               success: true;
-              data: { leave: LeaveRequest[]; regularizations: AttendanceRegularization[] };
+              data: {
+                leave: LeaveRequest[];
+                regularizations: AttendanceRegularization[];
+                compOff?: CompOffRequest[];
+              };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
               success: true as const,
               data: {
                 leave: [] as LeaveRequest[],
                 regularizations: [] as AttendanceRegularization[],
+                compOff: [] as CompOffRequest[],
               },
             }),
         canAdjust || canApprove
@@ -323,6 +333,7 @@ export default function OrgLeaveOpsPage({
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
     setPending(pendingCombined.data.leave);
     setPendingRegs(pendingCombined.data.regularizations);
+    setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
   }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, needsOwnLeave, teamMonth]);
@@ -911,6 +922,17 @@ export default function OrgLeaveOpsPage({
                 Leave Requests({allLeaveList.length})
               </button>
             ) : null}
+            {canApproveLeave ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "comp-off"}
+                className={`la-switch-btn${approvalPane === "comp-off" ? " is-active" : ""}`}
+                onClick={() => setApprovalPane("comp-off")}
+              >
+                Comp Off({pendingCompOffCount})
+              </button>
+            ) : null}
             {/* Attendance regularization is not in use yet.
             {canApproveAttendance ? (
               <button
@@ -929,7 +951,9 @@ export default function OrgLeaveOpsPage({
             */}
           </div>
 
-          {!(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
+          {approvalPane === "comp-off" ? (
+            <CompOffTeamPanel mode="approvals" canApprove onChanged={() => void load()} />
+          ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
               <div className="la-empty-state">
                 <p className="la-empty-message">
