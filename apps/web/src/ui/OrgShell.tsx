@@ -159,7 +159,7 @@ const buildSidebar = (
   if (!canManagePeople && allows(permissions, "people.read")) {
     entityChildren.push(link("people", "People", path("people")));
   }
-  if (allows(permissions, "knowledge.view")) {
+  if (allows(permissions, "knowledge.view", "knowledge.upload", "announcements.create")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
   const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);

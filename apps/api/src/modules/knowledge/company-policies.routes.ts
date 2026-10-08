@@ -205,7 +205,11 @@ router.get(
     await promoteDuePolicyVersions(req.organizationId!);
     const isExplicitAdminView = req.query.view === "admin" && canManage(req);
 
-    let rawList: any[] = [];
+    type PolicyListItem = ReturnType<typeof serializePolicy> & {
+      canAcknowledge: boolean;
+      acknowledged: boolean;
+    };
+    let rawList: PolicyListItem[] = [];
 
     if (isExplicitAdminView) {
       // ADMIN MANAGEMENT VIEW (Under Overview / Management -> Policies)
@@ -323,9 +327,9 @@ router.get(
       // Status filtering by employee acknowledgement applies ONLY to employee view, NEVER to admin management view
       if (viewParam !== "admin") {
         if (statusParam === "pending") {
-          if (item.acknowledged || item.canAcknowledge === false) return false;
+          if (!item.canAcknowledge || item.acknowledged) return false;
         } else if (statusParam === "acknowledged") {
-          if (!item.acknowledged && item.canAcknowledge) return false;
+          if (!item.acknowledged) return false;
         }
       }
       return true;
@@ -339,9 +343,8 @@ router.get(
 
     const summary = {
       total: rawList.length,
-      pending: rawList.filter((item) => !item.acknowledged && item.canAcknowledge !== false).length,
-      acknowledged: rawList.filter((item) => item.acknowledged || item.canAcknowledge === false)
-        .length,
+      pending: rawList.filter((item) => item.canAcknowledge && !item.acknowledged).length,
+      acknowledged: rawList.filter((item) => item.acknowledged).length,
       categories: Array.from(
         new Set(rawList.map((item) => item.category?.trim()).filter(Boolean)),
       ).sort(),
