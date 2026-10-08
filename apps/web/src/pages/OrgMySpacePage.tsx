@@ -296,6 +296,7 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
                 currentVersion?: { requiresAcknowledgement: boolean; status: string } | null;
                 acknowledged?: boolean;
               }>;
+              summary?: { pending: number; total: number; acknowledged: number };
             }>("/api/org/company-policies"),
             api<{
               success: true;
@@ -308,16 +309,18 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
               .filter((row) => row.status === "acknowledged")
               .map((row) => row.policyVersionId),
           );
-          const pending = list.data.filter((policy) => {
-            const version = policy.currentVersion;
-            return (
-              Boolean(policy.currentVersionId) &&
-              version?.requiresAcknowledgement &&
-              version.status === "published" &&
-              !policy.acknowledged &&
-              !acked.has(policy.currentVersionId!)
-            );
-          }).length;
+          const pending =
+            list.summary?.pending ??
+            list.data.filter((policy) => {
+              const version = policy.currentVersion;
+              return (
+                Boolean(policy.currentVersionId) &&
+                version?.requiresAcknowledgement &&
+                version.status === "published" &&
+                !policy.acknowledged &&
+                !acked.has(policy.currentVersionId!)
+              );
+            }).length;
           setPendingAcks(pending);
         }
         if (canAnnouncements) {
