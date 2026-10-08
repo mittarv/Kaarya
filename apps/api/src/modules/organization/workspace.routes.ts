@@ -283,33 +283,11 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
     });
     return;
   }
-  let membership = req.membershipId
+  const membership = req.membershipId
     ? await prisma.membership.findUnique({
         where: { id: req.membershipId },
       })
     : null;
-  if (!membership && req.platformEntityAccessActive && req.user && req.organizationId) {
-    membership = await prisma.membership.findUnique({
-      where: {
-        userId_organizationId: {
-          userId: req.user.id,
-          organizationId: req.organizationId,
-        },
-      },
-    });
-    if (!membership) {
-      membership = await prisma.membership.create({
-        data: {
-          userId: req.user.id,
-          organizationId: req.organizationId,
-          roleSlug: "org_admin",
-          isEmployed: false,
-          employmentStatus: "active",
-          profileComplete: true,
-        },
-      });
-    }
-  }
   if (!membership || membership.organizationId !== req.organizationId) {
     if (rejectWithoutMembership(req, res)) return;
     res.status(404).json({ success: false, message: "Membership not found." });

@@ -195,17 +195,21 @@ export default function OrgMyAttendancePage({
     setTodayRecord(body.data.find((row) => row.workDate === day) ?? null);
   }, []);
 
-  const loadHistory = useCallback(async () => {
-    const params = new URLSearchParams({ perPage: "100" });
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
-    if (filters.status) params.set("status", filters.status);
-    if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
-    const body = await api<{ success: true; data: AttendanceRecord[] }>(
-      `/api/org/attendance/me?${params}`,
-    );
-    setHistoryRecords(body.data);
-  }, [filters]);
+  const loadHistory = useCallback(
+    async (signal?: AbortSignal) => {
+      const params = new URLSearchParams({ perPage: "100" });
+      if (filters.from) params.set("from", filters.from);
+      if (filters.to) params.set("to", filters.to);
+      if (filters.status) params.set("status", filters.status);
+      if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
+      const body = await api<{ success: true; data: AttendanceRecord[] }>(
+        `/api/org/attendance/me?${params}`,
+        { signal },
+      );
+      setHistoryRecords(body.data);
+    },
+    [filters],
+  );
 
   const loadShiftContext = useCallback(async () => {
     const [shiftResult, profileResult] = await Promise.allSettled([
@@ -267,19 +271,21 @@ export default function OrgMyAttendancePage({
   }, [loadToday, showError]);
 
   useEffect(() => {
-    let cancelled = false;
-    void loadHistory()
+    const controller = new AbortController();
+    void loadHistory(controller.signal)
       .catch((err) => {
-        if (!cancelled) {
-          showError(err instanceof Error ? err.message : "Could not load attendance.");
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError")
+        ) {
+          return;
         }
+        showError(err instanceof Error ? err.message : "Could not load attendance.");
       })
       .finally(() => {
-        if (!cancelled) markBoot("history");
+        if (!controller.signal.aborted) markBoot("history");
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [loadHistory, showError]);
 
   useEffect(() => {

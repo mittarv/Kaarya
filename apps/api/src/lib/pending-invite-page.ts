@@ -14,7 +14,11 @@ export type PendingInvitePageInput = {
 
 const likeTerm = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 
-/** Same predicates as `pendingInviteWhere`, executed with LIMIT/OFFSET. */
+/**
+ * Live onboarding search. Each token must match email, name, employee number,
+ * department, or job title. `pendingInviteWhere` is only the Prisma helper
+ * used by tests and does not join department or job title.
+ */
 const inviteFilters = (input: PendingInvitePageInput) => {
   const filters: Prisma.Sql[] = [
     Prisma.sql`i.organizationId = ${input.organizationId}`,

@@ -12,36 +12,6 @@ import { ChevronDown } from "lucide-react";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
 
-let selectPassThroughInstalled = false;
-
-/** A menu portaled above a later field swallows the click. Send that click to the dropdown underneath and let the open event close the menu that was covering it. */
-function installSelectPassThrough() {
-  if (selectPassThroughInstalled || typeof document === "undefined") return;
-  selectPassThroughInstalled = true;
-  document.addEventListener(
-    "mousedown",
-    (event) => {
-      if (event.button !== 0) return;
-      const menus = [...document.querySelectorAll<HTMLElement>(".custom-select-menu.is-portaled")];
-      if (!menus.length) return;
-      const target = event.target as Node | null;
-      if (!menus.some((menu) => target && menu.contains(target))) return;
-      const previous = menus.map((menu) => menu.style.pointerEvents);
-      for (const menu of menus) menu.style.pointerEvents = "none";
-      const under = document.elementFromPoint(event.clientX, event.clientY);
-      menus.forEach((menu, index) => {
-        menu.style.pointerEvents = previous[index] ?? "";
-      });
-      const trigger = under?.closest<HTMLButtonElement>(".custom-select-trigger");
-      if (!trigger || trigger.disabled) return;
-      event.preventDefault();
-      event.stopPropagation();
-      trigger.click();
-    },
-    true,
-  );
-}
-
 export type SelectOption = { value: string; label: string };
 
 type Props = {
@@ -105,10 +75,6 @@ export default function Select({
         option.label.toLowerCase().includes(term) || option.value.toLowerCase().includes(term),
     );
   }, [options, query]);
-
-  useEffect(() => {
-    installSelectPassThrough();
-  }, []);
 
   useEffect(() => {
     if (!open) {

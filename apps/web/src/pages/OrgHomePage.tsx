@@ -328,7 +328,6 @@ export default function OrgHomePage() {
           : workspace.access?.roleDetail?.name || workspace.role
       }
       permissions={permissions}
-      isEmployed={workspace.isEmployed !== false}
       reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
       profilePath={

@@ -92,6 +92,26 @@ const employeesRouter = Router();
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
+
+/** Empty stays unset. A provided type must be one configured for this entity. */
+const configuredEmploymentType = async (
+  organizationId: string,
+  value: string | null | undefined,
+): Promise<{ ok: true; employmentType: string | null } | { ok: false; message: string }> => {
+  const employmentType = value?.trim() || null;
+  if (!employmentType) return { ok: true, employmentType: null };
+  const match = await prisma.employeeType.findFirst({
+    where: { organizationId, name: employmentType },
+    select: { id: true },
+  });
+  if (!match) {
+    return {
+      ok: false,
+      message: "Select an employee type configured for this entity.",
+    };
+  }
+  return { ok: true, employmentType };
+};
 const verificationStatus = z.enum(DOCUMENT_VERIFICATION_STATUSES).optional().nullable();
 
 const loadDepartmentTools = async (departmentId: string | null | undefined) => {
@@ -875,6 +895,16 @@ employeesRouter.post(
       }
     }
 
+    const employmentTypeResult = await configuredEmploymentType(
+      req.organizationId!,
+      parsed.data.employmentType,
+    );
+    if (!employmentTypeResult.ok) {
+      res.status(400).json({ success: false, message: employmentTypeResult.message });
+      return;
+    }
+    const employmentType = employmentTypeResult.employmentType;
+
     if (existingMember) {
       const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
         departmentId,
@@ -893,7 +923,6 @@ employeesRouter.post(
         return;
       }
 
-      const employmentType = parsed.data.employmentType?.trim() || null;
       try {
         const updated = await prisma.$transaction(async (tx) => {
           await tx.user.update({
@@ -974,7 +1003,7 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      employmentType: parsed.data.employmentType?.trim() || null,
+      employmentType,
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
       shiftTypeId,

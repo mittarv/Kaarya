@@ -43,7 +43,6 @@ type Props = {
   userName?: string;
   userRole?: string;
   permissions?: string[];
-  isEmployed?: boolean;
   reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
@@ -135,7 +134,6 @@ const group = (
 const buildSidebar = (
   orgBase: string,
   permissions: string[],
-  _isEmployed: boolean,
   reimbursementCategoriesCount = 0,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
@@ -313,7 +311,6 @@ export default function OrgShell({
   userName,
   userRole,
   permissions = [],
-  isEmployed = true,
   reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
@@ -337,8 +334,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed, reimbursementCategoriesCount),
-    [orgBase, permissions, isEmployed, reimbursementCategoriesCount],
+    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount),
+    [orgBase, permissions, reimbursementCategoriesCount],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

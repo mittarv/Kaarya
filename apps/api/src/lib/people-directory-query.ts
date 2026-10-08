@@ -96,7 +96,10 @@ export const membershipSearchFilter = (
   return { AND: tokens.map((token) => tokenFilter(token)) };
 };
 
-/** Pending-invite filters applied in the query, not after the rows are loaded. */
+/**
+ * Prisma shape for pending-invite tests. The directory uses the SQL in
+ * `pending-invite-page.ts`, which also matches department and job title.
+ */
 export const pendingInviteWhere = (input: {
   organizationId: string;
   search?: string;

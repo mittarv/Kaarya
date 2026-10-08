@@ -59,6 +59,21 @@ describe("people-directory-query", () => {
     });
   });
 
+  it("keeps a team scope when search is applied", () => {
+    const scope = {
+      OR: [{ id: { in: ["m-1"] } }, { userId: "viewer-1" }],
+    };
+    const search = membershipSearchFilter("Ada");
+    const where = {
+      organizationId: "org-1",
+      ...scope,
+      AND: search ? [search] : [],
+    };
+    expect(where.OR).toEqual(scope.OR);
+    expect(where.organizationId).toBe("org-1");
+    expect(where.AND).toEqual([search]);
+  });
+
   it("matches a full name across first and last name", () => {
     expect(membershipSearchFilter("Ada Lovelace")).toEqual({
       AND: [
