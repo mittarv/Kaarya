@@ -665,23 +665,42 @@ export default function OrgKnowledgePage({
     })();
   }, []);
 
-  // Isolate Employee View and Admin View: reset view-specific filters on switch
-  useEffect(() => {
-    if (!isInitialMounted.current) return;
-    setStatusFilter("all");
-    setCategoryFilter("");
-    setSearchQuery("");
-    setDebouncedSearch("");
-    setPage(1);
-  }, [isAdminView]);
+  const prevViewParamRef = useRef(viewParam);
 
-  // When pagination or filters change, refresh the policies table smoothly
+  // When switching between Employee Policies and Management Policies sections, trigger full section loading
   useEffect(() => {
     if (!isInitialMounted.current) return;
+    if (prevViewParamRef.current === viewParam) return;
+    prevViewParamRef.current = viewParam;
+
+    void (async () => {
+      setLoading(true);
+      setStatusFilter("all");
+      setCategoryFilter("");
+      setSearchQuery("");
+      setDebouncedSearch("");
+      setPage(1);
+      closeDetail();
+      try {
+        if (canViewPolicies) {
+          await Promise.all([loadPolicies(false, false), loadPolicies(true, false)]);
+        }
+      } catch (err) {
+        showError(mapError(err, "Could not load entity policies."));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [viewParam, canViewPolicies, loadPolicies, closeDetail, showError]);
+
+  // When pagination or filters change within the same view, refresh the policies table smoothly
+  useEffect(() => {
+    if (!isInitialMounted.current) return;
+    if (loading) return;
     if (tab === "policies") {
       void loadPolicies(false, true);
     }
-  }, [page, debouncedSearch, statusFilter, categoryFilter, isAdminView, tab, loadPolicies]);
+  }, [page, debouncedSearch, statusFilter, categoryFilter, tab, loading, loadPolicies]);
 
   useEffect(() => {
     if (!selectedPolicy) return;
