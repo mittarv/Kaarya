@@ -27,7 +27,6 @@ import Button from "./Button";
 import { PersonAvatar } from "./PersonAvatar";
 
 const HISTORY_LIMIT = 100;
-const OVERLAP_PREVIEW = 3;
 
 type Props = {
   request: LeaveRequest;
@@ -269,8 +268,6 @@ export default function LeaveRequestModal({
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
   const [history, setHistory] = useState<LeaveRequest[] | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
-  const [overlap, setOverlap] = useState<LeaveRequest[] | null>(null);
-  const [showAllOverlap, setShowAllOverlap] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
@@ -297,7 +294,6 @@ export default function LeaveRequestModal({
   useEffect(() => {
     setNote("");
     setNoteError("");
-    setShowAllOverlap(false);
     bodyRef.current?.scrollTo({ top: 0 });
     let cancelled = false;
     void api<{ success: true; data: LeaveRequest }>(`/api/org/leave/requests/${request.id}`)
@@ -311,23 +307,6 @@ export default function LeaveRequestModal({
       cancelled = true;
     };
   }, [request.id, reloadKey, showError]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setOverlap(null);
-    void api<{ success: true; data: LeaveRequest[] }>(
-      `/api/org/leave/requests?from=${request.startDate}&to=${request.endDate}&limit=200`,
-    )
-      .then((body) => {
-        if (!cancelled) setOverlap(body.data);
-      })
-      .catch(() => {
-        if (!cancelled) setOverlap([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [request.startDate, request.endDate, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -374,21 +353,6 @@ export default function LeaveRequestModal({
     };
   }, [history, year, today]);
 
-  const overlapping = useMemo(() => {
-    const department = row.membership?.departmentId;
-    return (overlap ?? [])
-      .filter(
-        (r) =>
-          r.membershipId !== row.membershipId &&
-          (r.status === "approved" || r.status === "pending"),
-      )
-      .toSorted((a, b) => {
-        const sameA = department && a.membership?.departmentId === department ? 0 : 1;
-        const sameB = department && b.membership?.departmentId === department ? 0 : 1;
-        return sameA - sameB || personName(a).localeCompare(personName(b));
-      });
-  }, [overlap, row.membershipId, row.membership?.departmentId]);
-
   const decide = async (action: "approve" | "reject") => {
     const trimmed = note.trim();
     if (action === "reject" && !trimmed) {
@@ -422,7 +386,6 @@ export default function LeaveRequestModal({
   const typeName = row.leaveType?.name ?? "Leave";
   const firstName = row.membership?.firstName || personName(row);
   const department = row.membership?.departmentName;
-  const visibleOverlap = showAllOverlap ? overlapping : overlapping.slice(0, OVERLAP_PREVIEW);
 
   return createPortal(
     <div
@@ -683,55 +646,6 @@ export default function LeaveRequestModal({
                 </ul>
               ) : (
                 <p className="muted">No leave balances set up for this employee.</p>
-              )}
-            </section>
-            <section className="lt-card">
-              <h3 className="lt-card-title">
-                Also away on these dates
-                {overlap ? <span className="lt-count">{overlapping.length}</span> : null}
-              </h3>
-              {!overlap ? (
-                <p className="muted">Loading…</p>
-              ) : overlapping.length ? (
-                <>
-                  <ul className="lt-overlap">
-                    {visibleOverlap.map((item) => (
-                      <li key={item.id}>
-                        <button type="button" onClick={() => onSelect(item)}>
-                          <PersonAvatar
-                            firstName={item.membership?.firstName ?? personName(item)}
-                            lastName={item.membership?.lastName ?? undefined}
-                            avatarUrl={item.membership?.avatarUrl}
-                            size="sm"
-                          />
-                          <span className="lt-overlap-copy">
-                            <strong>{personName(item)}</strong>
-                            <span>
-                              {item.membership?.departmentName
-                                ? `${item.membership.departmentName} · `
-                                : ""}
-                              {formatRange(item.startDate, item.endDate)}
-                            </span>
-                          </span>
-                          <span className={`la-status ${statusClass(item.status)}`}>
-                            {statusLabel(item.status)}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {overlapping.length > OVERLAP_PREVIEW ? (
-                    <button
-                      type="button"
-                      className="text-btn lt-more"
-                      onClick={() => setShowAllOverlap((v) => !v)}
-                    >
-                      {showAllOverlap ? "Show fewer" : `Show all ${overlapping.length}`}
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <p className="muted">Nobody else in your scope is away on these dates.</p>
               )}
             </section>
           </div>

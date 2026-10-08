@@ -42122,16 +42122,6 @@ button.lt-cal-cell:focus-visible {
   color: var(--muted);
 }
 
-.lt-overlap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lt-overlap button,
 .lt-ecal-detail button {
   display: flex;
   align-items: center;
@@ -42147,15 +42137,12 @@ button.lt-cal-cell:focus-visible {
   cursor: pointer;
 }
 
-.lt-overlap button:hover,
-.lt-overlap button:focus-visible,
 .lt-ecal-detail button:hover,
 .lt-ecal-detail button:focus-visible {
   border-color: color-mix(in srgb, var(--primary) 40%, transparent);
   outline: none;
 }
 
-.lt-overlap-copy,
 .lt-history-main {
   display: flex;
   flex: 1;
@@ -42164,14 +42151,6 @@ button.lt-cal-cell:focus-visible {
   min-width: 0;
 }
 
-.lt-overlap-copy strong {
-  overflow: hidden;
-  font-size: 0.84rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lt-overlap-copy span,
 .lt-history-main small {
   overflow: hidden;
   color: var(--muted);
