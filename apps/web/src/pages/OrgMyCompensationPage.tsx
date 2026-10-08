@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Wallet } from "lucide-react";
+import { Calendar, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { breakupTotals, formatPayout } from "../lib/salary-structure";
 import LoadingMark from "../ui/LoadingMark";
 
 type Compensation = {
@@ -15,28 +16,53 @@ type Compensation = {
     componentName: string;
     componentType: string;
     annualAmount: string;
+    payFrequency?: string;
     taxable: boolean;
   }>;
 };
 
-const money = (value: string) => {
+const money = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
-  if (!Number.isFinite(n)) return value;
+  if (!Number.isFinite(n)) return String(value);
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
-/** Display-only monthly helper; annual CTC remains the stored source of truth. */
-const monthlyFromAnnual = (value: string) => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return n / 12;
+const getCurrencySymbol = (currencyCode: string) => {
+  const code = (currencyCode || "INR").trim().toUpperCase();
+  if (code === "INR") return "₹";
+  if (code === "USD") return "$";
+  if (code === "EUR") return "€";
+  if (code === "GBP") return "£";
+  try {
+    const formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+    });
+    return formatter.formatToParts(0).find((p) => p.type === "currency")?.value || code;
+  } catch {
+    return code;
+  }
 };
 
-const formatCtc = (currency: string, annual: string) => {
-  const monthly = monthlyFromAnnual(annual);
-  if (monthly === null) return `${currency} ${money(annual)}`;
-  return `${currency} ${money(annual)} / Year · ${currency} ${money(String(monthly))} / Month`;
+const formatDisplayDate = (dateStr: string) => {
+  if (!dateStr) return "—";
+  try {
+    const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return dateStr;
+  }
 };
+
+const capitalize = (text: string) =>
+  text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : "";
 
 const groupLabel = (type: string) => {
   if (type === "earning") return "Earnings";
@@ -65,6 +91,15 @@ export default function OrgMyCompensationPage() {
     })();
   }, [showError]);
 
+  useEffect(() => {
+    if (!showHistory) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowHistory(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showHistory]);
+
   const loadHistory = async () => {
     try {
       const res = await api<{ success: true; data: Compensation[] }>(
@@ -87,10 +122,10 @@ export default function OrgMyCompensationPage() {
 
   if (!data) {
     return (
-      <div className="stack-lg">
-        <header className="page-header">
+      <div className="mycomp-page">
+        <header className="page-header mycomp-header">
           <div>
-            <h1>Compensation</h1>
+            <h1 className="mycomp-page-title">Compensation</h1>
           </div>
         </header>
         <div className="structure-empty">
@@ -107,103 +142,202 @@ export default function OrgMyCompensationPage() {
 
   const groups = ["earning", "employer_contribution", "deduction"] as const;
   const lines = data.lines ?? [];
+  const sym = getCurrencySymbol(data.currency);
+  const totals = breakupTotals(lines);
+  const monthlyGross = totals ? totals.monthly.earnings : null;
+  const monthlyDeductions = totals ? totals.monthly.deductions : 0;
 
   return (
-    <div className="stack-lg">
-      <header className="page-header">
+    <div className="mycomp-page">
+      <header className="page-header mycomp-header">
         <div>
-          <h1>Compensation</h1>
-          <p className="muted">Read-only view of your current CTC and structure.</p>
+          <h1 className="mycomp-page-title">Compensation</h1>
+        </div>
+        <div className="page-header-actions">
+          <button type="button" className="mycomp-btn-history" onClick={() => void loadHistory()}>
+            <History size={15} aria-hidden />
+            <span>View History</span>
+          </button>
         </div>
       </header>
 
-      <section className="stack">
-        <div>
-          <div className="muted">Current CTC</div>
-          <h2>{formatCtc(data.currency, data.annualCtc)}</h2>
-          <p className="muted">
-            Effective from {data.effectiveFrom}
-            {data.templateName ? ` · ${data.templateName}` : ""}
-          </p>
+      {/* Top Summary Card */}
+      <section className="mycomp-summary-card">
+        <div className="mycomp-summary-metric">
+          <span className="mycomp-summary-label">Current CTC</span>
+          <div className="mycomp-summary-val-wrap">
+            <span className="mycomp-summary-val">
+              {sym}
+              {money(data.annualCtc)}
+            </span>
+            <span className="mycomp-summary-period">per annum</span>
+          </div>
         </div>
 
-        {groups.map((type) => {
-          const groupLines = lines.filter((line) => line.componentType === type);
-          if (!groupLines.length) return null;
-          return (
-            <div key={type} className="stack-sm">
-              <h3>{groupLabel(type)}</h3>
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Component</th>
-                      <th>Annual amount</th>
-                      <th>Monthly (helper)</th>
-                      <th>Taxable</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupLines.map((line, index) => (
-                      <tr key={`${type}-${index}`}>
-                        <td>{line.componentName}</td>
-                        <td>
-                          {data.currency} {money(line.annualAmount)}
-                        </td>
-                        <td>
-                          {data.currency}{" "}
-                          {money(String(monthlyFromAnnual(line.annualAmount) ?? line.annualAmount))}
-                        </td>
-                        <td>{line.taxable ? "Yes" : "No"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          );
-        })}
+        <div className="mycomp-summary-divider" aria-hidden />
 
-        <div>
-          <button type="button" className="text-btn" onClick={() => void loadHistory()}>
-            View history
-          </button>
+        <div className="mycomp-summary-metric">
+          <span className="mycomp-summary-label">Monthly Gross</span>
+          <div className="mycomp-summary-val-wrap">
+            <span className="mycomp-summary-val">
+              {sym}
+              {monthlyGross !== null ? money(Math.round(monthlyGross)) : "—"}
+            </span>
+          </div>
+          {totals && monthlyDeductions > 0 ? (
+            <span className="mycomp-summary-period">
+              Take-home {sym}
+              {money(Math.round(totals.monthly.takeHome))} after {sym}
+              {money(Math.round(monthlyDeductions))} deductions
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mycomp-summary-date">
+          <div className="mycomp-calendar-icon" aria-hidden>
+            <Calendar size={20} />
+          </div>
+          <div className="mycomp-date-info">
+            <span className="mycomp-summary-label">Effective From</span>
+            <span className="mycomp-date-val">{formatDisplayDate(data.effectiveFrom)}</span>
+            {data.templateName ? (
+              <span className="mycomp-template-pill">
+                <Layers size={11} aria-hidden />
+                <span>{data.templateName}</span>
+              </span>
+            ) : null}
+          </div>
         </div>
       </section>
 
+      {/* Breakdown Tables */}
+      {groups.map((type) => {
+        const groupLines = lines.filter((line) => line.componentType === type);
+        if (!groupLines.length) return null;
+        return (
+          <section key={type} className="mycomp-breakdown-card">
+            <div className="mycomp-breakdown-header">
+              <h3 className="mycomp-breakdown-title">{groupLabel(type)}</h3>
+            </div>
+
+            <div className="mycomp-table-wrap">
+              <table className="mycomp-table">
+                <thead>
+                  <tr>
+                    <th className="mycomp-th-component">Component</th>
+                    <th className="mycomp-th-annual">Annual amount</th>
+                    <th className="mycomp-th-monthly">Paid</th>
+                    <th className="mycomp-th-taxable">Taxable</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupLines.map((line, index) => {
+                    return (
+                      <tr key={`${type}-${index}`}>
+                        <td className="mycomp-td-component">{line.componentName}</td>
+                        <td className="mycomp-td-amount">
+                          {data.currency} {money(line.annualAmount)}
+                        </td>
+                        <td className="mycomp-td-monthly">
+                          {formatPayout(line.annualAmount, line.payFrequency, data.currency)}
+                        </td>
+                        <td>
+                          <span
+                            className={`mycomp-tax-badge ${
+                              line.taxable ? "is-taxable" : "is-exempt"
+                            }`}
+                          >
+                            {line.taxable ? "Yes" : "No"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+
+      {/* History Modal */}
       {showHistory ? (
-        <div className="guide-overlay" role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true">
-            <div className="guide-modal-head">
+        <div
+          className="salary-modal-overlay"
+          role="presentation"
+          onClick={() => setShowHistory(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setShowHistory(false);
+          }}
+          tabIndex={-1}
+        >
+          <div
+            className="salary-modal-dialog mycomp-history-modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mycomp-modal-head">
               <h2>Compensation history</h2>
-              <button type="button" className="text-btn" onClick={() => setShowHistory(false)}>
-                Close
+              <button
+                type="button"
+                className="mycomp-modal-close"
+                onClick={() => setShowHistory(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
               </button>
             </div>
+
             {!history ? (
-              <LoadingMark />
+              <div className="mycomp-modal-loading">
+                <LoadingMark />
+              </div>
             ) : history.length === 0 ? (
-              <p className="muted">No history yet.</p>
+              <p className="mycomp-modal-empty">No compensation history recorded yet.</p>
             ) : (
-              <div className="data-table-wrap">
-                <table className="data-table">
+              <div className="mycomp-table-wrap mycomp-modal-table-wrap">
+                <table className="mycomp-table">
                   <thead>
                     <tr>
-                      <th>Status</th>
-                      <th>CTC</th>
-                      <th>From</th>
-                      <th>Template</th>
+                      <th className="mycomp-th-status">Status</th>
+                      <th className="mycomp-th-ctc">CTC</th>
+                      <th className="mycomp-th-effective">From</th>
+                      <th className="mycomp-th-tmpl">Template</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {history.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.status}</td>
-                        <td>{formatCtc(row.currency, row.annualCtc)}</td>
-                        <td>{row.effectiveFrom}</td>
-                        <td>{row.templateName}</td>
-                      </tr>
-                    ))}
+                    {history.map((row) => {
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <span
+                              className={`salary-status-badge ${
+                                row.status.toLowerCase() === "current" ? "is-active" : "is-inactive"
+                              }`}
+                            >
+                              <span className="salary-status-dot" />
+                              {capitalize(row.status)}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="mycomp-ctc-display">
+                              <span className="mycomp-ctc-main">
+                                {row.currency} {money(row.annualCtc)}
+                                <span className="mycomp-ctc-freq"> / yr</span>
+                              </span>
+                            </div>
+                          </td>
+                          <td className="mycomp-td-date">{formatDisplayDate(row.effectiveFrom)}</td>
+                          <td>
+                            <span className="mycomp-template-badge">
+                              <Layers size={13} aria-hidden />
+                              {row.templateName}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -5,8 +5,10 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import {
   adjustmentLabel,
+  buildLeaveTypeOptions,
   canWithdrawOwnLeave,
   localTodayIso,
+  resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
 import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
@@ -193,11 +195,20 @@ export default function OrgMyLeavePage({
     if (filters.leaveTypeId) historyParams.set("leaveTypeId", filters.leaveTypeId);
 
     const [balBody, typesBody, reqBody, profBody, allReqBody] = await Promise.all([
-      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances"),
-      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
+      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
+        success: true as const,
+        data: [] as LeaveBalance[],
+      })),
+      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch(() => ({
+        success: true as const,
+        data: [] as LeaveType[],
+      })),
       api<{ success: true; data: LeaveRequestWithTimestamps[] }>(
         `/api/org/leave/requests?${historyParams}`,
-      ),
+      ).catch(() => ({
+        success: true as const,
+        data: [] as LeaveRequestWithTimestamps[],
+      })),
       api<{ success: true; data: SelfProfileLite }>("/api/org/me/profile").catch(() => null),
       api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
         () => ({
@@ -208,7 +219,7 @@ export default function OrgMyLeavePage({
     ]);
 
     setBalances(balBody.data.filter((row) => row.status !== "inactive"));
-    setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
+    setLeaveTypes(typesBody.data.filter((row) => row.status?.toLowerCase() === "active"));
     setRequests(reqBody.data);
     setTotalUnfilteredCount(allReqBody.data.length);
     if (profBody?.data) {
@@ -301,8 +312,17 @@ export default function OrgMyLeavePage({
       .slice(0, 10);
   }, [teamQuery, teamRequests]);
 
-  const selectedType = leaveTypes.find((t) => t.id === form.leaveTypeId);
-  const selectedBalance = balances.find((b) => b.leaveTypeId === form.leaveTypeId);
+  const leaveTypeOptions = useMemo(
+    () => buildLeaveTypeOptions(leaveTypes, balances),
+    [leaveTypes, balances],
+  );
+
+  const fallbackBal = useMemo(
+    () => balances.find((b) => b.leaveTypeId === form.leaveTypeId),
+    [balances, form.leaveTypeId],
+  );
+  const selectedType = resolveSelectedLeaveType(form.leaveTypeId, leaveTypes, fallbackBal);
+  const selectedBalance = fallbackBal;
   const minNoticeDays = selectedType?.minNoticeDays ?? selectedBalance?.minNoticeDays ?? 0;
 
   const currentNoticeGap = useMemo(() => {
@@ -329,7 +349,7 @@ export default function OrgMyLeavePage({
   };
 
   const submitRequest = async () => {
-    if (!form.leaveTypeId || !form.startDate || !form.endDate) {
+    if (!form.leaveTypeId.trim() || !form.startDate || !form.endDate) {
       showError("Leave type and dates are required.");
       return;
     }
@@ -793,9 +813,16 @@ export default function OrgMyLeavePage({
                 <Select
                   id="apply-leave-type"
                   value={form.leaveTypeId}
-                  placeholder="Select Leave Type"
+                  placeholder={
+                    loading && leaveTypeOptions.length <= 1
+                      ? "Loading leave types…"
+                      : "Select Leave Type"
+                  }
                   onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
-                  options={leaveTypes.map((t) => ({ value: t.id, label: t.name }))}
+                  options={leaveTypeOptions}
+                  disabled={loading && leaveTypeOptions.length <= 1}
+                  required
+                  zIndex={9999}
                 />
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
@@ -935,7 +962,7 @@ export default function OrgMyLeavePage({
               <button
                 type="submit"
                 className="att-modal-submit"
-                disabled={saving || isNoticeViolated}
+                disabled={saving || isNoticeViolated || !form.leaveTypeId.trim()}
               >
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>

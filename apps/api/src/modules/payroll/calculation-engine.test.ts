@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateCompensation, roundMoney } from "./calculation-engine.js";
+import { asPayFrequency, calculateCompensation, roundMoney } from "./calculation-engine.js";
 import { validateTemplateLines } from "./template-validation.js";
 
 describe("calculation-engine", () => {
@@ -170,5 +170,28 @@ describe("template-validation", () => {
     ]);
     expect(result.ok).toBe(false);
     expect(result.errors.some((e) => e.code === "template_component_inactive")).toBe(true);
+  });
+
+  it("treats unknown pay frequencies as monthly", () => {
+    expect(asPayFrequency("yearly")).toBe("yearly");
+    expect(asPayFrequency("half_yearly")).toBe("half_yearly");
+    expect(asPayFrequency("weekly")).toBe("monthly");
+    expect(asPayFrequency(null)).toBe("monthly");
+  });
+
+  it("keeps each line's pay frequency in the result", () => {
+    const result = calculateCompensation(100_000, [
+      {
+        componentId: "bonus",
+        componentName: "Bonus",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 100,
+        taxable: true,
+        payFrequency: "yearly",
+        sortOrder: 0,
+      },
+    ]);
+    expect(result.ok && result.lines[0]?.payFrequency).toBe("yearly");
   });
 });

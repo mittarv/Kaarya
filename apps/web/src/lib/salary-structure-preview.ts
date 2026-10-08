@@ -12,6 +12,7 @@ export type PreviewLineInput = {
   percent?: number | null;
   amount?: number | null;
   referenceComponentId?: string | null;
+  payFrequency?: string;
   sortOrder: number;
 };
 
@@ -58,7 +59,7 @@ export const previewCompensation = (
     return { ok: false, code: "invalid_ctc", message: "Enter a positive sample annual CTC." };
   }
   if (!lines.length) {
-    return { ok: false, code: "empty", message: "Add at least one salary item." };
+    return { ok: false, code: "empty", message: "Add at least one component." };
   }
 
   const byId = new Map(lines.map((line) => [line.componentId, line]));
@@ -247,3 +248,20 @@ export const previewCompensation = (
 };
 
 export const DEFAULT_SAMPLE_CTC = "800000";
+
+/**
+ * The yearly CTC a template always adds up to when no line depends on CTC
+ * (only fixed amounts, or percentages of those). Null when it scales with CTC.
+ */
+export const fixedTemplateCtc = (lines: PreviewLineInput[]): number | null => {
+  if (!lines.length) return null;
+  if (
+    lines.some(
+      (l) => l.calculationMethod === "percent_of_ctc" || l.calculationMethod === "remaining_of_ctc",
+    )
+  ) {
+    return null;
+  }
+  const result = previewCompensation(1, lines);
+  return result.ok && result.allocationTotal > 0 ? result.allocationTotal : null;
+};
