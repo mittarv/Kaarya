@@ -43,7 +43,8 @@ type Props = {
   userName?: string;
   userRole?: string;
   permissions?: string[];
-  reimbursementCategoriesCount?: number;
+  /** False for an admin who has not onboarded as an employee. */
+  isEmployed?: boolean;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -132,11 +133,7 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (
-  orgBase: string,
-  permissions: string[],
-  reimbursementCategoriesCount = 0,
-): NavBlock[] => {
+const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -169,18 +166,8 @@ const buildSidebar = (
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
-  const canManageReimbursement = allows(
-    permissions,
-    "reimbursement.categories.manage",
-    "reimbursement.claims.review",
-    "reimbursement.claims.finance_approve",
-    "reimbursement.disbursement.manage",
-    "reimbursement.reports.view",
-  );
-  if (
-    allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
-    (canManageReimbursement || reimbursementCategoriesCount > 0)
-  ) {
+  // Own reimbursement is employed self-service. Claim administration stays under Finance.
+  if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
@@ -277,7 +264,8 @@ const buildSidebar = (
   const admin = group("admin", "Admin", adminChildren);
   if (admin) management.push(admin);
 
-  const blocks: NavBlock[] = [{ id: "employee", items: mySpace }];
+  const blocks: NavBlock[] = [];
+  if (isEmployed) blocks.push({ id: "employee", items: mySpace });
   if (management.length) blocks.push({ id: "admin", items: management });
   return blocks;
 };
@@ -320,7 +308,7 @@ export default function OrgShell({
   userName,
   userRole,
   permissions = [],
-  reimbursementCategoriesCount = 0,
+  isEmployed = true,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -343,8 +331,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount),
-    [orgBase, permissions, reimbursementCategoriesCount],
+    () => buildSidebar(orgBase, permissions, isEmployed),
+    [orgBase, permissions, isEmployed],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
