@@ -36279,7 +36279,6 @@ html[data-theme="dark"] .ep-btn-subtle {
 .ep-compliance-modal-card {
   max-width: 720px;
   width: 100%;
-  height: 640px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -36356,10 +36355,7 @@ html[data-theme="dark"] .ep-pill-btn.is-active {
 }
 
 .ep-compliance-table-container {
-  flex: 1;
-  height: 350px;
-  min-height: 350px;
-  max-height: 350px;
+  max-height: 380px;
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -36384,12 +36380,11 @@ html[data-theme="dark"] .ep-pill-btn.is-active {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  min-height: 300px;
+  min-height: 140px;
   color: var(--muted);
-  gap: 0.75rem;
+  gap: 0.65rem;
   font-size: 0.88rem;
-  padding: 2rem;
+  padding: 2.25rem 1rem;
   text-align: center;
 }
 
