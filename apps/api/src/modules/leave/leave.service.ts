@@ -1159,15 +1159,23 @@ export const listBalances = async (organizationId: string, membershipId: string)
   return balances;
 };
 
+const actorSelect = {
+  select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+} as const;
+
 const requestInclude = {
   leaveType: { select: { id: true, name: true, code: true } },
   membership: {
     select: {
       id: true,
       employeeNumber: true,
-      user: { select: { firstName: true, lastName: true, email: true } },
+      user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
+      department: { select: { id: true, name: true } },
+      designation: { select: { name: true } },
     },
   },
+  approvedBy: actorSelect,
+  cancelledBy: actorSelect,
 } as const;
 
 export const getRequest = (organizationId: string, requestId: string) =>
@@ -1183,6 +1191,7 @@ export const listRequests = (args: {
   leaveTypeId?: string;
   from?: string;
   to?: string;
+  limit?: number;
 }) =>
   prisma.leaveRequest.findMany({
     where: {
@@ -1203,7 +1212,7 @@ export const listRequests = (args: {
     },
     include: requestInclude,
     orderBy: [{ createdAt: "desc" }],
-    take: 200,
+    take: args.limit ?? 200,
   });
 
 export const listPendingApprovals = (args: {
