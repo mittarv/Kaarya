@@ -27,7 +27,7 @@ import Button from "./Button";
 import { PersonAvatar } from "./PersonAvatar";
 
 const HISTORY_LIMIT = 100;
-const OVERLAP_PREVIEW = 8;
+const OVERLAP_PREVIEW = 3;
 
 type Props = {
   request: LeaveRequest;
@@ -455,7 +455,7 @@ export default function LeaveRequestModal({
         </header>
 
         <div className="lt-modal-body" ref={bodyRef}>
-          <div className="lt-modal-main">
+          <div className="lt-col">
             <section className="lt-card lt-summary">
               <div className="lt-summary-head">
                 <span
@@ -525,117 +525,79 @@ export default function LeaveRequestModal({
               </dl>
             </section>
 
-            <div className="lt-card-row">
-              <section className="lt-card">
-                <h3 className="lt-card-title">Reason</h3>
-                <p className={`lt-reason${row.reason ? "" : " muted"}`}>
-                  {row.reason || "No reason given."}
+            <section className="lt-card">
+              <h3 className="lt-card-title">Reason</h3>
+              <p className={`lt-reason${row.reason ? "" : " muted"}`}>
+                {row.reason || "No reason given."}
+              </p>
+              {row.decisionNote ? (
+                <p className="lt-decision-note">
+                  <strong>{row.status === "rejected" ? "Rejection note" : "Approver note"}:</strong>{" "}
+                  {row.decisionNote}
                 </p>
-                {row.decisionNote ? (
-                  <p className="lt-decision-note">
-                    <strong>
-                      {row.status === "rejected" ? "Rejection note" : "Approver note"}:
-                    </strong>{" "}
-                    {row.decisionNote}
-                  </p>
-                ) : null}
-                {row.cancelReason ? (
-                  <p className="lt-decision-note">
-                    <strong>Cancellation reason:</strong> {row.cancelReason}
-                  </p>
-                ) : null}
-              </section>
-
-              <section className="lt-card">
-                <h3 className="lt-card-title">Timeline</h3>
-                <ol className="lt-timeline">
-                  <li>
-                    <strong>Applied for {formatDays(row.dayCount)}</strong>
-                    <span>{formatDateTime(row.createdAt)}</span>
-                  </li>
-                  {decided ? (
-                    <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
-                      <strong>
-                        {row.status === "approved" ? "Approved" : "Rejected"}
-                        {row.approvedByName ? ` by ${row.approvedByName}` : ""}
-                      </strong>
-                      {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
-                      {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
-                    </li>
-                  ) : null}
-                  {row.status === "pending" ? (
-                    <li className="is-pending">
-                      <strong>Waiting for approval</strong>
-                      <span>
-                        {pendingForMe ? "Approve or reject it below." : "Not decided yet."}
-                      </span>
-                    </li>
-                  ) : null}
-                  {row.status === "cancelled" ? (
-                    <li className="is-muted">
-                      <strong>
-                        Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
-                      </strong>
-                      {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
-                      {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
-                    </li>
-                  ) : null}
-                </ol>
-              </section>
-            </div>
+              ) : null}
+              {row.cancelReason ? (
+                <p className="lt-decision-note">
+                  <strong>Cancellation reason:</strong> {row.cancelReason}
+                </p>
+              ) : null}
+            </section>
 
             <section className="lt-card">
-              <h3 className="lt-card-title">
-                Also away on these dates
-                {overlap ? <span className="lt-count">{overlapping.length}</span> : null}
-              </h3>
-              {!overlap ? (
-                <p className="muted">Loading…</p>
-              ) : overlapping.length ? (
-                <>
-                  <ul className="lt-overlap">
-                    {visibleOverlap.map((item) => (
-                      <li key={item.id}>
-                        <button type="button" onClick={() => onSelect(item)}>
-                          <PersonAvatar
-                            firstName={item.membership?.firstName ?? personName(item)}
-                            lastName={item.membership?.lastName ?? undefined}
-                            avatarUrl={item.membership?.avatarUrl}
-                            size="sm"
-                          />
-                          <span className="lt-overlap-copy">
-                            <strong>{personName(item)}</strong>
-                            <span>
-                              {item.membership?.departmentName
-                                ? `${item.membership.departmentName} · `
-                                : ""}
-                              {formatRange(item.startDate, item.endDate)}
-                            </span>
-                          </span>
-                          <span className={`la-status ${statusClass(item.status)}`}>
-                            {statusLabel(item.status)}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {overlapping.length > OVERLAP_PREVIEW ? (
-                    <button
-                      type="button"
-                      className="text-btn lt-more"
-                      onClick={() => setShowAllOverlap((v) => !v)}
-                    >
-                      {showAllOverlap ? "Show fewer" : `Show all ${overlapping.length}`}
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <p className="muted">Nobody else in your scope is away on these dates.</p>
-              )}
+              <h3 className="lt-card-title">Timeline</h3>
+              <ol className="lt-timeline">
+                <li>
+                  <strong>Applied for {formatDays(row.dayCount)}</strong>
+                  <span>{formatDateTime(row.createdAt)}</span>
+                </li>
+                {decided ? (
+                  <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
+                    <strong>
+                      {row.status === "approved" ? "Approved" : "Rejected"}
+                      {row.approvedByName ? ` by ${row.approvedByName}` : ""}
+                    </strong>
+                    {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
+                    {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
+                  </li>
+                ) : null}
+                {row.status === "pending" ? (
+                  <li className="is-pending">
+                    <strong>Waiting for approval</strong>
+                    <span>{pendingForMe ? "Approve or reject it below." : "Not decided yet."}</span>
+                  </li>
+                ) : null}
+                {row.status === "cancelled" ? (
+                  <li className="is-muted">
+                    <strong>
+                      Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
+                    </strong>
+                    {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
+                    {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
+                  </li>
+                ) : null}
+              </ol>
             </section>
           </div>
-
-          <aside className="lt-modal-side">
+          <div className="lt-col">
+            <section className="lt-card">
+              <h3 className="lt-card-title">Leave calendar</h3>
+              {!history ? (
+                <p className="muted">Loading…</p>
+              ) : (
+                <EmployeeLeaveCalendar
+                  requests={history}
+                  current={row}
+                  today={today}
+                  colorFor={colorFor}
+                  onSelect={onSelect}
+                />
+              )}
+              {history && history.length >= HISTORY_LIMIT ? (
+                <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
+              ) : null}
+            </section>
+          </div>
+          <div className="lt-col">
             <section className="lt-card">
               <h3 className="lt-card-title">
                 {firstName} in {year}
@@ -662,24 +624,6 @@ export default function LeaveRequestModal({
                   </div>
                 </dl>
               )}
-            </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">Leave calendar</h3>
-              {!history ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <EmployeeLeaveCalendar
-                  requests={history}
-                  current={row}
-                  today={today}
-                  colorFor={colorFor}
-                  onSelect={onSelect}
-                />
-              )}
-              {history && history.length >= HISTORY_LIMIT ? (
-                <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
-              ) : null}
             </section>
 
             <section className="lt-card">
@@ -741,7 +685,56 @@ export default function LeaveRequestModal({
                 <p className="muted">No leave balances set up for this employee.</p>
               )}
             </section>
-          </aside>
+            <section className="lt-card">
+              <h3 className="lt-card-title">
+                Also away on these dates
+                {overlap ? <span className="lt-count">{overlapping.length}</span> : null}
+              </h3>
+              {!overlap ? (
+                <p className="muted">Loading…</p>
+              ) : overlapping.length ? (
+                <>
+                  <ul className="lt-overlap">
+                    {visibleOverlap.map((item) => (
+                      <li key={item.id}>
+                        <button type="button" onClick={() => onSelect(item)}>
+                          <PersonAvatar
+                            firstName={item.membership?.firstName ?? personName(item)}
+                            lastName={item.membership?.lastName ?? undefined}
+                            avatarUrl={item.membership?.avatarUrl}
+                            size="sm"
+                          />
+                          <span className="lt-overlap-copy">
+                            <strong>{personName(item)}</strong>
+                            <span>
+                              {item.membership?.departmentName
+                                ? `${item.membership.departmentName} · `
+                                : ""}
+                              {formatRange(item.startDate, item.endDate)}
+                            </span>
+                          </span>
+                          <span className={`la-status ${statusClass(item.status)}`}>
+                            {statusLabel(item.status)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {overlapping.length > OVERLAP_PREVIEW ? (
+                    <button
+                      type="button"
+                      className="text-btn lt-more"
+                      onClick={() => setShowAllOverlap((v) => !v)}
+                    >
+                      {showAllOverlap ? "Show fewer" : `Show all ${overlapping.length}`}
+                    </button>
+                  ) : null}
+                </>
+              ) : (
+                <p className="muted">Nobody else in your scope is away on these dates.</p>
+              )}
+            </section>
+          </div>
         </div>
 
         <footer className="lt-modal-foot">

@@ -41906,9 +41906,8 @@ button.lt-cal-cell:focus-visible {
 .guide-modal.lt-modal {
   display: flex;
   flex-direction: column;
-  width: min(72rem, 100%);
-  height: min(90svh, 56rem);
-  max-height: none;
+  width: min(84rem, 100%);
+  max-height: 94svh;
   padding: 0;
   overflow: hidden;
 }
@@ -41917,7 +41916,7 @@ button.lt-cal-cell:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.9rem;
-  padding: 1.1rem 1.4rem;
+  padding: 0.85rem 1.2rem;
   border-bottom: 1px solid var(--line);
 }
 
@@ -41941,24 +41940,24 @@ button.lt-cal-cell:focus-visible {
 .lt-modal-body {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1.6fr) minmax(20rem, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: 1rem;
-  padding: 1.1rem 1.4rem;
+  gap: 0.85rem;
+  min-height: 0;
+  padding: 0.9rem 1.2rem;
   overflow-y: auto;
   background: color-mix(in srgb, var(--primary) 2%, var(--bg));
 }
 
-.lt-modal-main,
-.lt-modal-side {
+.lt-col {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.85rem;
   min-width: 0;
 }
 
 .lt-card {
-  padding: 1rem 1.1rem;
+  padding: 0.85rem 0.95rem;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -41968,9 +41967,9 @@ button.lt-cal-cell:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.55rem;
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
 }
 
 .lt-card-title .lt-count {
@@ -42001,9 +42000,9 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-summary-range {
-  margin: 0.7rem 0 0;
+  margin: 0.55rem 0 0;
   color: var(--text);
-  font-size: 1.35rem;
+  font-size: 1.15rem;
   line-height: 1.2;
 }
 
@@ -42013,8 +42012,9 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-summary .lt-facts {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .lt-facts {
@@ -42025,7 +42025,7 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-facts > div {
-  padding: 0.7rem 0.8rem;
+  padding: 0.5rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -42053,17 +42053,11 @@ button.lt-cal-cell:focus-visible {
   font-weight: 500;
 }
 
-.lt-card-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
 .lt-reason {
   margin: 0;
   color: var(--text);
-  font-size: 0.9rem;
-  line-height: 1.55;
+  font-size: 0.86rem;
+  line-height: 1.5;
   white-space: pre-wrap;
 }
 
@@ -42079,7 +42073,7 @@ button.lt-cal-cell:focus-visible {
 .lt-timeline {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.6rem;
   margin: 0;
   padding: 0 0 0 1.1rem;
   border-left: 2px solid var(--line);
@@ -42130,7 +42124,7 @@ button.lt-cal-cell:focus-visible {
 
 .lt-overlap {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin: 0;
   padding: 0;
@@ -42141,9 +42135,9 @@ button.lt-cal-cell:focus-visible {
 .lt-ecal-detail button {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
   width: 100%;
-  padding: 0.55rem 0.7rem;
+  padding: 0.45rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -42221,15 +42215,15 @@ button.lt-cal-cell:focus-visible {
 .lt-balance-list {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .lt-balance-list li.is-current {
-  margin: -0.4rem -0.5rem;
-  padding: 0.4rem 0.5rem;
+  margin: -0.3rem -0.45rem;
+  padding: 0.3rem 0.45rem;
   border-radius: 8px;
   background: color-mix(in srgb, var(--primary) 5%, transparent);
 }
@@ -42253,8 +42247,8 @@ button.lt-cal-cell:focus-visible {
 
 .lt-balance-bar {
   display: flex;
-  height: 0.4rem;
-  margin: 0.4rem 0 0.3rem;
+  height: 0.35rem;
+  margin: 0.3rem 0 0.2rem;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--lt-type) 14%, var(--surface));
@@ -42272,9 +42266,9 @@ button.lt-cal-cell:focus-visible {
 .lt-balance-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.6rem;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 .lt-ecal-detail button.is-current {
@@ -42291,7 +42285,7 @@ button.lt-cal-cell:focus-visible {
 .lt-modal-foot {
   display: flex;
   justify-content: flex-end;
-  padding: 0.85rem 1.4rem;
+  padding: 0.7rem 1.2rem;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -42429,7 +42423,7 @@ button.lt-cal-cell:focus-visible {
 
 .lt-ecal-day {
   position: relative;
-  height: 2rem;
+  height: 1.85rem;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -42583,7 +42577,7 @@ button.lt-cal-cell:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  max-height: 15rem;
+  max-height: 11rem;
   margin: 0;
   padding: 0 0.1rem 0.1rem 0;
   overflow-y: auto;
@@ -42598,6 +42592,17 @@ button.lt-cal-cell:focus-visible {
 @media (max-width: 1100px) {
   .lt-stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lt-modal-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lt-col:last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 
@@ -42616,7 +42621,7 @@ button.lt-cal-cell:focus-visible {
     padding: 1rem;
   }
 
-  .lt-card-row {
+  .lt-col:last-child {
     grid-template-columns: minmax(0, 1fr);
   }
 
