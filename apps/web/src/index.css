@@ -34741,7 +34741,7 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.ep-status-select-menu {
 
 .ep-th-action {
   width: 12%;
-  text-align: center;
+  text-align: left;
 }
 
 .ep-table-row {
@@ -34759,7 +34759,7 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.ep-status-select-menu {
 }
 
 .ep-td-action {
-  text-align: center;
+  text-align: left;
 }
 
 .ep-td-empty {
