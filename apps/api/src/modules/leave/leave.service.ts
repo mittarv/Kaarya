@@ -50,6 +50,48 @@ const noticeGapDays = (startDate: string) =>
 export const noticeMessage = (minNoticeDays: number, gapDays: number) =>
   `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, gapDays)} days.`;
 
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+/** Why a range has no working days: weekly offs, holidays, or both. */
+export const noWorkingDaysMessage = (
+  startDate: string,
+  endDate: string,
+  holidays: ReadonlySet<string>,
+  workingDays: readonly number[],
+) => {
+  let holidayCount = 0;
+  let offCount = 0;
+  for (
+    let cursor = Date.parse(`${startDate}T00:00:00Z`);
+    cursor <= Date.parse(`${endDate}T00:00:00Z`);
+    cursor += 86_400_000
+  ) {
+    const day = new Date(cursor);
+    if (holidays.has(dateKey(day))) holidayCount += 1;
+    else if (!workingDays.includes(day.getUTCDay())) offCount += 1;
+  }
+  const offDays = [1, 2, 3, 4, 5, 6, 0].filter((d) => !workingDays.includes(d));
+  const offNames = offDays.map((d) => WEEKDAY_NAMES[d]).join(" or ");
+  const offLabel = offDays.every((d) => d === 0 || d === 6) ? "weekends" : "weekly off days";
+  if (holidayCount === 0 && offDays.length) {
+    return `You cannot apply this leave on ${offLabel} (${offNames}).`;
+  }
+  if (offCount === 0) {
+    return holidayCount === 1
+      ? "You cannot apply this leave on a holiday."
+      : "You cannot apply this leave on holidays.";
+  }
+  return `You cannot apply this leave on ${offLabel} or holidays. Pick at least one working day.`;
+};
+
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5] as const;
 
 const actorSelect = {
@@ -580,7 +622,7 @@ export const createRequest = async (args: {
   if (compareUnits(dayCount, "0.00") <= 0) {
     throw new HttpError(
       400,
-      "No working days in this range after excluding weekends and holidays.",
+      noWorkingDaysMessage(args.startDate, args.endDate, excludeDates, workingDays),
     );
   }
 
@@ -1303,7 +1345,7 @@ export const previewRequest = async (args: {
     { excludeDates, workingDays },
   );
   if (compareUnits(dayCount, "0.00") <= 0) {
-    issues.push("No working days in this range after excluding weekends and holidays.");
+    issues.push(noWorkingDaysMessage(args.startDate, args.endDate, excludeDates, workingDays));
   }
 
   if (leaveType.compOff) {

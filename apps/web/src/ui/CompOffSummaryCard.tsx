@@ -31,16 +31,8 @@ export default function CompOffSummaryCard({ canRequest }: { canRequest: boolean
     <div className="att-card-box">
       <div className="la-comp-off-card-head">
         <h3>Comp off</h3>
-        {summary?.enabled && canRequest ? (
-          <button type="button" className="la-btn-primary" onClick={() => setModalOpen(true)}>
-            <Plus size={14} strokeWidth={2.4} aria-hidden />
-            <span>Request</span>
-          </button>
-        ) : null}
       </div>
-      {!summary ? (
-        <p className="la-comp-off-card-note">Loading…</p>
-      ) : summary.enabled ? (
+      {summary?.enabled ? (
         <>
           <p className="la-comp-off-card-value">
             <strong>{formatCompOffDays(summary.available)}</strong> available
@@ -50,14 +42,33 @@ export default function CompOffSummaryCard({ canRequest }: { canRequest: boolean
               ? `${formatCompOffDays(summary.pendingRequested)} waiting for approval. `
               : ""}
             {summary.nextExpiry ? `Next expiry ${formatDay(summary.nextExpiry)}. ` : ""}
-            Apply for {summary.leaveType.name} leave to use it.
+            Worked on a weekend or holiday? Request comp off, then apply for{" "}
+            {summary.leaveType.name} leave to use it.
           </p>
         </>
       ) : (
         <p className="la-comp-off-card-note">
-          Comp off isn't set up for your organization yet. Ask HR to turn it on for a leave type.
+          Worked on a weekend or holiday? Request comp off and use it as leave once approved.
         </p>
       )}
+      {canRequest ? (
+        <div className="la-comp-off-card-action">
+          <button
+            type="button"
+            className="la-btn-primary"
+            disabled={!summary?.enabled}
+            onClick={() => setModalOpen(true)}
+          >
+            <Plus size={16} strokeWidth={2.4} aria-hidden />
+            <span>Request comp off</span>
+          </button>
+        </div>
+      ) : null}
+      {summary && !summary.enabled ? (
+        <p className="la-comp-off-card-note la-comp-off-card-hint">
+          Comp off isn't set up for your organization yet. Ask HR to turn it on for a leave type.
+        </p>
+      ) : null}
       {summary?.enabled ? (
         <CompOffRequestModal
           open={modalOpen}

@@ -23,6 +23,8 @@ export const COMP_OFF_MESSAGES = {
   selfReview: "You cannot approve or reject your own comp-off request.",
   expiredBeforeApproval: (expiresOn: string) =>
     `This comp off would have expired on ${expiresOn}, so it can't be approved now.`,
-  reasonRequired: "Tell your approver what you worked on.",
+  reasonRequired: "Add remarks for your approver.",
+  proofNotAttachable: "Proof can only be attached to a pending comp-off request.",
+  proofNotFound: "No proof was attached to this comp-off request.",
   rejectNoteRequired: "Add a reason so the employee knows why it was rejected.",
 } as const;

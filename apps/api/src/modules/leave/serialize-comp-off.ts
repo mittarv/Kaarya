@@ -42,6 +42,10 @@ export const serializeCompOffRequest = (row: {
   decisionNote: string | null;
   cancelledAt: Date | null;
   createdAt: Date;
+  proofStorageKey?: string | null;
+  proofFileName?: string | null;
+  proofMimeType?: string | null;
+  proofFileSize?: number | null;
   leaveType?: { id: string; name: string; code: string } | null;
   membership?: {
     id: string;
@@ -80,6 +84,13 @@ export const serializeCompOffRequest = (row: {
     decisionNote: row.decisionNote,
     cancelledAt: isoDateTime(row.cancelledAt),
     createdAt: row.createdAt.toISOString(),
+    proof: row.proofStorageKey
+      ? {
+          fileName: row.proofFileName || "proof",
+          mimeType: row.proofMimeType,
+          fileSize: row.proofFileSize,
+        }
+      : null,
     membership: row.membership
       ? {
           id: row.membership.id,
