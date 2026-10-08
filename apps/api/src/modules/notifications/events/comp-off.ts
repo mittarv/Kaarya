@@ -1,0 +1,90 @@
+import {
+  loadMemberRecipient,
+  resolveSubjectAudience,
+} from "../../../lib/notification-recipients.js";
+import { prisma } from "../../../lib/prisma.js";
+import { notifyAfter, notifySafely } from "../notification.service.js";
+import { dayCountLabel, formatDay, personName, withNote } from "./format.js";
+
+export type CompOffRequestNotice = {
+  id: string;
+  organizationId: string;
+  membershipId: string;
+  workDate: Date;
+  amount: string;
+  status: string;
+  reason: string;
+  membership?: {
+    user: { firstName: string; lastName: string; email: string } | null;
+  } | null;
+};
+
+export const notifyCompOffRequested = (request: CompOffRequestNotice) =>
+  notifyAfter("comp_off.requested", async () => {
+    const audience = await resolveSubjectAudience(prisma, {
+      organizationId: request.organizationId,
+      subjectMembershipId: request.membershipId,
+      permissions: ["leave.approve"],
+    });
+    const canReview = audience.filter(
+      (recipient) => recipient.reason === "admin" || recipient.permissions.length > 0,
+    );
+    const employeeName = personName(request.membership?.user);
+    await notifySafely({
+      organizationId: request.organizationId,
+      type: "comp_off.requested",
+      eventKey: `comp_off.requested:${request.id}`,
+      actorMembershipId: request.membershipId,
+      entityType: "comp_off_request",
+      entityId: request.id,
+      linkPath: "approvals?pane=comp-off",
+      recipients: canReview,
+      content: () => ({
+        title: `${employeeName} requested comp off`,
+        body: withNote(
+          `${dayCountLabel(request.amount)} for working on ${formatDay(request.workDate)}.`,
+          "Reason",
+          request.reason,
+        ),
+        ctaLabel: "Review request",
+      }),
+    });
+  });
+
+export const notifyCompOffDecision = (
+  request: CompOffRequestNotice & { expiresOn?: Date | null },
+  actor: { membershipId: string | null; name: string | null },
+  note?: string | null,
+) =>
+  notifyAfter(`comp_off.${request.status}`, async () => {
+    if (request.status !== "approved" && request.status !== "rejected") return;
+    const employee = await loadMemberRecipient(
+      prisma,
+      request.organizationId,
+      request.membershipId,
+    );
+    if (!employee) return;
+    const validity =
+      request.status === "approved" && request.expiresOn
+        ? ` Use it by ${formatDay(request.expiresOn)}.`
+        : "";
+    await notifySafely({
+      organizationId: request.organizationId,
+      type: `comp_off.${request.status}`,
+      eventKey: `comp_off.${request.status}:${request.id}`,
+      actorMembershipId: actor.membershipId,
+      entityType: "comp_off_request",
+      entityId: request.id,
+      linkPath: "time-leave?pane=comp-off",
+      recipients: [employee],
+      content: () => ({
+        title: `Your comp-off request was ${request.status}`,
+        body: withNote(
+          `${dayCountLabel(request.amount)} for ${formatDay(request.workDate)} was ${request.status}${actor.name ? ` by ${actor.name}` : ""}.${validity}`,
+          "Note",
+          note,
+        ),
+        ctaLabel: "View comp off",
+      }),
+    });
+  });
