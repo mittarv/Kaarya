@@ -28,6 +28,7 @@ import {
   directoryOrderBy,
   directoryPageBounds,
   isDirectorySortField,
+  membershipSearchFilter,
   orgAdminExclusion,
   parseDirectoryRoster,
   rosterMembershipFilter,
@@ -43,7 +44,6 @@ import {
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
-  revealReasonMissing,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
@@ -52,7 +52,11 @@ import {
   noOpenExitCaseFilter,
   openExitCaseFilter,
 } from "../../lib/employee-offboard.js";
-import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
+import {
+  assignableRoleSlugs,
+  DEFAULT_ACCESS_ROLE_SLUG,
+  seedOrgRoles,
+} from "../../lib/permissions.js";
 import {
   DOCUMENT_VERIFICATION_STATUSES,
   EMPLOYEE_DOCUMENT_TYPES,
@@ -75,7 +79,6 @@ import {
   roleLabel,
   type InviteDraft,
 } from "./provision.js";
-import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
@@ -88,6 +91,26 @@ const employeesRouter = Router();
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
+
+/** Empty stays unset. A provided type must be one configured for this entity. */
+const configuredEmploymentType = async (
+  organizationId: string,
+  value: string | null | undefined,
+): Promise<{ ok: true; employmentType: string | null } | { ok: false; message: string }> => {
+  const employmentType = value?.trim() || null;
+  if (!employmentType) return { ok: true, employmentType: null };
+  const match = await prisma.employeeType.findFirst({
+    where: { organizationId, name: employmentType },
+    select: { id: true },
+  });
+  if (!match) {
+    return {
+      ok: false,
+      message: "Select an employee type configured for this entity.",
+    };
+  }
+  return { ok: true, employmentType };
+};
 const verificationStatus = z.enum(DOCUMENT_VERIFICATION_STATUSES).optional().nullable();
 
 const loadDepartmentTools = async (departmentId: string | null | undefined) => {
@@ -376,17 +399,11 @@ employeesRouter.get(
     if (designationId) where.designationId = designationId;
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
     if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
-    if (search) {
-      const searchFilters: Prisma.MembershipWhereInput[] = [
-        { employeeNumber: { contains: search } },
-        { user: { email: { contains: search } } },
-        { user: { firstName: { contains: search } } },
-        { user: { lastName: { contains: search } } },
-      ];
-      if (canRevealSensitive) {
-        searchFilters.push({ user: { phone: { contains: search } } });
-      }
-      where.OR = searchFilters;
+    const searchFilter = membershipSearchFilter(search, { includePhone: canRevealSensitive });
+    if (searchFilter) {
+      const currentAnd = where.AND;
+      const andList = Array.isArray(currentAnd) ? currentAnd : currentAnd ? [currentAnd] : [];
+      where.AND = [...andList, searchFilter];
     }
 
     const countBase: Prisma.MembershipWhereInput = scopeFilter
@@ -541,10 +558,7 @@ employeesRouter.get(
             }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          const revealRequiresReasonFields = policies
-            .filter((policy) => policy.sensitive && policy.revealRequiresReason)
-            .map((policy) => policy.key);
-          return { ...row, maskedFields, revealRequiresReasonFields };
+          return { ...row, maskedFields };
         }),
         pendingInvites,
         pagination: {
@@ -642,7 +656,6 @@ employeesRouter.get(
   requireAuth,
   requireAnyPermission("people.read", "people.invite", "people.edit"),
   async (req: AuthedRequest, res) => {
-    await ensureDefaultEmployeeTypes(req.organizationId!);
     const [
       departments,
       designations,
@@ -878,6 +891,16 @@ employeesRouter.post(
       }
     }
 
+    const employmentTypeResult = await configuredEmploymentType(
+      req.organizationId!,
+      parsed.data.employmentType,
+    );
+    if (!employmentTypeResult.ok) {
+      res.status(400).json({ success: false, message: employmentTypeResult.message });
+      return;
+    }
+    const employmentType = employmentTypeResult.employmentType;
+
     if (existingMember) {
       const structure = await resolveOrgStructureIds(prisma, req.organizationId!, {
         departmentId,
@@ -896,7 +919,6 @@ employeesRouter.post(
         return;
       }
 
-      const employmentType = parsed.data.employmentType?.trim() || "Full-time";
       try {
         const updated = await prisma.$transaction(async (tx) => {
           await tx.user.update({
@@ -977,17 +999,19 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      employmentType:
-        parsed.data.employmentType &&
-        !["user", "employee"].includes(parsed.data.employmentType.trim().toLowerCase())
-          ? parsed.data.employmentType.trim()
-          : "Full-time",
+      employmentType,
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
       shiftTypeId,
     };
 
     const colorScheme = await getInstanceColorScheme();
+    const existingRoles = await prisma.orgRole.count({
+      where: { organizationId: organization.id },
+    });
+    if (existingRoles === 0) {
+      await seedOrgRoles(prisma, organization.id);
+    }
     const created = await prisma.$transaction(async (tx) => {
       const current = await tx.user.findUnique({ where: { email } });
       const account =
@@ -1603,29 +1627,6 @@ employeesRouter.post(
       return;
     }
 
-    if (revealReasonMissing(policy.revealRequiresReason, parsed.data.reason)) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "REVEAL_DENIED",
-        entityType: "employee_field",
-        entityId: `${membership.id}:${parsed.data.fieldKey}`,
-        feature: "employee_records",
-        description: `Reveal denied for ${parsed.data.fieldKey} (reason required).`,
-        metadata: {
-          membershipId: membership.id,
-          fieldKey: parsed.data.fieldKey,
-          reason: null,
-        },
-      });
-      res.status(400).json({
-        success: false,
-        message: "A reason is required to reveal this field.",
-        code: "reveal_reason_required",
-      });
-      return;
-    }
     const [modules, departmentTools, customFields] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),

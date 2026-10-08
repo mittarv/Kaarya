@@ -13,6 +13,7 @@ import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
 import {
   serializeBalance,
+  serializeLeavePreview,
   serializeLeaveRequest,
   serializeLedgerEntry,
 } from "./serialize-leave.js";
@@ -24,6 +25,8 @@ import {
 } from "./leave.validation.js";
 
 const router = Router();
+
+const MAX_REQUEST_LIST_LIMIT = 1000;
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -70,6 +73,11 @@ router.get(
     const from = typeof req.query.from === "string" ? req.query.from.trim() : undefined;
     const to = typeof req.query.to === "string" ? req.query.to.trim() : undefined;
     const mine = req.query.mine === "true" || req.query.mine === "1";
+    const requestedLimit = Number(req.query.limit);
+    const limit =
+      Number.isInteger(requestedLimit) && requestedLimit > 0
+        ? Math.min(requestedLimit, MAX_REQUEST_LIST_LIMIT)
+        : undefined;
     const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
     // Own history is available with space.view or leave.create; team lists still need leave.view.
     if (!mine && !hasTeamView) {
@@ -83,13 +91,20 @@ router.get(
     const { membershipIds } = hasTeamView
       ? await membershipIdsForScope(req, "leave.view")
       : { membershipIds: [] as string[] };
-    const scopedIds = mine
+    const memberFilter =
+      typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
+    const baseIds = mine
       ? req.membershipId
         ? [req.membershipId]
         : []
       : membershipIds === null
         ? undefined
         : membershipIds;
+    const scopedIds = memberFilter
+      ? !baseIds || baseIds.includes(memberFilter)
+        ? [memberFilter]
+        : []
+      : baseIds;
 
     const rows = await leaveService.listRequests({
       organizationId: req.organizationId!,
@@ -98,6 +113,7 @@ router.get(
       leaveTypeId: leaveTypeId || undefined,
       from: from || undefined,
       to: to || undefined,
+      limit,
     });
     res.json({ success: true, data: rows.map(serializeLeaveRequest) });
   }),
@@ -248,6 +264,43 @@ router.post(
   }),
 );
 
+/** POST /api/org/leave/requests/preview — what applying would do, before submitting. */
+router.post(
+  "/requests/preview",
+  requireAuth,
+  requireAnyPermission("leave.create", "space.view"),
+  runAsync(async (req, res) => {
+    const parsed = parseCreateLeaveRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({
+        success: false,
+        message: parsed.message,
+        fields: "fields" in parsed ? parsed.fields : undefined,
+        code: "validation_error",
+      });
+      return;
+    }
+    if (!req.membershipId) {
+      res.status(400).json({
+        success: false,
+        message: "Only employees can apply for leave.",
+        code: "validation_error",
+      });
+      return;
+    }
+    const preview = await leaveService.previewRequest({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+      leaveTypeId: parsed.values.leaveTypeId,
+      startDate: parsed.values.startDate,
+      endDate: parsed.values.endDate,
+      startHalfDay: parsed.values.startHalfDay,
+      endHalfDay: parsed.values.endHalfDay,
+    });
+    res.json({ success: true, data: serializeLeavePreview(preview) });
+  }),
+);
+
 /** GET /api/org/leave/requests/:id */
 router.get(
   "/requests/:id",
@@ -270,7 +323,8 @@ router.get(
         return;
       }
     }
-    res.json({ success: true, data: serializeLeaveRequest(row) });
+    const days = await leaveService.requestDayBreakdown(req.organizationId!, row);
+    res.json({ success: true, data: { ...serializeLeaveRequest(row), days } });
   }),
 );
 

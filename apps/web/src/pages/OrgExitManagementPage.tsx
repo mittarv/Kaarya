@@ -1,7 +1,6 @@
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
+  GripVertical,
   CheckCircle2,
   Clock,
   Edit2,
@@ -89,7 +88,7 @@ const exitOwnerName = (c: ExitCase) => {
 };
 
 export default function OrgExitManagementPage({
-  permissions: _permissions,
+  permissions,
   embedded = false,
   initialCaseId = null,
   openOffboard = false,
@@ -110,6 +109,7 @@ export default function OrgExitManagementPage({
   onCaseClosed?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const canCreateOffboard = permissions.includes("exit.create_offboarding");
   const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
@@ -680,13 +680,15 @@ export default function OrgExitManagementPage({
     }
   };
 
-  // Reorder Fields
-  const handleMoveField = async (index: number, direction: "up" | "down") => {
-    const newIdx = direction === "up" ? index - 1 : index + 1;
-    if (newIdx < 0 || newIdx >= fieldDefs.length) return;
+  const fieldDragIndex = useRef<number | null>(null);
+  const [fieldDropIndex, setFieldDropIndex] = useState<number | null>(null);
+
+  const reorderFields = async (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= fieldDefs.length) return;
     const reordered = [...fieldDefs];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(newIdx, 0, moved);
+    const [moved] = reordered.splice(from, 1);
+    if (!moved) return;
+    reordered.splice(to, 0, moved);
     setFieldDefs(reordered);
     try {
       await api<{ success: true; message: string }>("/api/org/exit/field-definitions/reorder", {
@@ -778,22 +780,12 @@ export default function OrgExitManagementPage({
                 checklists, and final settlements.
               </p>
             </div>
-            <div className="people-page-actions">
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => void handleOpenOffboardModal()}
-              >
-                <UserMinus size={16} />
-                Initiate Offboarding
-              </Button>
-            </div>
           </div>
         </header>
       )}
 
       {/* Tabs */}
-      <div className="people-roster-tabs exit-subtabs" role="tablist" aria-label="Exit sections">
+      <div className="people-tabs-bar exit-subtabs" role="tablist" aria-label="Exit sections">
         {(
           [
             { id: "cases", label: "Exit Cases" },
@@ -815,7 +807,7 @@ export default function OrgExitManagementPage({
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            className={`people-chip-tab${tab === t.id ? " is-active" : ""}`}
+            className={`people-tab-pill${tab === t.id ? " is-active" : ""}`}
             onClick={() => selectExitTab(t.id)}
           >
             {t.label}
@@ -863,6 +855,16 @@ export default function OrgExitManagementPage({
                 { value: "offboarding", label: "Offboarding" },
               ]}
             />
+            {canCreateOffboard ? (
+              <Button
+                type="button"
+                className="people-toolbar-action"
+                onClick={() => void handleOpenOffboardModal()}
+              >
+                <UserMinus size={16} />
+                Initiate Offboarding
+              </Button>
+            ) : null}
           </div>
 
           {filteredCases.length === 0 ? (
@@ -1825,6 +1827,16 @@ export default function OrgExitManagementPage({
                 onChange={(e) => setRosterSearch(e.target.value)}
               />
             </label>
+            {canCreateOffboard ? (
+              <Button
+                type="button"
+                className="people-toolbar-action"
+                onClick={() => void handleOpenOffboardModal()}
+              >
+                <UserMinus size={16} />
+                Initiate Offboarding
+              </Button>
+            ) : null}
           </div>
           {rosterLoading ? (
             <LoadingMark
@@ -1985,7 +1997,7 @@ export default function OrgExitManagementPage({
                   <th>Applies To</th>
                   <th>Visibility</th>
                   <th>Status</th>
-                  <th>Order &amp; Actions</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -2020,7 +2032,22 @@ export default function OrgExitManagementPage({
                   </tr>
                 ) : (
                   fieldDefs.map((field, idx) => (
-                    <tr key={field.id}>
+                    <tr
+                      key={field.id}
+                      className={fieldDropIndex === idx ? "is-drop-target" : undefined}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        if (fieldDropIndex !== idx) setFieldDropIndex(idx);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const from = fieldDragIndex.current;
+                        fieldDragIndex.current = null;
+                        setFieldDropIndex(null);
+                        if (from === null) return;
+                        void reorderFields(from, idx);
+                      }}
+                    >
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                           <strong style={{ fontSize: "0.92rem", color: "var(--text)" }}>
@@ -2119,26 +2146,26 @@ export default function OrgExitManagementPage({
                       </td>
                       <td className="row-actions exit-fields-row-actions">
                         <div className="exit-row-actions-wrap">
-                          <div className="field-reorder-group">
-                            <button
-                              type="button"
-                              className="field-reorder-btn"
-                              title="Move Up"
-                              disabled={idx === 0}
-                              onClick={() => void handleMoveField(idx, "up")}
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="field-reorder-btn"
-                              title="Move Down"
-                              disabled={idx === fieldDefs.length - 1}
-                              onClick={() => void handleMoveField(idx, "down")}
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="field-drag-handle"
+                            draggable
+                            aria-label={`Drag to reorder ${field.label}`}
+                            title="Drag to reorder"
+                            onDragStart={(event) => {
+                              fieldDragIndex.current = idx;
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", field.id);
+                              const row = event.currentTarget.closest("tr");
+                              if (row) event.dataTransfer.setDragImage(row, 24, 16);
+                            }}
+                            onDragEnd={() => {
+                              fieldDragIndex.current = null;
+                              setFieldDropIndex(null);
+                            }}
+                          >
+                            <GripVertical size={16} />
+                          </button>
                           {!field.isLocked && (
                             <>
                               <Button
@@ -2558,6 +2585,7 @@ export default function OrgExitManagementPage({
                     <input
                       type="text"
                       className="clearance-item-title-input"
+                      aria-label="Task title"
                       value={item.title}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -2565,11 +2593,12 @@ export default function OrgExitManagementPage({
                           prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
                         );
                       }}
-                      placeholder="Task Title (e.g. Return Company Laptop, Charger & Access Card)"
+                      placeholder="Hardware & Assets Return"
                     />
                     <input
                       type="text"
                       className="clearance-item-desc-input"
+                      aria-label="Task details"
                       value={item.description || ""}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -2577,7 +2606,7 @@ export default function OrgExitManagementPage({
                           prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
                         );
                       }}
-                      placeholder="Handover instructions, department owner, or clearance notes..."
+                      placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
                     />
                   </div>
 

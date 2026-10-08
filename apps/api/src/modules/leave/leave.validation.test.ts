@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeDayCount, rangesOverlap } from "./leave-units.js";
+import { computeDayCount, describeLeaveDays, rangesOverlap } from "./leave-units.js";
 import { parseCreateLeaveRequest, parseRejectDecision } from "./leave.validation.js";
 
 describe("computeDayCount", () => {
@@ -53,6 +53,51 @@ describe("computeDayCount", () => {
         },
       ),
     ).toBe("3.00"); // Tue, Thu, Fri (Wed holiday; Sat/Sun off)
+  });
+});
+
+describe("describeLeaveDays", () => {
+  const workingDays = [1, 2, 3, 4, 5];
+
+  it("marks holidays and week offs with zero units", () => {
+    const days = describeLeaveDays(
+      { startDate: "2026-10-01", endDate: "2026-10-04" },
+      { holidays: new Map([["2026-10-02", "Gandhi Jayanti"]]), workingDays },
+    );
+    expect(days.map((d) => [d.date, d.kind, d.units, d.holidayName])).toEqual([
+      ["2026-10-01", "leave", "1.00", null],
+      ["2026-10-02", "holiday", "0.00", "Gandhi Jayanti"],
+      ["2026-10-03", "week_off", "0.00", null],
+      ["2026-10-04", "week_off", "0.00", null],
+    ]);
+  });
+
+  it("applies half days to the matching ends", () => {
+    const days = describeLeaveDays(
+      { startDate: "2026-09-01", endDate: "2026-09-03", startHalfDay: "pm", endHalfDay: "am" },
+      { workingDays },
+    );
+    expect(days.map((d) => [d.units, d.half])).toEqual([
+      ["0.50", "pm"],
+      ["1.00", null],
+      ["0.50", "am"],
+    ]);
+  });
+
+  it("agrees with computeDayCount", () => {
+    const input = {
+      startDate: "2026-09-04",
+      endDate: "2026-09-08",
+      startHalfDay: "pm" as const,
+    };
+    const holidays = new Map([["2026-09-07", "Local holiday"]]);
+    const total = describeLeaveDays(input, { holidays, workingDays }).reduce(
+      (sum, d) => sum + Number(d.units),
+      0,
+    );
+    expect(total.toFixed(2)).toBe(
+      computeDayCount(input, { excludeDates: new Set(holidays.keys()), workingDays }),
+    );
   });
 });
 

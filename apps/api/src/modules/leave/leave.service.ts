@@ -22,11 +22,17 @@ import {
   addUnits,
   compareUnits,
   computeDayCount,
+  describeLeaveDays,
   formatUnits,
   parseUnits,
   rangesOverlap,
 } from "./leave-units.js";
 import type { AdjustBalanceInput } from "./leave.validation.js";
+import {
+  consumeCompOffCredits,
+  expireCompOffCredits,
+  restoreCompOffCredits,
+} from "./comp-off.service.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -36,7 +42,76 @@ const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 
 const todayKey = () => dateKey(new Date());
 
+const noticeGapDays = (startDate: string) =>
+  Math.round(
+    (Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${todayKey()}T00:00:00Z`)) / 86_400_000,
+  );
+
+export const noticeMessage = (minNoticeDays: number, gapDays: number) =>
+  `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, gapDays)} days.`;
+
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+/** Why a range has no working days: weekly offs, holidays, or both. */
+export const noWorkingDaysMessage = (
+  startDate: string,
+  endDate: string,
+  holidays: ReadonlySet<string>,
+  workingDays: readonly number[],
+) => {
+  let holidayCount = 0;
+  let offCount = 0;
+  for (
+    let cursor = Date.parse(`${startDate}T00:00:00Z`);
+    cursor <= Date.parse(`${endDate}T00:00:00Z`);
+    cursor += 86_400_000
+  ) {
+    const day = new Date(cursor);
+    if (holidays.has(dateKey(day))) holidayCount += 1;
+    else if (!workingDays.includes(day.getUTCDay())) offCount += 1;
+  }
+  const offDays = [1, 2, 3, 4, 5, 6, 0].filter((d) => !workingDays.includes(d));
+  const offNames = offDays.map((d) => WEEKDAY_NAMES[d]).join(" or ");
+  const offLabel = offDays.every((d) => d === 0 || d === 6) ? "weekends" : "weekly off days";
+  if (holidayCount === 0 && offDays.length) {
+    return `You cannot apply this leave on ${offLabel} (${offNames}).`;
+  }
+  if (offCount === 0) {
+    return holidayCount === 1
+      ? "You cannot apply this leave on a holiday."
+      : "You cannot apply this leave on holidays.";
+  }
+  return `You cannot apply this leave on ${offLabel} or holidays. Pick at least one working day.`;
+};
+
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5] as const;
+
+const actorSelect = {
+  select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+} as const;
+
+const requestInclude = {
+  leaveType: { select: { id: true, name: true, code: true } },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
+      department: { select: { id: true, name: true } },
+      designation: { select: { name: true } },
+    },
+  },
+  approvedBy: actorSelect,
+  cancelledBy: actorSelect,
+} as const;
 
 /** Holidays attached to this entity within [startDate, endDate]. */
 export const holidayDatesInRange = async (
@@ -67,6 +142,51 @@ export const holidayDatesInRange = async (
     }
   }
   return out;
+};
+
+/** Day-by-day split of a request against the entity's current holidays and working days. */
+export const requestDayBreakdown = async (
+  organizationId: string,
+  request: {
+    startDate: Date;
+    endDate: Date;
+    startHalfDay: string | null;
+    endHalfDay: string | null;
+  },
+) => {
+  const startDate = dateKey(request.startDate);
+  const endDate = dateKey(request.endDate);
+  const [calendars, workingDays] = await Promise.all([
+    prisma.organizationHolidayCalendar.findMany({
+      where: { organizationId },
+      select: {
+        calendar: {
+          select: {
+            holidays: {
+              where: { date: { gte: toDate(startDate), lte: toDate(endDate) } },
+              select: { date: true, name: true },
+            },
+          },
+        },
+      },
+    }),
+    workingDaysForOrg(prisma, organizationId),
+  ]);
+  const holidays = new Map<string, string>();
+  for (const row of calendars) {
+    for (const holiday of row.calendar.holidays) {
+      holidays.set(dateKey(holiday.date), holiday.name);
+    }
+  }
+  return describeLeaveDays(
+    {
+      startDate,
+      endDate,
+      startHalfDay: request.startHalfDay as "am" | "pm" | null,
+      endHalfDay: request.endHalfDay as "am" | "pm" | null,
+    },
+    { holidays, workingDays },
+  );
 };
 
 /** Prefer an active shift's workingDays; fall back to Mon–Fri. */
@@ -180,16 +300,17 @@ export const ensureOpeningBalance = async (
   const year = args.year ?? new Date().getUTCFullYear();
   const sourceId = openingBalanceSourceId(args.membershipId, args.leaveTypeId, year);
 
-  let carryForward = args.carryForward;
-  let maxCarryForward = args.maxCarryForward;
-  if (carryForward === undefined || maxCarryForward === undefined) {
-    const leaveType = await db.leaveType.findFirst({
-      where: { id: args.leaveTypeId, organizationId: args.organizationId },
-      select: { carryForward: true, maxCarryForward: true },
-    });
-    carryForward = leaveType?.carryForward ?? false;
-    maxCarryForward = leaveType?.maxCarryForward ?? null;
-  }
+  const leaveType = await db.leaveType.findFirst({
+    where: { id: args.leaveTypeId, organizationId: args.organizationId },
+    select: { carryForward: true, maxCarryForward: true, compOff: true },
+  });
+  // Comp-off balance comes only from approved comp-off requests: no yearly grant or carry.
+  if (leaveType?.compOff) return;
+  const carryForward = args.carryForward ?? leaveType?.carryForward ?? false;
+  const maxCarryForward =
+    args.maxCarryForward !== undefined
+      ? args.maxCarryForward
+      : (leaveType?.maxCarryForward ?? null);
 
   if (year > 1) {
     const carrySourceId = carryForwardSourceId(args.membershipId, args.leaveTypeId, year);
@@ -299,24 +420,38 @@ export const sumBalance = async (
   year?: number,
 ): Promise<string> => {
   const calendarYear = year ?? new Date().getUTCFullYear();
-  const rows = await db.leaveBalanceLedger.findMany({
-    where: { organizationId, membershipId, leaveTypeId },
-    select: {
-      amount: true,
-      entryType: true,
-      effectiveFrom: true,
-      effectiveTo: true,
-      createdAt: true,
-    },
-  });
+  const [rows, leaveType] = await Promise.all([
+    db.leaveBalanceLedger.findMany({
+      where: { organizationId, membershipId, leaveTypeId },
+      select: {
+        amount: true,
+        entryType: true,
+        effectiveFrom: true,
+        effectiveTo: true,
+        createdAt: true,
+      },
+    }),
+    db.leaveType.findFirst({
+      where: { id: leaveTypeId, organizationId },
+      select: { compOff: true },
+    }),
+  ]);
+  const allTime = leaveType?.compOff ?? false;
   let minor = 0;
   for (const row of rows) {
-    if (ledgerAppliesToYear(row, calendarYear)) {
+    if (ledgerCounts(row, calendarYear, allTime)) {
       minor += parseUnits(row.amount);
     }
   }
   return formatUnits(minor);
 };
+
+/**
+ * Comp-off credits outlive the calendar year (they expire on their own date and
+ * expiry posts a reversing row), so a comp-off balance is the all-time ledger sum.
+ */
+const ledgerCounts = (row: LedgerYearRow, year: number, allTime: boolean) =>
+  allTime || ledgerAppliesToYear(row, year);
 
 /** Membership belongs to this org — no employment-status gate (for balance/view reads). */
 export const assertMembershipInOrg = async (
@@ -452,17 +587,10 @@ export const createRequest = async (args: {
   if (leaveType.status !== "active") {
     throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
   }
-  if (!args.skipNoticeCheck && leaveType.minNoticeDays && leaveType.minNoticeDays > 0) {
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const startMs = Date.parse(`${args.startDate}T00:00:00Z`);
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
-    const gapDays = Math.round((startMs - todayMs) / msPerDay);
+  if (!args.skipNoticeCheck && leaveType.minNoticeDays > 0) {
+    const gapDays = noticeGapDays(args.startDate);
     if (gapDays < leaveType.minNoticeDays) {
-      throw new HttpError(
-        400,
-        `You must apply at least ${leaveType.minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, gapDays)} days.`,
-      );
+      throw new HttpError(400, noticeMessage(leaveType.minNoticeDays, gapDays));
     }
   }
   if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
@@ -494,20 +622,27 @@ export const createRequest = async (args: {
   if (compareUnits(dayCount, "0.00") <= 0) {
     throw new HttpError(
       400,
-      "No working days in this range after excluding weekends and holidays.",
+      noWorkingDaysMessage(args.startDate, args.endDate, excludeDates, workingDays),
     );
   }
 
   const balanceYear = toDate(args.startDate).getUTCFullYear();
-  await ensureOpeningBalance(prisma, {
-    organizationId: args.organizationId,
-    membershipId: args.membershipId,
-    leaveTypeId: leaveType.id,
-    annualAllowance: leaveType.annualAllowance,
-    carryForward: leaveType.carryForward,
-    maxCarryForward: leaveType.maxCarryForward,
-    year: balanceYear,
-  });
+  if (leaveType.compOff) {
+    await expireCompOffCredits(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+    });
+  } else {
+    await ensureOpeningBalance(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      leaveTypeId: leaveType.id,
+      annualAllowance: leaveType.annualAllowance,
+      carryForward: leaveType.carryForward,
+      maxCarryForward: leaveType.maxCarryForward,
+      year: balanceYear,
+    });
+  }
 
   const balance = await sumBalance(
     prisma,
@@ -527,7 +662,10 @@ export const createRequest = async (args: {
     !leaveType.negativeBalanceAllowed &&
     compareUnits(addUnits(available, `-${dayCount}`), "0.00") < 0
   ) {
-    throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+    throw new HttpError(
+      409,
+      leaveType.compOff ? LEAVE_MESSAGES.insufficientCompOff : LEAVE_MESSAGES.insufficientBalance,
+    );
   }
 
   const row = await prisma.leaveRequest.create({
@@ -544,16 +682,7 @@ export const createRequest = async (args: {
       balanceAtSubmit: balance,
       reason: args.reason,
     },
-    include: {
-      leaveType: { select: { id: true, name: true, code: true } },
-      membership: {
-        select: {
-          id: true,
-          employeeNumber: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-    },
+    include: requestInclude,
   });
 
   await writeAuditLog(prisma, {
@@ -626,6 +755,12 @@ export const approveRequest = async (args: {
       }
 
       const balanceYear = pending.startDate.getUTCFullYear();
+      if (leaveType.compOff) {
+        await expireCompOffCredits(tx, {
+          organizationId: args.organizationId,
+          membershipId: pending.membershipId,
+        });
+      }
       await ensureOpeningBalance(tx, {
         organizationId: args.organizationId,
         membershipId: pending.membershipId,
@@ -647,7 +782,12 @@ export const approveRequest = async (args: {
         !leaveType.negativeBalanceAllowed &&
         compareUnits(addUnits(balance, `-${pending.dayCount}`), "0.00") < 0
       ) {
-        throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+        throw new HttpError(
+          409,
+          leaveType.compOff
+            ? LEAVE_MESSAGES.insufficientCompOff
+            : LEAVE_MESSAGES.insufficientBalance,
+        );
       }
 
       const updated = await tx.leaveRequest.updateMany({
@@ -690,6 +830,14 @@ export const approveRequest = async (args: {
         throw error;
       }
 
+      await consumeCompOffCredits(tx, {
+        organizationId: args.organizationId,
+        membershipId: pending.membershipId,
+        leaveTypeId: pending.leaveTypeId,
+        leaveRequestId: pending.id,
+        dayCount: pending.dayCount,
+      });
+
       await writeAuditLog(tx, {
         organizationId: args.organizationId,
         actorUserId: args.approverUserId,
@@ -704,16 +852,7 @@ export const approveRequest = async (args: {
 
       const approved = await tx.leaveRequest.findFirstOrThrow({
         where: { id: pending.id },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       return approved;
@@ -726,33 +865,6 @@ export const approveRequest = async (args: {
         endDate: approved.endDate,
         leaveRequestId: approved.id,
       });
-
-      // Comp-off single path: consume credits for this leave type only when enough
-      // available days exist. Consume is transactional (all-or-nothing).
-      const credits = await prisma.compOffCredit.findMany({
-        where: {
-          organizationId: args.organizationId,
-          membershipId: approved.membershipId,
-          leaveTypeId: approved.leaveTypeId,
-          status: "available",
-        },
-        select: { amount: true, consumedAmount: true },
-      });
-      if (credits.length) {
-        const availableMinor = credits.reduce((sum, credit) => {
-          const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
-          return sum + Math.max(0, available);
-        }, 0);
-        const neededMinor = parseUnits(approved.dayCount);
-        if (availableMinor < neededMinor) {
-          throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
-        }
-        const { consumeCompOffForLeave } = await import("../attendance/attendance.service.js");
-        await consumeCompOffForLeave({
-          organizationId: args.organizationId,
-          leaveRequestId: approved.id,
-        });
-      }
 
       if (args.notify !== false) {
         await notifyLeaveDecision(
@@ -868,16 +980,7 @@ export const rejectRequest = async (args: {
 
       return tx.leaveRequest.findFirstOrThrow({
         where: { id: args.requestId },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
     })
     .then(async (rejected) => {
@@ -942,6 +1045,10 @@ export const cancelRequest = async (args: {
             effectiveTo: existing.endDate,
           },
         });
+        await restoreCompOffCredits(tx, {
+          organizationId: args.organizationId,
+          leaveRequestId: existing.id,
+        });
       }
 
       const updated = await tx.leaveRequest.update({
@@ -952,16 +1059,7 @@ export const cancelRequest = async (args: {
           cancelledByMembershipId: args.actorMembershipId,
           cancelReason: args.cancelReason ?? null,
         },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       await writeAuditLog(tx, {
@@ -1085,90 +1183,209 @@ export const listBalances = async (organizationId: string, membershipId: string)
       annualAllowance: true,
       minNoticeDays: true,
       paid: true,
+      compOff: true,
+      carryForward: true,
+      maxCarryForward: true,
     },
   });
+  if (leaveTypes.some((leaveType) => leaveType.compOff)) {
+    await expireCompOffCredits(prisma, { organizationId, membershipId });
+  }
   const balances = await Promise.all(
     leaveTypes.map(async (leaveType) => {
-      if (leaveType.status === "active") {
-        await ensureOpeningBalance(prisma, {
-          organizationId,
-          membershipId,
-          leaveTypeId: leaveType.id,
-          annualAllowance: leaveType.annualAllowance,
-          year: calendarYear,
-        });
-      }
-      const balance = await sumBalance(
-        prisma,
+      const summary = await balanceSummary(prisma, {
         organizationId,
         membershipId,
-        leaveType.id,
-        calendarYear,
-      );
-      const ledgerRows = await prisma.leaveBalanceLedger.findMany({
-        where: { organizationId, membershipId, leaveTypeId: leaveType.id },
-        select: {
-          amount: true,
-          entryType: true,
-          effectiveFrom: true,
-          effectiveTo: true,
-          createdAt: true,
-        },
+        leaveType,
+        year: calendarYear,
       });
-      let usedMinor = 0;
-      let adjustedMinor = 0;
-      for (const row of ledgerRows) {
-        if (row.entryType === "adjustment" && ledgerAppliesToYear(row, calendarYear)) {
-          adjustedMinor += parseUnits(row.amount);
-        }
-        if (row.entryType === "request_debit" && ledgerAppliesToYear(row, calendarYear)) {
-          usedMinor += Math.abs(parseUnits(row.amount));
-        }
-        if (row.entryType === "request_credit" && ledgerAppliesToYear(row, calendarYear)) {
-          usedMinor -= parseUnits(row.amount);
-        }
-      }
-      if (usedMinor < 0) usedMinor = 0;
-      const pending = await sumPendingHold(prisma, {
-        organizationId,
-        membershipId,
-        leaveTypeId: leaveType.id,
-      });
-      const available = addUnits(balance, `-${pending}`);
-      const entitlementMinor = parseUnits(balance) + usedMinor;
-      const entitlement = formatUnits(
-        entitlementMinor > 0 ? entitlementMinor : parseUnits(leaveType.annualAllowance || 0),
-      );
       return {
         leaveTypeId: leaveType.id,
         leaveTypeName: leaveType.name,
         leaveTypeCode: leaveType.code,
         annualAllowance: leaveType.annualAllowance,
-        entitlement,
-        adjusted: formatUnits(adjustedMinor),
         minNoticeDays: leaveType.minNoticeDays,
         paid: leaveType.paid,
-        balance,
-        used: formatUnits(usedMinor),
-        pending,
-        available,
+        compOff: leaveType.compOff,
         status: leaveType.status,
+        ...summary,
       };
     }),
   );
   return balances;
 };
 
-const requestInclude = {
-  leaveType: { select: { id: true, name: true, code: true } },
-  membership: {
-    select: {
-      id: true,
-      employeeNumber: true,
-      user: { select: { firstName: true, lastName: true, email: true } },
-    },
+/** Balance figures for one leave type and year: what the balance cards and the apply preview show. */
+export const balanceSummary = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    leaveType: {
+      id: string;
+      status: string;
+      annualAllowance: number;
+      compOff: boolean;
+      carryForward?: boolean;
+      maxCarryForward?: number | null;
+    };
+    year: number;
   },
-} as const;
+) => {
+  const { organizationId, membershipId, leaveType, year } = args;
+  if (leaveType.status === "active" && !leaveType.compOff) {
+    await ensureOpeningBalance(db, {
+      organizationId,
+      membershipId,
+      leaveTypeId: leaveType.id,
+      annualAllowance: leaveType.annualAllowance,
+      carryForward: leaveType.carryForward,
+      maxCarryForward: leaveType.maxCarryForward,
+      year,
+    });
+  }
+  const balance = await sumBalance(db, organizationId, membershipId, leaveType.id, year);
+  const ledgerRows = await db.leaveBalanceLedger.findMany({
+    where: { organizationId, membershipId, leaveTypeId: leaveType.id },
+    select: {
+      amount: true,
+      entryType: true,
+      effectiveFrom: true,
+      effectiveTo: true,
+      createdAt: true,
+    },
+  });
+  let usedMinor = 0;
+  let adjustedMinor = 0;
+  for (const row of ledgerRows) {
+    if (!ledgerCounts(row, year, leaveType.compOff)) continue;
+    if (row.entryType === "adjustment") adjustedMinor += parseUnits(row.amount);
+    if (row.entryType === "request_debit") usedMinor += Math.abs(parseUnits(row.amount));
+    if (row.entryType === "request_credit") usedMinor -= parseUnits(row.amount);
+  }
+  if (usedMinor < 0) usedMinor = 0;
+  const pending = await sumPendingHold(db, {
+    organizationId,
+    membershipId,
+    leaveTypeId: leaveType.id,
+  });
+  const available = addUnits(balance, `-${pending}`);
+  const entitlementMinor = parseUnits(balance) + usedMinor;
+  const entitlement = formatUnits(
+    entitlementMinor > 0 || leaveType.compOff
+      ? Math.max(0, entitlementMinor)
+      : parseUnits(leaveType.annualAllowance || 0),
+  );
+  return {
+    entitlement,
+    adjusted: formatUnits(adjustedMinor),
+    balance,
+    used: formatUnits(usedMinor),
+    pending,
+    available,
+  };
+};
+
+/**
+ * What submitting this request would do, without writing anything: the day count after holidays
+ * and week-offs, the balance it draws from, how much is paid, and every rule that would block it.
+ */
+export const previewRequest = async (args: {
+  organizationId: string;
+  membershipId: string;
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  startHalfDay: "am" | "pm" | null;
+  endHalfDay: "am" | "pm" | null;
+}) => {
+  const leaveType = await prisma.leaveType.findFirst({
+    where: { id: args.leaveTypeId, organizationId: args.organizationId },
+  });
+  if (!leaveType) {
+    throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+  }
+
+  const issues: string[] = [];
+  if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
+  if (args.startDate < todayKey()) issues.push(LEAVE_MESSAGES.pastDate);
+  if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
+    issues.push(LEAVE_MESSAGES.halfDayNotAllowed);
+  }
+
+  const gapDays = noticeGapDays(args.startDate);
+  const noticeViolated = leaveType.minNoticeDays > 0 && gapDays < leaveType.minNoticeDays;
+  if (noticeViolated) issues.push(noticeMessage(leaveType.minNoticeDays, gapDays));
+
+  try {
+    await assertNoOverlap(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      startDate: args.startDate,
+      endDate: args.endDate,
+      startHalfDay: args.startHalfDay,
+      endHalfDay: args.endHalfDay,
+    });
+  } catch (err) {
+    if (err instanceof HttpError) issues.push(err.message);
+    else throw err;
+  }
+
+  const [excludeDates, workingDays] = await Promise.all([
+    holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
+    workingDaysForOrg(prisma, args.organizationId),
+  ]);
+  const dayCount = computeDayCount(
+    {
+      startDate: args.startDate,
+      endDate: args.endDate,
+      startHalfDay: args.startHalfDay,
+      endHalfDay: args.endHalfDay,
+    },
+    { excludeDates, workingDays },
+  );
+  if (compareUnits(dayCount, "0.00") <= 0) {
+    issues.push(noWorkingDaysMessage(args.startDate, args.endDate, excludeDates, workingDays));
+  }
+
+  if (leaveType.compOff) {
+    await expireCompOffCredits(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+    });
+  }
+  const summary = await balanceSummary(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveType,
+    year: toDate(args.startDate).getUTCFullYear(),
+  });
+  const availableMinor = Math.max(0, parseUnits(summary.available));
+  const neededMinor = parseUnits(dayCount);
+  const coveredMinor = Math.min(availableMinor, neededMinor);
+  const beyondMinor = neededMinor - coveredMinor;
+  if (beyondMinor > 0 && !leaveType.negativeBalanceAllowed) {
+    issues.push(
+      leaveType.compOff ? LEAVE_MESSAGES.insufficientCompOff : LEAVE_MESSAGES.insufficientBalance,
+    );
+  }
+
+  return {
+    leaveType: {
+      id: leaveType.id,
+      name: leaveType.name,
+      paid: leaveType.paid,
+      compOff: leaveType.compOff,
+      minNoticeDays: leaveType.minNoticeDays,
+    },
+    dayCount,
+    balance: summary,
+    paidDays: leaveType.paid ? formatUnits(coveredMinor) : "0.00",
+    unpaidDays: leaveType.paid ? formatUnits(beyondMinor) : dayCount,
+    notice: { minNoticeDays: leaveType.minNoticeDays, gapDays, violated: noticeViolated },
+    issues,
+  };
+};
 
 export const getRequest = (organizationId: string, requestId: string) =>
   prisma.leaveRequest.findFirst({
@@ -1183,6 +1400,7 @@ export const listRequests = (args: {
   leaveTypeId?: string;
   from?: string;
   to?: string;
+  limit?: number;
 }) =>
   prisma.leaveRequest.findMany({
     where: {
@@ -1203,7 +1421,7 @@ export const listRequests = (args: {
     },
     include: requestInclude,
     orderBy: [{ createdAt: "desc" }],
-    take: 200,
+    take: args.limit ?? 200,
   });
 
 export const listPendingApprovals = (args: {

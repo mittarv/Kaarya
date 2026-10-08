@@ -1,20 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Activity,
-  ArrowUpDown,
-  Calendar,
-  CalendarOff,
-  FileText,
-  Info,
-  Layers,
-  Palmtree,
-  Plus,
-  RefreshCw,
-  Search,
-  Star,
-  X,
-  Zap,
-} from "lucide-react";
+import { ArrowUpDown, CalendarOff, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
@@ -26,8 +11,10 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
+import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import LeaveApplySummary from "../ui/LeaveApplySummary";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
@@ -58,6 +45,8 @@ type SelfProfileLite = {
   designation?: { name: string } | null;
   reportsTo?: { name: string } | null;
 };
+
+const TEAM_PAGE_SIZE = 4;
 
 const emptyForm = (): RequestForm => ({
   leaveTypeId: "",
@@ -170,13 +159,9 @@ export default function OrgMyLeavePage({
   const [_totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
 
-  const currentYearNum = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState(() => String(currentYearNum));
   const [filters, setFilters] = useState({
     status: "",
     leaveTypeId: "",
-    from: `${currentYearNum}-01-01`,
-    to: `${currentYearNum}-12-31`,
   });
 
   const [sortField, setSortField] = useState<
@@ -193,10 +178,16 @@ export default function OrgMyLeavePage({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reasonMissing, setReasonMissing] = useState(false);
+  const [leaveTypeMissing, setLeaveTypeMissing] = useState(false);
+  const [datesMissing, setDatesMissing] = useState(false);
   const [viewingRequest, setViewingRequest] = useState<LeaveRequestWithTimestamps | null>(null);
 
   useEffect(() => {
     if (initialApplyOpen) {
+      setForm(emptyForm());
+      setReasonMissing(false);
+      setLeaveTypeMissing(false);
+      setDatesMissing(false);
       setDrawerOpen(true);
       onClearInitialApply?.();
     }
@@ -207,13 +198,12 @@ export default function OrgMyLeavePage({
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
+  const [teamPage, setTeamPage] = useState(1);
 
   const loadCore = useCallback(async () => {
     const historyParams = new URLSearchParams({ mine: "true" });
     if (filters.status) historyParams.set("status", filters.status);
     if (filters.leaveTypeId) historyParams.set("leaveTypeId", filters.leaveTypeId);
-    if (filters.from) historyParams.set("from", filters.from);
-    if (filters.to) historyParams.set("to", filters.to);
 
     const [balBody, typesBody, reqBody, profBody, allReqBody] = await Promise.all([
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
@@ -327,11 +317,15 @@ export default function OrgMyLeavePage({
 
   const filteredTeam = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
-    if (!q) return teamRequests.slice(0, 10);
-    return teamRequests
-      .filter((row) => (row.membership?.name || "").toLowerCase().includes(q))
-      .slice(0, 10);
+    if (!q) return teamRequests;
+    return teamRequests.filter((row) => (row.membership?.name || "").toLowerCase().includes(q));
   }, [teamQuery, teamRequests]);
+  const teamTotalPages = Math.max(1, Math.ceil(filteredTeam.length / TEAM_PAGE_SIZE));
+  const teamPageSafe = Math.min(teamPage, teamTotalPages);
+  const pagedTeam = filteredTeam.slice(
+    (teamPageSafe - 1) * TEAM_PAGE_SIZE,
+    teamPageSafe * TEAM_PAGE_SIZE,
+  );
 
   const leaveTypeOptions = useMemo(
     () => buildLeaveTypeOptions(leaveTypes, balances),
@@ -363,30 +357,105 @@ export default function OrgMyLeavePage({
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
 
-  const openApply = () => {
+  const previewReady = Boolean(
+    drawerOpen &&
+    form.leaveTypeId &&
+    form.startDate &&
+    form.endDate &&
+    form.endDate >= form.startDate,
+  );
+  const previewHalf = form.startDate === form.endDate && form.halfDay ? form.halfDay : null;
+  const previewKey = previewReady
+    ? [form.leaveTypeId, form.startDate, form.endDate, previewHalf ?? ""].join("|")
+    : "";
+  // Results are stored with the inputs they answer, so a slow reply for the
+  // previous leave type or dates is never shown against the current selection.
+  const [previewResult, setPreviewResult] = useState<{
+    key: string;
+    data: LeavePreview | null;
+  } | null>(null);
+  const preview = previewResult?.key === previewKey ? previewResult.data : null;
+  const previewLoading = previewReady && previewResult?.key !== previewKey;
+
+  useEffect(() => {
+    if (!previewKey) return;
+    let cancelled = false;
+    const [leaveTypeId, startDate, endDate] = previewKey.split("|");
+    const half = previewHalf;
+    const timer = window.setTimeout(() => {
+      void api<{ success: true; data: LeavePreview }>("/api/org/leave/requests/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          leaveTypeId,
+          startDate,
+          endDate,
+          startHalfDay: half,
+          endHalfDay: half,
+        }),
+      })
+        .then((body) => {
+          if (!cancelled) setPreviewResult({ key: previewKey, data: body.data });
+        })
+        .catch(() => {
+          if (!cancelled) setPreviewResult({ key: previewKey, data: null });
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [previewKey, previewHalf]);
+
+  const previewIssues = preview?.issues ?? [];
+  const blockingIssues = previewIssues.length
+    ? previewIssues
+    : noticeViolationMessage
+      ? [noticeViolationMessage]
+      : [];
+  const cannotSubmit = blockingIssues.length > 0 || previewLoading;
+
+  const resetApplyForm = () => {
     setForm(emptyForm());
     setReasonMissing(false);
+    setLeaveTypeMissing(false);
+    setDatesMissing(false);
+  };
+
+  const closeApply = () => {
+    resetApplyForm();
+    setDrawerOpen(false);
+  };
+
+  const openApply = () => {
+    resetApplyForm();
     setDrawerOpen(true);
   };
 
   const submitRequest = async () => {
-    if (!form.leaveTypeId.trim() || !form.startDate || !form.endDate) {
-      showError("Leave type and dates are required.");
+    const typeMissing = !form.leaveTypeId.trim();
+    const datesMissingNow = !form.startDate || !form.endDate;
+    const reasonMissingNow = !form.reason.trim();
+    setLeaveTypeMissing(typeMissing);
+    setDatesMissing(datesMissingNow);
+    setReasonMissing(reasonMissingNow);
+    if (typeMissing) {
+      showError("Need to select leave type");
+      return;
+    }
+    if (datesMissingNow) {
+      showError("Start date and end date are required.");
       return;
     }
     if (form.startDate < localTodayIso()) {
       showError("Leave can only be requested for today or a future date.");
       return;
     }
-    if (!form.reason.trim()) {
-      setReasonMissing(true);
+    if (reasonMissingNow) {
       showError("Reason is required.");
       return;
     }
-    if (isNoticeViolated) {
-      showError(
-        noticeViolationMessage || "You do not meet the minimum advance notice requirement.",
-      );
+    if (blockingIssues.length) {
+      showError(blockingIssues[0]!);
       return;
     }
     setSaving(true);
@@ -404,7 +473,7 @@ export default function OrgMyLeavePage({
         }),
       });
       showSuccess("Leave request submitted.");
-      setDrawerOpen(false);
+      closeApply();
       await refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit leave.");
@@ -483,20 +552,23 @@ export default function OrgMyLeavePage({
                 </button>
               </div>
             ) : null}
-            {canCreate && showRequests ? (
-              <button type="button" className="la-btn-primary" onClick={openApply}>
-                <Plus size={16} strokeWidth={2.4} aria-hidden />
-                <span>Apply for a leave</span>
-              </button>
-            ) : null}
           </div>
         </header>
       )}
 
-      {/* Row of 4 Leave Balance Cards (Figma Image 4) */}
+      {canCreate && showRequests ? (
+        <div className="la-apply-row">
+          <button type="button" className="la-btn-primary" onClick={openApply}>
+            <Plus size={16} strokeWidth={2.4} aria-hidden />
+            <span>Apply for a leave</span>
+          </button>
+        </div>
+      ) : null}
+
+      {/* Row of leave balance cards */}
       {showBalances ? (
         <section className="la-balance-four-grid">
-          {balances.slice(0, 3).map((row, index) => {
+          {balances.map((row, index) => {
             const totalAllotted = Number.parseFloat(
               row.entitlement ??
                 (row.annualAllowance !== null && row.annualAllowance !== undefined
@@ -505,24 +577,14 @@ export default function OrgMyLeavePage({
             );
             const pct = ringPercent(row.used || "0", totalAllotted);
             const adjusted = adjustmentLabel(row);
-
-            const stripeClass =
-              index === 0
-                ? "stripe-blue"
-                : index === 1
-                  ? "stripe-orange"
-                  : index === 2
-                    ? "stripe-purple"
-                    : "stripe-green";
-
-            const IconComp =
-              index === 0 ? Calendar : index === 1 ? Activity : index === 2 ? Star : Zap;
+            const stripeClass = ["stripe-blue", "stripe-orange", "stripe-purple", "stripe-green"][
+              index % 4
+            ];
 
             return (
               <article key={row.leaveTypeId} className={`la-card-stripe ${stripeClass}`}>
                 <div className="la-stripe-top">
                   <div className="la-stripe-title-row">
-                    <IconComp size={16} />
                     <span className="la-stripe-title">{row.leaveTypeName}</span>
                     {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
                   </div>
@@ -561,26 +623,6 @@ export default function OrgMyLeavePage({
               <div className="att-filters-group">
                 <select
                   className="att-filter-dropdown"
-                  value={selectedYear}
-                  onChange={(e) => {
-                    const y = e.target.value;
-                    setSelectedYear(y);
-                    setFilters((c) => ({
-                      ...c,
-                      from: `${y}-01-01`,
-                      to: `${y}-12-31`,
-                    }));
-                    setPage(1);
-                  }}
-                  aria-label="Year"
-                >
-                  <option value={String(currentYearNum)}>{currentYearNum}</option>
-                  <option value={String(currentYearNum - 1)}>{currentYearNum - 1}</option>
-                  <option value={String(currentYearNum + 1)}>{currentYearNum + 1}</option>
-                </select>
-
-                <select
-                  className="att-filter-dropdown"
                   value={filters.leaveTypeId}
                   onChange={(e) => {
                     setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
@@ -611,20 +653,6 @@ export default function OrgMyLeavePage({
                   <option value="rejected">Rejected</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
-
-                <span
-                  style={{
-                    fontSize: "0.78rem",
-                    color: "#64748b",
-                    padding: "0.35rem 0.65rem",
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "0.45rem",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {`01-01-${selectedYear} to 31-12-${selectedYear}`}
-                </span>
               </div>
             </div>
 
@@ -709,7 +737,7 @@ export default function OrgMyLeavePage({
               <div className="la-empty-panel">
                 <CalendarOff size={32} style={{ color: "#94a3b8" }} />
                 <h3>No leave requests found</h3>
-                <p>No leave requests match the selected filters for this year.</p>
+                <p>No leave requests match the selected filters.</p>
               </div>
             )}
 
@@ -751,54 +779,6 @@ export default function OrgMyLeavePage({
               </div>
             ) : null}
           </div>
-
-          {/* Right: Leave Policy Card (Figma Image 4) */}
-          <div className="la-policy-card">
-            <div className="la-policy-head">
-              <div className="la-policy-icon-square">
-                <FileText size={18} />
-              </div>
-              <div className="la-policy-head-text">
-                <h3>Leave policy</h3>
-                <p>View active leave types and rules</p>
-              </div>
-            </div>
-
-            <div className="la-policy-list">
-              <div className="la-policy-row">
-                <div className="la-policy-item-left">
-                  <div className="la-policy-item-icon is-green">
-                    <Layers size={16} />
-                  </div>
-                  <div className="la-policy-item-info">
-                    <span className="la-policy-item-title">Leave types</span>
-                    <span className="la-policy-item-desc">Number of active leave types</span>
-                  </div>
-                </div>
-                <span className="la-policy-badge is-green">{leaveTypes.length} active</span>
-              </div>
-
-              <div className="la-policy-row">
-                <div className="la-policy-item-left">
-                  <div className="la-policy-item-icon is-orange">
-                    <RefreshCw size={16} />
-                  </div>
-                  <div className="la-policy-item-info">
-                    <span className="la-policy-item-title">Carry forward</span>
-                    <span className="la-policy-item-desc">Balance carry-forward</span>
-                  </div>
-                </div>
-                <span className="la-policy-badge is-orange">
-                  {leaveTypes.some((t) => t.carryForward) ? "Enabled" : "Not enabled"}
-                </span>
-              </div>
-            </div>
-
-            <div className="la-policy-notice">
-              <Info size={15} />
-              <span>Balances and rules come from your entity leave types.</span>
-            </div>
-          </div>
         </section>
       ) : null}
 
@@ -818,7 +798,10 @@ export default function OrgMyLeavePage({
               <input
                 className="la-team-search-input"
                 value={teamQuery}
-                onChange={(e) => setTeamQuery(e.target.value)}
+                onChange={(e) => {
+                  setTeamQuery(e.target.value);
+                  setTeamPage(1);
+                }}
                 placeholder="Search team members…"
                 aria-label="Search team members"
               />
@@ -826,7 +809,7 @@ export default function OrgMyLeavePage({
 
             {filteredTeam.length ? (
               <div className="la-team-members-list">
-                {filteredTeam.map((row) => {
+                {pagedTeam.map((row) => {
                   const today = localTodayIso();
                   const isOngoing =
                     row.startDate <= today && (!row.endDate || row.endDate >= today);
@@ -861,29 +844,39 @@ export default function OrgMyLeavePage({
                 No approved team leave this month in your scope.
               </p>
             )}
+
+            {teamTotalPages > 1 ? (
+              <div className="la-team-pager">
+                <span>
+                  Showing {(teamPageSafe - 1) * TEAM_PAGE_SIZE + 1}–
+                  {Math.min(teamPageSafe * TEAM_PAGE_SIZE, filteredTeam.length)} of{" "}
+                  {filteredTeam.length}
+                </span>
+                <div className="la-team-pager-btns">
+                  <button
+                    type="button"
+                    className="att-cal-nav-btn"
+                    aria-label="Previous team leave page"
+                    disabled={teamPageSafe <= 1}
+                    onClick={() => setTeamPage(Math.max(1, teamPageSafe - 1))}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className="att-cal-nav-btn"
+                    aria-label="Next team leave page"
+                    disabled={teamPageSafe >= teamTotalPages}
+                    onClick={() => setTeamPage(Math.min(teamTotalPages, teamPageSafe + 1))}
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          {/* Right: Comp-Off (dev) */}
-          <div className="att-card-box">
-            <div style={{ margin: "0 0 0.85rem" }}>
-              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#0f172a" }}>
-                Comp-Off
-              </h3>
-            </div>
-            <p
-              style={{
-                margin: "0 0 0.5rem",
-                fontSize: "0.95rem",
-                color: "#1e293b",
-                fontWeight: 500,
-              }}
-            >
-              Credits appear after HR verifies holiday work or overtime.
-            </p>
-            <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b", lineHeight: 1.5 }}>
-              Use Apply Leave with a Comp-Off leave type when your entity has one configured.
-            </p>
-          </div>
+          <CompOffSummaryCard canRequest={canCreate} />
         </section>
       ) : null}
 
@@ -909,7 +902,7 @@ export default function OrgMyLeavePage({
                 className="att-modal-close-btn"
                 aria-label="Close"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 <X size={18} />
               </button>
@@ -928,12 +921,19 @@ export default function OrgMyLeavePage({
                       ? "Loading leave types…"
                       : "Select Leave Type"
                   }
-                  onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
+                  onChange={(val) => {
+                    setLeaveTypeMissing(false);
+                    setForm((c) => ({ ...c, leaveTypeId: val }));
+                  }}
                   options={leaveTypeOptions}
                   disabled={loading && leaveTypeOptions.length <= 1}
-                  required
                   zIndex={9999}
                 />
+                {leaveTypeMissing ? (
+                  <span className="la-field-error" role="alert">
+                    Need to select leave type
+                  </span>
+                ) : null}
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
                 </span>
@@ -950,15 +950,15 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.startDate}
                     min={localTodayIso()}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setDatesMissing(false);
                       setForm((c) => ({
                         ...c,
                         startDate: e.target.value,
                         endDate:
                           !c.endDate || c.endDate < e.target.value ? e.target.value : c.endDate,
-                      }))
-                    }
-                    required
+                      }));
+                    }}
                   />
                 </div>
 
@@ -972,17 +972,22 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.endDate}
                     min={form.startDate || localTodayIso()}
-                    onChange={(e) => setForm((c) => ({ ...c, endDate: e.target.value }))}
-                    required
+                    onChange={(e) => {
+                      setDatesMissing(false);
+                      setForm((c) => ({ ...c, endDate: e.target.value }));
+                    }}
                   />
                 </div>
               </div>
+              {datesMissing ? (
+                <span className="la-field-error" role="alert">
+                  Start date and end date are required.
+                </span>
+              ) : null}
 
               {/* Duration: 3 radio cards (Figma Image 5) */}
               <div className="att-form-field">
-                <span className="att-form-label">
-                  Duration <span className="req">*</span>
-                </span>
+                <span className="att-form-label">Duration</span>
                 <div className="la-duration-radio-group">
                   <button
                     type="button"
@@ -1049,14 +1054,13 @@ export default function OrgMyLeavePage({
                 ) : null}
               </div>
 
-              {isNoticeViolated ? (
-                <div
-                  className="att-info-notice-box"
-                  style={{ borderColor: "#fca5a5", background: "#fef2f2" }}
-                >
-                  <Info size={16} style={{ color: "#dc2626" }} />
-                  <p style={{ color: "#b91c1c" }}>{noticeViolationMessage}</p>
-                </div>
+              {previewReady ? (
+                <LeaveApplySummary
+                  preview={preview}
+                  loading={previewLoading}
+                  fallbackTypeName={selectedType?.name ?? selectedBalance?.leaveTypeName ?? "Leave"}
+                  issues={blockingIssues}
+                />
               ) : null}
             </div>
 
@@ -1065,15 +1069,11 @@ export default function OrgMyLeavePage({
                 type="button"
                 className="att-modal-cancel"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="att-modal-submit"
-                disabled={saving || isNoticeViolated || !form.leaveTypeId.trim()}
-              >
+              <button type="submit" className="att-modal-submit" disabled={saving || cannotSubmit}>
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
             </div>

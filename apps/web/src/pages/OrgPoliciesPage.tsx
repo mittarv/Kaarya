@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
-  Building2,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -10,7 +9,6 @@ import {
   CircleCheck,
   ClipboardList,
   Clock3,
-  Globe,
   Pencil,
   Plus,
   Search,
@@ -49,6 +47,8 @@ type LeaveForm = {
   maxCarryForward: string;
   negativeBalanceAllowed: boolean;
   halfDayAllowed: boolean;
+  compOff: boolean;
+  compOffValidityDays: string;
   accrualFrequency: string;
   effectiveOn: string;
 };
@@ -73,6 +73,8 @@ const emptyLeave = (): LeaveForm => ({
   maxCarryForward: "",
   negativeBalanceAllowed: false,
   halfDayAllowed: true,
+  compOff: false,
+  compOffValidityDays: "90",
   accrualFrequency: "",
   effectiveOn: "",
 });
@@ -105,7 +107,11 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
 const configuredLabel = (count: number) => `${count} configured`;
 
 const allowanceLabel = (row: LeaveType) =>
-  row.annualAllowance > 0 ? `${row.annualAllowance} days` : "—";
+  row.compOff
+    ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
+    : row.annualAllowance > 0
+      ? `${row.annualAllowance} days`
+      : "—";
 
 const carryForwardLabel = (row: LeaveType) => {
   if (!row.carryForward) return "No";
@@ -263,12 +269,17 @@ export default function OrgPoliciesPage({
         code: leaveForm.code.trim().toUpperCase(),
         description: leaveForm.description.trim() || null,
         paid: leaveForm.paid,
-        annualAllowance: Number.parseInt(leaveForm.annualAllowance, 10) || 0,
+        annualAllowance: leaveForm.compOff
+          ? 0
+          : Number.parseInt(leaveForm.annualAllowance, 10) || 0,
         minNoticeDays: Number.parseInt(leaveForm.minNoticeDays, 10) || 0,
-        carryForward: leaveForm.carryForward,
-        maxCarryForward: leaveForm.carryForward
-          ? Number.parseInt(leaveForm.maxCarryForward, 10) || null
-          : null,
+        carryForward: leaveForm.compOff ? false : leaveForm.carryForward,
+        maxCarryForward:
+          leaveForm.carryForward && !leaveForm.compOff
+            ? Number.parseInt(leaveForm.maxCarryForward, 10) || null
+            : null,
+        compOff: leaveForm.compOff,
+        compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
         accrualFrequency: leaveForm.accrualFrequency || null,
@@ -313,6 +324,8 @@ export default function OrgPoliciesPage({
       maxCarryForward: row.maxCarryForward !== null ? String(row.maxCarryForward) : "",
       negativeBalanceAllowed: row.negativeBalanceAllowed ?? false,
       halfDayAllowed: row.halfDayAllowed ?? true,
+      compOff: row.compOff ?? false,
+      compOffValidityDays: String(row.compOffValidityDays ?? 90),
       accrualFrequency: row.accrualFrequency || "",
       effectiveOn: row.effectiveOn || "",
     });
@@ -623,16 +636,12 @@ export default function OrgPoliciesPage({
           className={`card policies-card${employeeHolidaysOnly ? " la-holiday-employee-card" : ""}`}
         >
           <div className="policies-card-head">
-            <div className="policies-card-title">
-              {employeeHolidaysOnly ? (
-                <h2>Upcoming holidays</h2>
-              ) : (
-                <>
-                  <h2>Holiday calendars</h2>
-                  <span>{configuredLabel(holidayCalendars.length)}</span>
-                </>
-              )}
-            </div>
+            {employeeHolidaysOnly ? null : (
+              <div className="policies-card-title">
+                <h2>Holiday calendars</h2>
+                <span>{configuredLabel(holidayCalendars.length)}</span>
+              </div>
+            )}
 
             {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
               <div className="la-holiday-filters">
@@ -723,11 +732,6 @@ export default function OrgPoliciesPage({
                             <span
                               className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
                             >
-                              {isPublic ? (
-                                <Globe size={13} className="la-holiday-pill-icon" aria-hidden />
-                              ) : (
-                                <Building2 size={13} className="la-holiday-pill-icon" aria-hidden />
-                              )}
                               <span>{typeLabel}</span>
                             </span>
                           </td>
@@ -949,13 +953,46 @@ export default function OrgPoliciesPage({
             type="number"
             min={0}
             max={366}
-            value={leaveForm.annualAllowance}
+            value={leaveForm.compOff ? "0" : leaveForm.annualAllowance}
+            disabled={leaveForm.compOff}
             onChange={(event) =>
               setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
             }
             required
           />
         </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={leaveForm.compOff}
+            onChange={(event) =>
+              setLeaveForm((current) => ({
+                ...current,
+                compOff: event.target.checked,
+                carryForward: event.target.checked ? false : current.carryForward,
+              }))
+            }
+          />
+          Comp off: balance comes only from approved comp-off requests
+        </label>
+        {leaveForm.compOff ? (
+          <label>
+            Comp off valid for (days after the day worked)
+            <input
+              type="number"
+              min={1}
+              max={366}
+              value={leaveForm.compOffValidityDays}
+              onChange={(event) =>
+                setLeaveForm((current) => ({
+                  ...current,
+                  compOffValidityDays: event.target.value,
+                }))
+              }
+              required
+            />
+          </label>
+        ) : null}
         <label>
           Minimum notice (days in advance)
           <input
@@ -979,17 +1016,19 @@ export default function OrgPoliciesPage({
           />
           Paid leave
         </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={leaveForm.carryForward}
-            onChange={(event) =>
-              setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
-            }
-          />
-          Allow carry forward to next year
-        </label>
-        {leaveForm.carryForward ? (
+        {leaveForm.compOff ? null : (
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={leaveForm.carryForward}
+              onChange={(event) =>
+                setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
+              }
+            />
+            Allow carry forward to next year
+          </label>
+        )}
+        {leaveForm.carryForward && !leaveForm.compOff ? (
           <label>
             Max carry forward (days)
             <input

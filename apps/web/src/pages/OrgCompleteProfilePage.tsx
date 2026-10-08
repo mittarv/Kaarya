@@ -8,6 +8,7 @@ import { dialCodeForCountry, findCountryOption, type CountryOption } from "../li
 import { personDisplayName } from "../lib/display-name";
 import { getToken, readUser, saveSession, userOrgPath } from "../lib/auth";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
+import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { uploadProfilePhoto } from "../lib/upload-logo";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { personInitials, PersonAvatar } from "../ui/PersonAvatar";
@@ -70,6 +71,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [sameAsResidential, setSameAsResidential] = useState(false);
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
           /* ignore corrupt draft */
         }
         setForm(merged);
+        setSameAsResidential(permanentMatchesResidential(merged));
       })
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
       .finally(() => setLoading(false));
@@ -126,6 +129,29 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
       /* private mode / quota */
     }
   }, [form, loading, meta]);
+
+  useEffect(() => {
+    if (!sameAsResidential) return;
+    setForm((current) => {
+      const copied = copyResidentialToPermanent(current);
+      const unchanged =
+        copied.permanentAddressLine1 === current.permanentAddressLine1 &&
+        copied.permanentAddressLine2 === current.permanentAddressLine2 &&
+        copied.permanentCity === current.permanentCity &&
+        copied.permanentState === current.permanentState &&
+        copied.permanentPostalCode === current.permanentPostalCode &&
+        copied.permanentCountry === current.permanentCountry;
+      return unchanged ? current : copied;
+    });
+  }, [
+    sameAsResidential,
+    form.addressLine1,
+    form.addressLine2,
+    form.city,
+    form.state,
+    form.postalCode,
+    form.country,
+  ]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const countries = useCountryCatalog();
@@ -616,23 +642,17 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                   </label>
                 </div>
                 <div className="profile-setup-same">
-                  <label>
+                  <label className="address-same-as">
                     <input
                       type="checkbox"
+                      checked={sameAsResidential}
                       onChange={(event) => {
-                        if (!event.target.checked) return;
-                        setForm((current) => ({
-                          ...current,
-                          permanentAddressLine1: current.addressLine1 || "",
-                          permanentAddressLine2: current.addressLine2 || "",
-                          permanentCity: current.city || "",
-                          permanentState: current.state || "",
-                          permanentPostalCode: current.postalCode || "",
-                          permanentCountry: current.country || "",
-                        }));
+                        const checked = event.target.checked;
+                        setSameAsResidential(checked);
+                        if (checked) setForm((current) => copyResidentialToPermanent(current));
                       }}
                     />
-                    <span>Same as above</span>
+                    <span>Same as residential address</span>
                   </label>
                 </div>
                 <div className="profile-setup-grid">
@@ -641,6 +661,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <input
                       value={form.permanentAddressLine1 || ""}
                       onChange={(e) => set("permanentAddressLine1", e.target.value)}
+                      disabled={sameAsResidential}
                     />
                   </label>
                   <label className="profile-setup-span-2">
@@ -648,6 +669,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <input
                       value={form.permanentAddressLine2 || ""}
                       onChange={(e) => set("permanentAddressLine2", e.target.value)}
+                      disabled={sameAsResidential}
                     />
                   </label>
                   <label>
@@ -655,6 +677,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <CountrySelect
                       value={form.permanentCountry || ""}
                       onChange={(next) => onCountryChange("permanentCountry", next)}
+                      disabled={sameAsResidential}
                     />
                   </label>
                   <label>
@@ -665,12 +688,14 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                         onChange={(next) => set("permanentState", next)}
                         placeholder="Select state"
                         options={stateChoices(countries, form.permanentCountry)}
+                        disabled={sameAsResidential}
                       />
                     ) : (
                       <input
                         value={form.permanentState || ""}
                         onChange={(e) => set("permanentState", e.target.value)}
                         placeholder="State"
+                        disabled={sameAsResidential}
                       />
                     )}
                   </label>
@@ -679,6 +704,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <input
                       value={form.permanentCity || ""}
                       onChange={(e) => set("permanentCity", e.target.value)}
+                      disabled={sameAsResidential}
                     />
                   </label>
                   <label>
@@ -686,6 +712,7 @@ export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?
                     <input
                       value={form.permanentPostalCode || ""}
                       onChange={(e) => set("permanentPostalCode", e.target.value)}
+                      disabled={sameAsResidential}
                     />
                   </label>
                 </div>

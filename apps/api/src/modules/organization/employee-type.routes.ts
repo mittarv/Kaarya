@@ -7,12 +7,8 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
-import { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes } from "./employee-type.provision.js";
 import { EMPLOYEE_TYPE_MESSAGES, employeeTypeSchema } from "./employee-type.validation.js";
 import { serializeEmployeeType } from "./serialize-employee-type.js";
-
-// Re-export provisioning utilities for backward-compatibility with other modules
-export { DEFAULT_EMPLOYEE_TYPES, ensureDefaultEmployeeTypes };
 
 const employeeTypeRouter = Router();
 
@@ -51,7 +47,6 @@ const sendNotFound = (res: Response) => {
  * GET /api/org/employee-types
  *
  * Retrieves all configured employee types for the authenticated organization.
- * Automatically provisions the standard default types if none exist yet.
  *
  * @access Authenticated, structure.view | structure.manage
  * @returns 200 { success: true, data: EmployeeType[] }
@@ -61,7 +56,6 @@ employeeTypeRouter.get(
   ...readGuards,
   runAsync(async (req: AuthedRequest, res: Response) => {
     const organizationId = req.organizationId!;
-    await ensureDefaultEmployeeTypes(organizationId);
 
     const types = await prisma.employeeType.findMany({
       where: {

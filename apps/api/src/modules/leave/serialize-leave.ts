@@ -3,6 +3,11 @@ const isoDate = (value: Date | null | undefined) =>
 
 const isoDateTime = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 
+type PersonUser = { firstName: string; lastName: string; email: string } | null | undefined;
+
+const personName = (user: PersonUser) =>
+  user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || null : null;
+
 export const serializeLeaveRequest = (row: {
   id: string;
   organizationId: string;
@@ -28,8 +33,17 @@ export const serializeLeaveRequest = (row: {
   membership?: {
     id: string;
     employeeNumber: string | null;
-    user?: { firstName: string; lastName: string; email: string } | null;
+    user?: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      avatarUrl?: string | null;
+    } | null;
+    department?: { id: string; name: string } | null;
+    designation?: { name: string } | null;
   } | null;
+  approvedBy?: { id: string; user?: PersonUser } | null;
+  cancelledBy?: { id: string; user?: PersonUser } | null;
 }) => ({
   id: row.id,
   organizationId: row.organizationId,
@@ -58,13 +72,17 @@ export const serializeLeaveRequest = (row: {
     ? {
         id: row.membership.id,
         employeeNumber: row.membership.employeeNumber,
-        name: row.membership.user
-          ? [row.membership.user.firstName, row.membership.user.lastName]
-              .filter(Boolean)
-              .join(" ") || row.membership.user.email
-          : null,
+        name: personName(row.membership.user),
+        firstName: row.membership.user?.firstName ?? null,
+        lastName: row.membership.user?.lastName ?? null,
+        avatarUrl: row.membership.user?.avatarUrl ?? null,
+        departmentId: row.membership.department?.id ?? null,
+        departmentName: row.membership.department?.name ?? null,
+        designationName: row.membership.designation?.name ?? null,
       }
     : undefined,
+  approvedByName: row.approvedBy ? personName(row.approvedBy.user) : null,
+  cancelledByName: row.cancelledBy ? personName(row.cancelledBy.user) : null,
 });
 
 export const serializeBalance = (row: {
@@ -80,6 +98,7 @@ export const serializeBalance = (row: {
   annualAllowance?: number;
   minNoticeDays?: number;
   paid?: boolean;
+  compOff?: boolean;
   status?: string;
 }) => ({
   leaveTypeId: row.leaveTypeId,
@@ -96,7 +115,41 @@ export const serializeBalance = (row: {
   annualAllowance: row.annualAllowance ?? null,
   minNoticeDays: row.minNoticeDays ?? 0,
   paid: row.paid ?? true,
+  compOff: row.compOff ?? false,
   status: row.status,
+});
+
+export const serializeLeavePreview = (row: {
+  leaveType: { id: string; name: string; paid: boolean; compOff: boolean; minNoticeDays: number };
+  dayCount: string;
+  balance: { entitlement: string; used: string; pending: string; available: string };
+  paidDays: string;
+  unpaidDays: string;
+  notice: { minNoticeDays: number; gapDays: number; violated: boolean };
+  issues: string[];
+}) => ({
+  leaveType: {
+    id: row.leaveType.id,
+    name: row.leaveType.name,
+    paid: row.leaveType.paid,
+    compOff: row.leaveType.compOff,
+    minNoticeDays: row.leaveType.minNoticeDays,
+  },
+  dayCount: row.dayCount,
+  balance: {
+    total: row.balance.entitlement,
+    used: row.balance.used,
+    pending: row.balance.pending,
+    available: row.balance.available,
+  },
+  paidDays: row.paidDays,
+  unpaidDays: row.unpaidDays,
+  notice: {
+    minNoticeDays: row.notice.minNoticeDays,
+    gapDays: row.notice.gapDays,
+    violated: row.notice.violated,
+  },
+  issues: [...row.issues],
 });
 
 export const serializeLedgerEntry = (row: {

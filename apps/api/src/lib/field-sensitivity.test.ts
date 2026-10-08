@@ -35,7 +35,6 @@ describe("field sensitivity", () => {
       sensitivityLevel: entry.defaultLevel,
       maskPattern: entry.defaultPattern,
       maskFirstN: entry.defaultMaskFirstN ?? null,
-      revealRequiresReason: entry.defaultRevealRequiresReason,
     }));
 
     const maskedFields = applyFieldMasking(record, policies);
@@ -56,7 +55,6 @@ describe("field sensitivity", () => {
         sensitivityLevel: "sensitive" as const,
         maskPattern: "phone" as const,
         maskFirstN: null,
-        revealRequiresReason: false,
       },
     ];
     applyFieldMasking(record, policies, { revealedFields: undefined });
@@ -72,13 +70,11 @@ describe("field sensitivity", () => {
       sensitivityLevel: "sensitive" as const,
       maskPattern: "phone" as const,
       maskFirstN: null,
-      revealRequiresReason: false,
     };
     const protectedField = getProtectedField(record, policy);
     expect(protectedField.masked).toBe(true);
     expect(protectedField.value).toBe("+91 9876543210");
     expect(protectedField.maskedValue).toBe("**********3210");
-    expect(protectedField.revealRequiresReason).toBe(false);
   });
 
   it("protectFields returns masked field list", () => {
@@ -95,7 +91,6 @@ describe("field sensitivity", () => {
       sensitivityLevel: entry.defaultLevel,
       maskPattern: entry.defaultPattern,
       maskFirstN: entry.defaultMaskFirstN ?? null,
-      revealRequiresReason: entry.defaultRevealRequiresReason,
     }));
     const result = protectFields(record, policies);
     expect(result.maskedFields).toContain("phone");

@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:types": "tsc --noEmit",
-    "test": "tsx --test src/lib/first-run.test.ts src/lib/org-slug-route.test.ts src/lib/org-routes.test.ts src/lib/company-address.test.ts src/lib/employee-profile-completion.test.ts src/lib/salary-structure-preview.test.ts src/lib/salary-structure.test.ts src/lib/leave.test.ts src/lib/session-store.test.ts src/lib/regularization.test.ts src/ui/sensitive-field-display.test.ts"
+    "test": "tsx --test src/lib/first-run.test.ts src/lib/org-slug-route.test.ts src/lib/org-routes.test.ts src/lib/company-address.test.ts src/lib/employee-profile-completion.test.ts src/lib/salary-structure-preview.test.ts src/lib/salary-structure.test.ts src/lib/leave.test.ts src/lib/leave-tracker.test.ts src/lib/comp-off.test.ts src/lib/session-store.test.ts src/lib/regularization.test.ts src/lib/finance-access.test.ts src/ui/sensitive-field-display.test.ts"
   },
   "dependencies": {
     "@hrms/services": "workspace:*",

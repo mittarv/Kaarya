@@ -1,0 +1,33 @@
+/** Salary structure screens. Own-pay access (`compensation.self.view`) is not included. */
+export const SALARY_ACCESS_PERMISSIONS = [
+  "compensation.view",
+  "compensation.assign",
+  "compensation.components.manage",
+  "compensation.templates.manage",
+] as const;
+
+/** Reimbursement administration. Own claims (`reimbursement.self.*`) are not included. */
+export const REIMBURSEMENT_OPS_PERMISSIONS = [
+  "reimbursement.categories.manage",
+  "reimbursement.claims.review",
+  "reimbursement.claims.finance_approve",
+  "reimbursement.disbursement.manage",
+  "reimbursement.reports.view",
+] as const;
+
+export const FINANCE_ACCESS_PERMISSIONS = [
+  ...SALARY_ACCESS_PERMISSIONS,
+  ...REIMBURSEMENT_OPS_PERMISSIONS,
+] as const;
+
+const hasAny = (permissions: readonly string[] | undefined, ids: readonly string[]) =>
+  ids.some((id) => permissions?.includes(id));
+
+export const hasSalaryAccess = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, SALARY_ACCESS_PERMISSIONS);
+
+export const hasReimbursementOpsAccess = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, REIMBURSEMENT_OPS_PERMISSIONS);
+
+export const hasFinanceAccess = (permissions: readonly string[] | undefined) =>
+  hasSalaryAccess(permissions) || hasReimbursementOpsAccess(permissions);

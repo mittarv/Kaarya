@@ -3,7 +3,7 @@ import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-acces
 import { resolveIsEmployed } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
-import { ROLE_TEMPLATES, seedOrgRoles, type Permission } from "../../lib/permissions.js";
+import { ROLE_TEMPLATES, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 
@@ -110,7 +110,9 @@ export const provisionMembership = async (
   db: Db,
   input: { userId: string; organizationId: string; roleSlug: string; draft?: InviteDraft | null },
 ) => {
-  await seedOrgRoles(db, input.organizationId);
+  // Roles are seeded when the entity is created, and again before the invite
+  // transaction when none exist. Seeding inside this transaction can exceed
+  // the interactive timeout and roll the new employee back.
   const draft = input.draft || {};
   const existing = await db.membership.findUnique({
     where: {
