@@ -9,8 +9,8 @@ type HeaderAction = {
 };
 
 type Props = {
-  title: string;
-  subtitle: string;
+  title: ReactNode;
+  subtitle: ReactNode;
   productLabel?: string;
   titleWrap?: boolean;
   headerAction?: HeaderAction;
@@ -29,6 +29,12 @@ export default function AuthScreen({
 }: Props) {
   return (
     <div className="auth-screen">
+      <div className="auth-screen-decorations" aria-hidden="true">
+        <div className="auth-arc-top-right" />
+        <div className="auth-arc-bottom-left" />
+        <img src="/auth-leaves.png" alt="" className="auth-leaves-graphic" draggable={false} />
+      </div>
+
       <header className="auth-screen-header">
         <div className="brand-lockup">
           <BrandMark size="sm" />
