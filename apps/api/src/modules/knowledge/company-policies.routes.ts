@@ -1083,7 +1083,20 @@ router.get(
   requireAuth,
   requirePermission("knowledge.compliance"),
   async (req: AuthedRequest, res) => {
-    const result = await versionCompliance(req.organizationId!, paramId(req.params.versionId));
+    const page = req.query.page !== undefined ? Math.max(1, Number(req.query.page) || 1) : 1;
+    const pageSize =
+      req.query.pageSize !== undefined
+        ? Math.max(1, Math.min(100, Number(req.query.pageSize) || 10))
+        : 10;
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : "all";
+
+    const result = await versionCompliance(req.organizationId!, paramId(req.params.versionId), {
+      page,
+      pageSize,
+      search,
+      status,
+    });
     if (!result) {
       res.status(404).json({ success: false, message: "Version not found." });
       return;
@@ -1094,6 +1107,7 @@ router.get(
         version: serializePolicyVersion(result.version),
         summary: result.summary,
         rows: result.rows,
+        pagination: result.pagination,
       },
     });
   },
