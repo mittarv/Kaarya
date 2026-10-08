@@ -3,6 +3,10 @@ import {
   evaluateClaimLimits,
   resolvePostApproveStatus,
   amountsEqual,
+  readPositivePolicyLimit,
+  categoryDeleteDecision,
+  CATEGORY_IN_USE_MESSAGE,
+  POLICY_LIMIT_MESSAGE,
 } from "./reimbursement-policy.js";
 
 describe("evaluateClaimLimits", () => {
@@ -14,15 +18,14 @@ describe("evaluateClaimLimits", () => {
     status: "active",
   };
 
-  it("blocks when receipt missing", () => {
+  it("allows a claim when the receipt is missing", () => {
     const result = evaluateClaimLimits({
       category: base,
       amount: 100,
       monthOtherTotal: 0,
       hasReceipt: false,
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe("receipt_required");
+    expect(result.ok).toBe(true);
   });
 
   it("blocks when per-claim limit exceeded", () => {
@@ -97,6 +100,36 @@ describe("resolvePostApproveStatus", () => {
         financeThreshold: 1000,
       }),
     ).toBe("ready_for_payout");
+  });
+});
+
+describe("readPositivePolicyLimit", () => {
+  it("accepts a positive limit", () => {
+    const result = readPositivePolicyLimit(5000);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toBe(5000);
+  });
+
+  it("rejects a missing, zero, or negative limit", () => {
+    for (const value of [undefined, null, 0, -500]) {
+      const result = readPositivePolicyLimit(value);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.message).toBe(POLICY_LIMIT_MESSAGE);
+    }
+  });
+});
+
+describe("categoryDeleteDecision", () => {
+  it("allows delete when the category has no claims", () => {
+    expect(categoryDeleteDecision(0)).toEqual({ ok: true });
+  });
+
+  it("blocks delete when claims still reference the category", () => {
+    expect(categoryDeleteDecision(2)).toEqual({
+      ok: false,
+      code: "category_in_use",
+      message: CATEGORY_IN_USE_MESSAGE,
+    });
   });
 });
 

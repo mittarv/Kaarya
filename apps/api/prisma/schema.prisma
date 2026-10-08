@@ -696,6 +696,7 @@ model SalaryComponent {
   defaultPercent    Decimal? @db.Decimal(9, 4)
   defaultAmount     Decimal? @db.Decimal(18, 2)
   taxable           Boolean  @default(true)
+  payFrequency      String   @default("monthly") @db.VarChar(16)
   status            String   @default("active") @db.VarChar(16)
   sortOrder         Int      @default(0)
   description       String?  @db.VarChar(500)
@@ -800,6 +801,7 @@ model EmployeeCompensationLine {
   referenceComponentId  String?
   annualAmount          Decimal  @db.Decimal(18, 2)
   taxable               Boolean
+  payFrequency          String   @default("monthly") @db.VarChar(16)
   sortOrder             Int      @default(0)
 
   compensation       EmployeeCompensation @relation(fields: [compensationId], references: [id], onDelete: Cascade)
