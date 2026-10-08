@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nextVersionLabel, resolveScheduledStatus, scheduledDue } from "./knowledge.service.js";
+import {
+  isEmployeeVisibleVersion,
+  nextVersionLabel,
+  resolveScheduledStatus,
+  scheduledDue,
+} from "./knowledge.service.js";
 
 describe("nextVersionLabel", () => {
   it("starts at 1.0 with no prior versions", () => {
@@ -42,5 +47,29 @@ describe("scheduled → published promotion", () => {
       "draft",
     );
     expect(resolveScheduledStatus("published", null, now)).toBe("published");
+  });
+});
+
+describe("isEmployeeVisibleVersion", () => {
+  it("allows published and superseded versions to employees", () => {
+    expect(isEmployeeVisibleVersion("published")).toBe(true);
+    expect(isEmployeeVisibleVersion("superseded")).toBe(true);
+  });
+
+  it("hides draft, scheduled, and other internal states from employees", () => {
+    expect(isEmployeeVisibleVersion("draft")).toBe(false);
+    expect(isEmployeeVisibleVersion("scheduled")).toBe(false);
+    expect(isEmployeeVisibleVersion("archived")).toBe(false);
+    expect(isEmployeeVisibleVersion("unknown")).toBe(false);
+  });
+
+  it("filters a multi-version history so employees see both v2 (published) and v1 (superseded)", () => {
+    const versions = [
+      { id: "v3", versionLabel: "3.0", status: "draft" },
+      { id: "v2", versionLabel: "2.0", status: "published" },
+      { id: "v1", versionLabel: "1.0", status: "superseded" },
+    ];
+    const visible = versions.filter((v) => isEmployeeVisibleVersion(v.status));
+    expect(visible.map((v) => v.id)).toEqual(["v2", "v1"]);
   });
 });

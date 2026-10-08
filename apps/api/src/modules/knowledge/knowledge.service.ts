@@ -26,6 +26,14 @@ export const resolveScheduledStatus = (
 ): string => (status === "scheduled" && scheduledDue(scheduledFor, now) ? "published" : status);
 
 /**
+ * Versions visible to employees (non-managers).
+ * When a new version is published, previous versions become superseded.
+ * Draft and scheduled versions are only visible to managers.
+ */
+export const isEmployeeVisibleVersion = (status: string): boolean =>
+  status === "published" || status === "superseded";
+
+/**
  * Publish a policy version: supersede any other published version of the same
  * policy, mark this one published, and point the policy's currentVersionId at
  * it. Idempotent — keeps the original publishedAt if already set.
@@ -111,7 +119,18 @@ export type ComplianceRow = {
  * (applicable employed members) − (members who acknowledged this exact version),
  * so joiners after publish and re-acks for new versions are always correct.
  */
-export const versionCompliance = async (organizationId: string, versionId: string) => {
+export type VersionComplianceOptions = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+};
+
+export const versionCompliance = async (
+  organizationId: string,
+  versionId: string,
+  options?: VersionComplianceOptions,
+) => {
   const version = await prisma.companyPolicyVersion.findFirst({
     where: { id: versionId, organizationId },
     include: { policy: { include: { targets: true } } },
@@ -139,7 +158,7 @@ export const versionCompliance = async (organizationId: string, versionId: strin
     }),
   ]);
   const ackedAt = new Map(acks.map((row) => [row.membershipId, row.acknowledgedAt]));
-  const rows: ComplianceRow[] = applicable.map((member) => {
+  const allRows: ComplianceRow[] = applicable.map((member) => {
     const acknowledgedAt = ackedAt.get(member.id) ?? null;
     return {
       membershipId: member.id,
@@ -154,13 +173,44 @@ export const versionCompliance = async (organizationId: string, versionId: strin
       acknowledgedAt: acknowledgedAt ? acknowledgedAt.toISOString() : null,
     };
   });
-  const acknowledged = rows.filter((row) => row.status === "acknowledged").length;
-  const applicableCount = rows.length;
+  const acknowledged = allRows.filter((row) => row.status === "acknowledged").length;
+  const applicableCount = allRows.length;
   const pending = applicableCount - acknowledged;
   const percent = applicableCount === 0 ? 100 : Math.round((acknowledged / applicableCount) * 100);
+
+  let filteredRows = allRows;
+  if (options) {
+    if (options.status === "acknowledged") {
+      filteredRows = filteredRows.filter((row) => row.status === "acknowledged");
+    } else if (options.status === "pending") {
+      filteredRows = filteredRows.filter((row) => row.status === "pending");
+    }
+    if (options.search) {
+      const q = options.search.toLowerCase().trim();
+      if (q) {
+        filteredRows = filteredRows.filter(
+          (row) => row.name.toLowerCase().includes(q) || row.email.toLowerCase().includes(q),
+        );
+      }
+    }
+  }
+
+  const totalFiltered = filteredRows.length;
+  const page = options?.page ? Math.max(1, options.page) : 1;
+  const pageSize = options?.pageSize ? Math.max(1, options.pageSize) : 10;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+
+  const rows = options ? filteredRows.slice((page - 1) * pageSize, page * pageSize) : allRows;
+
   return {
     version,
     rows,
     summary: { applicable: applicableCount, acknowledged, pending, percent },
+    pagination: {
+      page,
+      pageSize,
+      total: totalFiltered,
+      totalPages,
+    },
   };
 };

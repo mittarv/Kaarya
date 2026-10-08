@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
+import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 
 export type PolicyDocumentPreview = {
   title: string;
@@ -29,12 +30,16 @@ const canInlinePreview = (mimeType: string | null, fileName: string | null) => {
 };
 
 export default function PolicyDocumentModal({ document, onClose, onDownload }: Props) {
+  useBodyScrollLock(Boolean(document));
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
 
   const previewable =
