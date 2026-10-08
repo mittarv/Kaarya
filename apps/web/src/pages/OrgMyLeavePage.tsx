@@ -621,40 +621,40 @@ export default function OrgMyLeavePage({
             <div className="att-history-header-row">
               <h3>Leave history</h3>
               {totalUnfilteredCount > 0 ? (
-              <div className="att-filters-group">
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.leaveTypeId}
-                  onChange={(e) => {
-                    setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
-                    setPage(1);
-                  }}
-                  aria-label="Leave Type"
-                >
-                  <option value="">All leave types</option>
-                  {leaveTypes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="att-filters-group">
+                  <select
+                    className="att-filter-dropdown"
+                    value={filters.leaveTypeId}
+                    onChange={(e) => {
+                      setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
+                      setPage(1);
+                    }}
+                    aria-label="Leave Type"
+                  >
+                    <option value="">All leave types</option>
+                    {leaveTypes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.status}
-                  onChange={(e) => {
-                    setFilters((c) => ({ ...c, status: e.target.value }));
-                    setPage(1);
-                  }}
-                  aria-label="Status"
-                >
-                  <option value="">All statuses</option>
-                  <option value="approved">Approved</option>
-                  <option value="pending">Pending</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
+                  <select
+                    className="att-filter-dropdown"
+                    value={filters.status}
+                    onChange={(e) => {
+                      setFilters((c) => ({ ...c, status: e.target.value }));
+                      setPage(1);
+                    }}
+                    aria-label="Status"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
               ) : null}
             </div>
 
