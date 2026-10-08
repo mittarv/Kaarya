@@ -41844,3 +41844,73 @@ html[data-theme="dark"] .ep-modal-error-icon {
   color: var(--muted);
   margin-left: 0.35rem;
 }
+
+/* Table Admin Actions & Compliance Breakdown */
+.ep-btn-table-breakdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--line));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.ep-btn-table-breakdown:hover {
+  background: color-mix(in srgb, var(--primary) 15%, var(--surface));
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.ep-btn-table-breakdown-icon {
+  flex-shrink: 0;
+}
+
+.ep-table-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
+}
+
+.ep-btn-table-subtle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.ep-btn-table-subtle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  border-color: color-mix(in srgb, var(--navy) 25%, var(--line));
+}
+
+.ep-btn-table-subtle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+html[data-theme="dark"] .ep-btn-table-breakdown {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+html[data-theme="dark"] .ep-btn-table-subtle {
+  background: var(--surface);
+  border-color: var(--line);
+}
