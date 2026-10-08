@@ -1577,6 +1577,13 @@ export default function OrgKnowledgePage({
     }
   }
 
+  const isOverallEmpty =
+    !tableLoading &&
+    (backendPagination.total === 0 || policySummary.total === 0) &&
+    !searchQuery.trim() &&
+    statusFilter === "all" &&
+    !categoryFilter;
+
   return (
     <div className="org-stack knowledge-page ep-container">
       <header className="ep-header">
@@ -1627,7 +1634,7 @@ export default function OrgKnowledgePage({
           {!loading && tab === "policies" ? (
             <div className="ep-container">
               {/* Metric Cards Row (Employee only) */}
-              {!isAdminView ? (
+              {!isAdminView && policySummary.total > 0 ? (
                 <div className="ep-stats-grid">
                   <div className="ep-stat-card">
                     <span className="ep-stat-label">Total Policies</span>
@@ -1646,266 +1653,295 @@ export default function OrgKnowledgePage({
 
               {/* Main Policies Table Card */}
               <div className="ep-table-card">
-                <div className="ep-table-toolbar">
-                  <div className="ep-search-wrap">
-                    <Search size={16} className="ep-search-icon" />
-                    <input
-                      type="text"
-                      className="ep-search-input"
-                      placeholder="Search policies by name..."
-                      value={searchQuery}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        setPage(1);
-                      }}
+                {isOverallEmpty ? (
+                  <div
+                    className="ep-empty-state"
+                    style={{ padding: "3.5rem 1.5rem", textAlign: "center" }}
+                  >
+                    <FileText
+                      size={40}
+                      style={{ margin: "0 auto 1rem", opacity: 0.5, color: "var(--muted)" }}
                     />
-                  </div>
-                  <div className="ep-toolbar-filters">
-                    {!isAdminView ? (
-                      <div className="ep-status-filter-wrap">
-                        <span className="ep-filter-label">Status</span>
-                        <Select
-                          className="ep-status-select"
-                          value={statusFilter}
-                          onChange={(val) => {
-                            setStatusFilter(val as "all" | "pending" | "acknowledged");
-                            setPage(1);
-                          }}
-                          options={[
-                            { value: "all", label: "All" },
-                            { value: "pending", label: "Action Required" },
-                            { value: "acknowledged", label: "Acknowledged" },
-                          ]}
-                        />
-                      </div>
-                    ) : null}
-                    {isAdminView && categories.length > 0 ? (
-                      <div className="ep-status-filter-wrap">
-                        <span className="ep-filter-label">Category</span>
-                        <Select
-                          className="ep-status-select"
-                          value={categoryFilter}
-                          onChange={(val) => {
-                            setCategoryFilter(val);
-                            setPage(1);
-                          }}
-                          options={[
-                            { value: "", label: "All" },
-                            ...categories.map((c) => ({ value: c, label: c })),
-                          ]}
-                        />
-                      </div>
+                    <h3>No policies yet</h3>
+                    <p>
+                      {isAdminView && canUpload
+                        ? "Add an entity policy to get started."
+                        : "No policies are available for you yet."}
+                    </p>
+                    {isAdminView && canUpload ? (
+                      <button
+                        type="button"
+                        className="ep-btn-primary"
+                        style={{ marginTop: "1rem" }}
+                        onClick={() => setShowCreatePolicy(true)}
+                      >
+                        <Plus size={16} />
+                        <span>Add Entity Policy</span>
+                      </button>
                     ) : null}
                   </div>
-                </div>
-
-                <div className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}>
-                  <table className="ep-table">
-                    <thead>
-                      <tr>
-                        <th className="ep-th-name">Policy Name</th>
-                        <th className="ep-th-date">Last Updated</th>
+                ) : (
+                  <>
+                    <div className="ep-table-toolbar">
+                      <div className="ep-search-wrap">
+                        <Search size={16} className="ep-search-icon" />
+                        <input
+                          type="text"
+                          className="ep-search-input"
+                          placeholder="Search policies by name..."
+                          value={searchQuery}
+                          onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                            setPage(1);
+                          }}
+                        />
+                      </div>
+                      <div className="ep-toolbar-filters">
                         {!isAdminView ? (
-                          <th className="ep-th-status">Acknowledgement Status</th>
-                        ) : (
-                          <th className="ep-th-breakdown">Compliance Breakdown</th>
-                        )}
-                        <th className="ep-th-action">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {!backendPagination.total ? (
-                        <tr>
-                          <td colSpan={4} className="ep-td-empty">
-                            <div className="ep-empty-state">
-                              <h3>No policies yet</h3>
-                              <p>
-                                {isAdminView && canUpload
-                                  ? "Add an entity policy to get started."
-                                  : "No policies are available for you yet."}
-                              </p>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : !policies.length ? (
-                        <tr>
-                          <td colSpan={4} className="ep-td-empty">
-                            <div className="ep-empty-state">
-                              <h3>No matching policies</h3>
-                              <p>Try adjusting your search or filters.</p>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : (
-                        paginatedPolicies.map((policy) => {
-                          const version = policy.currentVersion;
-                          const needsAck = policyNeedsAck(policy, acks, isEmployed);
-                          const versionLabel = getVersionLabel(policy);
-                          const updatedDate =
-                            version?.publishedAt ||
-                            version?.effectiveOn ||
-                            policy.versions?.[0]?.publishedAt ||
-                            policy.versions?.[0]?.effectiveOn ||
-                            null;
-                          const policyAck = acks.find(
-                            (a) =>
-                              (a.policyId === policy.id ||
-                                a.policyVersionId === policy.currentVersionId) &&
-                              a.status === "acknowledged",
-                          );
-                          const ackDate =
-                            policyAck?.acknowledgedAt || (policy.acknowledged ? updatedDate : null);
-                          const ackFormatted = formatAckDateTime(ackDate);
+                          <div className="ep-status-filter-wrap">
+                            <span className="ep-filter-label">Status</span>
+                            <Select
+                              className="ep-status-select"
+                              value={statusFilter}
+                              onChange={(val) => {
+                                setStatusFilter(val as "all" | "pending" | "acknowledged");
+                                setPage(1);
+                              }}
+                              options={[
+                                { value: "all", label: "All" },
+                                { value: "pending", label: "Action Required" },
+                                { value: "acknowledged", label: "Acknowledged" },
+                              ]}
+                            />
+                          </div>
+                        ) : null}
+                        {isAdminView && categories.length > 0 ? (
+                          <div className="ep-status-filter-wrap">
+                            <span className="ep-filter-label">Category</span>
+                            <Select
+                              className="ep-status-select"
+                              value={categoryFilter}
+                              onChange={(val) => {
+                                setCategoryFilter(val);
+                                setPage(1);
+                              }}
+                              options={[
+                                { value: "", label: "All" },
+                                ...categories.map((c) => ({ value: c, label: c })),
+                              ]}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
 
-                          return (
-                            <tr key={policy.id} className="ep-table-row">
-                              <td className="ep-td-name">
-                                <div className="ep-policy-cell">
-                                  <div className="ep-policy-info">
-                                    <div className="ep-policy-title-row">
-                                      <span className="ep-policy-title">{policy.title}</span>
-                                    </div>
-                                    <span className="ep-policy-meta">
-                                      {versionLabel} • Updated on {formatNiceDate(updatedDate)}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="ep-td-date">
-                                <span className="ep-date-text">{formatNiceDate(updatedDate)}</span>
-                              </td>
-                              {!isAdminView ? (
-                                <td className="ep-td-status">
-                                  {needsAck ? (
-                                    <div className="ep-ack-status-pill is-pending">
-                                      <Clock size={16} className="ep-ack-status-icon" />
-                                      <div className="ep-ack-status-text">
-                                        <span className="ep-ack-status-title">Action Required</span>
-                                        <span className="ep-ack-status-sub">
-                                          Acknowledgement due
-                                        </span>
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="ep-ack-status-pill is-acknowledged">
-                                      <CheckCircle2 size={16} className="ep-ack-status-icon" />
-                                      <div className="ep-ack-status-text">
-                                        <span className="ep-ack-status-title">Acknowledged</span>
-                                        <span className="ep-ack-status-sub">
-                                          {ackFormatted || `on ${formatNiceDate(updatedDate)}`}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  )}
-                                </td>
-                              ) : (
-                                <td className="ep-td-breakdown">
-                                  <button
-                                    type="button"
-                                    className="ep-btn-table-breakdown"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openBreakdownModal(policy);
-                                    }}
-                                  >
-                                    View breakdown
-                                  </button>
-                                </td>
-                              )}
-                              <td className="ep-td-action">
-                                {isAdminView ? (
-                                  <div className="ep-table-admin-actions">
-                                    <button
-                                      type="button"
-                                      className="ep-btn-table-manage"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setAckAgreed(false);
-                                        void openPolicy(policy);
-                                      }}
-                                    >
-                                      Manage
-                                    </button>
-                                  </div>
-                                ) : needsAck ? (
-                                  <button
-                                    type="button"
-                                    className="ep-btn-table-ack"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setAckAgreed(false);
-                                      void openPolicy(policy);
-                                    }}
-                                  >
-                                    Acknowledge
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="ep-btn-table-view"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setAckAgreed(false);
-                                      void openPolicy(policy);
-                                    }}
-                                  >
-                                    View
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="ep-pagination">
-                  <span className="ep-pagination-text">
-                    {backendPagination.total === 0
-                      ? "Showing 0–0 of 0 policies"
-                      : `Showing ${(backendPagination.page - 1) * backendPagination.pageSize + 1}–${Math.min(
-                          backendPagination.page * backendPagination.pageSize,
-                          backendPagination.total,
-                        )} of ${backendPagination.total} policies`}
-                  </span>
-                  <div className="ep-pagination-controls">
-                    <button
-                      type="button"
-                      className="ep-page-btn"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      aria-label="Previous page"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    {getVisiblePages(backendPagination.page, backendPagination.totalPages).map(
-                      (pNum) => (
-                        <button
-                          key={pNum}
-                          type="button"
-                          className={`ep-page-btn ${pNum === backendPagination.page ? "is-active" : ""}`}
-                          onClick={() => setPage(pNum)}
-                          aria-label={`Page ${pNum}`}
+                    <div className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}>
+                      {!policies.length ? (
+                        <div
+                          className="ep-empty-state"
+                          style={{ padding: "3rem 1.5rem", textAlign: "center" }}
                         >
-                          {pNum}
-                        </button>
-                      ),
-                    )}
-                    <button
-                      type="button"
-                      className="ep-page-btn"
-                      disabled={
-                        page >= backendPagination.totalPages || backendPagination.total === 0
-                      }
-                      onClick={() => setPage((p) => Math.min(backendPagination.totalPages, p + 1))}
-                      aria-label="Next page"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                </div>
+                          <h3>No matching policies</h3>
+                          <p>Try adjusting your search or filters.</p>
+                        </div>
+                      ) : (
+                        <table className="ep-table">
+                          <thead>
+                            <tr>
+                              <th className="ep-th-name">Policy Name</th>
+                              <th className="ep-th-date">Last Updated</th>
+                              {!isAdminView ? (
+                                <th className="ep-th-status">Acknowledgement Status</th>
+                              ) : (
+                                <th className="ep-th-breakdown">Compliance Breakdown</th>
+                              )}
+                              <th className="ep-th-action">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {paginatedPolicies.map((policy) => {
+                              const version = policy.currentVersion;
+                              const needsAck = policyNeedsAck(policy, acks, isEmployed);
+                              const versionLabel = getVersionLabel(policy);
+                              const updatedDate =
+                                version?.publishedAt ||
+                                version?.effectiveOn ||
+                                policy.versions?.[0]?.publishedAt ||
+                                policy.versions?.[0]?.effectiveOn ||
+                                null;
+                              const policyAck = acks.find(
+                                (a) =>
+                                  (a.policyId === policy.id ||
+                                    a.policyVersionId === policy.currentVersionId) &&
+                                  a.status === "acknowledged",
+                              );
+                              const ackDate =
+                                policyAck?.acknowledgedAt ||
+                                (policy.acknowledged ? updatedDate : null);
+                              const ackFormatted = formatAckDateTime(ackDate);
+
+                              return (
+                                <tr key={policy.id} className="ep-table-row">
+                                  <td className="ep-td-name">
+                                    <div className="ep-policy-cell">
+                                      <div className="ep-policy-info">
+                                        <div className="ep-policy-title-row">
+                                          <span className="ep-policy-title">{policy.title}</span>
+                                        </div>
+                                        <span className="ep-policy-meta">
+                                          {versionLabel} • Updated on {formatNiceDate(updatedDate)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="ep-td-date">
+                                    <span className="ep-date-text">
+                                      {formatNiceDate(updatedDate)}
+                                    </span>
+                                  </td>
+                                  {!isAdminView ? (
+                                    <td className="ep-td-status">
+                                      {needsAck ? (
+                                        <div className="ep-ack-status-pill is-pending">
+                                          <Clock size={16} className="ep-ack-status-icon" />
+                                          <div className="ep-ack-status-text">
+                                            <span className="ep-ack-status-title">
+                                              Action Required
+                                            </span>
+                                            <span className="ep-ack-status-sub">
+                                              Acknowledgement due
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="ep-ack-status-pill is-acknowledged">
+                                          <CheckCircle2 size={16} className="ep-ack-status-icon" />
+                                          <div className="ep-ack-status-text">
+                                            <span className="ep-ack-status-title">
+                                              Acknowledged
+                                            </span>
+                                            <span className="ep-ack-status-sub">
+                                              {ackFormatted || `on ${formatNiceDate(updatedDate)}`}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </td>
+                                  ) : (
+                                    <td className="ep-td-breakdown">
+                                      <button
+                                        type="button"
+                                        className="ep-btn-table-breakdown"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openBreakdownModal(policy);
+                                        }}
+                                      >
+                                        View breakdown
+                                      </button>
+                                    </td>
+                                  )}
+                                  <td className="ep-td-action">
+                                    {isAdminView ? (
+                                      <div className="ep-table-admin-actions">
+                                        <button
+                                          type="button"
+                                          className="ep-btn-table-manage"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setAckAgreed(false);
+                                            void openPolicy(policy);
+                                          }}
+                                        >
+                                          Manage
+                                        </button>
+                                      </div>
+                                    ) : needsAck ? (
+                                      <button
+                                        type="button"
+                                        className="ep-btn-table-ack"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setAckAgreed(false);
+                                          void openPolicy(policy);
+                                        }}
+                                      >
+                                        Acknowledge
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="ep-btn-table-view"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setAckAgreed(false);
+                                          void openPolicy(policy);
+                                        }}
+                                      >
+                                        View
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+
+                    {backendPagination.total > 0 ? (
+                      <div className="ep-pagination">
+                        <span className="ep-pagination-text">
+                          Showing {(backendPagination.page - 1) * backendPagination.pageSize + 1}–
+                          {Math.min(
+                            backendPagination.page * backendPagination.pageSize,
+                            backendPagination.total,
+                          )}{" "}
+                          of {backendPagination.total} policies
+                        </span>
+                        <div className="ep-pagination-controls">
+                          <button
+                            type="button"
+                            className="ep-page-btn"
+                            disabled={page <= 1}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            aria-label="Previous page"
+                          >
+                            <ChevronLeft size={16} />
+                          </button>
+                          {getVisiblePages(
+                            backendPagination.page,
+                            backendPagination.totalPages,
+                          ).map((pNum) => (
+                            <button
+                              key={pNum}
+                              type="button"
+                              className={`ep-page-btn ${pNum === backendPagination.page ? "is-active" : ""}`}
+                              onClick={() => setPage(pNum)}
+                              aria-label={`Page ${pNum}`}
+                            >
+                              {pNum}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className="ep-page-btn"
+                            disabled={
+                              page >= backendPagination.totalPages || backendPagination.total === 0
+                            }
+                            onClick={() =>
+                              setPage((p) => Math.min(backendPagination.totalPages, p + 1))
+                            }
+                            aria-label="Next page"
+                          >
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                )}
               </div>
 
               {/* Policy Detail Side Drawer */}
