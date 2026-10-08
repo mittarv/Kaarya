@@ -150,28 +150,17 @@ export default function OrgEntityStructurePage({
   const canManageStructure = permissions.includes("structure.manage");
   const canViewStructure = canManageStructure || permissions.includes("structure.view");
   const canManageCostCenters = permissions.includes("cost_center.manage");
-  const canViewCostCenters =
-    canManageCostCenters ||
-    permissions.includes("cost_center.reports") ||
-    permissions.includes("structure.view");
   const canManageRevenueCenters = permissions.includes("revenue_center.manage");
-  const canViewRevenueCenters =
-    canManageRevenueCenters ||
-    permissions.includes("revenue_center.reports") ||
-    permissions.includes("structure.view");
 
   // Compute visible tabs based purely on permissions
   const visibleTabs = useMemo(() => {
     return ALL_ENTITY_TABS.filter((tab) => {
-      if (tab.key === "costCenters") {
-        return canViewCostCenters;
-      }
-      if (tab.key === "revenueCenters") {
-        return canViewRevenueCenters;
+      if (tab.key === "costCenters" || tab.key === "revenueCenters") {
+        return false;
       }
       return canViewStructure;
     });
-  }, [canViewStructure, canViewCostCenters, canViewRevenueCenters]);
+  }, [canViewStructure]);
 
   // Navigation State
   const [activeTab, setActiveTab] = useState<EntityTabKey>(

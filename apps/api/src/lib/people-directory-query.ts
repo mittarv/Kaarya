@@ -65,6 +65,41 @@ export const rosterMembershipFilter = (
   return { ...employment, ...noOpenExitCaseFilter() };
 };
 
+/**
+ * People search. Each word must match the employee number, email, first name,
+ * last name, department, job title, or reporting manager. A full name such as
+ * "Ada Lovelace" therefore matches first + last instead of one field only.
+ */
+export const membershipSearchFilter = (
+  search: string,
+  options?: { includePhone?: boolean },
+): Prisma.MembershipWhereInput | null => {
+  const tokens = search
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6);
+  if (!tokens.length) return null;
+  const tokenFilter = (token: string): Prisma.MembershipWhereInput => {
+    const fields: Prisma.MembershipWhereInput[] = [
+      { employeeNumber: { contains: token } },
+      { user: { email: { contains: token } } },
+      { user: { firstName: { contains: token } } },
+      { user: { lastName: { contains: token } } },
+      { department: { name: { contains: token } } },
+      { designation: { name: { contains: token } } },
+      { reportsTo: { user: { firstName: { contains: token } } } },
+      { reportsTo: { user: { lastName: { contains: token } } } },
+    ];
+    if (options?.includePhone) {
+      fields.push({ user: { phone: { contains: token } } });
+    }
+    return { OR: fields };
+  };
+  if (tokens.length === 1) return tokenFilter(tokens[0]!);
+  return { AND: tokens.map((token) => tokenFilter(token)) };
+};
+
 /** Pending-invite filters applied in the query, not after the rows are loaded. */
 export const pendingInviteWhere = (input: {
   organizationId: string;
@@ -81,14 +116,18 @@ export const pendingInviteWhere = (input: {
   if (input.designationId) {
     and.push({ draft: { path: "$.designationId", equals: input.designationId } });
   }
-  const search = input.search?.trim();
-  if (search) {
+  const tokens = (input.search ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6);
+  for (const token of tokens) {
     and.push({
       OR: [
-        { email: { contains: search } },
-        { draft: { path: "$.firstName", string_contains: search } },
-        { draft: { path: "$.lastName", string_contains: search } },
-        { draft: { path: "$.employeeNumber", string_contains: search } },
+        { email: { contains: token } },
+        { draft: { path: "$.firstName", string_contains: token } },
+        { draft: { path: "$.lastName", string_contains: token } },
+        { draft: { path: "$.employeeNumber", string_contains: token } },
       ],
     });
   }

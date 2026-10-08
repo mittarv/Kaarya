@@ -3,6 +3,7 @@ import {
   directoryOrderBy,
   directoryPageBounds,
   isDirectorySortField,
+  membershipSearchFilter,
   parseDirectoryRoster,
   pendingInviteWhere,
   rosterMembershipFilter,
@@ -55,6 +56,37 @@ describe("people-directory-query", () => {
     });
     expect(rosterMembershipFilter("offboarded", "active")).toEqual({
       employmentStatus: "exited",
+    });
+  });
+
+  it("matches a full name across first and last name", () => {
+    expect(membershipSearchFilter("Ada Lovelace")).toEqual({
+      AND: [
+        {
+          OR: [
+            { employeeNumber: { contains: "Ada" } },
+            { user: { email: { contains: "Ada" } } },
+            { user: { firstName: { contains: "Ada" } } },
+            { user: { lastName: { contains: "Ada" } } },
+            { department: { name: { contains: "Ada" } } },
+            { designation: { name: { contains: "Ada" } } },
+            { reportsTo: { user: { firstName: { contains: "Ada" } } } },
+            { reportsTo: { user: { lastName: { contains: "Ada" } } } },
+          ],
+        },
+        {
+          OR: [
+            { employeeNumber: { contains: "Lovelace" } },
+            { user: { email: { contains: "Lovelace" } } },
+            { user: { firstName: { contains: "Lovelace" } } },
+            { user: { lastName: { contains: "Lovelace" } } },
+            { department: { name: { contains: "Lovelace" } } },
+            { designation: { name: { contains: "Lovelace" } } },
+            { reportsTo: { user: { firstName: { contains: "Lovelace" } } } },
+            { reportsTo: { user: { lastName: { contains: "Lovelace" } } } },
+          ],
+        },
+      ],
     });
   });
 

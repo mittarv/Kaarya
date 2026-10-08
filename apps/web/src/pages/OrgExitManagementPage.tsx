@@ -2566,30 +2566,36 @@ export default function OrgExitManagementPage({
                   </div>
 
                   <div className="clearance-item-fields">
-                    <input
-                      type="text"
-                      className="clearance-item-title-input"
-                      value={item.title}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                        );
-                      }}
-                      placeholder="Task Title (e.g. Return Company Laptop, Charger & Access Card)"
-                    />
-                    <input
-                      type="text"
-                      className="clearance-item-desc-input"
-                      value={item.description || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                        );
-                      }}
-                      placeholder="Handover instructions, department owner, or clearance notes..."
-                    />
+                    <label className="clearance-item-heading">
+                      <span>Heading</span>
+                      <input
+                        type="text"
+                        className="clearance-item-title-input"
+                        value={item.title}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTemplateItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                          );
+                        }}
+                        placeholder="Hardware & Assets Return"
+                      />
+                    </label>
+                    <label className="clearance-item-description">
+                      <span>Description</span>
+                      <input
+                        type="text"
+                        className="clearance-item-desc-input"
+                        value={item.description || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTemplateItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                          );
+                        }}
+                        placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                      />
+                    </label>
                   </div>
 
                   <div className="clearance-item-aside">

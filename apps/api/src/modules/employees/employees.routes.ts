@@ -28,6 +28,7 @@ import {
   directoryOrderBy,
   directoryPageBounds,
   isDirectorySortField,
+  membershipSearchFilter,
   orgAdminExclusion,
   parseDirectoryRoster,
   rosterMembershipFilter,
@@ -52,7 +53,11 @@ import {
   noOpenExitCaseFilter,
   openExitCaseFilter,
 } from "../../lib/employee-offboard.js";
-import { assignableRoleSlugs, DEFAULT_ACCESS_ROLE_SLUG } from "../../lib/permissions.js";
+import {
+  assignableRoleSlugs,
+  DEFAULT_ACCESS_ROLE_SLUG,
+  seedOrgRoles,
+} from "../../lib/permissions.js";
 import {
   DOCUMENT_VERIFICATION_STATUSES,
   EMPLOYEE_DOCUMENT_TYPES,
@@ -75,7 +80,6 @@ import {
   roleLabel,
   type InviteDraft,
 } from "./provision.js";
-import { ensureDefaultEmployeeTypes } from "../organization/employee-type.provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
@@ -376,17 +380,11 @@ employeesRouter.get(
     if (designationId) where.designationId = designationId;
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
     if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
-    if (search) {
-      const searchFilters: Prisma.MembershipWhereInput[] = [
-        { employeeNumber: { contains: search } },
-        { user: { email: { contains: search } } },
-        { user: { firstName: { contains: search } } },
-        { user: { lastName: { contains: search } } },
-      ];
-      if (canRevealSensitive) {
-        searchFilters.push({ user: { phone: { contains: search } } });
-      }
-      where.OR = searchFilters;
+    const searchFilter = membershipSearchFilter(search, { includePhone: canRevealSensitive });
+    if (searchFilter) {
+      const currentAnd = where.AND;
+      const andList = Array.isArray(currentAnd) ? currentAnd : currentAnd ? [currentAnd] : [];
+      where.AND = [...andList, searchFilter];
     }
 
     const countBase: Prisma.MembershipWhereInput = scopeFilter
@@ -642,7 +640,6 @@ employeesRouter.get(
   requireAuth,
   requireAnyPermission("people.read", "people.invite", "people.edit"),
   async (req: AuthedRequest, res) => {
-    await ensureDefaultEmployeeTypes(req.organizationId!);
     const [
       departments,
       designations,
@@ -896,7 +893,7 @@ employeesRouter.post(
         return;
       }
 
-      const employmentType = parsed.data.employmentType?.trim() || "Full-time";
+      const employmentType = parsed.data.employmentType?.trim() || null;
       try {
         const updated = await prisma.$transaction(async (tx) => {
           await tx.user.update({
@@ -977,17 +974,19 @@ employeesRouter.post(
       employeeNumber,
       departmentId,
       designationId,
-      employmentType:
-        parsed.data.employmentType &&
-        !["user", "employee"].includes(parsed.data.employmentType.trim().toLowerCase())
-          ? parsed.data.employmentType.trim()
-          : "Full-time",
+      employmentType: parsed.data.employmentType?.trim() || null,
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
       shiftTypeId,
     };
 
     const colorScheme = await getInstanceColorScheme();
+    const existingRoles = await prisma.orgRole.count({
+      where: { organizationId: organization.id },
+    });
+    if (existingRoles === 0) {
+      await seedOrgRoles(prisma, organization.id);
+    }
     const created = await prisma.$transaction(async (tx) => {
       const current = await tx.user.findUnique({ where: { email } });
       const account =

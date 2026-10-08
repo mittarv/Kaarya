@@ -1869,13 +1869,13 @@ input.color-hex {
 .exit-fields-table.data-table td {
   padding: 0.9rem 1rem;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: #ffffff;
   box-shadow: none;
 }
 
 .exit-cases-table.data-table th,
 .exit-fields-table.data-table th {
-  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  background: #ffffff;
   font-size: 0.8125rem;
   font-weight: 700;
 }
@@ -2063,7 +2063,7 @@ input.color-hex {
   height: 2.5rem;
   min-height: 2.5rem;
   padding: 0 0.72rem;
-  background: var(--surface);
+  background: #ffffff;
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 0.45rem;
@@ -10314,19 +10314,44 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
 
 .employee-directory-table tbody td {
   background: var(--surface);
+  text-align: left;
 }
 
 .employee-directory-table thead th {
-  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  background: var(--surface);
   text-align: left;
+}
+
+.employee-directory-table th.people-manager-col,
+.employee-directory-table td.people-manager-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.employee-directory-table td.people-manager-cell .empty-dash {
+  display: inline-block;
+  width: auto;
+  text-align: center;
+}
+
+.people-directory.is-refreshing .data-table-wrap {
+  opacity: 0.72;
+}
+
+.employee-directory-table tbody td:nth-child(1),
+.employee-directory-table tbody td:nth-child(2) {
+  background: var(--surface);
 }
 
 .employee-directory-table thead th .employee-table-sort {
   justify-content: flex-start;
 }
 
-.employee-directory-table tbody td:nth-child(1),
-.employee-directory-table tbody td:nth-child(2) {
+html[data-theme="dark"] .employee-management-panel,
+html[data-theme="dark"] .employee-directory-table tbody td,
+html[data-theme="dark"] .employee-directory-table thead th,
+html[data-theme="dark"] .employee-directory-table tbody td:nth-child(1),
+html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   background: var(--surface);
 }
 
@@ -14839,7 +14864,7 @@ html[data-theme="dark"] .overview-action-desc {
   padding: 0.7rem 0.8rem 0.7rem 0.95rem;
   border: 1px solid var(--line);
   border-radius: 0.85rem;
-  background: var(--surface);
+  background: #ffffff;
   color: var(--text);
   font: inherit;
   font-family: var(--sans);
@@ -14917,7 +14942,7 @@ html[data-theme="dark"] .overview-action-desc {
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 0.9rem;
-  background: var(--surface);
+  background: #ffffff;
   color: var(--text);
   box-shadow: 0 12px 32px color-mix(in srgb, var(--navy) 16%, transparent);
 }
@@ -14934,7 +14959,7 @@ html[data-theme="dark"] .overview-action-desc {
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 0.65rem;
-  background: var(--surface);
+  background: #ffffff;
   color: var(--text);
   font: inherit;
   font-size: 0.85rem;
@@ -22128,6 +22153,25 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   font-weight: 700;
 }
 
+.att-cal-cell.is-leave {
+  background: #fde68a;
+  color: #92400e;
+  font-weight: 650;
+}
+
+.att-cal-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.att-cal-swatch.is-leave {
+  background: #fde68a;
+  box-shadow: inset 0 0 0 1px #f59e0b;
+}
+
 .att-cal-dot {
   width: 5px;
   height: 5px;
@@ -22754,7 +22798,7 @@ span.req {
 /* Top Balance Cards Row (4 cards) */
 .la-balance-four-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 1rem;
 }
 
@@ -22893,9 +22937,14 @@ span.req {
 /* Middle Row: Leave History (65%) + Leave Policy (35%) */
 .la-middle-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: stretch;
+}
+
+.la-apply-row {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .la-policy-card {
@@ -30066,7 +30115,7 @@ html[data-theme="dark"] .la-day-card-num {
   color: #0f172a !important;
   font-family: inherit;
   font-size: 0.85rem;
-  width: 220px;
+  width: min(28rem, 100%);
   box-sizing: border-box;
   outline: none;
   transition:
@@ -36022,7 +36071,7 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
 
 .exit-config-card {
   padding: 1.5rem 1.65rem;
-  background: var(--surface);
+  background: #ffffff;
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--navy) 4%, transparent);
@@ -36104,10 +36153,9 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
 .exit-fields-table-wrap {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  overflow-x: auto;
-  overflow-y: visible;
-  max-height: none !important;
-  background: var(--surface);
+  overflow: auto;
+  max-height: min(28rem, 62vh);
+  background: #ffffff;
   width: 100%;
 }
 
@@ -36118,7 +36166,10 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
 }
 
 .exit-fields-table thead th {
-  background: color-mix(in srgb, var(--bg) 40%, var(--surface));
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #ffffff;
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -36152,6 +36203,7 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   padding: 0.85rem 1rem;
   vertical-align: middle;
   font-size: 0.85rem;
+  background: #ffffff;
 }
 
 .exit-fields-table td.exit-fields-row-actions,
@@ -36388,7 +36440,7 @@ html[data-theme="dark"] .exit-field-key-code {
   padding: 1.15rem 1.25rem;
   border-radius: 0.75rem;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 98%, var(--bg) 2%);
+  background: #ffffff;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--navy) 4%, transparent);
   transition:
     border-color 0.18s ease,
@@ -36422,27 +36474,54 @@ html[data-theme="dark"] .exit-field-key-code {
   min-width: 0;
 }
 
+.clearance-item-heading,
+.clearance-item-description {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+}
+
+.clearance-item-heading span,
+.clearance-item-description span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .clearance-item-title-input {
-  height: 2.45rem;
-  padding: 0 0.85rem;
-  font-size: 0.92rem;
-  font-weight: 650;
+  height: auto;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.15rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text);
-  border-radius: 0.5rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: #ffffff;
   width: 100%;
 }
 
 .clearance-item-desc-input {
-  height: 2.25rem;
-  padding: 0 0.85rem;
-  font-size: 0.82rem;
+  height: auto;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.15rem 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 450;
+  line-height: 1.4;
   color: var(--text);
-  border-radius: 0.5rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
   width: 100%;
+}
+
+.clearance-item-desc-input::placeholder {
+  color: var(--muted);
+  font-weight: 450;
 }
 
 .clearance-item-title-input:focus,
@@ -36972,6 +37051,33 @@ html[data-theme="dark"] .employee-directory-table thead th .people-col-sort.is-a
 /* ==========================================================================
    Onboard Employee Modal - Refined UI (Matches Reference)
    ========================================================================== */
+
+.people-invite-shell {
+  position: relative;
+  width: min(38rem, calc(100vw - 2rem));
+  max-width: 38rem;
+  max-height: min(88svh, 44rem);
+}
+
+.people-invite-shell > .people-invite-modal {
+  max-height: min(88svh, 44rem);
+  overflow: auto;
+}
+
+.people-invite-shell > .people-invite-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-radius: 1.5rem;
+  background: color-mix(in srgb, #ffffff 92%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+html[data-theme="dark"] .people-invite-shell > .people-invite-busy {
+  background: color-mix(in srgb, var(--surface, #1e293b) 92%, transparent);
+}
 
 .people-invite-modal {
   width: min(38rem, calc(100vw - 2rem)) !important;

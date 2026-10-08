@@ -110,7 +110,14 @@ export const provisionMembership = async (
   db: Db,
   input: { userId: string; organizationId: string; roleSlug: string; draft?: InviteDraft | null },
 ) => {
-  await seedOrgRoles(db, input.organizationId);
+  // Seeding every role on each add exceeds the interactive transaction limit
+  // and rolls the new employee back. Roles are created with the entity.
+  const existingRoles = await db.orgRole.count({
+    where: { organizationId: input.organizationId },
+  });
+  if (existingRoles === 0) {
+    await seedOrgRoles(db, input.organizationId);
+  }
   const draft = input.draft || {};
   const existing = await db.membership.findUnique({
     where: {
