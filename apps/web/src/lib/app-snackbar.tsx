@@ -5,13 +5,14 @@ import Snackbar from "../ui/Snackbar";
 type AppSnackbarContextValue = {
   showSuccess: (text: string) => void;
   showError: (text: string) => void;
+  clear: () => void;
 };
 
 const AppSnackbarContext = createContext<AppSnackbarContextValue | null>(null);
 
 export function AppSnackbarProvider({ children }: { children: ReactNode }) {
-  const { snackbar, showSuccess, showError } = useSnackbar();
-  const value = useMemo(() => ({ showSuccess, showError }), [showSuccess, showError]);
+  const { snackbar, showSuccess, showError, clear } = useSnackbar();
+  const value = useMemo(() => ({ showSuccess, showError, clear }), [showSuccess, showError, clear]);
   return (
     <AppSnackbarContext.Provider value={value}>
       <Snackbar message={snackbar} />
